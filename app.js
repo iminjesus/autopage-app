@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-11-25h quicker-thumb";
+const BUILD = "2026-11-30a ink";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -70,6 +70,8 @@ const state = {
 const el = {};
 for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
+  "pageStack", "inkCanvas", "inkBtn", "inkNote", "inkBar",
+  "penBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "nav", "prevBtn", "nextBtn",
   "setupPanel", "setupToggle", "diag", "allowBtn", "swapFileInput",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
@@ -125,6 +127,335 @@ const nowSeconds = () => performance.now() / 1000;
 // ============================================================
 
 const pageCache = new Map(); // "page@layout@key" -> {canvas, cssW, cssH}
+
+// ============================================================
+// Writing on the score
+//
+// A chart gets marked up in rehearsal — a repeat nobody will remember, the bar
+// the key changes in, "watch me here" — and then played from for weeks. So the
+// marks are part of the score and always on screen; only the tools for
+// changing them come and go, and the screen a player performs from stays as
+// empty as it was before any of this existed.
+//
+// Strokes are stored normalised, 0..1 of the page box, in a record of their
+// own. Normalised so the same mark lands on the same note on a phone, on the
+// iPad, and after a rotation. In its own record so that putting a line on a
+// page never rewrites the megabytes of PDF it sits on.
+// ============================================================
+
+const INK_OF = (id) => `ink:${id}`;
+const INK_SAVE_MS = 500;
+const INK_HISTORY = 24;
+// Both in page widths, so ink thickens with the page instead of becoming a
+// hairline on a tablet and a smear on a phone.
+const PEN_WIDTH = 0.0032;
+const ERASE_RADIUS = 0.013;
+
+let marks = new Map(); // page number -> strokes, each {c, w, p:[x,y,...]}
+let inking = false;
+let inkTool = "pen";
+let inkColour = "#d4303a";
+let inkHistory = [];
+let inkSaveTimer = null;
+let inkAspect = 1; // page height / width, for judging distance fairly
+let drawing = null;
+// Once a stylus has been used on this screen, a finger is a palm resting on
+// the stand — not a line. Nobody who owns a pencil draws with their hand.
+let penSeen = false;
+
+const inkCtx = () => el.inkCanvas.getContext("2d");
+const strokesOn = (n) => marks.get(n) ?? [];
+
+function strokesHere() {
+  if (!marks.has(state.page)) marks.set(state.page, []);
+  return marks.get(state.page);
+}
+
+/**
+ * Match the ink surface to the page that was just rasterized.
+ *
+ * Same backing size, same CSS size, same grid cell — so the two canvases are
+ * the same box by construction and no code has to keep them lined up.
+ */
+function sizeInk(entry) {
+  if (!el.inkCanvas) return;
+  if (el.inkCanvas.width !== entry.canvas.width) el.inkCanvas.width = entry.canvas.width;
+  if (el.inkCanvas.height !== entry.canvas.height) el.inkCanvas.height = entry.canvas.height;
+  el.inkCanvas.style.width = `${entry.cssW}px`;
+  el.inkCanvas.style.height = `${entry.cssH}px`;
+  inkAspect = entry.cssW ? entry.cssH / entry.cssW : 1;
+}
+
+function paintStroke(ctx, stroke, W, H) {
+  const p = stroke.p;
+  if (p.length < 2) return;
+  ctx.strokeStyle = stroke.c;
+  ctx.lineWidth = Math.max(1, stroke.w * W);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(p[0] * W, p[1] * H);
+  // A tap is a dot. Without this a single point draws nothing at all, and the
+  // pen looks broken to anyone who tests it by prodding the screen once.
+  if (p.length === 2) ctx.lineTo(p[0] * W + 0.01, p[1] * H);
+  else for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] * W, p[i + 1] * H);
+  ctx.stroke();
+}
+
+/** Repaint the current page's marks. Only on a turn, an undo or a resize. */
+function redrawInk() {
+  if (!el.inkCanvas) return;
+  const ctx = inkCtx();
+  const W = el.inkCanvas.width;
+  const H = el.inkCanvas.height;
+  ctx.clearRect(0, 0, W, H);
+  for (const stroke of strokesOn(state.page)) paintStroke(ctx, stroke, W, H);
+}
+
+function inkPoint(ev) {
+  const r = el.inkCanvas.getBoundingClientRect();
+  if (!r.width || !r.height) return [0, 0];
+  return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
+}
+
+function pushInkHistory() {
+  inkHistory.push({
+    page: state.page,
+    strokes: strokesOn(state.page).map((s) => ({ ...s, p: s.p.slice() })),
+  });
+  while (inkHistory.length > INK_HISTORY) inkHistory.shift();
+}
+
+/** How far a point is from a stroke, in page widths. */
+function distToStroke(stroke, x, y) {
+  const p = stroke.p;
+  let best = Infinity;
+  for (let i = 0; i < p.length - 2; i += 2) {
+    best = Math.min(best, distToSegment(x, y, p[i], p[i + 1], p[i + 2], p[i + 3]));
+    if (best <= ERASE_RADIUS) return best;
+  }
+  if (p.length === 2) best = Math.min(best, distToSegment(x, y, p[0], p[1], p[0], p[1]));
+  return best;
+}
+
+function distToSegment(x, y, ax, ay, bx, by) {
+  // y is normalised against the other edge, so everything is converted into
+  // page widths first — otherwise the eraser is an ellipse on a portrait page.
+  const k = inkAspect;
+  const px = x - ax;
+  const py = (y - ay) * k;
+  const vx = bx - ax;
+  const vy = (by - ay) * k;
+  const len = vx * vx + vy * vy;
+  const t = len ? Math.max(0, Math.min(1, (px * vx + py * vy) / len)) : 0;
+  const dx = px - t * vx;
+  const dy = py - t * vy;
+  return Math.sqrt(dx * dx + dy * dy);
+}
+
+/**
+ * Rub out whole strokes, not pixels.
+ *
+ * A half-erased pencil line is a mess you cannot undo; a line that is either
+ * there or gone is one you can. It also keeps the stored shape honest — what
+ * is saved is the strokes you made, not a bitmap of what is left of them.
+ */
+function eraseAt([x, y]) {
+  const here = strokesOn(state.page);
+  if (!here.length) return false;
+  const kept = here.filter((s) => distToStroke(s, x, y) > ERASE_RADIUS);
+  if (kept.length === here.length) return false;
+  marks.set(state.page, kept);
+  redrawInk();
+  return true;
+}
+
+function inkDown(ev) {
+  if (!inking || !state.doc) return;
+  if (ev.pointerType === "pen") penSeen = true;
+  if (penSeen && ev.pointerType === "touch") return; // a palm, not a pen
+  if (ev.pointerType === "mouse" && ev.button !== 0) return;
+  ev.preventDefault();
+  try {
+    el.inkCanvas.setPointerCapture(ev.pointerId);
+  } catch {
+    // Capture is a nicety; without it a stroke just ends at the page edge.
+  }
+
+  if (inkTool === "erase") {
+    pushInkHistory();
+    drawing = { erasing: true, changed: eraseAt(inkPoint(ev)) };
+    return;
+  }
+
+  pushInkHistory();
+  const [x, y] = inkPoint(ev);
+  const stroke = { c: inkColour, w: PEN_WIDTH, p: [x, y] };
+  strokesHere().push(stroke);
+  drawing = { stroke };
+  paintStroke(inkCtx(), stroke, el.inkCanvas.width, el.inkCanvas.height);
+}
+
+function inkMove(ev) {
+  if (!drawing) return;
+  ev.preventDefault();
+  // Every sample the browser took between frames, not just the last one — a
+  // fast line is the one that most needs the points in the middle of it.
+  const coalesced = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
+  const samples = coalesced.length ? coalesced : [ev];
+
+  if (drawing.erasing) {
+    for (const e of samples) if (eraseAt(inkPoint(e))) drawing.changed = true;
+    return;
+  }
+
+  const ctx = inkCtx();
+  const W = el.inkCanvas.width;
+  const H = el.inkCanvas.height;
+  const p = drawing.stroke.p;
+  ctx.strokeStyle = drawing.stroke.c;
+  ctx.lineWidth = Math.max(1, drawing.stroke.w * W);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const e of samples) {
+    const [x, y] = inkPoint(e);
+    // Only the new segment is drawn. Repainting the whole page on every move
+    // is what makes a pen feel like it is dragging something heavy.
+    ctx.beginPath();
+    ctx.moveTo(p[p.length - 2] * W, p[p.length - 1] * H);
+    ctx.lineTo(x * W, y * H);
+    ctx.stroke();
+    p.push(x, y);
+  }
+}
+
+function inkUp() {
+  if (!drawing) return;
+  const done = drawing;
+  drawing = null;
+  // Nothing happened, so nothing to undo either.
+  if (done.erasing && !done.changed) inkHistory.pop();
+  saveMarksSoon();
+}
+
+function undoInk() {
+  const back = inkHistory.pop();
+  if (!back) return;
+  marks.set(back.page, back.strokes);
+  // Undo lands on the page the mark was made on, even if a turn happened in
+  // between. Silently editing a page nobody is looking at is worse than moving.
+  if (back.page !== state.page) turnTo(back.page);
+  else redrawInk();
+  saveMarksSoon();
+}
+
+function clearInkPage() {
+  if (!strokesOn(state.page).length) return;
+  pushInkHistory();
+  marks.set(state.page, []);
+  redrawInk();
+  saveMarksSoon();
+}
+
+function saveMarksSoon() {
+  clearTimeout(inkSaveTimer);
+  inkSaveTimer = setTimeout(() => saveMarks().catch(() => {}), INK_SAVE_MS);
+}
+
+async function saveMarks() {
+  const id = state.scoreId;
+  if (!id) return;
+  const pages = {};
+  for (const [n, strokes] of marks) if (strokes.length) pages[n] = strokes;
+  try {
+    if (!Object.keys(pages).length) {
+      await dbDo("readwrite", (store) => store.delete(INK_OF(id)));
+    } else {
+      await dbDo("readwrite", (store) => store.put({ id, pages, at: Date.now() }, INK_OF(id)));
+    }
+  } catch (err) {
+    console.warn("could not save marks:", err.message);
+  }
+}
+
+async function loadMarks(id) {
+  marks = new Map();
+  inkHistory = [];
+  drawing = null;
+  try {
+    const rec = await dbDo("readonly", (store) => store.get(INK_OF(id)));
+    for (const [n, strokes] of Object.entries(rec?.pages ?? {})) {
+      if (Array.isArray(strokes)) marks.set(Number(n), strokes);
+    }
+  } catch {
+    // Marks are a nicety. A score that opens without them is still a score.
+  }
+}
+
+/**
+ * A score that is gone has no marks — nothing should outlive the PDF.
+ *
+ * It hands back what it deleted, because "remove" is offered back for eight
+ * seconds and an undo that returns the score without the writing on it is a
+ * quiet way to lose work.
+ */
+async function dropMarks(id) {
+  try {
+    const rec = await dbDo("readonly", (store) => store.get(INK_OF(id)));
+    await dbDo("readwrite", (store) => store.delete(INK_OF(id)));
+    return rec ?? null;
+  } catch {
+    // An orphaned marks record is a few kilobytes nobody will ever see.
+    return null;
+  }
+}
+
+/** Put back marks stashed by dropMarks. */
+async function restoreMarks(records) {
+  for (const rec of records ?? []) {
+    if (!rec?.id) continue;
+    try {
+      await dbDo("readwrite", (store) => store.put(rec, INK_OF(rec.id)));
+    } catch {
+      // Same as above: the score is back, which is the part that matters.
+    }
+  }
+}
+
+function setInking(on) {
+  const was = inking;
+  inking = on && !!state.doc;
+  document.body.classList.toggle("inking", inking);
+  if (el.inkBar) el.inkBar.hidden = !inking;
+  if (el.inkBtn) el.inkBtn.textContent = inking ? "Stop writing" : "Write on the score";
+  if (was && !inking) {
+    // Putting the pen down is a good moment to be certain it is all on disk,
+    // rather than trusting the half-second that may not have elapsed.
+    drawing = null;
+    clearTimeout(inkSaveTimer);
+    saveMarks().catch(() => {});
+  }
+  showInkTool();
+}
+
+function setInkTool(tool) {
+  inkTool = tool;
+  showInkTool();
+}
+
+function showInkTool() {
+  if (el.penBtn) {
+    el.penBtn.classList.toggle("is-on", inkTool === "pen");
+    el.penBtn.setAttribute("aria-pressed", String(inkTool === "pen"));
+  }
+  if (el.eraseBtn) {
+    el.eraseBtn.classList.toggle("is-on", inkTool === "erase");
+    el.eraseBtn.setAttribute("aria-pressed", String(inkTool === "erase"));
+  }
+  for (const b of document.querySelectorAll(".ink-swatch")) {
+    b.classList.toggle("is-on", b.dataset.ink === inkColour);
+  }
+}
 
 // ============================================================
 // Key
@@ -214,6 +545,10 @@ async function showPage(n) {
   el.scoreCanvas.style.width = `${entry.cssW}px`;
   el.scoreCanvas.style.height = `${entry.cssH}px`;
   el.scoreCanvas.getContext("2d", { alpha: false }).drawImage(entry.canvas, 0, 0);
+
+  // The marks belong to the page, so they arrive with it.
+  sizeInk(entry);
+  redrawInk();
 
   // The next page is what a turn will need; the previous one is what a mistaken
   // turn has to fall back to. Both are worth having ready.
@@ -576,8 +911,14 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   pageCache.clear();
   pending.clear();
 
+  // Before the first page is shown, so a turn never lands on the last score's
+  // marks — the strokes are the one thing here that must not outlive its PDF.
+  await loadMarks(id);
+  setInking(false);
+
   el.scoreEmpty.hidden = true;
   el.scoreCanvas.hidden = false;
+  if (el.inkCanvas) el.inkCanvas.hidden = false;
   el.nav.hidden = false;
   el.setupPanel.hidden = false;
 
@@ -1762,9 +2103,14 @@ function decide(direction, shaking) {
     peakHeld = 0;
   }
 
+  // Leaning over a chart to write on it is the same movement as a tilt, and a
+  // page that turns under the pen takes the stroke with it. Writing is done
+  // standing still with both hands anyway, so the hands-free turn waits; the
+  // arrows and the keyboard do not.
   if (
     !gestureLatched &&
     held &&
+    !inking &&
     frameNow - lastGestureAt > GESTURE_COOLDOWN_S * 1000
   ) {
     gestureHold = 0;
@@ -2382,11 +2728,13 @@ async function prune(keepSets = MAX_SETS, keepLoose = MAX_LOOSE) {
     for (const score of set.scores) {
       if (stillWanted.has(score.id)) continue;
       await dbDo("readwrite", (store) => store.delete(score.id));
+      await dropMarks(score.id);
     }
     await dbDo("readwrite", (store) => store.delete(setKey(set.setId)));
   }
   for (const rec of (await looseScores()).slice(keepLoose)) {
     await dbDo("readwrite", (store) => store.delete(rec.id));
+    await dropMarks(rec.id);
   }
 }
 
@@ -2418,10 +2766,12 @@ async function removeSet(setId) {
   if (!set) return;
   // Only the songs no other Sunday is holding on to.
   const elsewhere = new Set(sets.filter((s) => s.setId !== setId).flatMap((s) => s.order));
-  removed = { set, scores: set.scores };
+  removed = { set, scores: set.scores, marks: [] };
   for (const score of set.scores) {
     if (elsewhere.has(score.id)) continue;
     await dbDo("readwrite", (store) => store.delete(score.id));
+    const stashed = await dropMarks(score.id);
+    if (stashed) removed.marks.push(stashed);
   }
   await dbDo("readwrite", (store) => store.delete(setKey(setId)));
   armUndo();
@@ -2568,7 +2918,7 @@ async function removeStored(id) {
     const rec = await dbDo("readonly", (store) => store.get(id));
     if (!rec) return;
     await dbDo("readwrite", (store) => store.delete(id));
-    removed = { scores: [rec] };
+    removed = { scores: [rec], marks: [await dropMarks(id)].filter(Boolean) };
     armUndo();
     await renderRecent();
   } catch (err) {
@@ -2586,13 +2936,14 @@ function armUndo() {
 
 async function undoRemove() {
   if (!removed) return;
-  const { set, scores } = removed;
+  const { set, scores, marks: stashed } = removed;
   removed = null;
   clearTimeout(undoTimer);
   try {
     for (const rec of scores) {
       await dbDo("readwrite", (store) => store.put(rec, rec.id));
     }
+    await restoreMarks(stashed);
     // The set record has to come back too, or its songs return as loose ones.
     if (set) {
       const { scores: _members, ...record } = set;
@@ -2873,6 +3224,8 @@ function render() {
   // the only thing anyone is looking at.
   el.prevBtn.disabled = state.page <= 1;
   el.nextBtn.disabled = state.page >= state.pageCount;
+  if (el.inkBtn) el.inkBtn.hidden = !state.doc;
+  if (el.inkNote) el.inkNote.hidden = !state.doc;
   renderDiag();
 }
 
@@ -3950,6 +4303,35 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// --- Writing ---
+
+on("inkBtn", "click", () => setInking(!inking));
+on("inkDoneBtn", "click", () => setInking(false));
+on("penBtn", "click", () => setInkTool("pen"));
+on("eraseBtn", "click", () => setInkTool("erase"));
+on("undoInkBtn", "click", undoInk);
+on("clearInkBtn", "click", clearInkPage);
+
+for (const b of document.querySelectorAll(".ink-swatch")) {
+  // The swatch is its own colour, so the button cannot disagree with what it
+  // paints.
+  b.style.color = b.dataset.ink;
+  b.addEventListener("click", () => {
+    inkColour = b.dataset.ink;
+    // Picking a colour means you want to write with it, not rub out in it.
+    setInkTool("pen");
+  });
+}
+
+if (el.inkCanvas) {
+  el.inkCanvas.addEventListener("pointerdown", inkDown);
+  el.inkCanvas.addEventListener("pointermove", inkMove);
+  el.inkCanvas.addEventListener("pointerup", inkUp);
+  el.inkCanvas.addEventListener("pointercancel", inkUp);
+  // A stroke that leaves the page is finished, not abandoned half-saved.
+  el.inkCanvas.addEventListener("pointerleave", inkUp);
+}
+
 // Rasters are sized to the viewport, so a resize invalidates every one of them.
 let resizeTimer = null;
 window.addEventListener("resize", () => {
@@ -4041,4 +4423,25 @@ window.__autopage = {
   get threshold() { return asymThreshold(); },
   get calibration() { return calibration; },
   get scale() { return CALIBRATION_SCALE; },
+  // Writing. A pen on a headless canvas is arrangeable, so these are the parts
+  // a mouse cannot reach: what got stored, and what came back.
+  get inking() { return inking; },
+  setInking,
+  setInkTool,
+  get inkTool() { return inkTool; },
+  get marks() { return marks; },
+  get inkPageCount() { return strokesOn(state.page).length; },
+  undoInk,
+  clearInkPage,
+  saveMarks,
+  loadMarks,
+  readInkRecord: (id) => dbDo("readonly", (store) => store.get(INK_OF(id))),
+  get inkColour() { return inkColour; },
+  setInkColour(hex) { inkColour = hex; showInkTool(); },
+  // A pen cannot be faked through Playwright's mouse, so palm rejection is
+  // tested by telling the app a stylus has been seen and then using touch.
+  sawPen() { penSeen = true; },
+  get penSeen() { return penSeen; },
+  removeStored,
+  undoRemove,
 };

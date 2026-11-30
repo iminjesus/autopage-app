@@ -3,6 +3,7 @@ import { executablePath } from "./browser.mjs";
 import { simulate } from "./face-sim.mjs";
 const b = await chromium.launch({ executablePath });
 const p = await b.newPage();
+let bad = 0;
 const errs = [];
 p.on("pageerror", (e) => errs.push(e.message));
 await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
@@ -76,8 +77,13 @@ for (const [label, opts, want] of tiltCases) {
   await p.waitForTimeout(700);
   const r = await run(label, { gapL: open, gapR: open, frames: 60, mode: "tilt", ...opts });
   const how = want === 3 ? "forward" : want === 1 ? "back" : "no turn";
+  if (r.to !== want) bad++;
   console.log(`${r.to === want ? "ok  " : "FAIL"} ${label.padEnd(36)} ${r.from}->${r.to}  (want ${how})`);
 }
 await p.evaluate(() => window.__autopage.setMode("wink"));
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
+// This printed FAIL and exited 0, so it could only ever fail a person
+// reading the output and never a script running it.
+console.log(bad ? `${bad} FAILED` : "every path lands where it should");
+process.exit(bad || errs.length ? 1 : 0);

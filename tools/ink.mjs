@@ -1,0 +1,352 @@
+// Writing on the score.
+//
+// Two things make this feature either useful or a liability, and neither of
+// them is "can you draw a line".
+//
+// The first is that the marks have to be *where you put them*. They are stored
+// as fractions of the page, so the test that matters is: draw on the iPad, come
+// back on a phone, and the mark is still on the same note. A pixel offset that
+// only shows up on a different screen is exactly the kind of bug a player
+// discovers on a Sunday.
+//
+// The second is that the pen must not cost anything when it is away. A page
+// turn is this app's whole job; an overlay that adds a repaint to every turn
+// would have traded the thing it is for against a convenience.
+import { chromium } from "playwright-core";
+import { executablePath, CAMERA_ARGS } from "./browser.mjs";
+
+const plain = new URL("../fixtures/menuet-in-g.pdf", import.meta.url).pathname;
+
+const b = await chromium.launch({ executablePath, args: CAMERA_ARGS });
+const ctx = await b.newContext({ viewport: { width: 834, height: 1194 } });
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(e.message));
+p.on("console", (m) => {
+  if (m.type() === "error" && !m.text().includes("XNNPACK")) errs.push(m.text());
+});
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+const open = async (path) => {
+  await p.setInputFiles("#fileInput", path);
+  await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+  await p.waitForTimeout(400);
+};
+const panel = async () => {
+  if (await p.evaluate(() =>
+    document.getElementById("setupPanel").classList.contains("collapsed")
+  )) {
+    await p.click("#setupToggle");
+    await p.waitForTimeout(250);
+  }
+};
+
+/** Where the ink canvas is on screen, so a stroke can be aimed at the page. */
+const box = () => p.evaluate(() => {
+  const r = document.getElementById("inkCanvas").getBoundingClientRect();
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
+});
+
+/** Drag across the page in fractions of it, which is how the marks are stored. */
+const draw = async (points) => {
+  const r = await box();
+  const at = ([fx, fy]) => [r.x + fx * r.w, r.y + fy * r.h];
+  const [x0, y0] = at(points[0]);
+  await p.mouse.move(x0, y0);
+  await p.mouse.down();
+  for (const pt of points.slice(1)) {
+    const [x, y] = at(pt);
+    await p.mouse.move(x, y, { steps: 6 });
+  }
+  await p.mouse.up();
+  await p.waitForTimeout(60);
+};
+
+const strokes = () => p.evaluate(() => window.__autopage.inkPageCount);
+const stored = () => p.evaluate(async () => {
+  const rec = await window.__autopage.readInkRecord(window.__autopage.state.scoreId);
+  if (!rec) return null;
+  return Object.fromEntries(Object.entries(rec.pages).map(([n, s]) => [n, s.length]));
+});
+
+/** The painted pixels on the ink layer, so "it is on screen" is not taken on trust. */
+const painted = () => p.evaluate(() => {
+  const c = document.getElementById("inkCanvas");
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  let n = 0;
+  for (let i = 3; i < d.length; i += 4) if (d[i] > 30) n++;
+  return n;
+});
+
+/** The bounding box of what is painted, in fractions of the canvas. */
+const paintedBox = () => p.evaluate(() => {
+  const c = document.getElementById("inkCanvas");
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let i = 3, px = 0; i < d.length; i += 4, px++) {
+    if (d[i] <= 30) continue;
+    const x = px % c.width, y = (px - x) / c.width;
+    if (x < x0) x0 = x; if (x > x1) x1 = x;
+    if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return null;
+  return { x: x0 / c.width, y: y0 / c.height, w: (x1 - x0) / c.width, h: (y1 - y0) / c.height };
+});
+
+await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage && window.__autopage.state, { timeout: 20000 });
+
+// --- The quiet screen stays quiet ------------------------------------------
+//
+// Marking a chart up is a rehearsal job. The tools for it are not allowed to
+// be on the screen somebody performs from.
+await open(plain);
+check(await p.locator("#inkBar").isHidden(), "with a score open and no pen asked for, no toolbar");
+check(await p.evaluate(() => !document.body.classList.contains("inking")),
+  "and nothing on the page is listening for a pen");
+await panel();
+check(await p.locator("#inkBtn").isVisible(), "the pen is offered in Setup, where a rehearsal reaches for it");
+
+// --- The overlay is the page -----------------------------------------------
+//
+// This is here because getting it wrong is silent: a stroke still records at
+// the right fraction of a canvas that is in the wrong place, so every pixel
+// check still passes while the score sits half off the bottom of the screen.
+const boxes = await p.evaluate(() => {
+  const r = (id) => {
+    const b = document.getElementById(id).getBoundingClientRect();
+    return [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)];
+  };
+  return {
+    stack: r("pageStack"),
+    score: r("scoreCanvas"),
+    ink: r("inkCanvas"),
+    display: getComputedStyle(document.getElementById("pageStack")).display,
+    view: [window.innerWidth, window.innerHeight],
+  };
+});
+check(boxes.display === "grid", `the two canvases share one grid cell (${boxes.display})`);
+check(JSON.stringify(boxes.score) === JSON.stringify(boxes.ink),
+  `and so land on exactly the same box: ${JSON.stringify(boxes.score)} / ${JSON.stringify(boxes.ink)}`);
+check(boxes.score[1] >= 0 && boxes.score[1] + boxes.score[3] <= boxes.view[1] + 1,
+  `with the score still centred on the screen, not pushed off it: top ${boxes.score[1]}, bottom ${boxes.score[1] + boxes.score[3]} of ${boxes.view[1]}`);
+check(await p.evaluate(() =>
+  Number(getComputedStyle(document.getElementById("scoreCanvas")).opacity) === 1),
+  "and at full opacity when nothing is rendering");
+
+// --- Writing ---------------------------------------------------------------
+await p.click("#inkBtn");
+await p.waitForTimeout(150);
+check(await p.locator("#inkBar").isVisible(), "asking for it brings up pen, eraser, undo and clear");
+
+await draw([[0.3, 0.3], [0.6, 0.32], [0.65, 0.5]]);
+check((await strokes()) === 1, `a drag leaves one stroke (${await strokes()})`);
+const firstInk = await painted();
+check(firstInk > 200, `and it is actually on the screen (${firstInk} pixels)`);
+
+// A tap is a dot. Testers prod the screen once and conclude it is broken.
+await draw([[0.2, 0.7]]);
+check((await strokes()) === 2, "a tap leaves a dot, not nothing");
+
+// --- Marks belong to the page ----------------------------------------------
+await p.keyboard.press("ArrowRight");
+await p.waitForTimeout(400);
+check((await strokes()) === 0 && (await painted()) === 0,
+  "turning the page leaves the marks behind on it");
+await draw([[0.4, 0.2], [0.5, 0.6]]);
+check((await strokes()) === 1, "page two takes its own");
+
+await p.keyboard.press("ArrowLeft");
+await p.waitForTimeout(400);
+check((await strokes()) === 2 && (await painted()) > 200,
+  "and coming back brings page one's back, drawn");
+
+// --- And to the score ------------------------------------------------------
+await p.waitForTimeout(700); // the save is debounced
+const onDisk = await stored();
+check(JSON.stringify(onDisk) === JSON.stringify({ 1: 2, 2: 1 }),
+  `they are stored per page, apart from the PDF: ${JSON.stringify(onDisk)}`);
+
+const before = await paintedBox();
+await p.reload({ waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 30000 });
+await p.waitForTimeout(600);
+check((await strokes()) === 2, `a reload reopens the score with its marks (${await strokes()})`);
+const after = await paintedBox();
+const same = before && after &&
+  Math.abs(before.x - after.x) < 0.01 && Math.abs(before.y - after.y) < 0.01 &&
+  Math.abs(before.w - after.w) < 0.01 && Math.abs(before.h - after.h) < 0.01;
+check(same, `and in the same place: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+
+// --- The same note on a different screen -----------------------------------
+//
+// The whole reason the strokes are fractions and not pixels.
+await p.setViewportSize({ width: 390, height: 844 });
+await p.waitForTimeout(900);
+const onPhone = await paintedBox();
+const held = onPhone &&
+  Math.abs(onPhone.x - after.x) < 0.02 && Math.abs(onPhone.y - after.y) < 0.02 &&
+  Math.abs(onPhone.w - after.w) < 0.02;
+check(held, `on a phone-shaped screen the mark is on the same part of the page: ${JSON.stringify(onPhone)}`);
+await p.setViewportSize({ width: 834, height: 1194 });
+await p.waitForTimeout(900);
+
+// --- Taking it back --------------------------------------------------------
+await panel();
+await p.click("#inkBtn");
+await p.waitForTimeout(150);
+
+// Undo is this session's, not all of history. A mark made last week is part of
+// the score now, and the button that removes it is called clear.
+const reopened = await strokes();
+await p.click("#undoInkBtn");
+await p.waitForTimeout(150);
+check((await strokes()) === reopened,
+  `undo does not reach back past a reload (${reopened} still there)`);
+
+await draw([[0.3, 0.55], [0.55, 0.6]]);
+check((await strokes()) === reopened + 1, "a new mark");
+await p.click("#undoInkBtn");
+await p.waitForTimeout(150);
+check((await strokes()) === reopened, `undo removes it (${await strokes()})`);
+
+await p.click("#clearInkBtn");
+await p.waitForTimeout(150);
+check((await strokes()) === 0 && (await painted()) === 0, "clear empties the page");
+await p.click("#undoInkBtn");
+await p.waitForTimeout(150);
+check((await strokes()) === reopened, `and clear itself can be undone (${await strokes()})`);
+
+// --- The eraser ------------------------------------------------------------
+//
+// Whole strokes, not pixels: a half-rubbed-out line is a mess you cannot undo.
+await p.click("#penBtn");
+await draw([[0.25, 0.8], [0.75, 0.8]]);
+const beforeErase = await strokes();
+await p.click("#eraseBtn");
+await p.waitForTimeout(100);
+check(await p.evaluate(() => window.__autopage.inkTool === "erase"), "the eraser can be picked up");
+await draw([[0.5, 0.8]]);
+check((await strokes()) === beforeErase - 1,
+  `touching a line takes the whole line (${beforeErase} -> ${await strokes()})`);
+await draw([[0.05, 0.05]]);
+check((await strokes()) === beforeErase - 1, "and rubbing empty paper takes nothing");
+
+// Picking a colour is a decision to write, not to keep erasing in red.
+await p.click('.ink-swatch[data-ink="#1f6feb"]');
+await p.waitForTimeout(100);
+check(await p.evaluate(() => window.__autopage.inkTool === "pen" &&
+  window.__autopage.inkColour === "#1f6feb"), "choosing a colour puts the pen back in your hand");
+
+// --- A palm is not a pen ---------------------------------------------------
+//
+// An Apple Pencil user rests a hand on the stand. Once a stylus has been seen,
+// fingers stop drawing — and someone with no stylus is never affected.
+await p.click("#penBtn");
+const beforePalm = await strokes();
+await p.evaluate(() => window.__autopage.sawPen());
+const r = await box();
+await p.evaluate(({ x, y }) => {
+  const c = document.getElementById("inkCanvas");
+  const ev = (type, px, py) => c.dispatchEvent(new PointerEvent(type, {
+    pointerType: "touch", pointerId: 7, clientX: px, clientY: py, bubbles: true, cancelable: true,
+  }));
+  ev("pointerdown", x, y);
+  ev("pointermove", x + 60, y + 40);
+  ev("pointerup", x + 60, y + 40);
+}, { x: r.x + r.w * 0.4, y: r.y + r.h * 0.4 });
+await p.waitForTimeout(100);
+check((await strokes()) === beforePalm, "after a stylus has been used, a hand on the page draws nothing");
+
+await p.evaluate(({ x, y }) => {
+  const c = document.getElementById("inkCanvas");
+  const ev = (type, px, py) => c.dispatchEvent(new PointerEvent(type, {
+    pointerType: "pen", pointerId: 8, clientX: px, clientY: py, bubbles: true, cancelable: true,
+  }));
+  ev("pointerdown", x, y);
+  ev("pointermove", x + 60, y + 40);
+  ev("pointerup", x + 60, y + 40);
+}, { x: r.x + r.w * 0.4, y: r.y + r.h * 0.4 });
+await p.waitForTimeout(100);
+check((await strokes()) === beforePalm + 1, "the pen still writes");
+
+// --- The page does not move under the pen ----------------------------------
+//
+// Leaning over a chart to write on it is the same movement as the tilt that
+// turns a page. The hands-free turn waits; the arrows do not.
+const turnBy = (how) => p.evaluate((mode) => {
+  const a = window.__autopage;
+  a.setMode(mode);
+  const from = a.state.page;
+  // A held gesture, well past every gate, fed straight at the decision.
+  for (let i = 0; i < 40; i++) a.processFrame(null, null, 1e6 + i * 40);
+  return { from, to: a.state.page };
+}, how);
+
+check(await p.evaluate(() => window.__autopage.inking), "while writing");
+const duringInk = await turnBy("tilt");
+check(duringInk.from === duringInk.to,
+  `a gesture does not turn the page under the pen (${duringInk.from} -> ${duringInk.to})`);
+const overArrow = await p.evaluate(() => {
+  const n = document.getElementById("nextBtn").getBoundingClientRect();
+  const e = document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2);
+  return e ? e.id || e.className : "none";
+});
+check(overArrow === "nextBtn",
+  `the forward arrow is not hiding behind the Setup gear while writing (${overArrow} is on top)`);
+const pageBefore = await p.evaluate(() => window.__autopage.state.page);
+await p.click("#nextBtn");
+await p.waitForTimeout(350);
+check((await p.evaluate(() => window.__autopage.state.page)) === pageBefore + 1,
+  "but the arrow still turns it");
+
+await p.evaluate(() => window.__autopage.setInking(false));
+await p.waitForTimeout(150);
+check(await p.locator("#inkBar").isHidden(), "putting the pen down clears the screen again");
+
+// --- And the turn is still a blit ------------------------------------------
+const turnTime = async () => {
+  await p.evaluate(() => { window.__autopage.state.page = 1; });
+  await p.keyboard.press("ArrowRight");
+  await p.waitForTimeout(700); // let the neighbour pre-render settle
+  return p.evaluate(async () => {
+    const t0 = performance.now();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    return performance.now() - t0;
+  });
+};
+const marked = await turnTime();
+await p.evaluate(() => window.__autopage.clearInkPage());
+await p.waitForTimeout(200);
+const bare = await turnTime();
+console.log(`      turn: ${bare.toFixed(0)}ms clean, ${marked.toFixed(0)}ms with marks on the page`);
+check(marked < 120, `a turn onto a marked-up page is still a blit (${marked.toFixed(0)}ms)`);
+
+// --- Removing a score, and changing your mind ------------------------------
+//
+// "Remove" is offered back for eight seconds. An undo that returns the score
+// without the writing on it is a quiet way to lose work.
+await p.evaluate(() => window.__autopage.setInking(true));
+await draw([[0.3, 0.4], [0.7, 0.45]]);
+await p.waitForTimeout(700);
+const id = await p.evaluate(() => window.__autopage.state.scoreId);
+check(Boolean(await p.evaluate((s) => window.__autopage.readInkRecord(s), id)), "a marked score has a marks record");
+await p.evaluate(() => window.__autopage.setInking(false));
+
+await p.evaluate((s) => window.__autopage.removeStored(s), id);
+await p.waitForTimeout(300);
+check((await p.evaluate((s) => window.__autopage.readInkRecord(s), id)) === undefined ||
+  (await p.evaluate((s) => window.__autopage.readInkRecord(s), id)) === null,
+  "removing the score takes its marks with it");
+await p.evaluate(() => window.__autopage.undoRemove());
+await p.waitForTimeout(300);
+check(Boolean(await p.evaluate((s) => window.__autopage.readInkRecord(s), id)),
+  "and taking the removal back brings the writing back too");
+
+console.log("ERRORS:", errs.length ? errs : "none");
+await b.close();
+console.log(bad ? `${bad} FAILED` : "the marks are where you put them, and the pen costs nothing when it is away");
+process.exit(bad || errs.length ? 1 : 0);

@@ -26,7 +26,13 @@
   <main class="app">
     <!-- Score surface. The PDF page is drawn here; everything else floats over it. -->
     <div class="score" id="score">
-      <canvas id="scoreCanvas" class="score-canvas" hidden></canvas>
+      <!-- The ink sits in the same grid cell as the score, so it lines up with
+           the page by construction rather than by arithmetic that has to be
+           redone on every resize. -->
+      <div class="page-stack" id="pageStack">
+        <canvas id="scoreCanvas" class="score-canvas" hidden></canvas>
+        <canvas id="inkCanvas" class="ink-canvas" hidden></canvas>
+      </div>
       <!-- Opening a stored score is seconds of work on a tablet. Something has
            to be happening on screen for those seconds. -->
       <div class="loading" id="loading" hidden></div>
@@ -175,6 +181,16 @@
           <span>and thumbs down lowers it <em>— a semitone</em></span>
         </label>
 
+        <!-- Writing is a rehearsal job: you mark a chart up once and then play
+             from it for weeks. So the marks always show, and only the tools to
+             change them are behind this — the screen a player performs from
+             stays as empty as it was. -->
+        <button id="inkBtn" class="btn btn-secondary btn-block" hidden>Write on the score</button>
+        <p class="key-note" id="inkNote" hidden>
+          Marks are saved with this score, page by page. Page turns and the
+          camera keep working while you write.
+        </p>
+
         <button id="calibrateBtn" class="btn btn-secondary btn-block">Calibrate</button>
 
         <label class="field" id="holdField" hidden>
@@ -270,5 +286,20 @@
   <!-- For a few seconds after the key moves: the moment an accidental change
        needs taking back. What is permanent is the Key control in the panel. -->
   <div class="key-band" id="keyBand" hidden role="status"></div>
+
+  <!-- Only on screen while writing. Top-centre: the nav arrows own the bottom
+       corners and the Setup gear owns the bottom right. -->
+  <div class="ink-bar" id="inkBar" hidden>
+    <button type="button" id="penBtn" class="ink-tool is-on" aria-pressed="true" aria-label="Pen">✏️</button>
+    <button type="button" id="eraseBtn" class="ink-tool" aria-pressed="false" aria-label="Eraser">⌫</button>
+    <span class="ink-sep"></span>
+    <button type="button" class="ink-swatch is-on" data-ink="#d4303a" aria-label="Red"></button>
+    <button type="button" class="ink-swatch" data-ink="#1f6feb" aria-label="Blue"></button>
+    <button type="button" class="ink-swatch" data-ink="#111318" aria-label="Black"></button>
+    <span class="ink-sep"></span>
+    <button type="button" id="undoInkBtn" class="ink-tool" aria-label="Undo">↶</button>
+    <button type="button" id="clearInkBtn" class="ink-tool" aria-label="Clear this page">clear</button>
+    <button type="button" id="inkDoneBtn" class="ink-tool ink-done">done</button>
+  </div>
 </body>
 </html>

@@ -95,6 +95,108 @@ body {
   .loading::after { animation: none; width: 100%; opacity: 0.5; }
 }
 
+/* Score and ink share one grid cell, so they are the same box however the
+   window is resized. Nothing here measures anything. */
+.page-stack {
+  position: relative;
+  display: grid;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.page-stack > * {
+  grid-area: 1 / 1;
+}
+
+/* Transparent, and deaf until there is something to write with. */
+.ink-canvas {
+  pointer-events: none;
+  touch-action: none;
+}
+
+body.inking .ink-canvas {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+/* A pen needs the margins of the page, and the nav arrows are 15%-wide columns
+   down the whole of both of them. While writing they shrink to a pill halfway
+   down each edge — halfway, because the bottom corners are where the Setup
+   gear is and the top middle is where the pen's own toolbar is, and an arrow
+   hidden behind either of those is an arrow that cannot turn a page.
+   A page turn mid-annotation stays one tap. */
+body.inking .nav {
+  align-items: center;
+}
+
+body.inking .nav-btn {
+  width: 44px;
+  min-width: 44px;
+  height: 72px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+  font-size: 28px;
+}
+
+.ink-bar {
+  position: fixed;
+  z-index: 4;
+  top: max(env(safe-area-inset-top), 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 6px 8px;
+  border-radius: 999px;
+  background: rgba(18, 21, 28, 0.94);
+  box-shadow: var(--shadow);
+}
+
+.ink-tool {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.ink-tool.is-on {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.ink-done {
+  background: var(--accent, #2f6feb);
+  color: #fff;
+}
+
+.ink-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: currentColor;
+  cursor: pointer;
+}
+
+.ink-swatch.is-on {
+  border-color: #fff;
+}
+
+.ink-sep {
+  width: 1px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* While a page is being rasterized. Qualified, or every score is dimmed. */
 .score.busy .score-canvas {
   opacity: 0.4;
   transition: opacity 0.15s ease;
