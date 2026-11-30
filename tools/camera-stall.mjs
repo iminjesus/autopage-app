@@ -63,11 +63,22 @@ check((await running()).ready >= 2, "frames are arriving again");
 //
 // What another app taking the camera does. The element cannot be resumed;
 // the stream has to be asked for again.
+// Tagged first, so "it recovered" cannot be satisfied by the dead stream it
+// was already holding.
 await p.evaluate(() => {
   const v = document.getElementById("camPreview");
+  v.srcObject.__dead = true;
   v.srcObject.getTracks().forEach((t) => t.stop());
 });
 await p.waitForTimeout(400);
+
+// The failure this guards against is the quiet one: a revoked camera leaves
+// the element unpaused at readyState 4 with its clock still running, so the
+// stall watchdog sees nothing wrong and the gesture reads one frozen frame for
+// ever. Before this was checked, a minute of that ran 1893 face detections.
+check(await p.evaluate(() => document.getElementById("camPreview").currentTime > 0
+  && !document.getElementById("camPreview").paused),
+  "a revoked camera leaves the element looking perfectly healthy");
 
 await p.waitForFunction(() => {
   const v = document.getElementById("camPreview");
@@ -76,6 +87,9 @@ await p.waitForFunction(() => {
 }, null, { timeout: 20000 })
   .then(() => check(true, "a camera taken away is asked for again"))
   .catch(() => check(false, "a camera taken away is asked for again"));
+
+check(await p.evaluate(() => document.getElementById("camPreview").srcObject?.__dead !== true),
+  "and what it is playing is a new stream, not the one that ended");
 
 await p.waitForTimeout(600);
 check(!(await toast()), `and once it is back, nothing is left on screen about it: "${await toast()}"`);

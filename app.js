@@ -1837,6 +1837,11 @@ function updateHeadPose(landmarks) {
  * gesture dead with no sign of it anywhere. The score sits there and tilting
  * your head does nothing, which is indistinguishable from the gesture being
  * broken.
+ *
+ * There are two ways the picture stops and they look nothing alike. The
+ * element can be paused, which freezes its clock; or the track can be taken
+ * away, which freezes the picture and leaves the clock running. Both are
+ * checked, because checking only the first one caught only the first one.
  */
 const CAMERA_STALL_MS = 2500;
 let faceFrames = 0; // only so the cost of anything else can be measured
@@ -1890,6 +1895,23 @@ function onGestureFrame() {
   // hands over its last frame for ever, so asking readiness finds nothing
   // wrong while the gesture quietly reads one frozen face thirty times a
   // second. Its own clock is the thing that stops.
+  // But the clock is only half of it, and the other half is the half that
+  // happens on a stand. When another app *takes* the camera — a call, a video
+  // meeting, the camera app — the track ends, and the element does not care:
+  // it stays unpaused at readyState 4 with its own clock still running and its
+  // last frame on offer for ever. Measured: a minute after the camera was
+  // revoked, 1893 frames of face detection had run on one frozen picture, no
+  // stall had been detected and nothing had tried to get the camera back. The
+  // score just sits there and tilting your head does nothing.
+  //
+  // An ended track also cannot recover on its own, so there is nothing to wait
+  // 2.5 seconds for.
+  const track = camStream?.getVideoTracks?.()[0];
+  if (!track || track.readyState === "ended") {
+    reviveCamera();
+    return;
+  }
+
   if (video.currentTime !== lastSeenTime) {
     lastSeenTime = video.currentTime;
     lastAdvanceAt = now;
