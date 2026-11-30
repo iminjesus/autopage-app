@@ -129,14 +129,21 @@ body.inking .nav {
   align-items: center;
 }
 
+/* Dark on purpose. Everywhere else these arrows are a pale ghost over a dark
+   first screen; here they sit on white paper, and a white arrow on a white
+   page is not an arrow. */
 body.inking .nav-btn {
   width: 44px;
   min-width: 44px;
   height: 72px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text);
+  background: rgba(18, 21, 28, 0.55);
+  color: #fff;
   font-size: 28px;
+}
+
+body.inking .nav-btn:disabled {
+  opacity: 0.25;
 }
 
 .ink-bar {
@@ -151,8 +158,32 @@ body.inking .nav-btn {
   max-width: calc(100% - 24px);
   padding: 6px 8px;
   border-radius: 999px;
-  background: rgba(18, 21, 28, 0.94);
+  /* It covers the top of the page, which on the first page is the title. Let
+     some of it through rather than punching a hole in the music. */
+  background: rgba(18, 21, 28, 0.82);
+  backdrop-filter: blur(8px);
   box-shadow: var(--shadow);
+}
+
+/* On a phone the row ran past the edge and the last swatch was simply cut off
+   — a colour you cannot see is a colour you do not have. */
+@media (max-width: 460px) {
+  .ink-bar {
+    gap: 4px;
+    padding: 5px 6px;
+  }
+
+  .ink-tool {
+    min-width: 34px;
+    height: 36px;
+    padding: 0 7px;
+    font-size: 14px;
+  }
+
+  .ink-swatch {
+    width: 22px;
+    height: 22px;
+  }
 }
 
 .ink-tool {
@@ -176,11 +207,14 @@ body.inking .nav-btn {
   color: #fff;
 }
 
+/* Every swatch keeps a light ring, because the toolbar is nearly black and so
+   is the black pen: without it that swatch is a colour you cannot see you
+   have. The ring goes solid white on the one in use. */
 .ink-swatch {
   width: 26px;
   height: 26px;
   padding: 0;
-  border: 2px solid transparent;
+  border: 2px solid rgba(255, 255, 255, 0.4);
   border-radius: 50%;
   background: currentColor;
   cursor: pointer;
@@ -188,6 +222,7 @@ body.inking .nav-btn {
 
 .ink-swatch.is-on {
   border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
 }
 
 .ink-sep {

@@ -325,6 +325,59 @@ const bare = await turnTime();
 console.log(`      turn: ${bare.toFixed(0)}ms clean, ${marked.toFixed(0)}ms with marks on the page`);
 check(marked < 120, `a turn onto a marked-up page is still a blit (${marked.toFixed(0)}ms)`);
 
+// --- The toolbar fits the screen it is on ----------------------------------
+//
+// It ran off the edge of a phone and the last swatch was simply cut off. A
+// colour you cannot see is a colour you do not have, and nothing else in the
+// app would have noticed.
+for (const w of [360, 390, 834]) {
+  await p.setViewportSize({ width: w, height: 800 });
+  await p.evaluate(() => window.__autopage.setInking(true));
+  await p.waitForTimeout(250);
+  const fit = await p.evaluate(() => {
+    const bar = document.getElementById("inkBar");
+    const r = bar.getBoundingClientRect();
+    const out = [...bar.children].filter((k) => {
+      const q = k.getBoundingClientRect();
+      return q.left < r.left - 0.5 || q.right > r.right + 0.5;
+    });
+    return {
+      onScreen: r.left >= 0 && r.right <= window.innerWidth,
+      clipped: out.map((k) => k.id || k.className),
+    };
+  });
+  check(fit.onScreen && !fit.clipped.length,
+    `at ${w}px every tool is on the screen${fit.clipped.length ? ` (cut off: ${fit.clipped})` : ""}`);
+}
+await p.setViewportSize({ width: 834, height: 1194 });
+await p.waitForTimeout(600);
+
+// Every colour has to be visible against the toolbar it sits on — the black
+// pen on a near-black bar was there, selectable, and completely invisible.
+const swatches = await p.evaluate(() => {
+  const bar = getComputedStyle(document.getElementById("inkBar")).backgroundColor;
+  return [...document.querySelectorAll(".ink-swatch")].map((s) => {
+    const cs = getComputedStyle(s);
+    const n = (v) => (v.match(/\d+/g) || []).slice(0, 3).map(Number);
+    const [br, bg, bb] = n(bar);
+    const [sr, sg, sb] = n(cs.backgroundColor);
+    const near = Math.abs(br - sr) + Math.abs(bg - sg) + Math.abs(bb - sb) < 60;
+    const ringed = cs.borderTopColor !== "rgba(0, 0, 0, 0)" && parseFloat(cs.borderTopWidth) > 0;
+    return { ink: s.dataset.ink, tellable: !near || ringed };
+  });
+});
+check(swatches.every((s) => s.tellable),
+  `each colour can be told apart from the bar it is on (${swatches.map((s) => s.ink).join(" ")})`);
+
+// The arrows sit on white paper while writing, so they cannot be white.
+const arrow = await p.evaluate(() => {
+  const s = getComputedStyle(document.getElementById("nextBtn"));
+  return { bg: s.backgroundColor, fg: s.color };
+});
+const dark = /rgba?\((\d+), (\d+), (\d+)/.exec(arrow.bg);
+check(Boolean(dark) && Number(dark[1]) + Number(dark[2]) + Number(dark[3]) < 200,
+  `and the page arrows are dark enough to see on a white score (${arrow.bg})`);
+
 // --- Removing a score, and changing your mind ------------------------------
 //
 // "Remove" is offered back for eight seconds. An undo that returns the score
