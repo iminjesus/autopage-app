@@ -399,6 +399,66 @@ await p.waitForTimeout(300);
 check(Boolean(await p.evaluate((s) => window.__autopage.readInkRecord(s), id)),
   "and taking the removal back brings the writing back too");
 
+// --- A phone, with nothing but fingers -------------------------------------
+//
+// Palm rejection switches touch off once a stylus has been used, which is
+// right on an iPad and would be a catastrophe on a phone, where a finger is
+// the only thing anyone has. Everything above drew with a mouse, so this is
+// the case that was never actually exercised: a touchscreen that has never
+// seen a pen.
+{
+  const phone = await b.newContext({
+    viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true,
+  });
+  const q = await phone.newPage();
+  const boom = [];
+  q.on("pageerror", (e) => boom.push(e.message));
+  await q.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await q.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
+  await q.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
+  await q.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+  await q.waitForTimeout(500);
+  await q.evaluate(() => window.__autopage.setInking(true));
+  await q.waitForTimeout(250);
+
+  check(await q.evaluate(() => window.__autopage.penSeen) === false,
+    "a phone has seen no stylus");
+
+  const r = await q.evaluate(() => {
+    const z = document.getElementById("inkCanvas").getBoundingClientRect();
+    return { x: z.left, y: z.top, w: z.width, h: z.height };
+  });
+  const at = (fx, fy) => ({ x: Math.round(r.x + fx * r.w), y: Math.round(r.y + fy * r.h) });
+  await q.evaluate(({ a, m, z }) => {
+    const c = document.getElementById("inkCanvas");
+    const ev = (type, pt) => c.dispatchEvent(new PointerEvent(type, {
+      pointerType: "touch", pointerId: 3, isPrimary: true,
+      clientX: pt.x, clientY: pt.y, bubbles: true, cancelable: true,
+    }));
+    ev("pointerdown", a); ev("pointermove", m); ev("pointermove", z); ev("pointerup", z);
+  }, { a: at(0.2, 0.3), m: at(0.5, 0.36), z: at(0.78, 0.31) });
+  await q.waitForTimeout(200);
+
+  const drew = await q.evaluate(() => window.__autopage.inkPageCount);
+  const painted = await q.evaluate(() => {
+    const c = document.getElementById("inkCanvas");
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] > 30) n++;
+    return n;
+  });
+  check(drew === 1 && painted > 200,
+    `so a finger writes on it (${drew} stroke, ${painted} pixels)`);
+
+  // Without this the drag scrolls and pinches the page instead of drawing.
+  check(await q.evaluate(() =>
+    getComputedStyle(document.getElementById("inkCanvas")).touchAction) === "none",
+    "and the page does not scroll out from under the finger");
+
+  check(boom.length === 0, `nothing thrown on the phone${boom.length ? `: ${boom[0]}` : ""}`);
+  await phone.close();
+}
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "the marks are where you put them, and the pen costs nothing when it is away");
