@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-01d why-refused";
+const BUILD = "2026-12-01e save-here";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -533,8 +533,34 @@ async function driveUpload(bytes, name, parentId, token) {
   return res.json();
 }
 
-/** Hand the file to the device instead, for a score that did not come from Drive. */
-function downloadBytes(bytes, name) {
+/**
+ * Hand the finished file to the device.
+ *
+ * Two routes, because which one works depends on where this is running.
+ * Added to the home screen on an iPad there is no browser chrome and no
+ * downloads list, and an anchor with a download attribute can end up opening
+ * the file rather than saving it. The share sheet is the route that offers
+ * Save to Files, and it is also how a copy reaches somebody else without
+ * going near Drive.
+ *
+ * It may refuse: the sheet has to open while the browser still counts the tap
+ * as live, and burning the ink into the PDF is an await that goes well past
+ * that on Safari. So it is attempted and the anchor catches the refusal —
+ * the same shape as the sign-in window elsewhere in here.
+ */
+async function handOver(bytes, name) {
+  const file = new File([bytes], name, { type: "application/pdf" });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: name });
+      return "shared";
+    } catch (err) {
+      // Cancelling is an answer, not a failure, and must not then shove a
+      // download at somebody who has just said no.
+      if (err?.name === "AbortError") return "cancelled";
+    }
+  }
+
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
   const a = document.createElement("a");
   a.href = url;
@@ -543,12 +569,10 @@ function downloadBytes(bytes, name) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return "downloaded";
 }
 
 const anyMarks = () => [...marks.values()].some((s) => s.length);
-
-let cameFrom = null; // the Drive folder this score came out of
-let cameFromFor = null; // which score that answer was about
 
 /**
  * Offer the copy only when there is something in it.
@@ -563,27 +587,24 @@ function showSaveMarked() {
   btn.hidden = !worth;
   if (!worth) return;
 
-  if (cameFromFor !== state.scoreId) {
-    cameFromFor = state.scoreId;
-    cameFrom = null;
-    dbDo("readonly", (store) => store.get(state.scoreId))
-      .then((rec) => {
-        if (cameFromFor !== state.scoreId) return; // a different score by now
-        cameFrom = rec?.from?.parent ?? null;
-        btn.textContent = saveMarkedLabel();
-      })
-      .catch(() => {});
-  }
   btn.textContent = saveMarkedLabel();
 }
 
-const saveMarkedLabel = () =>
-  cameFrom ? "Save a marked copy to Drive" : "Save a marked copy";
+const saveMarkedLabel = () => "Save a marked copy";
 
+/**
+ * Write the markings into a copy and hand it to the device.
+ *
+ * Drive is deliberately not in this path yet. Putting a copy back in a shared
+ * folder needs two separate things to line up — the app being granted that
+ * folder, and the person signed in being allowed to add to it, which on a
+ * folder shared read-only they are not — and neither is settled by code
+ * alone. The upload, the folder picker and the refusal handling are all
+ * still here and still tested; nothing calls them until that is worked out.
+ */
 async function saveMarked() {
   if (!state.doc) return;
   const button = el.saveMarkedBtn;
-  const label = button?.textContent;
   if (button) {
     button.disabled = true;
     button.textContent = "Saving…";
@@ -591,59 +612,16 @@ async function saveMarked() {
   try {
     setProgress("Writing the markings in…");
     const copy = await markedCopy();
-
-    if (!copy.from?.parent) {
-      // No Drive folder to go back to, so it goes to the device. Better than
-      // a button that is there and does nothing for a score opened off the
-      // iPad.
-      downloadBytes(copy.bytes, copy.name);
-      setProgress(`Saved ${copy.name}`);
-      return;
-    }
-
-    setProgress("Connecting to Google…");
-    await googleReady();
-    const token = await driveSignIn();
-
-    setProgress(`Uploading ${copy.name}…`);
-    const remembered_ = remembered(DRIVE_SAVE_KEY);
-    let why = null;
-    try {
-      await driveUpload(copy.bytes, copy.name, remembered_ || copy.from.parent, token);
-      setProgress(`Saved ${copy.name} beside the original`);
-      return;
-    } catch (err) {
-      why = whyRefused(err);
-      if (!why) throw err;
-    }
-
-    // Drive will not let the app write there, which it will not say until it
-    // is asked. Either the app was never given that folder, or the person
-    // signed in cannot add things to it — and those need different words.
-    setProgress(
-      why === "readonly"
-        ? "You can only view that folder — choose one you can add to…"
-        : "Choose where to keep marked copies…"
-    );
-    const folder = await pickSaveFolder(token);
-    if (!folder) {
-      downloadBytes(copy.bytes, copy.name);
-      setProgress(
-        why === "readonly"
-          ? `Saved ${copy.name} to this device — ask whoever shared that folder for edit access`
-          : `Saved ${copy.name} to this device instead`
-      );
-      return;
-    }
-    setProgress(`Uploading ${copy.name}…`);
-    await driveUpload(copy.bytes, copy.name, folder, token);
-    setProgress(`Saved ${copy.name} to the folder you chose`);
+    const how = await handOver(copy.bytes, copy.name);
+    if (how === "cancelled") setProgress("");
+    else setProgress(`${how === "shared" ? "Sent" : "Saved"} ${copy.name}`);
   } catch (err) {
-    driveProblem(err.message);
+    setProgress(`Could not save the copy: ${err.message}`, "problem");
+    console.warn("marked copy failed:", err);
   } finally {
     if (button) {
       button.disabled = false;
-      button.textContent = label ?? saveMarkedLabel();
+      button.textContent = saveMarkedLabel();
     }
   }
 }
@@ -4839,10 +4817,11 @@ window.__autopage = {
   undoRemove,
   markedCopy,
   saveMarked,
+  // Still exercised by the suite, still not on any path the app takes.
   driveUpload,
   noAccess,
   whyRefused,
+  handOver,
   lookForNewVersion,
   readScoreBytes: async (id) => (await dbDo("readonly", (store) => store.get(id)))?.bytes,
-  get cameFrom() { return cameFrom; },
 };

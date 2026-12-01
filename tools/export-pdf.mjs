@@ -263,6 +263,74 @@ check(JSON.stringify(meta.parents) === JSON.stringify(["FOLDER123"]),
 check(meta.mimeType === "application/pdf", "as a PDF");
 check((sent?.parts ?? []).some((x) => x.name === "file" && x.size === 3), "with the bytes attached");
 
+// --- Saving goes to the device, and nowhere else ---------------------------
+//
+// Drive is out of this path for now, and "out" has to mean no request to
+// Google at all — not a sign-in window appearing on a stand mid-rehearsal
+// because something was left wired up.
+await open(plain);
+await p.evaluate(() => window.__autopage.setInking(true));
+await draw([[0.25, 0.3], [0.6, 0.34]]);
+await p.evaluate(() => window.__autopage.setInking(false));
+
+const saved = await p.evaluate(async () => {
+  const realFetch = window.fetch;
+  const google = [];
+  window.fetch = async (url, opts) => {
+    const href = String(url);
+    if (/googleapis\.com|accounts\.google\.com/.test(href)) google.push(href);
+    return realFetch(url, opts);
+  };
+
+  // The share sheet is what an iPad offers; stand in for it so the test can
+  // see what would have been handed over.
+  const shared = [];
+  const canShare = navigator.canShare;
+  const share = navigator.share;
+  navigator.canShare = () => true;
+  navigator.share = async (data) => {
+    shared.push({ name: data.files?.[0]?.name, type: data.files?.[0]?.type, size: data.files?.[0]?.size });
+  };
+
+  try {
+    await window.__autopage.saveMarked();
+  } finally {
+    window.fetch = realFetch;
+    navigator.canShare = canShare;
+    navigator.share = share;
+  }
+  return { google, shared, said: document.getElementById("driveToast")?.textContent ?? "" };
+});
+
+check(saved.google.length === 0,
+  `saving asks Google for nothing${saved.google.length ? `: ${saved.google[0]}` : ""}`);
+check(saved.shared.length === 1 && saved.shared[0].name === "menuet-in-g (marked).pdf",
+  `and hands over the copy: ${JSON.stringify(saved.shared)}`);
+check(saved.shared[0]?.type === "application/pdf" && saved.shared[0]?.size > 1000,
+  `as a real PDF (${saved.shared[0]?.size} bytes)`);
+check(/Sent|Saved/.test(saved.said), `and says so: "${saved.said}"`);
+
+// Cancelling the share sheet is an answer, not a failure to work around.
+const cancelled = await p.evaluate(async () => {
+  const canShare = navigator.canShare;
+  const share = navigator.share;
+  let downloaded = false;
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { downloaded = true; };
+  navigator.canShare = () => true;
+  navigator.share = async () => { throw Object.assign(new Error("no"), { name: "AbortError" }); };
+  try {
+    const how = await window.__autopage.handOver(new Uint8Array([1, 2, 3]), "x.pdf");
+    return { how, downloaded };
+  } finally {
+    navigator.canShare = canShare;
+    navigator.share = share;
+    HTMLAnchorElement.prototype.click = click;
+  }
+});
+check(cancelled.how === "cancelled" && !cancelled.downloaded,
+  `cancelling the share sheet does not then force a download (${JSON.stringify(cancelled)})`);
+
 // --- When Drive will not have it -------------------------------------------
 //
 // drive.file is per-file access. Knowing the id of the folder a song came out
