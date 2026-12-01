@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v54";
+const CACHE = "autopage-v55";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -30,12 +30,58 @@ const ASSETS = [
   "./vendor/pdf.worker.js",
 ];
 
+/**
+ * Fill the new cache from the network, not from the browser's HTTP cache.
+ *
+ * cache.addAll() fetches with the default cache mode, so on a host that sends
+ * a max-age — GitHub Pages sends ten minutes — a brand new worker faithfully
+ * fills its brand new cache with the copies the browser already had. The
+ * version number changes, the old cache is swept away, and the app on the
+ * device is still the old one. Pressing Check for update did exactly nothing
+ * and said it had updated.
+ *
+ * `cache: "reload"` is the same trick respond() uses below, applied where the
+ * snapshot is actually taken: go to the network, and refresh the HTTP cache on
+ * the way past.
+ *
+ * All or nothing, like addAll was: a half-filled cache is a mixed version of
+ * the app, and a failed install leaves the working old worker in charge, which
+ * is the better of the two.
+ */
+async function fillCache() {
+  // Everything is fetched before anything is stored, so the cache goes from
+  // one whole release to the next and is never a mixture of the two.
+  const fresh = await Promise.all(
+    ASSETS.map(async (url) => {
+      const res = await fetch(new Request(url, { cache: "reload" }));
+      if (!res.ok) throw new Error(`${url} -> ${res.status}`);
+      return [url, res];
+    })
+  );
+  const c = await caches.open(CACHE);
+  await Promise.all(fresh.map(([url, res]) => c.put(url, res)));
+}
+
 self.addEventListener("install", (e) => {
+  e.waitUntil(fillCache().then(() => self.skipWaiting()));
+});
+
+/**
+ * Refetch the shell because the page asked, not because the browser noticed.
+ *
+ * Whether an update check spots a changed sw.js on any given press is the
+ * browser's own business and it will not be hurried. Relying on it left Check
+ * for update truthfully reporting that there was nothing new while the new
+ * release sat on the server. This does not ask the browser's opinion: it goes
+ * and gets the files.
+ */
+self.addEventListener("message", (e) => {
+  if (e.data !== "refresh") return;
   e.waitUntil(
-    caches
-      .open(CACHE)
-      .then((c) => c.addAll(ASSETS))
-      .then(() => self.skipWaiting())
+    fillCache().then(
+      () => e.source?.postMessage("refreshed"),
+      (err) => e.source?.postMessage(`refresh-failed: ${err.message}`)
+    )
   );
 });
 
@@ -84,7 +130,37 @@ const NETWORK_GRACE_MS = 2500;
 const DEAD_FOR_MS = 10000;
 let deadUntil = 0;
 
+// The app shell is a snapshot, and a snapshot is all-or-nothing.
+//
+// Every file used to be resolved on its own — network first, cache if the
+// network was slow — so one page load could take index.html from one release
+// and app.js from the next. That is not a slightly older app, it is an app
+// that does not exist: a new script against a page without the elements it
+// expects, or a new page laid out by the previous stylesheet, which put the
+// score off the bottom of the screen and read, to the person holding it, as
+// the page turns having stopped working.
+//
+// Install has already fetched one coherent release past the HTTP cache, so
+// the shell is served from that cache and nothing else. New versions arrive
+// the way they are supposed to — a new worker, a new cache, one reload — not
+// by racing file by file.
+const SHELL = new Set(ASSETS.map((u) => new URL(u, self.location.href).href));
+
+function isShell(request) {
+  if (request.mode === "navigate") return true;
+  return SHELL.has(new URL(request.url).href);
+}
+
 async function respond(request) {
+  if (isShell(request)) {
+    const hit =
+      (await caches.match(request)) ??
+      (request.mode === "navigate" ? await caches.match("./index.html") : null);
+    // Only if this release never cached it: then there is nothing coherent to
+    // be had and the network is the best answer available.
+    return hit ?? fetch(request);
+  }
+
   const cached = await caches.match(request);
 
   // The model's files are 13MB and their paths never change within a release.

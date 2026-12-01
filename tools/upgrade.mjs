@@ -1,0 +1,310 @@
+// Does a new version actually reach a device that already has the old one?
+//
+// update-button.mjs only ever changed the BUILD string, so every file it
+// served before and after was otherwise identical. That is not an upgrade, it
+// is the same app twice, and it cannot see the two faults that between them
+// left a working device on a stale app with no way to say so:
+//
+//   - install filled the new cache with cache.addAll(), which fetches through
+//     the browser's HTTP cache. GitHub Pages sends ten minutes, so a brand new
+//     cache was filled with the copies already on the device: new version
+//     number, old application.
+//   - Check for update called update() and reloaded immediately, which tears
+//     down the install it has just started. Sometimes it landed, sometimes the
+//     press did nothing, and sometimes the button sat disabled on "Checking…"
+//     for ever because update() never came back.
+//
+// So this serves one commit, lets the worker install, opens a score — then
+// swaps the directory underneath and presses the button a player would press.
+import { chromium } from "playwright-core";
+import { executablePath, CAMERA_ARGS } from "./browser.mjs";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, normalize } from "node:path";
+
+const NEW = new URL("..", import.meta.url).pathname;
+const OLD = process.argv[2] ?? "/tmp/claude-0/old/";
+const OLD_BUILD = "2026-11-25";
+// Read from the tree rather than written down here, so bumping the build does
+// not quietly turn this test into one that asserts nothing.
+const NEW_BUILD = (/const BUILD = "(\S+)/.exec(
+  await readFile(new URL("../app.js", import.meta.url), "utf-8")
+) ?? [])[1];
+if (!NEW_BUILD || NEW_BUILD.startsWith(OLD_BUILD)) {
+  console.log(`FAIL cannot tell the two versions apart (new build ${NEW_BUILD})`);
+  process.exit(1);
+}
+
+// GitHub Pages sends ten minutes. A few seconds, waited out, puts the device
+// in the state a player's actually is: last visit yesterday, nothing fresh.
+const MAX_AGE = 3;
+
+let root = OLD;
+let patchBuild = null; // serve app.js with this build string, to publish again
+
+const TYPES = {
+  ".html": "text/html", ".js": "text/javascript", ".css": "text/css",
+  ".json": "application/json", ".pdf": "application/pdf", ".png": "image/png",
+  ".svg": "image/svg+xml", ".wasm": "application/wasm", ".task": "application/octet-stream",
+};
+const server = createServer(async (req, res) => {
+  const path = join(root, normalize(decodeURI(req.url.split("?")[0])));
+  try {
+    let body = await readFile(path.endsWith("/") ? join(path, "index.html") : path);
+    // A release changes the app and the worker's cache name together, which is
+    // what makes a new worker install and take a fresh snapshot.
+    if (patchBuild && path.endsWith("app.js")) {
+      body = Buffer.from(
+        body.toString().replace(/const BUILD = "[^"]*";/, `const BUILD = "${patchBuild}";`)
+      );
+    }
+    if (patchBuild && path.endsWith("sw.js")) {
+      body = Buffer.from(
+        body.toString().replace(/const CACHE = "[^"]*";/, `const CACHE = "autopage-${patchBuild.split(" ")[0]}";`)
+      );
+    }
+    res.writeHead(200, {
+      "content-type": TYPES[extname(path)] ?? "application/octet-stream",
+      "cache-control": `max-age=${MAX_AGE}`,
+      etag: `"${root === OLD ? "old" : "new"}-${patchBuild ?? "base"}-${Buffer.byteLength(body)}"`,
+    });
+    res.end(body);
+  } catch {
+    res.writeHead(404).end("not found");
+  }
+});
+await new Promise((r) => server.listen(8133, r));
+
+const b = await chromium.launch({ executablePath, args: CAMERA_ARGS });
+const ctx = await b.newContext({ viewport: { width: 834, height: 1194 }, hasTouch: true, isMobile: true });
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(`pageerror: ${e.message}`));
+p.on("console", (m) => {
+  if (m.type() === "error" && !m.text().includes("XNNPACK")) errs.push(m.text().slice(0, 160));
+});
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+const build = () => p.evaluate(() => {
+  const d = document.getElementById("diag")?.textContent ?? "";
+  return (/build (\S+)/.exec(d) ?? [])[1] ?? "?";
+});
+const openScore = async () => {
+  await p.setInputFiles("#fileInput", `${NEW}fixtures/menuet-in-g.pdf`);
+  await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 30000 });
+  await p.waitForTimeout(500);
+};
+const openPanel = async () => {
+  // A page mid-navigation makes every one of these throw; that is not a result.
+  try {
+    if (await p.evaluate(() =>
+      document.getElementById("setupPanel")?.classList.contains("collapsed")
+    )) {
+      await p.click("#setupToggle", { timeout: 8000 });
+      await p.waitForTimeout(300);
+    }
+  } catch {
+    await p.waitForTimeout(500);
+  }
+};
+const settle = async () => {
+  await p.waitForFunction(() => window.__autopage?.state, { timeout: 30000 }).catch(() => {});
+  await p.waitForTimeout(1200);
+  return build();
+};
+/** What force-quitting and reopening does. */
+const restart = async () => {
+  await p.goto("http://localhost:8133/index.html", { waitUntil: "domcontentloaded" });
+  return settle();
+};
+/**
+ * Press the button, and say so if it wedges.
+ *
+ * The already-deployed version can leave it disabled on "Checking…" for ever,
+ * because its update() never comes back and the reload after it never runs.
+ * That is the fault being fixed and it cannot be fixed from here, so phase one
+ * tolerates it the way a player has to — by restarting the app.
+ */
+/**
+ * Press the button and wait for the app to come back.
+ *
+ * "Wedged" means the button is still disabled and saying "Checking…" long
+ * after any legitimate wait — the state the deployed version gets stuck in,
+ * where update() never returns and the reload after it never runs.
+ */
+const press = async () => {
+  await openPanel();
+  const was = await build();
+  try {
+    await p.click("#reloadBtn", { timeout: 8000 });
+  } catch {
+    return { build: was, wedged: true };
+  }
+  // Wait for the app to come back as something different, or for long enough
+  // that nothing is going to. Keying on the button alone is no good: it comes
+  // back enabled on a page that simply reloaded into the same version.
+  for (let i = 0; i < 60; i++) {
+    await p.waitForTimeout(500);
+    const seen = await p.evaluate(() => {
+      const btn = document.getElementById("reloadBtn");
+      const d = document.getElementById("diag")?.textContent ?? "";
+      return { b: (/build (\S+)/.exec(d) ?? [])[1] ?? "?", busy: Boolean(btn && btn.disabled) };
+    }).catch(() => null);
+    if (seen && seen.b !== "?" && seen.b !== was && !seen.busy) {
+      return { build: seen.b, wedged: false };
+    }
+  }
+  const stuck = await p.evaluate(() => {
+    const btn = document.getElementById("reloadBtn");
+    return Boolean(btn && btn.disabled);
+  }).catch(() => false);
+  return { build: await build(), wedged: stuck };
+};
+
+/** Is the running page one coherent release? */
+const coherent = () => p.evaluate(() => ({
+  missing: window.__autopage?.missingEls ?? ["no app"],
+  indexIsNew: Boolean(document.getElementById("inkCanvas")),
+  cssIsNew: (() => {
+    const s = document.getElementById("pageStack");
+    return Boolean(s) && getComputedStyle(s).display === "grid";
+  })(),
+}));
+
+/** Turn a page the way a player does, and say whether the screen followed. */
+const turns = async () => {
+  const from = await p.evaluate(() => window.__autopage.state.page);
+  await p.keyboard.press("ArrowRight");
+  await p.waitForTimeout(700);
+  const to = await p.evaluate(() => window.__autopage.state.page);
+  const drawn = await p.evaluate(() => {
+    const c = document.getElementById("scoreCanvas");
+    if (!c || c.hidden || !c.width) return 0;
+    const d = c.getContext("2d").getImageData(0, 0, c.width, Math.min(c.height, 400)).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 100) n++;
+    return n;
+  });
+  return { from, to, drawn };
+};
+/** The score has to be on the screen, not pushed off the bottom of it. */
+const onScreen = () => p.evaluate(() => {
+  const c = document.getElementById("scoreCanvas");
+  if (!c) return { ok: false, why: "no canvas" };
+  const r = c.getBoundingClientRect();
+  return {
+    ok: r.top >= -1 && r.bottom <= window.innerHeight + 1 && r.height > 100,
+    why: `top ${Math.round(r.top)}, bottom ${Math.round(r.bottom)} of ${window.innerHeight}`,
+  };
+});
+
+// --- The device already has the old version --------------------------------
+await p.goto("http://localhost:8133/index.html", { waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state, { timeout: 30000 });
+await p.evaluate(() => navigator.serviceWorker.ready);
+await openScore();
+check((await build()).startsWith(OLD_BUILD), `starts on the old build (${await build()})`);
+const before = await turns();
+check(before.to === before.from + 1 && before.drawn > 500,
+  `and turns pages on it (${before.from} -> ${before.to})`);
+
+// --- A new version is published --------------------------------------------
+root = NEW;
+await p.waitForTimeout((MAX_AGE + 1) * 1000);
+
+// The worker already on the device resolves each file on its own, so the
+// first load after a deploy can be a mixture — a new script on the old page.
+// Nothing shipped now can change that worker; what matters is that the device
+// converges, and how many restarts it takes to get there, because that is the
+// thing to be able to tell a player.
+const tries = [];
+let state = null;
+for (let i = 0; i < 4; i++) {
+  const b = await restart();
+  state = await coherent();
+  tries.push(`${b}${state.missing.length ? "(mixed)" : "(whole)"}`);
+  if (!state.missing.length && state.indexIsNew && state.cssIsNew) break;
+}
+console.log(`      restarts: ${tries.join(" -> ")}`);
+check(tries.length <= 2,
+  `a restart or two is enough to converge (${tries.length}: ${tries.join(" -> ")})`);
+const landed = await build();
+check(landed === NEW_BUILD, `and it lands on the new build (${landed}, wanted ${NEW_BUILD})`);
+
+// --- And what arrives is one version, not a mixture ------------------------
+//
+// Every file must come from the same release. A new index.html laid out by an
+// old stylesheet puts the score off the bottom of the screen, which reads as
+// "page turning stopped working" to the person holding it.
+state = await coherent();
+check(state.missing.length === 0,
+  `the page has every element the script expects${state.missing.length ? `: ${state.missing.join(", ")}` : ""}`);
+check(state.indexIsNew, "index.html is the new one");
+check(state.cssIsNew, "and so is the stylesheet");
+
+const cached = await p.evaluate(async () => {
+  const out = {};
+  for (const k of await caches.keys()) {
+    if (!k.startsWith("autopage-v")) continue;
+    const c = await caches.open(k);
+    const app = await c.match("./app.js");
+    const idx = await c.match("./index.html");
+    out[k] = {
+      app: app ? (/const BUILD = "([^"]*)"/.exec(await app.text()) ?? [])[1] : null,
+      indexIsNew: idx ? (await idx.text()).includes("inkCanvas") : null,
+    };
+  }
+  return out;
+});
+const snapshots = Object.values(cached);
+check(snapshots.every((s) => s.indexIsNew && !s.app.startsWith(OLD_BUILD)),
+  `and every cache holds the new release, whole: ${JSON.stringify(cached)}`);
+
+// --- The thing the app is for ----------------------------------------------
+await openScore();
+const fit = await onScreen();
+check(fit.ok, `the score is on the screen after the update (${fit.why})`);
+const after = await turns();
+check(after.to === after.from + 1 && after.drawn > 500,
+  `and page turning works (${after.from} -> ${after.to}, ${after.drawn} px of ink)`);
+
+// --- Now updating has to be reliable, not lucky ----------------------------
+//
+// The device is on the fixed version, so one press has to be enough — every
+// time, not most times.
+for (const tag of ["2026-12-01a check", "2026-12-01b check"]) {
+  patchBuild = tag;
+  // Comfortably past the server's freshness window. A player presses this
+  // days apart, not seconds, and hammering it is not what is being tested.
+  await p.waitForTimeout((MAX_AGE + 5) * 1000);
+  const want = tag.split(" ")[0];
+
+  // One press, because the page now tells the worker to go and fetch rather
+  // than waiting for the browser to notice a new sw.js. Anything more than
+  // one press means that has stopped working and the button is back to being
+  // a matter of luck.
+  const seen = [];
+  let got = await press();
+  seen.push(`${got.build}${got.wedged ? "(wedged)" : ""}`);
+  check(!got.wedged, `the button comes back after a press (${seen[0]})`);
+  for (let i = 0; i < 2 && got.build !== want; i++) {
+    got = await press();
+    seen.push(`${got.build}${got.wedged ? "(wedged)" : ""}`);
+    check(!got.wedged, `and after another (${seen[seen.length - 1]})`);
+  }
+  check(got.build === want && seen.length === 1,
+    `one press of Check for update reaches ${want} (${seen.join(" -> ")})`);
+  check(await p.evaluate(() => {
+    const btn = document.getElementById("reloadBtn");
+    return !btn || (!btn.disabled && btn.textContent.includes("Check"));
+  }), "and the button is ready to be pressed again, not stuck on Checking…");
+}
+
+
+console.log("ERRORS:", errs.length ? errs : "none");
+await b.close();
+server.close();
+console.log(bad ? `${bad} FAILED` : "a device on the old version gets the new one, whole, and can do it again");
+process.exit(bad || errs.length ? 1 : 0);

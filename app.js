@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-11-30a ink";
+const BUILD = "2026-12-01a update-fix";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -4264,20 +4264,82 @@ function collapseSetup(collapsed) {
  * script itself, which the browser re-checks on its own schedule rather than on
  * demand, so that is asked for explicitly first.
  */
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 on("reloadBtn", "click", async () => {
   el.reloadBtn.disabled = true;
   el.reloadBtn.textContent = "Checking…";
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
-    await reg?.update();
-    // update() resolves once the check has been made, not once a new worker is
-    // ready. Reloading in between leaves the old one still in charge and the
-    // press looking like it did nothing — so wait for the new one to finish
-    // installing, with a bound, because there may not be one.
-    if (reg?.installing) await workerReady(reg.installing, 8000);
+    if (reg) {
+      // Whoever takes over, we want to be reloading into *them*.
+      const tookOver = new Promise((resolve) => {
+        navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
+      });
+
+      // Ask the worker to go and refetch the shell. This is the part that
+      // does not depend on the browser having decided there is a new sw.js
+      // worth installing, which is a judgement it makes on its own schedule
+      // and which left this button reporting "nothing new" for a release
+      // that was already published.
+      const worker = navigator.serviceWorker.controller;
+      if (worker) {
+        el.reloadBtn.textContent = "Updating…";
+        await new Promise((resolve) => {
+          const heard = (ev) => {
+            if (typeof ev.data !== "string" || !ev.data.startsWith("refresh")) return;
+            navigator.serviceWorker.removeEventListener("message", heard);
+            resolve();
+          };
+          navigator.serviceWorker.addEventListener("message", heard);
+          worker.postMessage("refresh");
+          setTimeout(resolve, 20000);
+        });
+      }
+
+      // Pull the worker script past the browser's HTTP cache before asking.
+      // A registration made by an older version of this app may still be set
+      // to consult that cache, and GitHub Pages sends ten minutes, so the
+      // check reads a stale sw.js, finds it unchanged, and reports that there
+      // is nothing new. Fetching it first is what makes the answer true.
+      await fetch("./sw.js", { cache: "reload" }).catch(() => {});
+
+      // Bounded, because it does not always come back. Left unbounded this is
+      // how the button ends up disabled and saying "Checking…" for ever, with
+      // no update and no way to ask for one again short of quitting the app.
+      await Promise.race([reg.update(), pause(15000)]);
+
+      // update() resolves when the check is done, and a worker that is only
+      // just beginning to install may not have appeared on the registration
+      // yet. Reloading in that gap tears the install down, leaves the old
+      // worker serving the old cache, and makes the button look like it does
+      // nothing — which is exactly what it did: pressing it left a device on
+      // the previous version with no sign anything had happened.
+      let pending = reg.installing ?? reg.waiting;
+      for (let i = 0; !pending && i < 20; i++) {
+        await pause(100);
+        pending = reg.installing ?? reg.waiting;
+      }
+
+      if (pending) {
+        el.reloadBtn.textContent = "Updating…";
+        await workerReady(pending, 20000);
+        // It calls skipWaiting, so it should claim the page within moments.
+        // Reload once it has, or give up waiting and reload anyway.
+        await Promise.race([tookOver, pause(3000)]);
+      }
+    }
   } catch (err) {
     console.warn("could not refresh the worker:", err.message);
   }
+  // Long after every legitimate path has finished, in case the reload never
+  // takes: the button has to be pressable again rather than sitting there
+  // disabled for ever. Not sooner, or it announces itself ready while a
+  // reload is still on its way.
+  setTimeout(() => {
+    el.reloadBtn.disabled = false;
+    el.reloadBtn.textContent = "Check for update";
+  }, 25000);
   location.reload();
 });
 
@@ -4366,7 +4428,16 @@ window.addEventListener("resize", () => {
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    // updateViaCache "none" so the worker script is never answered out of the
+    // browser's HTTP cache. GitHub Pages sends ten minutes, and the default
+    // let an update check read a ten-minute-old sw.js, find it unchanged, and
+    // report that there was nothing new — which is what made Check for update
+    // sit on an old version and say it had checked.
+    //
+    // Calling register() again with a different value updates the existing
+    // registration, so devices already carrying the old setting are fixed by
+    // loading the app once.
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
   });
 }
 
