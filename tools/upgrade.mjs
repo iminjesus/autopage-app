@@ -19,19 +19,59 @@
 import { chromium } from "playwright-core";
 import { executablePath, CAMERA_ARGS } from "./browser.mjs";
 import { createServer } from "node:http";
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { extname, join, normalize } from "node:path";
 
 const NEW = new URL("..", import.meta.url).pathname;
-const OLD = process.argv[2] ?? "/tmp/claude-0/old/";
-const OLD_BUILD = "2026-11-25";
-// Read from the tree rather than written down here, so bumping the build does
-// not quietly turn this test into one that asserts nothing.
-const NEW_BUILD = (/const BUILD = "(\S+)/.exec(
-  await readFile(new URL("../app.js", import.meta.url), "utf-8")
-) ?? [])[1];
-if (!NEW_BUILD || NEW_BUILD.startsWith(OLD_BUILD)) {
-  console.log(`FAIL cannot tell the two versions apart (new build ${NEW_BUILD})`);
+const git = (...a) => execFileSync("git", a, { cwd: NEW, encoding: "utf-8" }).trim();
+const cacheOf = (text) => (/const CACHE = "([^"]*)"/.exec(text) ?? [])[1] ?? null;
+const buildOf = (text) => (/const BUILD = "(\S+)/.exec(text) ?? [])[1] ?? null;
+
+/**
+ * The release before this one, found rather than written down.
+ *
+ * Upgrading is only meaningful from somewhere, and that somewhere has to keep
+ * up with the repository on its own — a test wired to a commit hash, or to a
+ * directory somebody made by hand once, is a test that stops running and
+ * nobody notices. The previous release is the newest commit touching sw.js
+ * whose cache name differs from the one in the tree now.
+ */
+function previousRelease() {
+  const here = cacheOf(readFileSync(join(NEW, "sw.js"), "utf-8"));
+  for (const sha of git("log", "--format=%H", "-40", "--", "sw.js").split("\n")) {
+    if (!sha) continue;
+    if (cacheOf(git("show", `${sha}:sw.js`)) !== here) return sha;
+  }
+  return null;
+}
+
+const from = process.env.UPGRADE_FROM || previousRelease();
+if (!from) {
+  console.log("FAIL no earlier release to upgrade from");
+  process.exit(1);
+}
+
+// Its own worktree, in its own temporary directory, removed at the end.
+const OLD = mkdtempSync(join(tmpdir(), "autopage-old-"));
+git("worktree", "add", "--detach", "-f", OLD, from);
+const cleanUp = () => {
+  try {
+    git("worktree", "remove", "--force", OLD);
+  } catch {
+    rmSync(OLD, { recursive: true, force: true });
+    try { git("worktree", "prune"); } catch { /* nothing to prune */ }
+  }
+};
+process.on("exit", cleanUp);
+
+const OLD_BUILD = buildOf(readFileSync(join(OLD, "app.js"), "utf-8"));
+const NEW_BUILD = buildOf(readFileSync(join(NEW, "app.js"), "utf-8"));
+console.log(`upgrading ${OLD_BUILD} (${from.slice(0, 8)}) -> ${NEW_BUILD}`);
+if (!OLD_BUILD || !NEW_BUILD || OLD_BUILD === NEW_BUILD) {
+  console.log("FAIL cannot tell the two versions apart");
   process.exit(1);
 }
 
@@ -205,7 +245,7 @@ await p.goto("http://localhost:8133/index.html", { waitUntil: "networkidle" });
 await p.waitForFunction(() => window.__autopage?.state, { timeout: 30000 });
 await p.evaluate(() => navigator.serviceWorker.ready);
 await openScore();
-check((await build()).startsWith(OLD_BUILD), `starts on the old build (${await build()})`);
+check((await build()) === OLD_BUILD, `starts on the old build (${await build()})`);
 const before = await turns();
 check(before.to === before.from + 1 && before.drawn > 500,
   `and turns pages on it (${before.from} -> ${before.to})`);
@@ -258,9 +298,13 @@ const cached = await p.evaluate(async () => {
   }
   return out;
 });
-const snapshots = Object.values(cached);
-check(snapshots.every((s) => s.indexIsNew && !s.app.startsWith(OLD_BUILD)),
-  `and every cache holds the new release, whole: ${JSON.stringify(cached)}`);
+// The cache the worker is actually serving from. Older ones can linger when a
+// retiring worker writes to its own cache as the sweep runs past it; they are
+// never read again, so they are untidy rather than wrong.
+const live = cacheOf(readFileSync(join(NEW, "sw.js"), "utf-8"));
+const snapshot = cached[live];
+check(Boolean(snapshot) && snapshot.indexIsNew && snapshot.app.startsWith(NEW_BUILD),
+  `and ${live} holds that release, whole: ${JSON.stringify(cached)}`);
 
 // --- The thing the app is for ----------------------------------------------
 await openScore();

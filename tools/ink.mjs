@@ -415,7 +415,7 @@ check(Boolean(await p.evaluate((s) => window.__autopage.readInkRecord(s), id)),
   q.on("pageerror", (e) => boom.push(e.message));
   await q.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
   await q.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
-  await q.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
+  await q.setInputFiles("#fileInput", plain);
   await q.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
   await q.waitForTimeout(500);
   await q.evaluate(() => window.__autopage.setInking(true));
