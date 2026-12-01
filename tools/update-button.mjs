@@ -25,6 +25,16 @@ const server = createServer(async (req, res) => {
   const path = join(ROOT, normalize(decodeURI(req.url.split("?")[0])));
   try {
     let body = await readFile(path.endsWith("/") ? join(path, "index.html") : path);
+    // A release moves the worker's cache name too. It has to: the shell is
+    // served from one cached snapshot, so a new worker is what delivers a new
+    // version, and a new worker is what a changed sw.js makes. Patching only
+    // the build string describes a deploy that cannot reach anybody — which
+    // tools/release.mjs now refuses to let out of the door.
+    if (patchBuild && path.endsWith("sw.js")) {
+      body = Buffer.from(
+        body.toString().replace(/const CACHE = "[^"]*";/, `const CACHE = "autopage-${patchBuild.replace(/\W+/g, "-")}";`)
+      );
+    }
     if (patchBuild && path.endsWith("app.js")) {
       body = Buffer.from(
         body.toString().replace(/const BUILD = "[^"]*";/, `const BUILD = "${patchBuild}";`)

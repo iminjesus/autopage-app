@@ -41,7 +41,7 @@ export function findChords(textContent) {
  * rectangle where the chord was. The commonest colour around the edge is the
  * paper, because most of the edge is paper even when part of it is not.
  */
-function backgroundAround(ctx, x, y, w, h) {
+export function backgroundAround(ctx, x, y, w, h) {
   const m = 3;
   const sx = Math.max(0, Math.round(x - m));
   const sy = Math.max(0, Math.round(y - m));

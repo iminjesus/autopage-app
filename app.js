@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-01a update-fix";
+const BUILD = "2026-12-01b marked-copy";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -70,7 +70,7 @@ const state = {
 const el = {};
 for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
-  "pageStack", "inkCanvas", "inkBtn", "inkNote", "inkBar",
+  "pageStack", "inkCanvas", "inkBtn", "inkNote", "inkBar", "saveMarkedBtn",
   "penBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "nav", "prevBtn", "nextBtn",
   "setupPanel", "setupToggle", "diag", "allowBtn", "swapFileInput",
@@ -358,6 +358,7 @@ function clearInkPage() {
 }
 
 function saveMarksSoon() {
+  showSaveMarked();
   clearTimeout(inkSaveTimer);
   inkSaveTimer = setTimeout(() => saveMarks().catch(() => {}), INK_SAVE_MS);
 }
@@ -418,6 +419,140 @@ async function restoreMarks(records) {
       await dbDo("readwrite", (store) => store.put(rec, INK_OF(rec.id)));
     } catch {
       // Same as above: the score is back, which is the part that matters.
+    }
+  }
+}
+
+/**
+ * The open score with its markings written in, as an ordinary PDF.
+ *
+ * Everything the screen shows and nothing it does not: the handwriting, and
+ * the moved chord symbols if the key has been changed. The stored file is not
+ * touched and the strokes stay editable — this is a copy to hand to somebody,
+ * not a conversion.
+ */
+async function markedCopy() {
+  const rec = await dbDo("readonly", (store) => store.get(state.scoreId));
+  const bytes = rec?.bytes;
+  if (!bytes) throw new Error("that score is not stored, so there is nothing to copy");
+
+  // Loaded here rather than at the top: it carries a PDF writer, and most
+  // launches never export anything. The service worker has it cached, so this
+  // works with no network.
+  const { burnIntoPdf, markedName } = await import("./export-pdf.js");
+
+  const { bytes: out, report } = await burnIntoPdf(bytes, {
+    pdfDoc: state.doc,
+    marks,
+    transposeBy,
+    flats: spelling(firstChord, transposeBy),
+  });
+  return { bytes: out, name: markedName(state.name), from: rec.from ?? null, report };
+}
+
+/** Put a new file in a folder on Drive. Never over anything already there. */
+async function driveUpload(bytes, name, parentId, token) {
+  const meta = { name, mimeType: "application/pdf" };
+  if (parentId) meta.parents = [parentId];
+
+  const body = new FormData();
+  body.append(
+    "metadata",
+    new Blob([JSON.stringify(meta)], { type: "application/json" })
+  );
+  body.append("file", new Blob([bytes], { type: "application/pdf" }));
+
+  const res = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name",
+    { method: "POST", headers: { Authorization: `Bearer ${token}` }, body }
+  );
+  if (!res.ok) {
+    const why = await res.text().catch(() => "");
+    throw new Error(`Drive would not take it (${res.status})${why ? `: ${why.slice(0, 120)}` : ""}`);
+  }
+  return res.json();
+}
+
+/** Hand the file to the device instead, for a score that did not come from Drive. */
+function downloadBytes(bytes, name) {
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const anyMarks = () => [...marks.values()].some((s) => s.length);
+
+let cameFrom = null; // the Drive folder this score came out of
+let cameFromFor = null; // which score that answer was about
+
+/**
+ * Offer the copy only when there is something in it.
+ *
+ * A button that exports an unmarked score is a button that makes a duplicate
+ * of a file for no reason, and the panel has enough in it already.
+ */
+function showSaveMarked() {
+  const btn = el.saveMarkedBtn;
+  if (!btn) return;
+  const worth = Boolean(state.doc) && (anyMarks() || transposeBy !== 0);
+  btn.hidden = !worth;
+  if (!worth) return;
+
+  if (cameFromFor !== state.scoreId) {
+    cameFromFor = state.scoreId;
+    cameFrom = null;
+    dbDo("readonly", (store) => store.get(state.scoreId))
+      .then((rec) => {
+        if (cameFromFor !== state.scoreId) return; // a different score by now
+        cameFrom = rec?.from?.parent ?? null;
+        btn.textContent = saveMarkedLabel();
+      })
+      .catch(() => {});
+  }
+  btn.textContent = saveMarkedLabel();
+}
+
+const saveMarkedLabel = () =>
+  cameFrom ? "Save a marked copy to Drive" : "Save a marked copy";
+
+async function saveMarked() {
+  if (!state.doc) return;
+  const button = el.saveMarkedBtn;
+  const label = button?.textContent;
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Saving…";
+  }
+  try {
+    setProgress("Writing the markings in…");
+    const copy = await markedCopy();
+
+    if (!copy.from?.parent) {
+      // No Drive folder to go back to, so it goes to the device. Better than
+      // a button that is there and does nothing for a score opened off the
+      // iPad.
+      downloadBytes(copy.bytes, copy.name);
+      setProgress(`Saved ${copy.name}`);
+      return;
+    }
+
+    setProgress("Connecting to Google…");
+    await googleReady();
+    const token = await driveSignIn();
+    setProgress(`Uploading ${copy.name}…`);
+    await driveUpload(copy.bytes, copy.name, copy.from.parent, token);
+    setProgress(`Saved ${copy.name} beside the original`);
+  } catch (err) {
+    driveProblem(err.message);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = label ?? saveMarkedLabel();
     }
   }
 }
@@ -857,6 +992,7 @@ let bandTimer = null;
  * says the key and says in words that only the chords moved.
  */
 function showKey() {
+  showSaveMarked(); // a transposed chart is worth exporting even unmarked
   if (!el.keyRow) return;
   const has = Boolean(firstChord);
   el.keyRow.hidden = !has;
@@ -2670,12 +2806,21 @@ async function looseScores() {
  * all ordinary — the app opens the file it was handed either way, so none of
  * them is allowed to surface as an error.
  */
-async function rememberScore(id, bytes, name, page, { pointAt = true } = {}) {
+async function rememberScore(id, bytes, name, page, { pointAt = true, from = null } = {}) {
   try {
     const existing = await dbDo("readonly", (store) => store.get(id));
     await dbDo("readwrite", (store) =>
       store.put(
-        { id, bytes, name, page: existing?.page ?? page, thumb: existing?.thumb, at: Date.now() },
+        {
+          id, bytes, name,
+          page: existing?.page ?? page,
+          thumb: existing?.thumb,
+          // Where it came from, so a marked copy can go back beside it. Kept
+          // from the first time it was seen: opening the same file off the
+          // iPad later should not lose the folder it lives in on Drive.
+          from: from ?? existing?.from ?? null,
+          at: Date.now(),
+        },
         id
       )
     );
@@ -3248,6 +3393,7 @@ function render() {
   el.nextBtn.disabled = state.page >= state.pageCount;
   if (el.inkBtn) el.inkBtn.hidden = !state.doc;
   if (el.inkNote) el.inkNote.hidden = !state.doc;
+  showSaveMarked();
   renderDiag();
 }
 
@@ -3311,7 +3457,10 @@ async function adoptSet(items, setName, { defer = false } = {}) {
       const bytes = await item.bytes();
       const id = await scoreId(bytes);
       // Only the first one becomes "the score to reopen"; the rest are stored.
-      await rememberScore(id, bytes, item.name, 1, { pointAt: ids.length === 0 });
+      await rememberScore(id, bytes, item.name, 1, {
+        pointAt: ids.length === 0,
+        from: item.from ?? null,
+      });
       ids.push({ id, bytes, name: item.name });
     }
     setProgress("");
@@ -3742,6 +3891,7 @@ async function openFromDrive({ addTo = null, openAt = null, soFar = [], browse =
       unique.map((song) => ({
         name: song.name,
         bytes: () => driveDownload(song.id, token),
+        from: { drive: song.id, parent: from ?? null },
       })),
       named,
       { defer: true }
@@ -4269,6 +4419,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 on("reloadBtn", "click", async () => {
   el.reloadBtn.disabled = true;
   el.reloadBtn.textContent = "Checking…";
+  updating = true;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
@@ -4277,31 +4428,18 @@ on("reloadBtn", "click", async () => {
         navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
       });
 
-      // Ask the worker to go and refetch the shell. This is the part that
-      // does not depend on the browser having decided there is a new sw.js
-      // worth installing, which is a judgement it makes on its own schedule
-      // and which left this button reporting "nothing new" for a release
-      // that was already published.
-      const worker = navigator.serviceWorker.controller;
-      if (worker) {
-        el.reloadBtn.textContent = "Updating…";
-        await new Promise((resolve) => {
-          const heard = (ev) => {
-            if (typeof ev.data !== "string" || !ev.data.startsWith("refresh")) return;
-            navigator.serviceWorker.removeEventListener("message", heard);
-            resolve();
-          };
-          navigator.serviceWorker.addEventListener("message", heard);
-          worker.postMessage("refresh");
-          setTimeout(resolve, 20000);
-        });
-      }
-
       // Pull the worker script past the browser's HTTP cache before asking.
       // A registration made by an older version of this app may still be set
       // to consult that cache, and GitHub Pages sends ten minutes, so the
       // check reads a stale sw.js, finds it unchanged, and reports that there
-      // is nothing new. Fetching it first is what makes the answer true.
+      // is nothing new. Fetching it first is what makes the answer true, and
+      // it is the whole reason update() can be relied on here.
+      //
+      // Refilling the running worker's cache instead was tried and is worse:
+      // the files change but the worker does not, so the cache ends up
+      // labelled with one release and holding another, and every later fix
+      // to the worker itself never takes effect.
+      el.reloadBtn.textContent = "Updating…";
       await fetch("./sw.js", { cache: "reload" }).catch(() => {});
 
       // Bounded, because it does not always come back. Left unbounded this is
@@ -4315,8 +4453,14 @@ on("reloadBtn", "click", async () => {
       // worker serving the old cache, and makes the button look like it does
       // nothing — which is exactly what it did: pressing it left a device on
       // the previous version with no sign anything had happened.
+      // Eight seconds, not two. The check has to reach the server, compare a
+      // script and begin an install, and on a slow connection that is simply
+      // slower than two seconds — at which point the button gave up, reloaded
+      // into the old worker, and the install it had started finished behind a
+      // page that would never run it. Measured: waiting long enough is the
+      // whole difference between the press working and doing nothing.
       let pending = reg.installing ?? reg.waiting;
-      for (let i = 0; !pending && i < 20; i++) {
+      for (let i = 0; !pending && i < 80; i++) {
         await pause(100);
         pending = reg.installing ?? reg.waiting;
       }
@@ -4331,6 +4475,8 @@ on("reloadBtn", "click", async () => {
     }
   } catch (err) {
     console.warn("could not refresh the worker:", err.message);
+  } finally {
+    updating = false;
   }
   // Long after every legitimate path has finished, in case the reload never
   // takes: the button has to be pressable again rather than sitting there
@@ -4389,6 +4535,7 @@ document.addEventListener("keydown", (e) => {
 
 // --- Writing ---
 
+on("saveMarkedBtn", "click", saveMarked);
 on("inkBtn", "click", () => setInking(!inking));
 on("inkDoneBtn", "click", () => setInking(false));
 on("penBtn", "click", () => setInkTool("pen"));
@@ -4426,6 +4573,66 @@ window.addEventListener("resize", () => {
   }, 150);
 });
 
+/**
+ * Look for a new release, quietly, a little after the app has opened.
+ *
+ * The shell is served from one cached snapshot so that a launch is never half
+ * of one version and half of another. The price of that is that a new release
+ * only arrives when a new worker installs — and left to itself the browser
+ * did not install one: four relaunches in a row still ran the old app, which
+ * is worse than the mixed versions it replaced, because most people will
+ * never press Check for update.
+ *
+ * So the app asks. The check is a few kilobytes — the worker script, nothing
+ * else — and only when it has actually changed is the whole shell refetched.
+ * The page already running is left alone; reloading underneath somebody in
+ * the middle of a piece would be its own kind of failure. The launch after
+ * this one is the new version.
+ */
+// Two update jobs at once is one too many: the quiet check can take the job
+// the button is waiting on, and the button then reloads having waited for
+// nothing. Whoever asked out loud wins.
+let updating = false;
+
+async function lookForNewVersion() {
+  if (updating) return;
+  if (!navigator.onLine || !navigator.serviceWorker?.controller) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) return;
+
+    // Past the browser's HTTP cache, or this reads a ten-minute-old script
+    // and concludes there is nothing new. That one fetch is also what makes
+    // the update check below see the change.
+    const live = await fetch("./sw.js", { cache: "reload" });
+    if (!live.ok) return;
+    const theirs = /const CACHE = "([^"]*)"/.exec(await live.text())?.[1];
+    const ours = await new Promise((resolve) => {
+      const heard = (e) => {
+        if (typeof e.data !== "string" || !e.data.startsWith("cache:")) return;
+        navigator.serviceWorker.removeEventListener("message", heard);
+        resolve(e.data.slice(6));
+      };
+      navigator.serviceWorker.addEventListener("message", heard);
+      navigator.serviceWorker.controller.postMessage("which-cache");
+      // An older worker has no answer to this, and waiting four seconds for
+      // a silence is four seconds of the check not happening.
+      setTimeout(() => resolve(null), 1500);
+    });
+
+    // A worker old enough not to answer is itself a reason to update: that is
+    // the version whose Check for update refilled its own cache and left
+    // itself in charge, so it will never be replaced unless something asks.
+    if (ours && theirs && theirs === ours) return;
+    console.info(`looking for a new version: ${ours ?? "worker did not say"} -> ${theirs ?? "?"}`);
+    await reg.update();
+  } catch (err) {
+    // A check that fails is a check that did not happen. Nothing is broken by
+    // it and the button is still there.
+    console.warn("could not look for a new version:", err.message);
+  }
+}
+
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     // updateViaCache "none" so the worker script is never answered out of the
@@ -4438,6 +4645,8 @@ if ("serviceWorker" in navigator) {
     // registration, so devices already carrying the old setting are fixed by
     // loading the app once.
     navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).catch(() => {});
+    // Well after the score, the camera and the model have had the network.
+    setTimeout(() => lookForNewVersion(), 8000);
   });
 }
 
@@ -4537,4 +4746,10 @@ window.__autopage = {
   get penSeen() { return penSeen; },
   removeStored,
   undoRemove,
+  markedCopy,
+  saveMarked,
+  driveUpload,
+  lookForNewVersion,
+  readScoreBytes: async (id) => (await dbDo("readonly", (store) => store.get(id)))?.bytes,
+  get cameFrom() { return cameFrom; },
 };

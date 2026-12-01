@@ -20,6 +20,7 @@ const SHELL = [
 ];
 
 const cacheName = (text) => (/const CACHE = "([^"]*)"/.exec(text) ?? [])[1] ?? null;
+const buildName = (text) => (/const BUILD = "([^"]*)"/.exec(text) ?? [])[1] ?? null;
 
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
@@ -40,13 +41,27 @@ try {
   there = null;
 }
 
+const buildHere = buildName(readFileSync(new URL("../app.js", import.meta.url), "utf-8"));
+let buildThere = null;
+try {
+  buildThere = buildName(git("show", `${base}:app.js`));
+} catch {
+  buildThere = null;
+}
+
 console.log(`shell files changed vs ${base}: ${changed.length ? changed.join(", ") : "none"}`);
 console.log(`cache name: ${there} -> ${here}`);
+console.log(`build:      ${buildThere} -> ${buildHere}`);
 
 check(Boolean(here), "sw.js names a cache");
 if (changed.length) {
   check(here !== there,
     `the cache name moves with the shell (${there} -> ${here})`);
+  // Not cosmetic: it is what the diagnostics line reports, what tells someone
+  // on a stand which version they are actually running, and what the upgrade
+  // test uses to tell two releases apart. Left alone it reports the last one.
+  check(buildHere !== buildThere,
+    `and so does the build (${buildThere} -> ${buildHere})`);
 } else {
   check(true, "no shell change, so nothing to bump");
 }

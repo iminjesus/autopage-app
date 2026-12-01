@@ -1,0 +1,269 @@
+// The copy you hand to somebody else.
+//
+// On screen the ink is an overlay and the moved chords are painted onto a
+// raster; neither is in the file. A marked copy has to be an ordinary PDF
+// that opens anywhere, so the one thing worth testing is whether what was on
+// the screen is now *in the document* — in the right place, at the right size,
+// without having cost the page anything it already had.
+import { chromium } from "playwright-core";
+import { executablePath, CAMERA_ARGS } from "./browser.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const here = new URL(".", import.meta.url).pathname;
+const dir = mkdtempSync(join(tmpdir(), "autopage-export-"));
+const chart = join(dir, "chart.pdf");
+execFileSync("python3", [`${here}make-chart-pdf.py`, chart, "--tight"]);
+const plain = `${here}../fixtures/menuet-in-g.pdf`;
+
+const b = await chromium.launch({ executablePath, args: CAMERA_ARGS });
+const ctx = await b.newContext({ viewport: { width: 834, height: 1194 } });
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(e.message));
+p.on("console", (m) => {
+  if (m.type() === "error" && !m.text().includes("XNNPACK")) errs.push(m.text().slice(0, 140));
+});
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+const open = async (path) => {
+  await p.setInputFiles("#fileInput", path);
+  await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 30000 });
+  await p.waitForTimeout(900); // the chord scan is deliberately not awaited
+};
+const panel = async () => {
+  if (await p.evaluate(() =>
+    document.getElementById("setupPanel").classList.contains("collapsed")
+  )) {
+    await p.click("#setupToggle");
+    await p.waitForTimeout(250);
+  }
+};
+const draw = async (points) => {
+  const r = await p.evaluate(() => {
+    const q = document.getElementById("inkCanvas").getBoundingClientRect();
+    return { x: q.left, y: q.top, w: q.width, h: q.height };
+  });
+  const at = ([fx, fy]) => [r.x + fx * r.w, r.y + fy * r.h];
+  await p.mouse.move(...at(points[0]));
+  await p.mouse.down();
+  for (const q of points.slice(1)) await p.mouse.move(...at(q), { steps: 6 });
+  await p.mouse.up();
+  await p.waitForTimeout(80);
+};
+
+/**
+ * Read a produced PDF back with pdf.js, the way any other reader would.
+ *
+ * Checking the bytes we just wrote against the object model we wrote them
+ * with would only prove the writer agrees with itself.
+ */
+const inspect = (b64, page = 1) => p.evaluate(async ([data, n]) => {
+  const raw = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+  const doc = await window.pdfjsLib.getDocument({ data: raw }).promise;
+  const pg = await doc.getPage(n);
+  const vp = pg.getViewport({ scale: 1.5 });
+  const c = document.createElement("canvas");
+  c.width = vp.width; c.height = vp.height;
+  const ctx2 = c.getContext("2d");
+  ctx2.fillStyle = "#fff"; ctx2.fillRect(0, 0, c.width, c.height);
+  await pg.render({ canvasContext: ctx2, viewport: vp }).promise;
+  const d = ctx2.getImageData(0, 0, c.width, c.height).data;
+  let red = 0, blue = 0, dark = 0;
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let i = 0, px = 0; i < d.length; i += 4, px++) {
+    const r = d[i], g = d[i + 1], bl = d[i + 2];
+    if (r > 140 && g < 110 && bl < 110) {
+      red++;
+      const x = px % c.width, y = (px - x) / c.width;
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+    } else if (bl > 140 && r < 110) blue++;
+    else if (r < 100 && g < 100 && bl < 100) dark++;
+  }
+  const text = (await pg.getTextContent()).items.map((i) => (i.str ?? "").trim());
+  return {
+    pages: doc.numPages, red, blue, dark,
+    words: text.filter(Boolean),
+    box: x1 < 0 ? null : {
+      x: +(x0 / c.width).toFixed(3), y: +(y0 / c.height).toFixed(3),
+      w: +((x1 - x0) / c.width).toFixed(3), h: +((y1 - y0) / c.height).toFixed(3),
+    },
+  };
+}, [b64, page]);
+
+const exported = () => p.evaluate(async () => {
+  const { bytes, name, report } = await window.__autopage.markedCopy();
+  let s = "";
+  const u = new Uint8Array(bytes);
+  for (let i = 0; i < u.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  }
+  return { b64: btoa(s), name, report, size: u.length };
+});
+
+await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
+
+// --- Nothing to copy, nothing offered --------------------------------------
+await open(plain);
+await panel();
+check(await p.locator("#saveMarkedBtn").isHidden(),
+  "an unmarked score is not offered a copy of itself");
+
+// --- The handwriting goes in -----------------------------------------------
+const before = await p.evaluate(() => window.__autopage.state.name);
+await p.evaluate(() => window.__autopage.setInking(true));
+await draw([[0.2, 0.25], [0.5, 0.3], [0.8, 0.26]]);
+await p.evaluate(() => window.__autopage.setInkColour("#1f6feb"));
+await draw([[0.3, 0.6], [0.6, 0.62]]);
+await p.evaluate(() => window.__autopage.setInking(false));
+await panel();
+check(await p.locator("#saveMarkedBtn").isVisible(), "a marked one is");
+
+const storedBefore = await p.evaluate(async () => {
+  const bytes = await window.__autopage.readScoreBytes(window.__autopage.state.scoreId);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join("");
+});
+
+const marked = await exported();
+check(marked.name === "menuet-in-g (marked).pdf", `named beside the original: ${marked.name}`);
+check(marked.report.strokes === 2, `both strokes were written in (${marked.report.strokes})`);
+
+const was = await inspect(
+  await p.evaluate(async () => {
+    const rec = await window.__autopage.readScoreBytes(window.__autopage.state.scoreId);
+    let s = ""; const u = new Uint8Array(rec);
+    for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return btoa(s);
+  })
+);
+const now = await inspect(marked.b64);
+
+check(was.red === 0 && now.red > 300, `the red stroke is in the file (${was.red} -> ${now.red} px)`);
+check(was.blue === 0 && now.blue > 150, `and the blue one (${was.blue} -> ${now.blue} px)`);
+check(
+  now.box && Math.abs(now.box.x - 0.2) < 0.02 && Math.abs(now.box.y - 0.25) < 0.02 &&
+  Math.abs(now.box.w - 0.6) < 0.03,
+  `where it was drawn, not somewhere else: ${JSON.stringify(now.box)}`
+);
+check(now.pages === was.pages, `every page is still there (${now.pages})`);
+check(now.words.length === was.words.length,
+  `and the music is untouched: ${was.words.length} -> ${now.words.length} text items`);
+check(Math.abs(now.dark - was.dark) < was.dark * 0.02,
+  `the printed page is as dark as it was (${was.dark} -> ${now.dark})`);
+
+// Page two had nothing drawn on it, so nothing should have happened to it.
+const two = await inspect(marked.b64, 2);
+check(two.red === 0 && two.blue === 0, "a page with no marks comes through clean");
+
+// --- The original is not touched -------------------------------------------
+const storedAfter = await p.evaluate(async () => {
+  const bytes = await window.__autopage.readScoreBytes(window.__autopage.state.scoreId);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map((x) => x.toString(16).padStart(2, "0")).join("");
+});
+check(storedAfter === storedBefore,
+  `the stored score is byte-for-byte what it was (${storedBefore.slice(0, 12)})`);
+const again = await p.evaluate(() => window.__autopage.inkPageCount);
+check(again === 2, `the strokes are still editable after exporting (${again} on this page)`);
+
+// --- A transposed chart carries its chords ---------------------------------
+await open(chart);
+await panel();
+await p.click("#keyUp");
+await p.click("#keyUp");
+await p.waitForTimeout(900);
+check(await p.locator("#saveMarkedBtn").isVisible(),
+  "a transposed chart is worth a copy even with nothing written on it");
+
+const keyed = await exported();
+check(keyed.report.chords > 0, `chords were rewritten into it (${keyed.report.chords})`);
+
+const chartWas = await inspect(
+  await p.evaluate(async () => {
+    const bytes = await window.__autopage.readScoreBytes(window.__autopage.state.scoreId);
+    let s = ""; const u = new Uint8Array(bytes);
+    for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+    return btoa(s);
+  })
+);
+const chartNow = await inspect(keyed.b64);
+const added = [...chartNow.words];
+for (const w of chartWas.words) {
+  const at = added.indexOf(w);
+  if (at >= 0) added.splice(at, 1);
+}
+console.log(`      written in: ${added.join(" ")}`);
+
+// Ab up a tone is Bb, and everything in the chart moves with it.
+const wanted = ["Bb", "Eb", "Bb/D", "Eb/G", "Cm7", "Bb/F", "F7"];
+const missing = wanted.filter((w) => !added.includes(w));
+check(missing.length === 0,
+  `the new key is written into the file${missing.length ? `, missing ${missing.join(", ")}` : `: ${wanted.join(" ")}`}`);
+
+// The check that would have caught the patches coming out solid black.
+//
+// The line is at 60% rather than something tight because this fixture is
+// nearly empty — 3171 dark pixels in total — so twelve chord symbols reset in
+// Helvetica Bold legitimately move it by about a quarter. Twelve filled black
+// rectangles the size of a chord move it by roughly six hundred percent, so
+// the two are nowhere near each other and the gap is where the line goes.
+const grew = (chartNow.dark - chartWas.dark) / chartWas.dark;
+check(grew < 0.6,
+  `the old chords are covered by paper, not by ink (${chartWas.dark} -> ${chartNow.dark}, +${(grew * 100).toFixed(0)}%)`);
+
+// And the honest part: the printed chords are covered, not deleted. pdf-lib
+// cannot rewrite a page's existing content stream, so the old symbols are
+// still in the text layer underneath the patches. It looks right and prints
+// right; searching the file still finds the key it was printed in.
+check(chartNow.words.includes("Ab"),
+  "the printed chords are covered rather than removed, so the text layer still has them");
+
+// --- What is sent to Drive -------------------------------------------------
+//
+// The upload itself cannot be exercised against somebody's real Drive from a
+// test, but the request can: the wrong verb, the wrong endpoint or a missing
+// parent is the difference between a copy landing beside the original and
+// landing loose in My Drive — or replacing something.
+const sent = await p.evaluate(async () => {
+  const real = window.fetch;
+  let seen = null;
+  window.fetch = async (url, opts = {}) => {
+    const href = String(url);
+    if (!href.includes("googleapis.com/upload")) return real(url, opts);
+    const parts = [];
+    for (const [k, v] of opts.body.entries()) {
+      parts.push({ name: k, type: v.type, text: v.type.includes("json") ? await v.text() : null, size: v.size });
+    }
+    seen = { href, method: opts.method, auth: Boolean(opts.headers?.Authorization), parts };
+    return { ok: true, json: async () => ({ id: "fake", name: "fake" }) };
+  };
+  try {
+    await window.__autopage.driveUpload(new Uint8Array([1, 2, 3]), "Song (marked).pdf", "FOLDER123", "tok");
+  } finally {
+    window.fetch = real;
+  }
+  return seen;
+});
+
+check(sent?.method === "POST", `it is a create, not an overwrite (${sent?.method})`);
+check(sent?.href.includes("uploadType=multipart") && !/\/files\/[^?]/.test(sent?.href ?? ""),
+  `posted to the create endpoint, with no file id in the path: ${sent?.href?.slice(40, 110)}`);
+check(sent?.auth === true, "signed in");
+const meta = JSON.parse(sent?.parts?.find((x) => x.name === "metadata")?.text ?? "{}");
+check(meta.name === "Song (marked).pdf", `named as the copy (${meta.name})`);
+check(JSON.stringify(meta.parents) === JSON.stringify(["FOLDER123"]),
+  `into the folder the original came out of (${JSON.stringify(meta.parents)})`);
+check(meta.mimeType === "application/pdf", "as a PDF");
+check((sent?.parts ?? []).some((x) => x.name === "file" && x.size === 3), "with the bytes attached");
+
+console.log("ERRORS:", errs.length ? errs : "none");
+await b.close();
+console.log(bad ? `${bad} FAILED` : "what was on the screen is in the file, and the original is untouched");
+process.exit(bad || errs.length ? 1 : 0);

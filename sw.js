@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v55";
+const CACHE = "autopage-v56";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -20,6 +20,7 @@ const ASSETS = [
   "./qr.js",
   "./transpose.js",
   "./chord-paint.js",
+  "./export-pdf.js",
   "./manifest.json",
   "./icon.svg",
   "./icon-192.png",
@@ -27,6 +28,7 @@ const ASSETS = [
   "./apple-touch-icon.png",
   "./fixtures/menuet-in-g.pdf",
   "./vendor/pdf.js",
+  "./vendor/pdf-lib.js",
   "./vendor/pdf.worker.js",
 ];
 
@@ -48,16 +50,40 @@ const ASSETS = [
  * the app, and a failed install leaves the working old worker in charge, which
  * is the better of the two.
  */
+/**
+ * One file, fetched past the HTTP cache, with room for the connection to be
+ * bad at it.
+ *
+ * Install is all or nothing by design — half a release is the mixed version
+ * this whole arrangement exists to prevent — but that makes a single dropped
+ * request cost the entire update, silently, and leave the device on the old
+ * version with nothing to show for it. A rehearsal room's wifi drops
+ * requests, and the shell is a dozen files including a 1.4MB worker. So it
+ * asks again before giving up.
+ */
+async function fetchFresh(url, tries = 3) {
+  let last = null;
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(new Request(url, { cache: "reload" }));
+      if (res.ok) return res;
+      // A 404 is an answer, and it will be the same answer next time.
+      if (res.status >= 400 && res.status < 500) throw new Error(`${url} -> ${res.status}`);
+      last = new Error(`${url} -> ${res.status}`);
+    } catch (err) {
+      if (/-> 4\d\d$/.test(err.message)) throw err;
+      last = err;
+    }
+    await new Promise((r) => setTimeout(r, 400 * (i + 1)));
+  }
+  throw last ?? new Error(`${url} failed`);
+}
+
 async function fillCache() {
   // Everything is fetched before anything is stored, so the cache goes from
   // one whole release to the next and is never a mixture of the two.
-  const fresh = await Promise.all(
-    ASSETS.map(async (url) => {
-      const res = await fetch(new Request(url, { cache: "reload" }));
-      if (!res.ok) throw new Error(`${url} -> ${res.status}`);
-      return [url, res];
-    })
-  );
+  const fresh = [];
+  for (const url of ASSETS) fresh.push([url, await fetchFresh(url)]);
   const c = await caches.open(CACHE);
   await Promise.all(fresh.map(([url, res]) => c.put(url, res)));
 }
@@ -67,22 +93,14 @@ self.addEventListener("install", (e) => {
 });
 
 /**
- * Refetch the shell because the page asked, not because the browser noticed.
+ * Which release this worker is serving.
  *
- * Whether an update check spots a changed sw.js on any given press is the
- * browser's own business and it will not be hurried. Relying on it left Check
- * for update truthfully reporting that there was nothing new while the new
- * release sat on the server. This does not ask the browser's opinion: it goes
- * and gets the files.
+ * The page asks on launch so it can tell, from a few kilobytes, whether what
+ * is published is a different release — without refetching a shell that is
+ * almost always the one it already has.
  */
 self.addEventListener("message", (e) => {
-  if (e.data !== "refresh") return;
-  e.waitUntil(
-    fillCache().then(
-      () => e.source?.postMessage("refreshed"),
-      (err) => e.source?.postMessage(`refresh-failed: ${err.message}`)
-    )
-  );
+  if (e.data === "which-cache") e.source?.postMessage(`cache:${CACHE}`);
 });
 
 self.addEventListener("activate", (e) => {
