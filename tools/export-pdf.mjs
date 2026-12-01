@@ -271,25 +271,51 @@ check((sent?.parts ?? []).some((x) => x.name === "file" && x.size === 3), "with 
 // answers 404. That has to send the user to the picker — choosing the folder
 // is what grants the access — while a server having a bad minute must not,
 // or a blip silently moves where somebody's files are kept.
-const refusals = await p.evaluate(async () => {
+// Drive's real answers, as Drive actually words them.
+const CASES = {
+  "app has not been given the folder": {
+    status: 404,
+    body: { error: { code: 404, message: "File not found: FOLDER.", errors: [{ reason: "notFound" }] } },
+    want: "unknown",
+  },
+  "signed in as somebody who can only view it": {
+    status: 403,
+    body: {
+      error: {
+        code: 403,
+        message: "The user does not have sufficient permissions for this file.",
+        errors: [{ reason: "insufficientFilePermissions" }],
+      },
+    },
+    want: "readonly",
+  },
+  "drive having a bad minute": {
+    status: 500,
+    body: { error: { code: 500, message: "Internal Error", errors: [{ reason: "internalError" }] } },
+    want: null,
+  },
+};
+const refusals = await p.evaluate(async (cases) => {
   const real = window.fetch;
   const out = {};
-  for (const status of [404, 403, 500]) {
-    window.fetch = async () => ({ ok: false, status, text: async () => "nope" });
+  for (const [label, c] of Object.entries(cases)) {
+    window.fetch = async () => ({ ok: false, status: c.status, text: async () => JSON.stringify(c.body) });
     try {
       await window.__autopage.driveUpload(new Uint8Array([1]), "x.pdf", "F", "t");
-      out[status] = "did not throw";
+      out[label] = { why: "did not throw" };
     } catch (err) {
-      out[status] = { message: err.message.slice(0, 40), rerouted: window.__autopage.noAccess(err) };
+      out[label] = { why: window.__autopage.whyRefused(err), message: err.message.slice(0, 70) };
     }
   }
   window.fetch = real;
   return out;
-});
-check(refusals[404]?.rerouted === true, `a 404 sends you to the picker (${refusals[404]?.message})`);
-check(refusals[403]?.rerouted === true, `and so does a 403 (${refusals[403]?.message})`);
-check(refusals[500]?.rerouted === false,
-  `but a server fault is reported, not worked around (${refusals[500]?.message})`);
+}, CASES);
+
+for (const [label, c] of Object.entries(CASES)) {
+  const got = refusals[label];
+  check(got?.why === c.want,
+    `${label} -> ${JSON.stringify(got?.why)} (wanted ${JSON.stringify(c.want)}): ${got?.message}`);
+}
 
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();

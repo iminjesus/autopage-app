@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-01c save-where";
+const BUILD = "2026-12-01d why-refused";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -463,7 +463,34 @@ async function markedCopy() {
  */
 const DRIVE_SAVE_KEY = "autopage.driveSaveFolder";
 
-const noAccess = (err) => /\((403|404)\)/.test(err?.message ?? "");
+/**
+ * Why Drive said no, which decides what to do about it.
+ *
+ * Two different problems look alike from here and have nothing to do with
+ * each other:
+ *
+ *   "unknown"  — the app has never been given that folder. drive.file is
+ *                per-file, so a song picked out of Search or Recent hands
+ *                over a parent id the app cannot write to. Choosing the
+ *                folder in the picker is what grants it, so the picker is
+ *                the answer.
+ *   "readonly" — the person signed in only has view access to the folder.
+ *                No scope, no picker and no app can fix that: whoever owns
+ *                the folder has to give them edit access, or the copy goes
+ *                somewhere they can write.
+ *
+ * Telling somebody to pick the folder again when the real answer is "ask
+ * whoever shared it to let you add files" is a loop they cannot get out of.
+ */
+function whyRefused(err) {
+  const text = err?.message ?? "";
+  if (/insufficientFilePermissions|insufficientPermissions|forbidden/i.test(text)) return "readonly";
+  if (/\(404\)/.test(text) || /notFound/i.test(text)) return "unknown";
+  if (/\(403\)/.test(text)) return "readonly";
+  return null;
+}
+
+const noAccess = (err) => whyRefused(err) !== null;
 
 async function pickSaveFolder(token) {
   const docs = await drivePicker(token, remembered(DRIVE_SAVE_KEY) || null, {
@@ -491,8 +518,17 @@ async function driveUpload(bytes, name, parentId, token) {
     { method: "POST", headers: { Authorization: `Bearer ${token}` }, body }
   );
   if (!res.ok) {
-    const why = await res.text().catch(() => "");
-    throw new Error(`Drive would not take it (${res.status})${why ? `: ${why.slice(0, 120)}` : ""}`);
+    // Google's own reason, which is the difference between "the app cannot
+    // see that folder" and "you are not allowed to add things to it".
+    const body = await res.text().catch(() => "");
+    let reason = "";
+    try {
+      const err = JSON.parse(body)?.error;
+      reason = err?.errors?.[0]?.reason || err?.message || "";
+    } catch {
+      reason = body.slice(0, 120);
+    }
+    throw new Error(`Drive would not take it (${res.status})${reason ? `: ${reason}` : ""}`);
   }
   return res.json();
 }
@@ -571,21 +607,32 @@ async function saveMarked() {
 
     setProgress(`Uploading ${copy.name}…`);
     const remembered_ = remembered(DRIVE_SAVE_KEY);
+    let why = null;
     try {
       await driveUpload(copy.bytes, copy.name, remembered_ || copy.from.parent, token);
       setProgress(`Saved ${copy.name} beside the original`);
       return;
     } catch (err) {
-      if (!noAccess(err)) throw err;
+      why = whyRefused(err);
+      if (!why) throw err;
     }
 
     // Drive will not let the app write there, which it will not say until it
-    // is asked. Choosing the folder is what grants the access.
-    setProgress("Choose where to keep marked copies…");
+    // is asked. Either the app was never given that folder, or the person
+    // signed in cannot add things to it — and those need different words.
+    setProgress(
+      why === "readonly"
+        ? "You can only view that folder — choose one you can add to…"
+        : "Choose where to keep marked copies…"
+    );
     const folder = await pickSaveFolder(token);
     if (!folder) {
       downloadBytes(copy.bytes, copy.name);
-      setProgress(`Saved ${copy.name} to this device instead`);
+      setProgress(
+        why === "readonly"
+          ? `Saved ${copy.name} to this device — ask whoever shared that folder for edit access`
+          : `Saved ${copy.name} to this device instead`
+      );
       return;
     }
     setProgress(`Uploading ${copy.name}…`);
@@ -4794,6 +4841,7 @@ window.__autopage = {
   saveMarked,
   driveUpload,
   noAccess,
+  whyRefused,
   lookForNewVersion,
   readScoreBytes: async (id) => (await dbDo("readonly", (store) => store.get(id)))?.bytes,
   get cameFrom() { return cameFrom; },
