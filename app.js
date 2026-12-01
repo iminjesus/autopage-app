@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-01b marked-copy";
+const BUILD = "2026-12-01c save-where";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -450,6 +450,30 @@ async function markedCopy() {
   return { bytes: out, name: markedName(state.name), from: rec.from ?? null, report };
 }
 
+/**
+ * Where a marked copy is allowed to land.
+ *
+ * drive.file is per-file access: the app can reach what it created and what
+ * somebody chose for it in the picker, and nothing else. Knowing a folder's
+ * id is not the same as being allowed to write to it — a song picked out of
+ * Search or Recent hands over a parent the app has never been given, and
+ * creating a file in it comes back 404. Choosing the folder in the picker is
+ * what grants the access, so that is the fallback: try where the song came
+ * from, and if Drive says no, ask once and remember the answer.
+ */
+const DRIVE_SAVE_KEY = "autopage.driveSaveFolder";
+
+const noAccess = (err) => /\((403|404)\)/.test(err?.message ?? "");
+
+async function pickSaveFolder(token) {
+  const docs = await drivePicker(token, remembered(DRIVE_SAVE_KEY) || null, {
+    choosingFolder: true,
+  });
+  const folder = (docs ?? []).find(isFolder);
+  if (folder?.id) remember(DRIVE_SAVE_KEY, folder.id);
+  return folder?.id ?? null;
+}
+
 /** Put a new file in a folder on Drive. Never over anything already there. */
 async function driveUpload(bytes, name, parentId, token) {
   const meta = { name, mimeType: "application/pdf" };
@@ -544,9 +568,29 @@ async function saveMarked() {
     setProgress("Connecting to Google…");
     await googleReady();
     const token = await driveSignIn();
+
     setProgress(`Uploading ${copy.name}…`);
-    await driveUpload(copy.bytes, copy.name, copy.from.parent, token);
-    setProgress(`Saved ${copy.name} beside the original`);
+    const remembered_ = remembered(DRIVE_SAVE_KEY);
+    try {
+      await driveUpload(copy.bytes, copy.name, remembered_ || copy.from.parent, token);
+      setProgress(`Saved ${copy.name} beside the original`);
+      return;
+    } catch (err) {
+      if (!noAccess(err)) throw err;
+    }
+
+    // Drive will not let the app write there, which it will not say until it
+    // is asked. Choosing the folder is what grants the access.
+    setProgress("Choose where to keep marked copies…");
+    const folder = await pickSaveFolder(token);
+    if (!folder) {
+      downloadBytes(copy.bytes, copy.name);
+      setProgress(`Saved ${copy.name} to this device instead`);
+      return;
+    }
+    setProgress(`Uploading ${copy.name}…`);
+    await driveUpload(copy.bytes, copy.name, folder, token);
+    setProgress(`Saved ${copy.name} to the folder you chose`);
   } catch (err) {
     driveProblem(err.message);
   } finally {
@@ -4749,6 +4793,7 @@ window.__autopage = {
   markedCopy,
   saveMarked,
   driveUpload,
+  noAccess,
   lookForNewVersion,
   readScoreBytes: async (id) => (await dbDo("readonly", (store) => store.get(id)))?.bytes,
   get cameFrom() { return cameFrom; },

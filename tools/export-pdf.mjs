@@ -263,6 +263,34 @@ check(JSON.stringify(meta.parents) === JSON.stringify(["FOLDER123"]),
 check(meta.mimeType === "application/pdf", "as a PDF");
 check((sent?.parts ?? []).some((x) => x.name === "file" && x.size === 3), "with the bytes attached");
 
+// --- When Drive will not have it -------------------------------------------
+//
+// drive.file is per-file access. Knowing the id of the folder a song came out
+// of is not the same as being allowed to write to it: a song picked from
+// Search or Recent hands over a parent the app was never given, and Drive
+// answers 404. That has to send the user to the picker — choosing the folder
+// is what grants the access — while a server having a bad minute must not,
+// or a blip silently moves where somebody's files are kept.
+const refusals = await p.evaluate(async () => {
+  const real = window.fetch;
+  const out = {};
+  for (const status of [404, 403, 500]) {
+    window.fetch = async () => ({ ok: false, status, text: async () => "nope" });
+    try {
+      await window.__autopage.driveUpload(new Uint8Array([1]), "x.pdf", "F", "t");
+      out[status] = "did not throw";
+    } catch (err) {
+      out[status] = { message: err.message.slice(0, 40), rerouted: window.__autopage.noAccess(err) };
+    }
+  }
+  window.fetch = real;
+  return out;
+});
+check(refusals[404]?.rerouted === true, `a 404 sends you to the picker (${refusals[404]?.message})`);
+check(refusals[403]?.rerouted === true, `and so does a 403 (${refusals[403]?.message})`);
+check(refusals[500]?.rerouted === false,
+  `but a server fault is reported, not worked around (${refusals[500]?.message})`);
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "what was on the screen is in the file, and the original is untouched");
