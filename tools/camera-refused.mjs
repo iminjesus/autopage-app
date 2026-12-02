@@ -1,0 +1,90 @@
+// The camera says no for a reason that is not a refusal.
+//
+// NotAllowedError is two different answers wearing one name. One is the
+// person saying no. The other is Safari declining because the page asked
+// without anybody having touched it yet — which is what a launch is, and
+// what Check for update is, since it reloads the page by itself.
+//
+// Treating the second as the first switched the retry watchdog off for good,
+// and the gesture stayed dead until the app was closed and opened again.
+// That is the "sometimes it does nothing at all when I first open it" that no
+// amount of work on the tilt maths was ever going to fix.
+import { chromium } from "playwright-core";
+import { executablePath, CAMERA_ARGS } from "./browser.mjs";
+
+const b = await chromium.launch({ executablePath, args: CAMERA_ARGS });
+const p = await (await b.newContext({ viewport: { width: 834, height: 1194 } })).newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(e.message));
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
+await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
+await p.waitForFunction(() => window.__autopage.running, { timeout: 90000 });
+check(true, "the camera starts normally to begin with");
+
+/** Make getUserMedia refuse, and say what the permission actually is. */
+const refuse = (permission) => p.evaluate((state) => {
+  window.__realGUM ??= navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async () => {
+    throw Object.assign(new Error("The request is not allowed by the user agent"), {
+      name: "NotAllowedError",
+    });
+  };
+  window.__realPerm ??= navigator.permissions?.query?.bind(navigator.permissions);
+  navigator.permissions.query = async (d) =>
+    d?.name === "camera" ? { state } : window.__realPerm(d);
+}, permission);
+
+const allow = () => p.evaluate(() => {
+  if (window.__realGUM) navigator.mediaDevices.getUserMedia = window.__realGUM;
+  if (window.__realPerm) navigator.permissions.query = window.__realPerm;
+});
+
+const look = () => p.evaluate(() => ({
+  running: window.__autopage.running,
+  wanted: window.__autopage.gestureWanted,
+  armed: window.__autopage.touchRetryArmed,
+}));
+
+// --- Refused, but the permission is granted: not a refusal -----------------
+await p.evaluate(() => window.__autopage.stopGesture());
+await refuse("granted");
+await p.evaluate(() => window.__autopage.beginWatching());
+await p.waitForTimeout(600);
+
+let s = await look();
+check(!s.running, "the camera does not come up");
+check(s.wanted, "but the app has not given up on it");
+check(s.armed, "and it is waiting for the player to touch something");
+
+// A tap is all the activation Safari was missing.
+await allow();
+await p.mouse.click(417, 900);
+await p.waitForFunction(() => window.__autopage.running, { timeout: 60000 })
+  .then(() => check(true, "one tap anywhere and the gesture starts"))
+  .catch(() => check(false, "one tap anywhere and the gesture starts"));
+
+// --- Actually refused: do not pester --------------------------------------
+await p.evaluate(() => window.__autopage.stopGesture());
+await refuse("denied");
+await p.evaluate(() => window.__autopage.beginWatching());
+await p.waitForTimeout(600);
+
+s = await look();
+check(!s.running && !s.wanted, "a real refusal is taken as an answer");
+check(!s.armed, "and nothing waits to ask again");
+
+await p.mouse.click(417, 900);
+await p.waitForTimeout(800);
+check(!(await look()).running, "tapping does not reopen a camera somebody said no to");
+check(await p.locator("#allowBtn").isVisible(), "the Allow button is there to change their mind");
+
+console.log("ERRORS:", errs.length ? errs : "none");
+await allow();
+await b.close();
+console.log(bad ? `${bad} FAILED` : "a camera refused for want of a tap is not a camera refused");
+process.exit(bad || errs.length ? 1 : 0);

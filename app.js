@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-02a first-tilt";
+const BUILD = "2026-12-02b camera-retry";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -788,6 +788,16 @@ const HAND_FPS = 6;
 // that nobody is standing there holding it.
 const THUMB_HOLD_MS = 500;
 const THUMB_CONFIDENCE = 0.7;
+// A blink in the recogniser is not a hand going away.
+//
+// The hold was reset by any single frame that did not see a thumb at full
+// confidence, and the hand runs at 6fps, so holding for half a second meant
+// three consecutive clean reads. A recogniser looking at a hand that is
+// moving even slightly does not give three clean reads in a row reliably,
+// and the thumb then had to be held for far longer than half a second to
+// land — which is exactly how it felt to use. The same lesson as the tilt:
+// measure the gap in milliseconds, not in frames.
+const THUMB_GAP_MS = 400;
 
 // Up is a tone and down is a semitone, which is lopsided on purpose. Going up
 // for the last chorus is a tone almost every time — D to E — so asking for it
@@ -823,6 +833,7 @@ let handTimer = null;
 let thumbWhich = 0;
 let thumbSince = 0;
 let thumbLatched = false;
+let thumbLastSeen = -Infinity; // when a thumb was last read at full confidence
 
 /**
  * What the hand is doing, in words, for the diagnostics line.
@@ -950,6 +961,16 @@ function handSignal(gesture, now) {
         : 0;
 
   if (!want) {
+    // A gap this short is the recogniser blinking, not the hand coming down:
+    // the hold carries on across it.
+    // Not negative: a clock that has gone backwards is not a thumb seen a
+    // moment ago, and reading it as one leaves the latch stuck down so the
+    // next thumb never counts.
+    const since = now - thumbLastSeen;
+    if (thumbWhich && since >= 0 && since < THUMB_GAP_MS) {
+      handReport = `${seen} — still holding`;
+      return 0;
+    }
     // The hand has to go away before another one counts. Without this a thumb
     // held up while somebody thinks about it walks the key up a tone every
     // second or so.
@@ -959,6 +980,8 @@ function handSignal(gesture, now) {
     thumbLatched = false;
     return 0;
   }
+
+  thumbLastSeen = now;
   if (Math.sign(want) !== Math.sign(thumbWhich)) {
     thumbWhich = want;
     thumbSince = now;
@@ -4423,7 +4446,51 @@ function watchGesture() {
   }, RETRY_EVERY_MS);
 }
 
+/**
+ * Did the person actually say no?
+ *
+ * Safari does not offer the Permissions API for the camera everywhere, and a
+ * query that cannot answer must not be read as a refusal — the cost of
+ * guessing wrong that way is a gesture that never starts again.
+ */
+async function cameraDenied() {
+  try {
+    const status = await navigator.permissions?.query({ name: "camera" });
+    return status?.state === "denied";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Try again the next time the player touches anything.
+ *
+ * A launch has no user activation behind it, and neither does the reload that
+ * Check for update does, so the camera can be refused for a reason that
+ * disappears the moment anybody taps the screen. Players tap constantly —
+ * the page arrows, the panel, the score — so this costs nothing and turns
+ * "closed it and opened it again" into "carried on playing".
+ */
+let touchRetryArmed = false;
+
+function armTouchRetry() {
+  if (touchRetryArmed) return;
+  touchRetryArmed = true;
+  const go = () => {
+    window.removeEventListener("pointerdown", go, true);
+    touchRetryArmed = false;
+    if (!gestureWanted || gestureTimer || starting) return;
+    beginWatching();
+  };
+  window.addEventListener("pointerdown", go, true);
+}
+
 async function beginWatching() {
+  // Wanting it is what calling this means, and it has to be true before the
+  // attempt rather than after it. Set only on success, a first attempt that
+  // failed left it false — and the retry watchdog checks it, so the one
+  // situation the watchdog exists for was the one it sat out.
+  gestureWanted = true;
   el.allowBtn.hidden = true;
   setCardMessage("");
   showWatch();
@@ -4433,17 +4500,33 @@ async function beginWatching() {
   showGestureState();
   try {
     await startGesture();
-    gestureWanted = true;
     retries = 0;
     showCalibrationState();
     showOfflineState();
   } catch (err) {
-    // A refusal is an answer, not a transient. Asking again every few seconds
-    // would be worse than not working.
-    const refused = err?.name === "NotAllowedError" || err?.name === "SecurityError";
-    if (refused) gestureWanted = false;
+    // NotAllowedError is two different answers wearing the same name.
+    //
+    // One is the person saying no, and asking again every few seconds would
+    // be worse than not working. The other is Safari refusing because the
+    // page asked for the camera without the player having touched anything
+    // yet — which is precisely what a launch is, and precisely what Check
+    // for update is, because it reloads the page by itself. Treating that as
+    // a refusal switched the retries off for good, and the gesture was then
+    // dead until the app was closed and opened again. Which is the bug:
+    // "sometimes it does nothing at all when I first open it".
+    //
+    // The permission is the thing that tells them apart. If it is granted
+    // and the camera still would not open, nobody refused anything.
+    const named = err?.name === "NotAllowedError" || err?.name === "SecurityError";
+    const denied = named && (await cameraDenied());
+    if (denied) gestureWanted = false;
     el.allowBtn.hidden = false;
-    setCardMessage(`No camera — ${err.message}.\nTap the sides of the score to turn pages.`);
+    setCardMessage(
+      denied
+        ? `No camera — ${err.message}.\nTap the sides of the score to turn pages.`
+        : "Starting the camera… tap the screen if the gesture does not come up."
+    );
+    if (!denied) armTouchRetry();
   }
   showGestureState();
   render();
@@ -4825,6 +4908,9 @@ window.__autopage = {
   get keyShift() { return transposeBy; },
   get faceFrames() { return faceFrames; },
   get running() { return Boolean(gestureTimer); },
+  get gestureWanted() { return gestureWanted; },
+  get touchRetryArmed() { return touchRetryArmed; },
+  beginWatching,
   startGesture,
   get retries() { return retries; },
   get handReport() { return handReport; },

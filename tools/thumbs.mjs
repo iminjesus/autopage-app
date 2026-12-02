@@ -261,6 +261,64 @@ check((await steps()) === 2, `switched off, E goes up a tone like anything else:
 await thumb();
 check((await keyNow()) === "Gb", `which lands on Gb: ${await keyNow()}`);
 
+// --- A recogniser that blinks is not a hand coming down --------------------
+//
+// The hold used to be reset by any single frame that did not read a thumb at
+// full confidence. At 6fps that meant three clean reads in a row for half a
+// second, and a hand recogniser looking at a hand that is moving even
+// slightly does not reliably give three in a row — so the thumb had to be
+// held for far longer than half a second to land. Which is how it felt:
+// "thumbs up barely works, you have to hold it forever".
+// On a chart, because a reading that has no chords to move reports that and
+// returns nothing — which would make both cases below pass for the wrong
+// reason.
+await p.setInputFiles("#fileInput", chart);
+await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+await p.waitForTimeout(900);
+await p.evaluate(() => window.__autopage.setThumbs(true));
+
+const flaky = await p.evaluate(async ({ HOLD }) => {
+  const A = window.__autopage;
+  A.handSignal(null, 0); // start from nothing held
+  const start = (window.__handClock = (window.__handClock ?? 0) + 5000);
+  let fired = 0;
+  let t = 0;
+  // Half a second of holding, with the recogniser dropping every third read.
+  for (let i = 0; t <= HOLD + 200; i++, t += 1000 / 6) {
+    const drop = i % 3 === 2;
+    fired += A.handSignal(drop ? null : { categoryName: "Thumb_Up", score: 0.9 }, start + t);
+  }
+  window.__handClock = start + t;
+  return { fired };
+}, { HOLD });
+check(flaky.fired !== 0, `a thumb still counts when every third frame misses it (moved ${flaky.fired})`);
+await p.evaluate(() => window.__autopage.handSignal(null, 0));
+
+// --- But a hand that actually goes down does end the hold ------------------
+const dropped = await p.evaluate(async ({ HOLD }) => {
+  const A = window.__autopage;
+  A.handSignal(null, 0);
+  const start = (window.__handClock = (window.__handClock ?? 0) + 5000);
+  let fired = 0;
+  // Most of the hold, then the hand is gone for a second, then the rest.
+  for (let t = 0; t < HOLD - 100; t += 1000 / 6) {
+    fired += A.handSignal({ categoryName: "Thumb_Up", score: 0.9 }, start + t);
+  }
+  for (let t = 0; t < 1000; t += 1000 / 6) {
+    fired += A.handSignal(null, start + HOLD - 100 + t);
+  }
+  const back = start + HOLD + 900;
+  for (let t = 0; t < 200; t += 1000 / 6) {
+    fired += A.handSignal({ categoryName: "Thumb_Up", score: 0.9 }, back + t);
+  }
+  window.__handClock = back + 400;
+  return fired;
+}, { HOLD });
+check(dropped === 0,
+  `a hand put down and raised again starts its half second over (${dropped})`);
+await p.evaluate(() => window.__autopage.handSignal(null, 0));
+await p.evaluate(() => window.__autopage.setKeyShift?.(0));
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "a thumb moves the key, once, and can be taken back");

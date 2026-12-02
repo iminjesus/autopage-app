@@ -121,8 +121,21 @@ const diag = (p) => p.evaluate(() => document.getElementById("gestureAsym").text
 //
 // A refusal is an answer, not a transient. Retrying it every few seconds
 // would be worse than not working.
+//
+// But NotAllowedError on its own is not that answer. Safari also raises it
+// when the page asks for the camera before anybody has touched anything,
+// which is what every launch is and what Check for update is, since it
+// reloads the page by itself. Taking that as a refusal switched the retries
+// off for good and left the gesture dead until the app was closed and
+// reopened — the "sometimes it does nothing at all when I first open it"
+// that camera-refused.mjs now covers from the other side. What settles it is
+// the permission, so that is what this case has to say.
 {
   const p = await pageWithFlakyCamera(99, "NotAllowedError");
+  await p.addInitScript(() => {
+    navigator.permissions.query = async (d) =>
+      d?.name === "camera" ? { state: "denied" } : { state: "prompt" };
+  });
   await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
   await p.setInputFiles("#fileInput", score);
   await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
