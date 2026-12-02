@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-01e save-here";
+const BUILD = "2026-12-02a first-tilt";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -1740,6 +1740,10 @@ function stopGesture() {
   lastAdvanceAt = 0;
   gestureLatched = false;
   gestureHold = 0;
+  // Whoever picks it up next gets their own level, not the last player's.
+  neutralRoll = null;
+  neutralSeenAt = -Infinity;
+  awaySince = null;
   if (camStream) camStream.getTracks().forEach((t) => t.stop());
   camStream = null;
   el.camPreview.srcObject = null;
@@ -1914,6 +1918,7 @@ function eyeOf(landmarks, points) {
  */
 let neutralRoll = null;
 let neutralSeenAt = -Infinity;
+let awaySince = null; // since when the head has sat steadily away from level
 // Level follows quickly when the head is near it and slowly when it is far.
 //
 // Far from level is ambiguous by nature: a head held twenty degrees over is
@@ -1927,6 +1932,30 @@ const NEUTRAL_TAU_MS = 2500; // near level: ordinary drift, followed readily
 const NEUTRAL_SLOW_TAU_MS = 6000; // far from it: taken on only if it persists
 const NEUTRAL_FORGET_MS = 3000; // a face gone this long is probably a new one
 
+// A posture stays; a gesture goes back.
+//
+// Level is taken from the very first frame with a face in it, and that frame
+// is whatever the camera opened on — somebody leaning over the stand settling
+// the iPad, or still looking down sorting the music. Two seconds later they
+// are sitting up and that posture is gone, but it is now what every angle is
+// measured from, and because it is far from where they actually sit it is the
+// slow six-second tau that applies, so it stays wrong for several seconds
+// more. Measured: caught leaning 15 degrees left, then sitting up to play, a
+// tilt one way turned the page and the other way did nothing. That is the
+// complaint — unstable at the start, and sometimes cured by closing it and
+// opening it again, because that is another roll of the same dice.
+//
+// Converging quickly for the first few seconds instead is worse, and the
+// original comment above says why: a tilt held during that window gets taken
+// on as level and the gesture dissolves underneath the player. Tried it; it
+// broke turns that had been working.
+//
+// What actually separates the two is how long it lasts. A gesture is held for
+// well under a second and then released; a posture is still there seconds
+// later. So being steadily away from level for longer than any gesture lasts
+// is taken as the new level outright, at startup or at any other time.
+const NEUTRAL_ADOPT_MS = 1500;
+
 /** How far the head is tilted, in radians, from where this head rests. */
 function headRoll(landmarks) {
   const a = landmarks[33];
@@ -1938,6 +1967,7 @@ function headRoll(landmarks) {
   // is no useful halfway state to sit in while it converges.
   if (neutralRoll === null || frameNow - neutralSeenAt > NEUTRAL_FORGET_MS) {
     neutralRoll = raw;
+    awaySince = null;
     rollHistory.length = 0;
   }
   const dt = Math.max(0, Math.min(500, frameNow - neutralSeenAt));
@@ -1963,10 +1993,21 @@ function headRoll(landmarks) {
   // Not while calibrating: that asks the player to hold a tilt for a couple of
   // seconds, and level creeping towards it would make the tilt they performed
   // read as smaller than it was.
-  if (!calibrating && rollRate < tiltRate() * 0.5) {
-    const near = Math.abs(roll) < tiltLimit() * 0.6;
+  const near = Math.abs(roll) < tiltLimit() * 0.6;
+  const still = rollRate < tiltRate() * 0.5;
+
+  if (!calibrating && still) {
     const tau = near ? NEUTRAL_TAU_MS : NEUTRAL_SLOW_TAU_MS;
     neutralRoll += roll * (1 - Math.exp(-dt / tau));
+  }
+
+  // Steadily away for longer than any gesture lasts: that is where this head
+  // sits now, whatever it was doing when the camera opened.
+  if (calibrating || near || !still) awaySince = null;
+  else if (awaySince === null) awaySince = frameNow;
+  else if (frameNow - awaySince > NEUTRAL_ADOPT_MS) {
+    neutralRoll = raw;
+    awaySince = null;
   }
 
   onsetAge += 1;
@@ -4792,6 +4833,8 @@ window.__autopage = {
   clearPeak() { peakHeld = 0; },
   get ready() { return landmarker !== null; },
   get threshold() { return asymThreshold(); },
+  get neutralRoll() { return neutralRoll; },
+  get awaySince() { return awaySince; },
   get calibration() { return calibration; },
   get scale() { return CALIBRATION_SCALE; },
   // Writing. A pen on a headless canvas is arrangeable, so these are the parts
