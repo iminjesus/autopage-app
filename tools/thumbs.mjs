@@ -85,8 +85,10 @@ check((await report()).includes("Thumb_Up 0.90"), `and what it saw: "${await rep
 check((await report()).includes("holding") || (await report()).includes("held"),
   "and that it is waiting for it to be held");
 await hand(null, 200);
-// Long enough for a second reading at six a second, short of the hold.
-await hand("Thumb_Up", HOLD - 200);
+// Long enough for a second reading at the six a second this helper steps at,
+// and still short of the hold — so it has to leave room for one 167ms step
+// inside HOLD, whatever HOLD is set to.
+await hand("Thumb_Up", HOLD - 100);
 check(new RegExp(`held \\d+/${HOLD}ms`).test(await report()),
   `with how far through: "${await report()}"`);
 await hand(null, 200);

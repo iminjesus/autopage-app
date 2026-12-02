@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-02b camera-retry";
+const BUILD = "2026-12-02c quicker-thumb";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -777,16 +777,25 @@ async function showPage(n) {
 const THUMBS_KEY = "autopage-thumbs";
 const THUMBS_DOWN_KEY = "autopage-thumbs-down";
 
-// A fifth of the face's rate. A thumb is held for the best part of a second,
-// so looking six times in that second is plenty — and the face model is
-// already using the camera thirty times a second, which is the work that
-// must not be disturbed.
-const HAND_FPS = 6;
-// Half a second. At six readings a second that is three after the one that
-// starts it, so a thumb is up for about two thirds of a second in all — long
-// enough that a hand passing through the frame is not a request, short enough
-// that nobody is standing there holding it.
-const THUMB_HOLD_MS = 500;
+// A third of the face's rate, not a fifth.
+//
+// The rate is latency as much as it is sampling. At six readings a second
+// the thumb can be up for 167ms before the first one sees it, and up to
+// another 167ms passes before the reading that notices the hold has
+// finished — so half a second of holding was up to five sixths of a second
+// of standing there, which is what "a bit long" was. Ten readings cut both
+// ends to 100ms. The face model still has the camera thirty times a second
+// and that is the work that must not be disturbed, so the cost is measured
+// in thumbs-cost rather than assumed.
+const HAND_FPS = 10;
+// A third of a second, held.
+//
+// Short enough not to be a wait and long enough that a hand passing through
+// the frame is not a request: a thumb has to be recognised at full
+// confidence for the whole of it, and a hand in motion is not. With the rate
+// above, the whole gesture is about half a second from raising the thumb to
+// the key moving, where it used to be closer to a second.
+const THUMB_HOLD_MS = 350;
 const THUMB_CONFIDENCE = 0.7;
 // A blink in the recogniser is not a hand going away.
 //
