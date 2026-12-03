@@ -169,7 +169,18 @@ export async function burnIntoPdf(bytes, { pdfDoc, marks, transposeBy = 0, flats
     report.strokes += strokes.length;
   }
 
-  return { bytes: await out.save(), report };
+  // A plain cross-reference table, not a stream.
+  //
+  // pdf-lib defaults to object streams and an /XRef stream, which is PDF 1.5
+  // and up and produces a file with no `xref` table and no `trailer` at all.
+  // pdf.js reads it happily, which is exactly why this got out: the suite
+  // checked the bytes by parsing them with the same tolerant reader the app
+  // uses. Plenty of ordinary viewers — the one on the phone this was reported
+  // from among them — refuse it as corrupted or damaged.
+  //
+  // The copy exists to be handed to somebody else, so it is written the old
+  // way that everything can open. It costs some size and nothing else.
+  return { bytes: await out.save({ useObjectStreams: false }), report };
 }
 
 /** "Hark the Herald.pdf" -> "Hark the Herald (marked).pdf" */

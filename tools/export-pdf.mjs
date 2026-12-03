@@ -8,7 +8,7 @@
 import { chromium } from "playwright-core";
 import { executablePath, CAMERA_ARGS } from "./browser.mjs";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -276,6 +276,48 @@ check(JSON.stringify(meta.parents) === JSON.stringify(["FOLDER123"]),
   `into the folder the original came out of (${JSON.stringify(meta.parents)})`);
 check(meta.mimeType === "application/pdf", "as a PDF");
 check((sent?.parts ?? []).some((x) => x.name === "file" && x.size === 3), "with the bytes attached");
+
+// --- A file other programs will open ---------------------------------------
+//
+// This is where a real bug got out. The copy was checked by parsing it with
+// pdf.js — the same tolerant reader the app itself uses — so it passed while
+// being unopenable anywhere else. pdf-lib writes object streams and an /XRef
+// stream by default, which is PDF 1.5 and up: no `xref` table, no `trailer`,
+// and plenty of ordinary viewers call that corrupted or damaged. One did,
+// on the phone this was reported from.
+//
+// So the bytes are inspected directly, and handed to a parser that is not
+// the app's.
+const onDisk = join(dir, "marked.pdf");
+writeFileSync(onDisk, Buffer.from(marked.b64, "base64"));
+const raw = Buffer.from(marked.b64, "base64");
+
+check(raw.subarray(0, 5).toString() === "%PDF-", "the copy starts with a PDF header");
+check(raw.includes(Buffer.from("\nxref")) && raw.includes(Buffer.from("trailer")),
+  "and has a plain cross-reference table and a trailer, which every reader understands");
+check(!raw.includes(Buffer.from("/ObjStm")),
+  "and no object streams, which the older ones do not");
+check(raw.subarray(-20).includes(Buffer.from("%%EOF")), "and ends where it says it ends");
+
+// poppler, which is not pdf.js and is stricter about all of this.
+let poppler = "";
+try {
+  poppler = execFileSync("pdfinfo", [onDisk], { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+} catch (err) {
+  poppler = `FAILED: ${err.message}`;
+}
+check(/^Title:/m.test(poppler) && !poppler.startsWith("FAILED"),
+  `a reader that is not the app's opens it: ${(poppler.match(/Pages:.*/) ?? ["no Pages line"])[0].trim()}`);
+check(/Pages:\s*4/.test(poppler), `with all four pages (${(poppler.match(/Pages:.*/) ?? [""])[0].trim()})`);
+
+const words = (() => {
+  try {
+    return execFileSync("pdftotext", [onDisk, "-"], { encoding: "utf-8" });
+  } catch {
+    return "";
+  }
+})();
+check(words.includes("Menuet in G"), "and the music's own text is still readable in it");
 
 // --- Saving goes to the device, and nowhere else ---------------------------
 //
