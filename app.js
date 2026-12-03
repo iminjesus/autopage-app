@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-02c quicker-thumb";
+const BUILD = "2026-12-03a start-log";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -3432,6 +3432,44 @@ function turnTo(n) {
 const nextPage = () => turnTo(state.page + 1);
 const prevPage = () => turnTo(state.page - 1);
 
+/**
+ * What happened the last few times this was opened.
+ *
+ * "It does not work when I first open it, and closing it and opening it again
+ * fixes it" has cost days of guessing, because by the time anybody looks the
+ * evidence is gone — the app has been restarted, which is the one action that
+ * destroys it. So it writes down what the camera did on each start and keeps
+ * the last few, across restarts. One line read back is worth a week of
+ * theories about tilt maths.
+ *
+ * Kept in localStorage rather than the score store: it must survive the
+ * reload that Check for update does, and it must still be there after the
+ * restart that hid the problem.
+ */
+const START_LOG_KEY = "autopage.startLog";
+const START_LOG_KEEP = 6;
+
+function noteStart(what) {
+  try {
+    const when = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const lines = (localStorage.getItem(START_LOG_KEY) ?? "").split("\n").filter(Boolean);
+    lines.unshift(`${when} ${BUILD.split(" ")[0]} ${what}`);
+    localStorage.setItem(START_LOG_KEY, lines.slice(0, START_LOG_KEEP).join("\n"));
+  } catch {
+    // Private browsing, or storage turned off. The app still works; this is
+    // only the notebook.
+  }
+  if (el.diag) renderDiag();
+}
+
+function startLog() {
+  try {
+    return localStorage.getItem(START_LOG_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 function renderDiag() {
   const escape = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
   el.diag.innerHTML = [
@@ -3448,6 +3486,7 @@ function renderDiag() {
     // in the status line above the controls, where it was the longest thing in
     // the panel by far and the first thing anyone read.
     lastWinkReport ? escape(lastWinkReport) : "",
+    startLog() ? `starts:\n${escape(startLog())}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -4462,13 +4501,17 @@ function watchGesture() {
  * query that cannot answer must not be read as a refusal — the cost of
  * guessing wrong that way is a gesture that never starts again.
  */
-async function cameraDenied() {
+async function cameraPermission() {
   try {
     const status = await navigator.permissions?.query({ name: "camera" });
-    return status?.state === "denied";
+    return status?.state ?? "unknown";
   } catch {
-    return false;
+    return "unknown";
   }
+}
+
+async function cameraDenied() {
+  return (await cameraPermission()) === "denied";
 }
 
 /**
@@ -4494,7 +4537,10 @@ function armTouchRetry() {
   window.addEventListener("pointerdown", go, true);
 }
 
+let attempt = 0;
+
 async function beginWatching() {
+  attempt += 1;
   // Wanting it is what calling this means, and it has to be true before the
   // attempt rather than after it. Set only on success, a first attempt that
   // failed left it false — and the retry watchdog checks it, so the one
@@ -4510,6 +4556,7 @@ async function beginWatching() {
   try {
     await startGesture();
     retries = 0;
+    noteStart(retries || attempt > 1 ? `camera on (attempt ${attempt})` : "camera on");
     showCalibrationState();
     showOfflineState();
   } catch (err) {
@@ -4528,6 +4575,8 @@ async function beginWatching() {
     // and the camera still would not open, nobody refused anything.
     const named = err?.name === "NotAllowedError" || err?.name === "SecurityError";
     const denied = named && (await cameraDenied());
+    const permission = await cameraPermission();
+    noteStart(`camera FAILED ${err?.name ?? "?"} permission=${permission} attempt=${attempt}`);
     if (denied) gestureWanted = false;
     el.allowBtn.hidden = false;
     setCardMessage(

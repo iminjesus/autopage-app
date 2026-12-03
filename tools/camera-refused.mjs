@@ -68,7 +68,32 @@ await p.waitForFunction(() => window.__autopage.running, { timeout: 60000 })
   .then(() => check(true, "one tap anywhere and the gesture starts"))
   .catch(() => check(false, "one tap anywhere and the gesture starts"));
 
+// --- And it writes down what happened -------------------------------------
+//
+// By the time anybody looks into "it did not work when I opened it", the app
+// has been restarted, which is the one action that destroys the evidence.
+// So the start is recorded and survives the restart.
+const log = await p.evaluate(() => {
+  document.getElementById("setupPanel").classList.remove("collapsed");
+  return document.getElementById("diag").textContent;
+});
+check(/camera FAILED NotAllowedError permission=granted/.test(log),
+  `the failure is written down with its reason: ${JSON.stringify((log.match(/camera FAILED[^\n]*/) ?? [""])[0])}`);
+check(/camera on/.test(log), "and so is the recovery");
+check(log.includes("2026-"), "each line says which build it was");
+
+// It has to still be there after a reload, because that is when it is read.
+await p.reload({ waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
+const kept = await p.evaluate(() => {
+  document.getElementById("setupPanel").classList.remove("collapsed");
+  return document.getElementById("diag").textContent;
+});
+check(/camera FAILED/.test(kept), "and it survives a restart, which is the whole point");
+
 // --- Actually refused: do not pester --------------------------------------
+await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
+await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
 await p.evaluate(() => window.__autopage.stopGesture());
 await refuse("denied");
 await p.evaluate(() => window.__autopage.beginWatching());
