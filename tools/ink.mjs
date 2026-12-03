@@ -348,6 +348,17 @@ for (const w of [360, 390, 834]) {
   });
   check(fit.onScreen && !fit.clipped.length,
     `at ${w}px every tool is on the screen${fit.clipped.length ? ` (cut off: ${fit.clipped})` : ""}`);
+
+  // A squashed swatch is the warning that flex has started compressing the
+  // row instead of wrapping it, and the words go with it: at 390px the
+  // colours were ovals and "save" was jammed against "done".
+  const round = await p.evaluate(() =>
+    [...document.querySelectorAll(".ink-swatch")].map((s) => {
+      const r = s.getBoundingClientRect();
+      return Math.abs(r.width - r.height) < 1.5;
+    })
+  );
+  check(round.every(Boolean), `and the colours are still circles at ${w}px`);
 }
 await p.setViewportSize({ width: 834, height: 1194 });
 await p.waitForTimeout(600);

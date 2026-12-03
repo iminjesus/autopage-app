@@ -110,10 +110,18 @@ await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 await p.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
 
 // --- Nothing to copy, nothing offered --------------------------------------
+//
+// Save lives on the pen toolbar, beside the tools that made the marks, not
+// three taps away in Setup: you have just finished writing on it, and the
+// copy is the next thing you want.
 await open(plain);
-await panel();
 check(await p.locator("#saveMarkedBtn").isHidden(),
-  "an unmarked score is not offered a copy of itself");
+  "with the pen away, there is no save button on the screen at all");
+await p.evaluate(() => window.__autopage.setInking(true));
+await p.waitForTimeout(250);
+check(await p.locator("#saveMarkedBtn").isHidden(),
+  "and an unmarked score is not offered a copy of itself");
+await p.evaluate(() => window.__autopage.setInking(false));
 
 // --- The handwriting goes in -----------------------------------------------
 const before = await p.evaluate(() => window.__autopage.state.name);
@@ -121,9 +129,12 @@ await p.evaluate(() => window.__autopage.setInking(true));
 await draw([[0.2, 0.25], [0.5, 0.3], [0.8, 0.26]]);
 await p.evaluate(() => window.__autopage.setInkColour("#1f6feb"));
 await draw([[0.3, 0.6], [0.6, 0.62]]);
+await p.waitForTimeout(250);
+check(await p.locator("#saveMarkedBtn").isVisible(),
+  "a marked one is, right there on the toolbar");
 await p.evaluate(() => window.__autopage.setInking(false));
-await panel();
-check(await p.locator("#saveMarkedBtn").isVisible(), "a marked one is");
+check(await p.locator("#saveMarkedBtn").isHidden(),
+  "and it goes away with the toolbar when the pen is put down");
 
 const storedBefore = await p.evaluate(async () => {
   const bytes = await window.__autopage.readScoreBytes(window.__autopage.state.scoreId);
@@ -179,8 +190,11 @@ await panel();
 await p.click("#keyUp");
 await p.click("#keyUp");
 await p.waitForTimeout(900);
+await p.evaluate(() => window.__autopage.setInking(true));
+await p.waitForTimeout(250);
 check(await p.locator("#saveMarkedBtn").isVisible(),
   "a transposed chart is worth a copy even with nothing written on it");
+await p.evaluate(() => window.__autopage.setInking(false));
 
 const keyed = await exported();
 check(keyed.report.chords > 0, `chords were rewritten into it (${keyed.report.chords})`);

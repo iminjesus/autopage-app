@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03b save-where";
+const BUILD = "2026-12-03c save-on-bar";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -658,7 +658,7 @@ function showSaveMarked() {
   btn.textContent = saveMarkedLabel();
 }
 
-const saveMarkedLabel = () => "Save a marked copy";
+const saveMarkedLabel = () => "save";
 
 /**
  * Write the markings into a copy and hand it to the device.

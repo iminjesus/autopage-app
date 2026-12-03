@@ -155,7 +155,17 @@ body.inking .nav-btn:disabled {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* One row for as long as one row fits. Without a definite width, a
+     wrapping flex container shrinks to its own preferred width and folds
+     early — which put two rows on an iPad that had room for one. */
+  width: max-content;
   max-width: calc(100% - 24px);
+  /* Wrap rather than squash. On a narrow screen the row is wider than the
+     screen, and flex's answer to that is to compress everything — which
+     turned the colour swatches into ovals and crowded the words together.
+     A second row costs nothing on a phone and every label stays readable. */
+  flex-wrap: wrap;
+  justify-content: center;
   padding: 6px 8px;
   border-radius: 999px;
   /* It covers the top of the page, which on the first page is the title. Let
@@ -167,26 +177,8 @@ body.inking .nav-btn:disabled {
 
 /* On a phone the row ran past the edge and the last swatch was simply cut off
    — a colour you cannot see is a colour you do not have. */
-@media (max-width: 460px) {
-  .ink-bar {
-    gap: 4px;
-    padding: 5px 6px;
-  }
-
-  .ink-tool {
-    min-width: 34px;
-    height: 36px;
-    padding: 0 7px;
-    font-size: 14px;
-  }
-
-  .ink-swatch {
-    width: 22px;
-    height: 22px;
-  }
-}
-
 .ink-tool {
+  flex: none; /* a button narrower than its label is not a button */
   min-width: 40px;
   height: 40px;
   padding: 0 10px;
@@ -211,6 +203,7 @@ body.inking .nav-btn:disabled {
    is the black pen: without it that swatch is a colour you cannot see you
    have. The ring goes solid white on the one in use. */
 .ink-swatch {
+  flex: none; /* a circle, at every width */
   width: 26px;
   height: 26px;
   padding: 0;
@@ -229,6 +222,30 @@ body.inking .nav-btn:disabled {
   width: 1px;
   height: 22px;
   background: rgba(255, 255, 255, 0.16);
+}
+
+@media (max-width: 460px) {
+  .ink-bar {
+    gap: 3px;
+    padding: 4px 5px;
+  }
+
+  .ink-tool {
+    min-width: 30px;
+    height: 34px;
+    padding: 0 5px;
+    font-size: 13px;
+  }
+
+  .ink-swatch {
+    width: 20px;
+    height: 20px;
+    border-width: 2px;
+  }
+
+  .ink-sep {
+    height: 18px;
+  }
 }
 
 /* While a page is being rasterized. Qualified, or every score is dimmed. */

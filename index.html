@@ -188,13 +188,9 @@
         <button id="inkBtn" class="btn btn-secondary btn-block" hidden>Write on the score</button>
         <p class="key-note" id="inkNote" hidden>
           Marks are saved with this score, page by page. Page turns and the
-          camera keep working while you write. Save a marked copy to keep or
-          send one — the score itself is never changed.
+          camera keep working while you write. Save from the pen toolbar to
+          keep or send a copy — the score itself is never changed.
         </p>
-
-        <!-- Only once there is something in it: an unmarked score copied to
-             Drive is a duplicate file for no reason. -->
-        <button id="saveMarkedBtn" class="btn btn-secondary btn-block" hidden>Save a marked copy</button>
 
         <button id="calibrateBtn" class="btn btn-secondary btn-block">Calibrate</button>
 
@@ -304,6 +300,10 @@
     <span class="ink-sep"></span>
     <button type="button" id="undoInkBtn" class="ink-tool" aria-label="Undo">↶</button>
     <button type="button" id="clearInkBtn" class="ink-tool" aria-label="Clear this page">clear</button>
+    <span class="ink-sep"></span>
+    <!-- Where the marking happens, not three taps away in Setup: you have
+         just finished writing on it, and saving a copy is the next thing. -->
+    <button type="button" id="saveMarkedBtn" class="ink-tool" aria-label="Save a marked copy" hidden>save</button>
     <button type="button" id="inkDoneBtn" class="ink-tool ink-done">done</button>
   </div>
 </body>
