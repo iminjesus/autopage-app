@@ -283,7 +283,11 @@ const saved = await p.evaluate(async () => {
   };
 
   // The share sheet is what an iPad offers; stand in for it so the test can
-  // see what would have been handed over.
+  // see what would have been handed over. The save dialog is taken away for
+  // this one, because Chromium has it and an iPad does not — the route under
+  // test here is the one an iPad takes.
+  const picker = window.showSaveFilePicker;
+  delete window.showSaveFilePicker;
   const shared = [];
   const canShare = navigator.canShare;
   const share = navigator.share;
@@ -298,6 +302,7 @@ const saved = await p.evaluate(async () => {
     window.fetch = realFetch;
     navigator.canShare = canShare;
     navigator.share = share;
+    if (picker) window.showSaveFilePicker = picker;
   }
   return { google, shared, said: document.getElementById("driveToast")?.textContent ?? "" };
 });
@@ -330,6 +335,79 @@ const cancelled = await p.evaluate(async () => {
 });
 check(cancelled.how === "cancelled" && !cancelled.downloaded,
   `cancelling the share sheet does not then force a download (${JSON.stringify(cancelled)})`);
+
+// --- Saving means choosing where ------------------------------------------
+//
+// "Download file" is not saving a file: it lands somewhere the player did not
+// pick and has to be gone looking for. Where the browser has a real save
+// dialog that is what should open, and on an iPad the share sheet is where
+// Save to Files lives. Both may only be opened while the browser still
+// counts the tap as happening, which is why the copy is burned in advance.
+const picker = await p.evaluate(async () => {
+  const seen = {};
+  window.showSaveFilePicker = async (opts) => {
+    seen.suggested = opts?.suggestedName;
+    seen.accept = JSON.stringify(opts?.types?.[0]?.accept ?? {});
+    return {
+      createWritable: async () => ({
+        write: async (b) => { seen.bytes = b?.byteLength ?? b?.length ?? 0; },
+        close: async () => { seen.closed = true; },
+      }),
+    };
+  };
+  try {
+    const how = await window.__autopage.handOver(new Uint8Array([1, 2, 3, 4]), "Song (marked).pdf");
+    return { how, ...seen };
+  } finally {
+    delete window.showSaveFilePicker;
+  }
+});
+check(picker.how === "saved", `a real save dialog is used when there is one (${picker.how})`);
+check(picker.suggested === "Song (marked).pdf", `with the name filled in (${picker.suggested})`);
+check(picker.accept.includes("application/pdf"), `and the PDF type (${picker.accept})`);
+check(picker.bytes === 4 && picker.closed, "and the file is actually written and closed");
+
+// Cancelling the dialog is an answer.
+const abandoned = await p.evaluate(async () => {
+  window.showSaveFilePicker = async () => {
+    throw Object.assign(new Error("no"), { name: "AbortError" });
+  };
+  let downloaded = false;
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { downloaded = true; };
+  try {
+    const how = await window.__autopage.handOver(new Uint8Array([1]), "x.pdf");
+    return { how, downloaded };
+  } finally {
+    delete window.showSaveFilePicker;
+    HTMLAnchorElement.prototype.click = click;
+  }
+});
+check(abandoned.how === "cancelled" && !abandoned.downloaded,
+  `closing the save dialog does not then download it anyway (${JSON.stringify(abandoned)})`);
+
+// A share sheet refused for want of a live tap must not become a download.
+const refusedShare = await p.evaluate(async () => {
+  const canShare = navigator.canShare;
+  const share = navigator.share;
+  let downloaded = false;
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { downloaded = true; };
+  navigator.canShare = () => true;
+  navigator.share = async () => {
+    throw Object.assign(new Error("not allowed"), { name: "NotAllowedError" });
+  };
+  try {
+    const how = await window.__autopage.handOver(new Uint8Array([1]), "x.pdf");
+    return { how, downloaded };
+  } finally {
+    navigator.canShare = canShare;
+    navigator.share = share;
+    HTMLAnchorElement.prototype.click = click;
+  }
+});
+check(refusedShare.how === "blocked" && !refusedShare.downloaded,
+  `a sheet that would not open says so instead of quietly downloading (${JSON.stringify(refusedShare)})`);
 
 // --- When Drive will not have it -------------------------------------------
 //

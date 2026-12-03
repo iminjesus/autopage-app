@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03a start-log";
+const BUILD = "2026-12-03b save-where";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -358,7 +358,10 @@ function clearInkPage() {
 }
 
 function saveMarksSoon() {
+  marksVersion += 1;
+  readyCopy = null;
   showSaveMarked();
+  prepareMarkedSoon();
   clearTimeout(inkSaveTimer);
   inkSaveTimer = setTimeout(() => saveMarks().catch(() => {}), INK_SAVE_MS);
 }
@@ -549,15 +552,40 @@ async function driveUpload(bytes, name, parentId, token) {
  * the same shape as the sign-in window elsewhere in here.
  */
 async function handOver(bytes, name) {
+  // A real save dialog where there is one. This is the "pick a folder and
+  // save it" that a file is supposed to get; browsers that have it are
+  // desktop Chrome and Edge.
+  if (window.showSaveFilePicker) {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: name,
+        types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(bytes);
+      await writable.close();
+      return "saved";
+    } catch (err) {
+      if (err?.name === "AbortError") return "cancelled";
+      // Anything else and the share sheet below is the better route anyway.
+    }
+  }
+
   const file = new File([bytes], name, { type: "application/pdf" });
   if (navigator.canShare?.({ files: [file] })) {
     try {
+      // Called with nothing awaited before it, on purpose — see saveMarked.
       await navigator.share({ files: [file], title: name });
       return "shared";
     } catch (err) {
       // Cancelling is an answer, not a failure, and must not then shove a
       // download at somebody who has just said no.
       if (err?.name === "AbortError") return "cancelled";
+      // Refused for want of a live tap. Downloading instead is how somebody
+      // who asked to save a file to a folder ends up with a mystery file in
+      // Downloads, so say so and let them press again — the copy is ready
+      // now, so the second press opens the sheet.
+      return "blocked";
     }
   }
 
@@ -573,6 +601,46 @@ async function handOver(bytes, name) {
 }
 
 const anyMarks = () => [...marks.values()].some((s) => s.length);
+
+/**
+ * The copy, burned before it is asked for.
+ *
+ * Both routes to saving a file — the save dialog and the share sheet — may
+ * only be opened while the browser still counts the tap as happening, and
+ * burning the ink into the PDF is an await that goes well past that on
+ * Safari. Doing the work on the press therefore loses the sheet and falls
+ * through to a plain download, which is how asking to save a file to a
+ * folder produced a mystery file in Downloads instead.
+ *
+ * So it is prepared while nobody is waiting, as soon as there is something
+ * worth saving, and the press has only to hand it over. Thrown away whenever
+ * the marks or the key change, because then it is no longer the copy.
+ */
+let readyCopy = null; // { key, bytes, name }
+let preparing = null;
+let prepareTimer = null;
+let marksVersion = 0;
+
+const copyKey = () => `${state.scoreId}|${transposeBy}|${marksVersion}`;
+
+function prepareMarkedSoon() {
+  clearTimeout(prepareTimer);
+  prepareTimer = setTimeout(() => {
+    if (!state.doc || (!anyMarks() && !transposeBy)) return;
+    const key = copyKey();
+    if (readyCopy?.key === key || preparing) return;
+    preparing = markedCopy()
+      .then((copy) => {
+        readyCopy = { key, bytes: copy.bytes, name: copy.name };
+      })
+      .catch(() => {
+        // It will be tried again on the press. Nothing is owed here.
+      })
+      .finally(() => {
+        preparing = null;
+      });
+  }, 1200);
+}
 
 /**
  * Offer the copy only when there is something in it.
@@ -605,6 +673,22 @@ const saveMarkedLabel = () => "Save a marked copy";
 async function saveMarked() {
   if (!state.doc) return;
   const button = el.saveMarkedBtn;
+
+  // Nothing awaited before handOver when the copy is already burned: the save
+  // dialog and the share sheet may only open while the browser still counts
+  // this tap as happening, and one await past that is the difference between
+  // a folder to choose and a file appearing in Downloads.
+  const ready = readyCopy?.key === copyKey() ? readyCopy : null;
+  if (ready) {
+    try {
+      const how = await handOver(ready.bytes, ready.name);
+      reportSaved(how, ready.name);
+    } catch (err) {
+      setProgress(`Could not save the copy: ${err.message}`, "problem");
+    }
+    return;
+  }
+
   if (button) {
     button.disabled = true;
     button.textContent = "Saving…";
@@ -612,9 +696,9 @@ async function saveMarked() {
   try {
     setProgress("Writing the markings in…");
     const copy = await markedCopy();
+    readyCopy = { key: copyKey(), bytes: copy.bytes, name: copy.name };
     const how = await handOver(copy.bytes, copy.name);
-    if (how === "cancelled") setProgress("");
-    else setProgress(`${how === "shared" ? "Sent" : "Saved"} ${copy.name}`);
+    reportSaved(how, copy.name);
   } catch (err) {
     setProgress(`Could not save the copy: ${err.message}`, "problem");
     console.warn("marked copy failed:", err);
@@ -624,6 +708,17 @@ async function saveMarked() {
       button.textContent = saveMarkedLabel();
     }
   }
+}
+
+function reportSaved(how, name) {
+  if (how === "cancelled") return setProgress("");
+  if (how === "blocked") {
+    // The copy is ready now, so pressing again opens the sheet rather than
+    // spending the tap on the work.
+    return setProgress("Ready — press Save a marked copy again to choose where it goes.");
+  }
+  if (how === "downloaded") return setProgress(`Saved ${name} to this device`);
+  setProgress(`${how === "shared" ? "Sent" : "Saved"} ${name}`);
 }
 
 function setInking(on) {
@@ -1093,7 +1188,9 @@ let bandTimer = null;
  * says the key and says in words that only the chords moved.
  */
 function showKey() {
+  readyCopy = null;
   showSaveMarked(); // a transposed chart is worth exporting even unmarked
+  prepareMarkedSoon();
   if (!el.keyRow) return;
   const has = Boolean(firstChord);
   el.keyRow.hidden = !has;
