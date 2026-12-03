@@ -368,7 +368,7 @@ for (const w of [360, 390, 834]) {
     const wasHidden = t.hidden;
     const wasText = t.textContent;
     t.hidden = false;
-    t.textContent = "Downloading a long enough score name marked.pdf";
+    t.textContent = "Saving a long enough score name marked.pdf…";
     const bar = document.getElementById("inkBar").getBoundingClientRect();
     const toast = t.getBoundingClientRect();
     const over = !(toast.bottom <= bar.top || toast.top >= bar.bottom ||

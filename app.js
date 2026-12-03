@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03h clear-toast";
+const BUILD = "2026-12-03i saving";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -732,10 +732,11 @@ function reportSaved({ how, why }, name, size) {
     noteStart(`save ${how}${why ? ` (${why})` : ""} ${size ?? "?"}B ${name}`);
   }
   if (how === "cancelled") return setProgress("");
-  // Not "Saved": the browser may still be asking whether to take it, and on
-  // Android it does. Claiming it is done while a dialog is on screen asking
-  // the same question is the app talking over the browser.
-  if (how === "downloaded") return setProgress(`Downloading ${name}`);
+  // "Saving", not "Downloading": download is the browser's word for what it
+  // is doing, and the player pressed Save. And not "Saved" either — on
+  // Android the browser is still asking whether to accept it, and answering
+  // that question on its behalf is the app talking over it.
+  if (how === "downloaded") return setProgress(`Saving ${name}…`);
   setProgress(`${how === "shared" ? "Sent" : "Saved"} ${name}`);
 }
 
@@ -4323,9 +4324,9 @@ async function showOfflineState() {
 
 on("offlineBtn", "click", async () => {
   el.offlineBtn.disabled = true;
-  el.offlineBtn.textContent = "Downloading…";
+  el.offlineBtn.textContent = "Saving…";
   await prefetchModel((done, total) => {
-    el.offlineBtn.textContent = `Downloading… ${done}/${total}`;
+    el.offlineBtn.textContent = `Saving… ${done}/${total}`;
   });
   el.offlineBtn.disabled = false;
   el.offlineBtn.textContent = "Save for offline (13 MB)";

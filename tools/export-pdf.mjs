@@ -390,7 +390,9 @@ check(saved.shared.length === 1 && saved.shared[0].name === "menuet-in-g marked.
   `and hands over the copy: ${JSON.stringify(saved.shared)}`);
 check(saved.shared[0]?.type === "application/pdf" && saved.shared[0]?.size > 1000,
   `as a real PDF (${saved.shared[0]?.size} bytes)`);
-check(/Sent|Saved/.test(saved.said), `and says so: "${saved.said}"`);
+check(/Sent|Saved|Saving/.test(saved.said), `and says so: "${saved.said}"`);
+check(!/[Dd]ownload/.test(saved.said),
+  `in the player's words, not the browser's: "${saved.said}"`);
 
 // Cancelling the share sheet is an answer, not a failure to work around.
 const cancelled = await p.evaluate(async () => {
