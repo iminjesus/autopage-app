@@ -183,8 +183,21 @@ export async function burnIntoPdf(bytes, { pdfDoc, marks, transposeBy = 0, flats
   return { bytes: await out.save({ useObjectStreams: false }), report };
 }
 
-/** "Hark the Herald.pdf" -> "Hark the Herald (marked).pdf" */
+/**
+ * "Hark the Herald.pdf" -> "Hark the Herald marked.pdf"
+ *
+ * Plain characters only. The name travels through a share sheet into
+ * whatever app the player picks, and on Android that means a content
+ * provider and a filesystem that are not all equally forgiving —
+ * parentheses and punctuation are a known way to end up with a file that
+ * arrives empty. Letters, digits, spaces, hyphens, underscores and the one
+ * dot before the extension are what everything handles.
+ */
 export function markedName(name) {
-  const base = (name ?? "score").replace(/\.pdf$/i, "");
-  return `${base} (marked).pdf`;
+  const base = (name ?? "score")
+    .replace(/\.pdf$/i, "")
+    .replace(/[^\p{L}\p{N} _-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return `${base || "score"} marked.pdf`;
 }

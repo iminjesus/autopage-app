@@ -143,7 +143,23 @@ const storedBefore = await p.evaluate(async () => {
 });
 
 const marked = await exported();
-check(marked.name === "menuet-in-g (marked).pdf", `named beside the original: ${marked.name}`);
+check(marked.name === "menuet-in-g marked.pdf", `named beside the original: ${marked.name}`);
+
+// The name travels through a share sheet into another app, so it stays to
+// characters every filesystem and content provider handles.
+const awkward = await p.evaluate(async () => {
+  const { markedName } = await import("./export-pdf.js");
+  return {
+    brackets: markedName("Hark, the Herald! (2024 ver).pdf"),
+    slashes: markedName("10/40 Window: Prayer.pdf"),
+    korean: markedName("주 은혜임을.pdf"),
+    empty: markedName("???.pdf"),
+  };
+});
+console.log("      names:", JSON.stringify(awkward));
+check(Object.values(awkward).every((n) => /^[\p{L}\p{N} _-]+ marked\.pdf$/u.test(n)),
+  `awkward names come out plain: ${Object.values(awkward).join(" | ")}`);
+check(awkward.korean.startsWith("주 은혜임을"), "and a Korean title is left alone");
 check(marked.report.strokes === 2, `both strokes were written in (${marked.report.strokes})`);
 
 const was = await inspect(
@@ -365,7 +381,7 @@ const saved = await p.evaluate(async () => {
 
 check(saved.google.length === 0,
   `saving asks Google for nothing${saved.google.length ? `: ${saved.google[0]}` : ""}`);
-check(saved.shared.length === 1 && saved.shared[0].name === "menuet-in-g (marked).pdf",
+check(saved.shared.length === 1 && saved.shared[0].name === "menuet-in-g marked.pdf",
   `and hands over the copy: ${JSON.stringify(saved.shared)}`);
 check(saved.shared[0]?.type === "application/pdf" && saved.shared[0]?.size > 1000,
   `as a real PDF (${saved.shared[0]?.size} bytes)`);

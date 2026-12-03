@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03d plain-xref";
+const BUILD = "2026-12-03e plain-name";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -682,7 +682,7 @@ async function saveMarked() {
   if (ready) {
     try {
       const how = await handOver(ready.bytes, ready.name);
-      reportSaved(how, ready.name);
+      reportSaved(how, ready.name, ready.bytes.byteLength);
     } catch (err) {
       setProgress(`Could not save the copy: ${err.message}`, "problem");
     }
@@ -698,7 +698,7 @@ async function saveMarked() {
     const copy = await markedCopy();
     readyCopy = { key: copyKey(), bytes: copy.bytes, name: copy.name };
     const how = await handOver(copy.bytes, copy.name);
-    reportSaved(how, copy.name);
+    reportSaved(how, copy.name, copy.bytes.byteLength);
   } catch (err) {
     setProgress(`Could not save the copy: ${err.message}`, "problem");
     console.warn("marked copy failed:", err);
@@ -710,7 +710,10 @@ async function saveMarked() {
   }
 }
 
-function reportSaved(how, name) {
+function reportSaved(how, name, size) {
+  // In the notebook too, because "the file is empty" needs to say which of
+  // the three routes produced it and how big the app thought it was.
+  if (how !== "cancelled") noteStart(`save ${how} ${size ?? "?"}B ${name}`);
   if (how === "cancelled") return setProgress("");
   if (how === "blocked") {
     // The copy is ready now, so pressing again opens the sheet rather than
