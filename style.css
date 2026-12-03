@@ -1073,6 +1073,20 @@ a.btn-block {
 }
 
 /* A problem is not progress, and should not wear progress's colour. */
+/* Out from behind the pen toolbar.
+   Both sit at the top centre, so a message about the copy covered the button
+   that had just been pressed to make it. While the toolbar is up the message
+   goes below it. */
+body.inking .drive-toast {
+  top: calc(env(safe-area-inset-top, 0px) + 74px);
+}
+
+@media (max-width: 460px) {
+  body.inking .drive-toast {
+    top: calc(env(safe-area-inset-top, 0px) + 60px);
+  }
+}
+
 .drive-toast.is-problem {
   color: #ff9a8a;
   border-color: rgba(255, 154, 138, 0.35);

@@ -359,6 +359,26 @@ for (const w of [360, 390, 834]) {
     })
   );
   check(round.every(Boolean), `and the colours are still circles at ${w}px`);
+
+  // The toast and the toolbar both live at the top centre, so a message
+  // about the copy sat on top of the button that had just been pressed to
+  // make it.
+  const clear = await p.evaluate(() => {
+    const t = document.getElementById("driveToast");
+    const wasHidden = t.hidden;
+    const wasText = t.textContent;
+    t.hidden = false;
+    t.textContent = "Downloading a long enough score name marked.pdf";
+    const bar = document.getElementById("inkBar").getBoundingClientRect();
+    const toast = t.getBoundingClientRect();
+    const over = !(toast.bottom <= bar.top || toast.top >= bar.bottom ||
+                   toast.right <= bar.left || toast.left >= bar.right);
+    t.hidden = wasHidden;
+    t.textContent = wasText;
+    return { over, barBottom: Math.round(bar.bottom), toastTop: Math.round(toast.top) };
+  });
+  check(!clear.over,
+    `and a message does not cover the toolbar at ${w}px (bar ends ${clear.barBottom}, message starts ${clear.toastTop})`);
 }
 await p.setViewportSize({ width: 834, height: 1194 });
 await p.waitForTimeout(600);

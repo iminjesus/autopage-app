@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03g why-blocked";
+const BUILD = "2026-12-03h clear-toast";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -732,7 +732,10 @@ function reportSaved({ how, why }, name, size) {
     noteStart(`save ${how}${why ? ` (${why})` : ""} ${size ?? "?"}B ${name}`);
   }
   if (how === "cancelled") return setProgress("");
-  if (how === "downloaded") return setProgress(`Saved ${name} to this device`);
+  // Not "Saved": the browser may still be asking whether to take it, and on
+  // Android it does. Claiming it is done while a dialog is on screen asking
+  // the same question is the app talking over the browser.
+  if (how === "downloaded") return setProgress(`Downloading ${name}`);
   setProgress(`${how === "shared" ? "Sent" : "Saved"} ${name}`);
 }
 
