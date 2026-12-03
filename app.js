@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03e plain-name";
+const BUILD = "2026-12-03f always-a-file";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -551,7 +551,14 @@ async function driveUpload(bytes, name, parentId, token) {
  * that on Safari. So it is attempted and the anchor catches the refusal —
  * the same shape as the sign-in window elsewhere in here.
  */
-async function handOver(bytes, name) {
+async function handOver(bytes, name, { canPrompt = true } = {}) {
+  // Neither a save dialog nor a share sheet will open unless the browser
+  // still counts the tap as happening, and after a burn that has gone to
+  // disk and back it does not. Asking anyway produces a refusal and no
+  // file, so when the tap is spent the copy goes straight to the device:
+  // not the folder you wanted, but a file you have.
+  if (!canPrompt) return downloadTo(bytes, name);
+
   // A real save dialog where there is one. This is the "pick a folder and
   // save it" that a file is supposed to get; browsers that have it are
   // desktop Chrome and Edge.
@@ -589,6 +596,10 @@ async function handOver(bytes, name) {
     }
   }
 
+  return downloadTo(bytes, name);
+}
+
+function downloadTo(bytes, name) {
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
   const a = document.createElement("a");
   a.href = url;
@@ -639,7 +650,7 @@ function prepareMarkedSoon() {
       .finally(() => {
         preparing = null;
       });
-  }, 1200);
+  }, 600);
 }
 
 /**
@@ -697,7 +708,9 @@ async function saveMarked() {
     setProgress("Writing the markings in…");
     const copy = await markedCopy();
     readyCopy = { key: copyKey(), bytes: copy.bytes, name: copy.name };
-    const how = await handOver(copy.bytes, copy.name);
+    // The tap was spent on the burning, so this one goes to the device
+    // rather than asking for a sheet that will not open.
+    const how = await handOver(copy.bytes, copy.name, { canPrompt: false });
     reportSaved(how, copy.name, copy.bytes.byteLength);
   } catch (err) {
     setProgress(`Could not save the copy: ${err.message}`, "problem");
@@ -1855,6 +1868,10 @@ async function openCamera() {
   lastAdvanceAt = performance.now();
   if (thumbsOn) startHands().catch((err) => console.warn("hands:", err.message));
   gestureTimer = setInterval(onGestureFrame, Math.round(1000 / GESTURE_FPS));
+  // Written here, not in beginWatching: startGesture hands every caller the
+  // same in-flight promise, so logging per caller wrote one start down twice.
+  // This runs once per camera that actually opened.
+  noteStart(`camera on (attempt ${attempt})`);
   el.holdField.hidden = false;
   el.swapField.hidden = false;
   el.modeField.hidden = false;
@@ -4656,7 +4673,6 @@ async function beginWatching() {
   try {
     await startGesture();
     retries = 0;
-    noteStart(retries || attempt > 1 ? `camera on (attempt ${attempt})` : "camera on");
     showCalibrationState();
     showOfflineState();
   } catch (err) {
@@ -5104,6 +5120,7 @@ window.__autopage = {
   undoRemove,
   markedCopy,
   saveMarked,
+  get copyReady() { return readyCopy?.key === copyKey(); },
   // Still exercised by the suite, still not on any path the app takes.
   driveUpload,
   noAccess,

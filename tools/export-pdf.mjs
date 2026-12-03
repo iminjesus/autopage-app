@@ -345,6 +345,11 @@ await p.evaluate(() => window.__autopage.setInking(true));
 await draw([[0.25, 0.3], [0.6, 0.34]]);
 await p.evaluate(() => window.__autopage.setInking(false));
 
+// The sheet only opens when the copy is already burned — that is the whole
+// point of preparing it in advance — so wait for it, the way a player who
+// finishes drawing and then reaches for the button does.
+await p.waitForFunction(() => window.__autopage.copyReady, { timeout: 30000 });
+
 const saved = await p.evaluate(async () => {
   const realFetch = window.fetch;
   const google = [];
@@ -480,6 +485,38 @@ const refusedShare = await p.evaluate(async () => {
 });
 check(refusedShare.how === "blocked" && !refusedShare.downloaded,
   `a sheet that would not open says so instead of quietly downloading (${JSON.stringify(refusedShare)})`);
+
+// --- A press must never end with nothing ----------------------------------
+//
+// Measured on a real score: the copy was 637KB and burning it outlasted the
+// tap, so the share sheet was refused and the player got a message instead
+// of a file. A folder to choose is better than a download, but a download is
+// very much better than nothing — so when the tap has already been spent,
+// the copy goes straight to the device rather than asking for a sheet that
+// cannot open.
+const spent = await p.evaluate(async () => {
+  const picker = window.showSaveFilePicker;
+  const canShare = navigator.canShare;
+  const share = navigator.share;
+  let asked = 0;
+  let downloaded = false;
+  window.showSaveFilePicker = async () => { asked++; throw new Error("should not be asked"); };
+  navigator.canShare = () => { asked++; return true; };
+  navigator.share = async () => { asked++; throw new Error("should not be asked"); };
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () { downloaded = true; };
+  try {
+    const how = await window.__autopage.handOver(new Uint8Array([1, 2, 3]), "x.pdf", { canPrompt: false });
+    return { how, asked, downloaded };
+  } finally {
+    if (picker) window.showSaveFilePicker = picker;
+    navigator.canShare = canShare;
+    navigator.share = share;
+    HTMLAnchorElement.prototype.click = click;
+  }
+});
+check(spent.how === "downloaded" && spent.downloaded && spent.asked === 0,
+  `with the tap spent, the file goes to the device without asking (${JSON.stringify(spent)})`);
 
 // --- When Drive will not have it -------------------------------------------
 //
