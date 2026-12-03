@@ -402,8 +402,8 @@ const cancelled = await p.evaluate(async () => {
   navigator.canShare = () => true;
   navigator.share = async () => { throw Object.assign(new Error("no"), { name: "AbortError" }); };
   try {
-    const how = await window.__autopage.handOver(new Uint8Array([1, 2, 3]), "x.pdf");
-    return { how, downloaded };
+    const out = await window.__autopage.handOver(new Uint8Array([1, 2, 3]), "x.pdf");
+    return { how: out.how, downloaded };
   } finally {
     navigator.canShare = canShare;
     navigator.share = share;
@@ -433,8 +433,8 @@ const picker = await p.evaluate(async () => {
     };
   };
   try {
-    const how = await window.__autopage.handOver(new Uint8Array([1, 2, 3, 4]), "Song (marked).pdf");
-    return { how, ...seen };
+    const out = await window.__autopage.handOver(new Uint8Array([1, 2, 3, 4]), "Song (marked).pdf");
+    return { how: out.how, ...seen };
   } finally {
     delete window.showSaveFilePicker;
   }
@@ -453,8 +453,8 @@ const abandoned = await p.evaluate(async () => {
   const click = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () { downloaded = true; };
   try {
-    const how = await window.__autopage.handOver(new Uint8Array([1]), "x.pdf");
-    return { how, downloaded };
+    const out = await window.__autopage.handOver(new Uint8Array([1]), "x.pdf");
+    return { how: out.how, downloaded };
   } finally {
     delete window.showSaveFilePicker;
     HTMLAnchorElement.prototype.click = click;
@@ -475,16 +475,20 @@ const refusedShare = await p.evaluate(async () => {
     throw Object.assign(new Error("not allowed"), { name: "NotAllowedError" });
   };
   try {
-    const how = await window.__autopage.handOver(new Uint8Array([1]), "x.pdf");
-    return { how, downloaded };
+    const out = await window.__autopage.handOver(new Uint8Array([1]), "x.pdf");
+    return { ...out, downloaded };
   } finally {
     navigator.canShare = canShare;
     navigator.share = share;
     HTMLAnchorElement.prototype.click = click;
   }
 });
-check(refusedShare.how === "blocked" && !refusedShare.downloaded,
-  `a sheet that would not open says so instead of quietly downloading (${JSON.stringify(refusedShare)})`);
+// A sheet that will not open must not cost the file. It happened twice in a
+// row on a real phone with the copy already burned, so the activation rule
+// is not the whole story and the reason has to be recorded rather than
+// assumed.
+check(refusedShare.how === "downloaded" && /NotAllowedError/.test(refusedShare.why ?? ""),
+  `a sheet that will not open falls back to a file, and says why (${JSON.stringify(refusedShare)})`);
 
 // --- A press must never end with nothing ----------------------------------
 //
@@ -506,8 +510,8 @@ const spent = await p.evaluate(async () => {
   const click = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () { downloaded = true; };
   try {
-    const how = await window.__autopage.handOver(new Uint8Array([1, 2, 3]), "x.pdf", { canPrompt: false });
-    return { how, asked, downloaded };
+    const out = await window.__autopage.handOver(new Uint8Array([1, 2, 3]), "x.pdf", { canPrompt: false });
+    return { how: out.how, asked, downloaded };
   } finally {
     if (picker) window.showSaveFilePicker = picker;
     navigator.canShare = canShare;
@@ -515,8 +519,8 @@ const spent = await p.evaluate(async () => {
     HTMLAnchorElement.prototype.click = click;
   }
 });
-check(spent.how === "downloaded" && spent.downloaded && spent.asked === 0,
-  `with the tap spent, the file goes to the device without asking (${JSON.stringify(spent)})`);
+check(spent.how === "downloaded" && spent.asked === 0,
+  `with the tap spent, no sheet is asked for (${JSON.stringify(spent)})`);
 
 // --- When Drive will not have it -------------------------------------------
 //

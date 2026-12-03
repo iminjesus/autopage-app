@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03f always-a-file";
+const BUILD = "2026-12-03g why-blocked";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -557,11 +557,8 @@ async function handOver(bytes, name, { canPrompt = true } = {}) {
   // disk and back it does not. Asking anyway produces a refusal and no
   // file, so when the tap is spent the copy goes straight to the device:
   // not the folder you wanted, but a file you have.
-  if (!canPrompt) return downloadTo(bytes, name);
+  if (!canPrompt) return { how: "downloaded", why: "tap spent" };
 
-  // A real save dialog where there is one. This is the "pick a folder and
-  // save it" that a file is supposed to get; browsers that have it are
-  // desktop Chrome and Edge.
   if (window.showSaveFilePicker) {
     try {
       const handle = await window.showSaveFilePicker({
@@ -571,10 +568,10 @@ async function handOver(bytes, name, { canPrompt = true } = {}) {
       const writable = await handle.createWritable();
       await writable.write(bytes);
       await writable.close();
-      return "saved";
+      return { how: "saved" };
     } catch (err) {
-      if (err?.name === "AbortError") return "cancelled";
-      // Anything else and the share sheet below is the better route anyway.
+      if (err?.name === "AbortError") return { how: "cancelled" };
+      return { how: "downloaded", why: `picker ${err?.name ?? "?"}` };
     }
   }
 
@@ -583,20 +580,22 @@ async function handOver(bytes, name, { canPrompt = true } = {}) {
     try {
       // Called with nothing awaited before it, on purpose — see saveMarked.
       await navigator.share({ files: [file], title: name });
-      return "shared";
+      return { how: "shared" };
     } catch (err) {
       // Cancelling is an answer, not a failure, and must not then shove a
       // download at somebody who has just said no.
-      if (err?.name === "AbortError") return "cancelled";
-      // Refused for want of a live tap. Downloading instead is how somebody
-      // who asked to save a file to a folder ends up with a mystery file in
-      // Downloads, so say so and let them press again — the copy is ready
-      // now, so the second press opens the sheet.
-      return "blocked";
+      if (err?.name === "AbortError") return { how: "cancelled" };
+      // Anything else and the sheet is simply not going to open — twice in
+      // a row on the phone this was reported from, with the copy already
+      // burned and nothing awaited before the call, so the activation rule
+      // is not the whole story. Whatever the reason, a file the player can
+      // find beats a message explaining why there isn't one, and the reason
+      // goes in the notebook so the next look starts from a fact.
+      return { how: "downloaded", why: `share ${err?.name ?? "?"}` };
     }
   }
 
-  return downloadTo(bytes, name);
+  return { how: "downloaded", why: "no sheet" };
 }
 
 function downloadTo(bytes, name) {
@@ -692,8 +691,9 @@ async function saveMarked() {
   const ready = readyCopy?.key === copyKey() ? readyCopy : null;
   if (ready) {
     try {
-      const how = await handOver(ready.bytes, ready.name);
-      reportSaved(how, ready.name, ready.bytes.byteLength);
+      const out = await handOver(ready.bytes, ready.name);
+      if (out.how === "downloaded") downloadTo(ready.bytes, ready.name);
+      reportSaved(out, ready.name, ready.bytes.byteLength);
     } catch (err) {
       setProgress(`Could not save the copy: ${err.message}`, "problem");
     }
@@ -710,8 +710,9 @@ async function saveMarked() {
     readyCopy = { key: copyKey(), bytes: copy.bytes, name: copy.name };
     // The tap was spent on the burning, so this one goes to the device
     // rather than asking for a sheet that will not open.
-    const how = await handOver(copy.bytes, copy.name, { canPrompt: false });
-    reportSaved(how, copy.name, copy.bytes.byteLength);
+    const out = await handOver(copy.bytes, copy.name, { canPrompt: false });
+    if (out.how === "downloaded") downloadTo(copy.bytes, copy.name);
+    reportSaved(out, copy.name, copy.bytes.byteLength);
   } catch (err) {
     setProgress(`Could not save the copy: ${err.message}`, "problem");
     console.warn("marked copy failed:", err);
@@ -723,16 +724,14 @@ async function saveMarked() {
   }
 }
 
-function reportSaved(how, name, size) {
-  // In the notebook too, because "the file is empty" needs to say which of
-  // the three routes produced it and how big the app thought it was.
-  if (how !== "cancelled") noteStart(`save ${how} ${size ?? "?"}B ${name}`);
-  if (how === "cancelled") return setProgress("");
-  if (how === "blocked") {
-    // The copy is ready now, so pressing again opens the sheet rather than
-    // spending the tap on the work.
-    return setProgress("Ready — press Save a marked copy again to choose where it goes.");
+function reportSaved({ how, why }, name, size) {
+  // In the notebook too, because "the file is empty" or "nothing happened"
+  // needs to say which of the routes produced it, how big the app thought it
+  // was, and what the browser said when it refused.
+  if (how !== "cancelled") {
+    noteStart(`save ${how}${why ? ` (${why})` : ""} ${size ?? "?"}B ${name}`);
   }
+  if (how === "cancelled") return setProgress("");
   if (how === "downloaded") return setProgress(`Saved ${name} to this device`);
   setProgress(`${how === "shared" ? "Sent" : "Saved"} ${name}`);
 }
