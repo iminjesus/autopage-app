@@ -1037,6 +1037,7 @@ a.btn-block {
    and the Setup panel — are each hidden most of the time, in different
    circumstances. */
 .drive-toast {
+  white-space: pre-line; /* the second line explains the first */
   position: fixed;
   left: 50%;
   transform: translateX(-50%);

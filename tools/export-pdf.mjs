@@ -394,6 +394,33 @@ check(/Sent|Saved|Saving/.test(saved.said), `and says so: "${saved.said}"`);
 check(!/[Dd]ownload/.test(saved.said),
   `in the player's words, not the browser's: "${saved.said}"`);
 
+// When the sheet refuses, the message has to say so — otherwise the player
+// is looking at their browser's download prompt with no idea why, and the
+// one fact that would fix it is buried in a log.
+const explained = await p.evaluate(async () => {
+  const canShare = navigator.canShare;
+  const share = navigator.share;
+  const picker = window.showSaveFilePicker;
+  delete window.showSaveFilePicker;
+  navigator.canShare = () => true;
+  navigator.share = async () => {
+    throw Object.assign(new Error("no"), { name: "NotAllowedError" });
+  };
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {};
+  try {
+    await window.__autopage.saveMarked();
+    return document.getElementById("driveToast").textContent;
+  } finally {
+    navigator.canShare = canShare;
+    navigator.share = share;
+    if (picker) window.showSaveFilePicker = picker;
+    HTMLAnchorElement.prototype.click = click;
+  }
+});
+check(/Saving/.test(explained) && /NotAllowedError/.test(explained),
+  `and a refused sheet explains itself on screen: ${JSON.stringify(explained)}`);
+
 // Cancelling the share sheet is an answer, not a failure to work around.
 const cancelled = await p.evaluate(async () => {
   const canShare = navigator.canShare;

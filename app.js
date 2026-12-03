@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03i saving";
+const BUILD = "2026-12-03j say-why";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -736,7 +736,15 @@ function reportSaved({ how, why }, name, size) {
   // is doing, and the player pressed Save. And not "Saved" either — on
   // Android the browser is still asking whether to accept it, and answering
   // that question on its behalf is the app talking over it.
-  if (how === "downloaded") return setProgress(`Saving ${name}…`);
+  //
+  // When the sheet that would have let them choose a folder refused, say so
+  // and name the refusal. It explains why they are looking at their
+  // browser's download prompt instead of a folder, which is otherwise a
+  // mystery, and it is the one fact needed to make the sheet work.
+  if (how === "downloaded") {
+    const aside = why && why.startsWith("share ") ? `\nthis browser would not open the share sheet — ${why.slice(6)}` : "";
+    return setProgress(`Saving ${name}…${aside}`);
+  }
   setProgress(`${how === "shared" ? "Sent" : "Saved"} ${name}`);
 }
 
