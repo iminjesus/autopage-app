@@ -133,27 +133,20 @@
       </button>
 
       <div class="panel-body">
-        <p class="panel-desc" id="gestureHelp"></p>
+        <!-- The three ways in, together: two to open a score and one to
+             write on it. Everything below is settings. -->
+        <div class="panel-row">
+          <label class="btn btn-primary btn-block file-swap">
+            Open PDF
+            <input type="file" id="swapFileInput" accept="application/pdf,.pdf" multiple hidden />
+          </label>
+          <button class="btn btn-secondary btn-block" id="panelDriveBtn">Google Drive</button>
+          <button id="inkBtn" class="btn btn-secondary btn-block" hidden>Write on the score</button>
+        </div>
 
-        <!-- The reason you open this panel, most times. It is blue on the
-             first screen and it is blue here: a dark rectangle on a dark panel
-             does not read as a button at all, whichever one you point at. -->
-        <label class="btn btn-primary btn-block file-swap">
-          Open PDF
-          <input type="file" id="swapFileInput" accept="application/pdf,.pdf" multiple hidden />
-        </label>
-
-        <!-- The week's songs usually live in a shared folder rather than on
-             the iPad, so this is a first-class way in, not a convenience. -->
-        <button class="btn btn-secondary btn-block" id="panelDriveBtn">Open from Google Drive</button>
-
-
-        <!-- And again here, because a remembered score opens straight away
-             and the first screen is not seen again. -->
         <div class="recent recent-panel" id="recentPanel" hidden></div>
 
-        <!-- Only for charts that have chord symbols in them. A score with
-             none never shows this. -->
+        <!-- Only for charts that have chord symbols in them. -->
         <div class="keyrow" id="keyRow" hidden>
           <span class="keyrow-label">Key</span>
           <button type="button" id="keyDown" aria-label="Down a semitone">−</button>
@@ -161,92 +154,63 @@
           <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
           <button type="button" id="keyReset" class="plain">original</button>
         </div>
-        <p class="key-note" id="keyNote" hidden>
-          Chord symbols only — the printed staff does not change.
-        </p>
 
-        <!-- A set goes up a tone for the last chorus, and that happens with
-             both hands busy. A thumb to the camera is the one signal a player
-             can give mid-song. -->
         <label class="field field-check" id="thumbsField" hidden>
           <input type="checkbox" id="thumbsOn" />
-          <span>Thumbs up raises the key <em>— a tone, chord symbols only</em></span>
+          <span>Thumbs up raises the key</span>
         </label>
         <label class="field field-check field-sub" id="naturalStepField" hidden>
           <input type="checkbox" id="naturalStepOn" checked />
-          <span>E goes to F, B to C <em>— a semitone, to stay off F# and C#</em></span>
+          <span>E to F, B to C</span>
         </label>
         <label class="field field-check field-sub" id="thumbsDownField" hidden>
           <input type="checkbox" id="thumbsDownOn" checked />
-          <span>and thumbs down lowers it <em>— a semitone</em></span>
+          <span>Thumbs down lowers it</span>
         </label>
 
-        <!-- Writing is a rehearsal job: you mark a chart up once and then play
-             from it for weeks. So the marks always show, and only the tools to
-             change them are behind this — the screen a player performs from
-             stays as empty as it was. -->
-        <button id="inkBtn" class="btn btn-secondary btn-block" hidden>Write on the score</button>
-        <p class="key-note" id="inkNote" hidden>
-          Marks are saved with this score, page by page. Page turns and the
-          camera keep working while you write. Save from the pen toolbar to
-          keep or send a copy — the score itself is never changed.
-        </p>
+        <!-- Everything about turning pages with your face, in one place and
+             below the things used every time. -->
+        <div class="panel-group">Gesture</div>
+        <p class="panel-desc" id="gestureHelp"></p>
 
-        <button id="calibrateBtn" class="btn btn-secondary btn-block">Calibrate</button>
-
-        <label class="field" id="holdField" hidden>
-          <span id="holdLabel">Wink length (ms)</span>
-          <input type="number" id="holdInput" min="100" max="1500" step="50" value="200" />
-        </label>
-
-        <!-- Two named choices, not a checkbox. "Head tilt instead of wink"
-             reads as though wink were the normal state and the tilt an
-             override, which is backwards — and an unticked box always looks
-             like the default. -->
         <div class="field" id="modeField" hidden>
           <span>Gesture</span>
           <div class="segmented" role="radiogroup" aria-label="Gesture">
             <label>
               <input type="radio" name="gesture" id="modeTilt" value="tilt" />
               <span>Head tilt</span>
-              <em>any glasses</em>
             </label>
             <label>
               <input type="radio" name="gesture" id="modeWink" value="wink" />
               <span>Wink</span>
-              <em>no glasses</em>
             </label>
           </div>
         </div>
 
-        <!-- Two words was too few: asked what it was, within a day of it being
-             shortened to them. The condition it fixes is the whole point. -->
         <label class="field field-check" id="swapField" hidden>
           <input type="checkbox" id="swapInput" />
-          <span>Swap sides <em>— tick if right goes backwards</em></span>
+          <span>Swap sides</span>
         </label>
 
-        <div class="trainer-status warn" id="screenState" hidden></div>
+        <label class="field" id="holdField" hidden>
+          <span id="holdLabel">Wink length (ms)</span>
+          <input type="number" id="holdInput" min="100" max="1500" step="50" value="200" />
+        </label>
 
-        <!-- Always findable, never a nag. A returning player lands straight on
-             their score, so the offer on the first screen never reaches them. -->
-        <button id="panelInstallBtn" class="btn btn-secondary btn-block" hidden>Add to Home Screen</button>
-        <div class="trainer-status" id="panelInstallHow" hidden></div>
-
-        <button id="offlineBtn" class="btn btn-secondary btn-block" hidden>Save for offline (13 MB)</button>
-        <div class="trainer-status" id="offlineState"></div>
-
+        <button id="calibrateBtn" class="btn btn-secondary btn-block">Calibrate</button>
         <div class="trainer-status" id="calibStatus"></div>
         <div class="diag" id="gestureAsym"></div>
-        <div class="trainer-status" id="setupStatus">No score open.</div>
 
-        <!-- A home-screen app has no address bar and so no reload button. The
-             only way to pick up a new version was to force quit it, which is
-             not something anyone should have to know. -->
+        <div class="panel-group">This device</div>
+        <div class="trainer-status warn" id="screenState" hidden></div>
+        <button id="panelInstallBtn" class="btn btn-secondary btn-block" hidden>Add to Home Screen</button>
+        <div class="trainer-status" id="panelInstallHow" hidden></div>
+        <button id="offlineBtn" class="btn btn-secondary btn-block" hidden>Save for offline (13 MB)</button>
+        <div class="trainer-status" id="offlineState"></div>
         <a class="btn btn-secondary btn-block" href="./share.html" target="_blank" rel="noopener">Card to share</a>
-
         <button id="reloadBtn" class="btn btn-secondary btn-block">Check for update</button>
 
+        <div class="trainer-status" id="setupStatus">No score open.</div>
         <div class="diag" id="diag"></div>
       </div>
     </section>

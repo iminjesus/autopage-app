@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03j say-why";
+const BUILD = "2026-12-03k simpler-setup";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -70,7 +70,7 @@ const state = {
 const el = {};
 for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
-  "pageStack", "inkCanvas", "inkBtn", "inkNote", "inkBar", "saveMarkedBtn",
+  "pageStack", "inkCanvas", "inkBtn", "inkBar", "saveMarkedBtn",
   "penBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "nav", "prevBtn", "nextBtn",
   "setupPanel", "setupToggle", "diag", "allowBtn", "swapFileInput",
@@ -79,7 +79,7 @@ for (const id of [
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
   "offlineState", "offlineBtn", "screenState", "reloadBtn",
   "driveBtn", "panelDriveBtn", "driveToast",
-  "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand", "keyNote",
+  "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
   "naturalStepField", "naturalStepOn",
   "thumbsField", "thumbsOn", "thumbsDownField", "thumbsDownOn",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
@@ -1229,7 +1229,6 @@ function showKey() {
       ? `${keyName(firstChord, transposeBy)} (${transposeBy > 0 ? "+" : ""}${transposeBy})`
       : (keyName(firstChord, 0) ?? "—");
   }
-  if (el.keyNote) el.keyNote.hidden = !has;
   if (!el.keyBand) return;
 
   clearTimeout(bandTimer);
@@ -2584,17 +2583,10 @@ const phases = () => (gestureMode === "tilt" ? TILT_PHASES : WINK_PHASES);
 function describeGesture() {
   const deg = (rad) => Math.round((rad * 180) / Math.PI);
 
-  if (gestureMode === "tilt") {
-    el.gestureHelp.textContent =
-      `Right ${deg(tiltLimit())}° → forward\n` +
-      `Left ${deg(tiltLimit())}° → back\n` +
-      "Flick it. A slow lean does not count.";
-  } else {
-    el.gestureHelp.textContent =
-      "Wink right eye → forward\n" +
-      "Wink left eye → back\n" +
-      "Blinks are ignored.";
-  }
+  el.gestureHelp.textContent =
+    gestureMode === "tilt"
+      ? `Tilt right ${deg(tiltLimit())}° → forward\nTilt left → back`
+      : "Wink right → forward\nWink left → back";
 
   el.holdLabel.textContent = gestureMode === "tilt" ? "Hold length (ms)" : "Wink length (ms)";
 }
@@ -3701,7 +3693,6 @@ function render() {
   el.prevBtn.disabled = state.page <= 1;
   el.nextBtn.disabled = state.page >= state.pageCount;
   if (el.inkBtn) el.inkBtn.hidden = !state.doc;
-  if (el.inkNote) el.inkNote.hidden = !state.doc;
   showSaveMarked();
   renderDiag();
 }

@@ -1093,6 +1093,31 @@ body.inking .drive-toast {
   border-color: rgba(255, 154, 138, 0.35);
 }
 
+/* A heading between sections of the panel. The panel is a list of
+   unrelated things and the eye needs somewhere to break. */
+.panel-group {
+  margin: 18px 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.panel-group:first-child {
+  margin-top: 0;
+}
+
+/* The ways into a score, kept together and apart from the settings. */
+.panel-row {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.panel-row .btn {
+  margin: 0;
+}
+
 /* The key control, in the panel beside the thing it changes. */
 .keyrow {
   display: flex;
