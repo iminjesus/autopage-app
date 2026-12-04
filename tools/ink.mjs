@@ -34,11 +34,10 @@ const open = async (path) => {
   await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
   await p.waitForTimeout(400);
 };
-const panel = async () => {
-  if (await p.evaluate(() =>
-    document.getElementById("setupPanel").classList.contains("collapsed")
-  )) {
-    await p.click("#setupToggle");
+/** Pick the pen up: its menu in the corner is the toolbar. */
+const pen = async () => {
+  if (!(await p.locator("#inkBar").isVisible())) {
+    await p.click("#writeTab");
     await p.waitForTimeout(250);
   }
 };
@@ -106,8 +105,8 @@ await open(plain);
 check(await p.locator("#inkBar").isHidden(), "with a score open and no pen asked for, no toolbar");
 check(await p.evaluate(() => !document.body.classList.contains("inking")),
   "and nothing on the page is listening for a pen");
-await panel();
-check(await p.locator("#inkBtn").isVisible(), "the pen is offered in Setup, where a rehearsal reaches for it");
+check(await p.locator("#writeTab").isEnabled(),
+  "the pen has its own icon in the corner, where a rehearsal reaches for it");
 
 // --- The overlay is the page -----------------------------------------------
 //
@@ -137,8 +136,7 @@ check(await p.evaluate(() =>
   "and at full opacity when nothing is rendering");
 
 // --- Writing ---------------------------------------------------------------
-await p.click("#inkBtn");
-await p.waitForTimeout(150);
+await pen();
 check(await p.locator("#inkBar").isVisible(), "asking for it brings up pen, eraser, undo and clear");
 
 await draw([[0.3, 0.3], [0.6, 0.32], [0.65, 0.5]]);
@@ -194,9 +192,7 @@ await p.setViewportSize({ width: 834, height: 1194 });
 await p.waitForTimeout(900);
 
 // --- Taking it back --------------------------------------------------------
-await panel();
-await p.click("#inkBtn");
-await p.waitForTimeout(150);
+await pen();
 
 // Undo is this session's, not all of history. A mark made last week is part of
 // the score now, and the button that removes it is called clear.

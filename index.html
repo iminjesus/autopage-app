@@ -121,97 +121,138 @@
       <button id="allowBtn" class="btn btn-primary btn-block" hidden>Allow camera</button>
     </section>
 
-    <!-- ===== Setup panel ===== -->
+    <!-- ===== Corner menus =====
+
+         One gear that opened one long panel has become three: a score menu, a
+         pen, and the settings. They sit in the same corner as the gear did,
+         because that corner was already the place for "not the music", and a
+         closed menu is three small icons rather than one.
+
+         Each sheet opens above the icons. Only one at a time: two of them
+         stacked would be the long panel again, in pieces. -->
     <section class="panel" id="setupPanel" hidden>
-      <!-- Closed over a score this is a gear and nothing else. A word floating
-           on the music is one more thing between the player and the only thing
-           they are looking at. -->
-      <button class="panel-head" id="setupToggle" aria-expanded="true" aria-label="Setup">
-        <span class="gear" aria-hidden="true">⚙️</span>
-        <span class="panel-label">Setup</span>
-        <span class="chevron" aria-hidden="true">▾</span>
-      </button>
 
-      <div class="panel-body">
-        <!-- The three ways in, together: two to open a score and one to
-             write on it. Everything below is settings. -->
-        <div class="panel-row">
-          <label class="btn btn-primary btn-block file-swap">
-            Open PDF
-            <input type="file" id="swapFileInput" accept="application/pdf,.pdf" multiple hidden />
-          </label>
-          <button class="btn btn-secondary btn-block" id="panelDriveBtn">Google Drive</button>
-          <button id="inkBtn" class="btn btn-secondary btn-block" hidden>Write on the score</button>
-        </div>
-
-        <div class="recent recent-panel" id="recentPanel" hidden></div>
-
-        <!-- Only for charts that have chord symbols in them. -->
-        <div class="keyrow" id="keyRow" hidden>
-          <span class="keyrow-label">Key</span>
-          <button type="button" id="keyDown" aria-label="Down a semitone">−</button>
-          <span id="keyNow">—</span>
-          <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
-          <button type="button" id="keyReset" class="plain">original</button>
-        </div>
-
-        <label class="field field-check" id="thumbsField" hidden>
-          <input type="checkbox" id="thumbsOn" />
-          <span>Thumbs up raises the key</span>
-        </label>
-        <label class="field field-check field-sub" id="naturalStepField" hidden>
-          <input type="checkbox" id="naturalStepOn" checked />
-          <span>E to F, B to C</span>
-        </label>
-        <label class="field field-check field-sub" id="thumbsDownField" hidden>
-          <input type="checkbox" id="thumbsDownOn" checked />
-          <span>Thumbs down lowers it</span>
-        </label>
-
-        <!-- Everything about turning pages with your face, in one place and
-             below the things used every time. -->
-        <div class="panel-group">Gesture</div>
-        <p class="panel-desc" id="gestureHelp"></p>
-
-        <div class="field" id="modeField" hidden>
-          <span>Gesture</span>
-          <div class="segmented" role="radiogroup" aria-label="Gesture">
-            <label>
-              <input type="radio" name="gesture" id="modeTilt" value="tilt" />
-              <span>Head tilt</span>
+      <!-- The score itself: where one comes from, and what key it is in. -->
+      <div class="sheet" id="sheetScore" hidden>
+        <div class="panel-body">
+          <div class="panel-row">
+            <label class="btn btn-primary btn-block file-swap">
+              Open PDF
+              <input type="file" id="swapFileInput" accept="application/pdf,.pdf" multiple hidden />
             </label>
-            <label>
-              <input type="radio" name="gesture" id="modeWink" value="wink" />
-              <span>Wink</span>
-            </label>
+            <button class="btn btn-secondary btn-block" id="panelDriveBtn">Google Drive</button>
           </div>
+
+          <div class="recent recent-panel" id="recentPanel" hidden></div>
+
+          <!-- Only for charts that have chord symbols in them. -->
+          <div class="keyrow" id="keyRow" hidden>
+            <span class="keyrow-label">Key</span>
+            <button type="button" id="keyDown" aria-label="Down a semitone">−</button>
+            <span id="keyNow">—</span>
+            <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
+            <button type="button" id="keyReset" class="plain">original</button>
+          </div>
+
+          <label class="field field-check" id="thumbsField" hidden>
+            <input type="checkbox" id="thumbsOn" />
+            <span>Thumbs up raises the key</span>
+          </label>
+          <label class="field field-check field-sub" id="naturalStepField" hidden>
+            <input type="checkbox" id="naturalStepOn" checked />
+            <span>E to F, B to C</span>
+          </label>
+          <label class="field field-check field-sub" id="thumbsDownField" hidden>
+            <input type="checkbox" id="thumbsDownOn" checked />
+            <span>Thumbs down lowers it</span>
+          </label>
+
+          <div class="trainer-status" id="setupStatus">No score open.</div>
         </div>
+      </div>
 
-        <label class="field field-check" id="swapField" hidden>
-          <input type="checkbox" id="swapInput" />
-          <span>Swap sides</span>
-        </label>
+      <!-- The pen. Opening this menu is what picks the pen up; the tools are
+           the menu. It used to be a bar across the top of the page and a
+           button three taps away in Setup — the same thing in two places,
+           one of them sitting on the music. -->
+      <div class="sheet sheet-ink" id="sheetWrite" hidden>
+        <div class="ink-bar" id="inkBar">
+          <button type="button" id="penBtn" class="ink-tool is-on" aria-pressed="true" aria-label="Pen">✏️</button>
+          <button type="button" id="eraseBtn" class="ink-tool" aria-pressed="false" aria-label="Eraser">⌫</button>
+          <span class="ink-sep"></span>
+          <button type="button" class="ink-swatch is-on" data-ink="#d4303a" aria-label="Red"></button>
+          <button type="button" class="ink-swatch" data-ink="#1f6feb" aria-label="Blue"></button>
+          <button type="button" class="ink-swatch" data-ink="#111318" aria-label="Black"></button>
+          <span class="ink-sep"></span>
+          <button type="button" id="undoInkBtn" class="ink-tool" aria-label="Undo">↶</button>
+          <button type="button" id="clearInkBtn" class="ink-tool" aria-label="Clear this page">clear</button>
+          <span class="ink-sep"></span>
+          <!-- Where the marking happens: you have just finished writing on it,
+               and saving a copy is the next thing. -->
+          <button type="button" id="saveMarkedBtn" class="ink-tool" aria-label="Save a marked copy" hidden>save</button>
+          <button type="button" id="inkDoneBtn" class="ink-tool ink-done">done</button>
+        </div>
+      </div>
 
-        <label class="field" id="holdField" hidden>
-          <span id="holdLabel">Wink length (ms)</span>
-          <input type="number" id="holdInput" min="100" max="1500" step="50" value="200" />
-        </label>
+      <!-- Everything that is set once and then forgotten. -->
+      <div class="sheet" id="sheetSetup" hidden>
+        <div class="panel-body">
+          <div class="panel-group">Gesture</div>
+          <p class="panel-desc" id="gestureHelp"></p>
 
-        <button id="calibrateBtn" class="btn btn-secondary btn-block">Calibrate</button>
-        <div class="trainer-status" id="calibStatus"></div>
-        <div class="diag" id="gestureAsym"></div>
+          <div class="field" id="modeField" hidden>
+            <span>Gesture</span>
+            <div class="segmented" role="radiogroup" aria-label="Gesture">
+              <label>
+                <input type="radio" name="gesture" id="modeTilt" value="tilt" />
+                <span>Head tilt</span>
+              </label>
+              <label>
+                <input type="radio" name="gesture" id="modeWink" value="wink" />
+                <span>Wink</span>
+              </label>
+            </div>
+          </div>
 
-        <div class="panel-group">This device</div>
-        <div class="trainer-status warn" id="screenState" hidden></div>
-        <button id="panelInstallBtn" class="btn btn-secondary btn-block" hidden>Add to Home Screen</button>
-        <div class="trainer-status" id="panelInstallHow" hidden></div>
-        <button id="offlineBtn" class="btn btn-secondary btn-block" hidden>Save for offline (13 MB)</button>
-        <div class="trainer-status" id="offlineState"></div>
-        <a class="btn btn-secondary btn-block" href="./share.html" target="_blank" rel="noopener">Card to share</a>
-        <button id="reloadBtn" class="btn btn-secondary btn-block">Check for update</button>
+          <label class="field field-check" id="swapField" hidden>
+            <input type="checkbox" id="swapInput" />
+            <span>Swap sides</span>
+          </label>
 
-        <div class="trainer-status" id="setupStatus">No score open.</div>
-        <div class="diag" id="diag"></div>
+          <label class="field" id="holdField" hidden>
+            <span id="holdLabel">Wink length (ms)</span>
+            <input type="number" id="holdInput" min="100" max="1500" step="50" value="200" />
+          </label>
+
+          <button id="calibrateBtn" class="btn btn-secondary btn-block">Calibrate</button>
+          <div class="trainer-status" id="calibStatus"></div>
+          <div class="diag" id="gestureAsym"></div>
+
+          <div class="panel-group">This device</div>
+          <div class="trainer-status warn" id="screenState" hidden></div>
+          <button id="panelInstallBtn" class="btn btn-secondary btn-block" hidden>Add to Home Screen</button>
+          <div class="trainer-status" id="panelInstallHow" hidden></div>
+          <button id="offlineBtn" class="btn btn-secondary btn-block" hidden>Save for offline (13 MB)</button>
+          <div class="trainer-status" id="offlineState"></div>
+          <a class="btn btn-secondary btn-block" href="./share.html" target="_blank" rel="noopener">Card to share</a>
+          <button id="reloadBtn" class="btn btn-secondary btn-block">Check for update</button>
+
+          <div class="diag" id="diag"></div>
+        </div>
+      </div>
+
+      <!-- Closed, this is the whole of the app's chrome: three icons in the
+           corner the gear already owned. -->
+      <div class="dock" id="dock">
+        <button type="button" class="dock-btn" id="scoreTab" aria-expanded="false" aria-label="Score">
+          <span aria-hidden="true">📄</span>
+        </button>
+        <button type="button" class="dock-btn" id="writeTab" aria-expanded="false" aria-pressed="false" aria-label="Write on the score">
+          <span aria-hidden="true">✏️</span>
+        </button>
+        <button type="button" class="dock-btn" id="setupToggle" aria-expanded="false" aria-label="Setup">
+          <span aria-hidden="true">⚙️</span>
+        </button>
       </div>
     </section>
   </main>
@@ -252,23 +293,5 @@
        needs taking back. What is permanent is the Key control in the panel. -->
   <div class="key-band" id="keyBand" hidden role="status"></div>
 
-  <!-- Only on screen while writing. Top-centre: the nav arrows own the bottom
-       corners and the Setup gear owns the bottom right. -->
-  <div class="ink-bar" id="inkBar" hidden>
-    <button type="button" id="penBtn" class="ink-tool is-on" aria-pressed="true" aria-label="Pen">✏️</button>
-    <button type="button" id="eraseBtn" class="ink-tool" aria-pressed="false" aria-label="Eraser">⌫</button>
-    <span class="ink-sep"></span>
-    <button type="button" class="ink-swatch is-on" data-ink="#d4303a" aria-label="Red"></button>
-    <button type="button" class="ink-swatch" data-ink="#1f6feb" aria-label="Blue"></button>
-    <button type="button" class="ink-swatch" data-ink="#111318" aria-label="Black"></button>
-    <span class="ink-sep"></span>
-    <button type="button" id="undoInkBtn" class="ink-tool" aria-label="Undo">↶</button>
-    <button type="button" id="clearInkBtn" class="ink-tool" aria-label="Clear this page">clear</button>
-    <span class="ink-sep"></span>
-    <!-- Where the marking happens, not three taps away in Setup: you have
-         just finished writing on it, and saving a copy is the next thing. -->
-    <button type="button" id="saveMarkedBtn" class="ink-tool" aria-label="Save a marked copy" hidden>save</button>
-    <button type="button" id="inkDoneBtn" class="ink-tool ink-done">done</button>
-  </div>
 </body>
 </html>

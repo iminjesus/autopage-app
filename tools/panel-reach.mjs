@@ -1,12 +1,13 @@
-// Can the settings panel always be closed?
+// Can an open menu always be closed?
 //
-// It is anchored to the bottom and grows upward, so a long body pushed its own
-// header off the top of the screen — and the header is the only deliberate way
-// to close it. On an iPad that left it covering half the score with nothing to
-// tap. The content that did it is real: the gesture description, the controls,
-// a twelve-line frame-by-frame dump of why the last page turned, and the
-// diagnostics. So this fills the panel the way a session fills it and then
-// checks the header is still on screen and still works.
+// The sheets are anchored to the bottom and grow upward, so a long one pushed
+// the icons that opened it off the top of the screen — and those icons are the
+// only deliberate way to close it. On an iPad that left it covering half the
+// score with nothing to tap. The content that did it is real: the gesture
+// description, the controls, a twelve-line frame-by-frame dump of why the last
+// page turned, and the diagnostics. So this fills the settings menu the way a
+// session fills it and then checks the icons are still on screen and still
+// work.
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
 
@@ -49,17 +50,17 @@ for (const [label, viewport] of [
   await p.click("#setupToggle"); // open it
   await p.waitForTimeout(250);
 
-  const box = await p.locator(".panel-head").boundingBox();
+  const box = await p.locator("#dock").boundingBox();
   const panel = await p.locator("#setupPanel").boundingBox();
   const onScreen = box && box.y >= 0 && box.y + box.height <= viewport.height;
-  check(onScreen, `${label}: the header stays on screen (y=${box?.y.toFixed(0)}, panel ${panel?.height.toFixed(0)}px of ${viewport.height})`);
+  check(onScreen, `${label}: the icons stay on screen (y=${box?.y.toFixed(0)}, panel ${panel?.height.toFixed(0)}px of ${viewport.height})`);
   check(panel.height <= viewport.height, `${label}: the panel fits the viewport`);
 
-  // And it still closes by tapping it.
+  // And it still closes by tapping the icon that opened it.
   await p.click("#setupToggle");
   await p.waitForTimeout(250);
   check(await p.locator("#setupPanel").evaluate((n) => n.classList.contains("collapsed")),
-    `${label}: tapping the header closes it`);
+    `${label}: tapping the icon again closes it`);
 
   // Tapping the score closes it too.
   await p.click("#setupToggle");
@@ -73,17 +74,31 @@ for (const [label, viewport] of [
   check(await p.locator("#setupPanel").evaluate((n) => n.classList.contains("collapsed")),
     `${label}: tapping outside closes it`);
 
-  const shown = await p.evaluate(() => ({
-    gear: !!document.querySelector(".gear")?.offsetParent,
-    label: !!document.querySelector(".panel-label")?.offsetParent,
-    chevron: !!document.querySelector(".chevron")?.offsetParent,
+  // Closed, the whole of the app's chrome is three icons in the corner.
+  const shut = await p.evaluate(() => ({
+    icons: [...document.querySelectorAll(".dock-btn")].filter((n) => n.offsetParent).length,
+    sheets: [...document.querySelectorAll(".sheet")].filter((n) => n.offsetParent).length,
+    box: document.getElementById("setupPanel").getBoundingClientRect().height,
   }));
-  check(shown.gear && !shown.label && !shown.chevron,
-    `${label}: closed over a score it is a gear only (${JSON.stringify(shown)})`);
+  check(shut.icons === 3 && shut.sheets === 0 && shut.box < 60,
+    `${label}: closed over a score it is three icons and nothing else (${JSON.stringify(shut)})`);
+
+  // One menu at a time. Two sheets open together would be the old long panel
+  // again, in pieces, covering more of the score than it ever did.
+  await p.click("#scoreTab");
+  await p.waitForTimeout(150);
+  await p.click("#setupToggle");
+  await p.waitForTimeout(150);
+  const openSheets = await p.evaluate(() =>
+    [...document.querySelectorAll(".sheet")].filter((n) => n.offsetParent).map((n) => n.id));
+  check(openSheets.length === 1 && openSheets[0] === "sheetSetup",
+    `${label}: opening one menu closes the other (${JSON.stringify(openSheets)})`);
+  await p.click("#setupToggle");
+  await p.waitForTimeout(150);
 
   await ctx.close();
 }
 
 await b.close();
-console.log(bad ? `${bad} FAILED` : "the panel can always be closed");
+console.log(bad ? `${bad} FAILED` : "an open menu can always be closed");
 process.exit(bad ? 1 : 0);

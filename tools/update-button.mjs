@@ -75,7 +75,7 @@ console.log(`     running build ${before}`);
 // Ship a new version while it is open.
 patchBuild = "test-build-2";
 
-await p.evaluate(() => { document.getElementById("setupPanel").classList.remove("collapsed"); });
+await p.evaluate(() => window.__autopage.showMenu("setup"));
 check(await p.locator("#reloadBtn").isVisible(), "the update button is there to press");
 
 await Promise.all([

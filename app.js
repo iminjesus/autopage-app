@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-03k simpler-setup";
+const BUILD = "2026-12-04a corner-menus";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -70,10 +70,11 @@ const state = {
 const el = {};
 for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
-  "pageStack", "inkCanvas", "inkBtn", "inkBar", "saveMarkedBtn",
+  "pageStack", "inkCanvas", "inkBar", "saveMarkedBtn",
   "penBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "nav", "prevBtn", "nextBtn",
   "setupPanel", "setupToggle", "diag", "allowBtn", "swapFileInput",
+  "dock", "scoreTab", "writeTab", "sheetScore", "sheetWrite", "sheetSetup",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -752,8 +753,11 @@ function setInking(on) {
   const was = inking;
   inking = on && !!state.doc;
   document.body.classList.toggle("inking", inking);
-  if (el.inkBar) el.inkBar.hidden = !inking;
-  if (el.inkBtn) el.inkBtn.textContent = inking ? "Stop writing" : "Write on the score";
+  // The pencil in the corner is lit for exactly as long as the pen is up, and
+  // its menu — the toolbar — is open for exactly as long as that.
+  if (el.writeTab) el.writeTab.setAttribute("aria-pressed", String(inking));
+  if (inking && openMenu !== "write") showMenu("write");
+  if (!inking && openMenu === "write") showMenu(null);
   if (was && !inking) {
     // Putting the pen down is a good moment to be certain it is all on disk,
     // rather than trusting the half-second that may not have elapsed.
@@ -2644,7 +2648,7 @@ function startCalibration() {
   // the prompt, your face, and the way out — is in the card at the top, and on
   // a phone the panel underneath it had nowhere to be that the card was not
   // already sitting on.
-  collapseSetup(true);
+  showMenu(null);
   calibrating = {
     index: 0,
     samples: { noise: [], right: [], left: [] },
@@ -3392,11 +3396,11 @@ function removedLabel() {
 }
 
 async function openStored(id) {
-  if (id === state.scoreId) return collapseSetup(true); // already here
+  if (id === state.scoreId) return showMenu(null); // already here
   showError("");
 
   markChosen(id);
-  collapseSetup(true);
+  showMenu(null);
   setBusy(true);
 
   try {
@@ -3692,7 +3696,8 @@ function render() {
   // the only thing anyone is looking at.
   el.prevBtn.disabled = state.page <= 1;
   el.nextBtn.disabled = state.page >= state.pageCount;
-  if (el.inkBtn) el.inkBtn.hidden = !state.doc;
+  // Nothing to write on until a score is open.
+  if (el.writeTab) el.writeTab.disabled = !state.doc;
   showSaveMarked();
   renderDiag();
 }
@@ -4766,9 +4771,38 @@ on("holdInput", "change", () => {
   } catch {}
 });
 
-function collapseSetup(collapsed) {
-  el.setupToggle.setAttribute("aria-expanded", String(!collapsed));
-  el.setupPanel.classList.toggle("collapsed", collapsed);
+/**
+ * One menu at a time, or none.
+ *
+ * The three icons in the corner are one control between them: two sheets open
+ * together would be the long Setup panel again, only in pieces and covering
+ * more of the score. Passing null closes whatever is open.
+ */
+let openMenu = null;
+
+const MENUS = {
+  score: ["scoreTab", "sheetScore"],
+  write: ["writeTab", "sheetWrite"],
+  setup: ["setupToggle", "sheetSetup"],
+};
+
+function showMenu(name) {
+  openMenu = name;
+  el.setupPanel.classList.toggle("collapsed", !name);
+  for (const [key, [tab, sheet]] of Object.entries(MENUS)) {
+    const on = key === name;
+    if (el[sheet]) el[sheet].hidden = !on;
+    if (el[tab]) el[tab].setAttribute("aria-expanded", String(on));
+  }
+  // The pen menu *is* the pen. Opening it picks the pen up and closing it puts
+  // the pen down, because a pencil icon that is off while the canvas is still
+  // listening is how you get a stroke across the page from a tap meant for the
+  // score.
+  if (name === "write") {
+    if (!inking) setInking(true);
+  } else if (inking) {
+    setInking(false);
+  }
 }
 
 /**
@@ -4872,9 +4906,9 @@ function workerReady(worker, ms) {
   });
 }
 
-on("setupToggle", "click", () => {
-  collapseSetup(el.setupToggle.getAttribute("aria-expanded") === "true");
-});
+for (const [name, [tab]] of Object.entries(MENUS)) {
+  on(tab, "click", () => showMenu(openMenu === name ? null : name));
+}
 
 // Anywhere outside it closes it too.
 //
@@ -4884,9 +4918,12 @@ on("setupToggle", "click", () => {
 // and the gesture being measured would dismiss its own instructions.
 document.addEventListener("pointerdown", (e) => {
   if (calibrating) return;
-  if (el.setupPanel.hidden || el.setupPanel.classList.contains("collapsed")) return;
+  if (el.setupPanel.hidden || !openMenu) return;
   if (el.setupPanel.contains(e.target)) return;
-  collapseSetup(true);
+  // Not the pen, though. Every stroke lands outside the menu, and a toolbar
+  // that disappears the moment you start writing is not a toolbar.
+  if (openMenu === "write") return;
+  showMenu(null);
 });
 
 // Keyboard and pedal-style remotes both arrive as arrow keys.
@@ -4905,7 +4942,6 @@ document.addEventListener("keydown", (e) => {
 // --- Writing ---
 
 on("saveMarkedBtn", "click", saveMarked);
-on("inkBtn", "click", () => setInking(!inking));
 on("inkDoneBtn", "click", () => setInking(false));
 on("penBtn", "click", () => setInkTool("pen"));
 on("eraseBtn", "click", () => setInkTool("erase"));
@@ -5024,7 +5060,7 @@ renderRecent();
 loadCalibration();
 loadHold();
 showCalibrationState();
-collapseSetup(true); // nothing but the score, until someone asks for more
+showMenu(null); // nothing but the score, until someone asks for more
 render();
 restoreLastScore().then(async (restored) => {
   // The camera — and the 13MB behind it — waits for a reason to exist. A score
@@ -5103,6 +5139,9 @@ window.__autopage = {
   // a mouse cannot reach: what got stored, and what came back.
   get inking() { return inking; },
   setInking,
+  // Which of the three corner menus is open, and opening one without a tap.
+  get openMenu() { return openMenu; },
+  showMenu,
   setInkTool,
   get inkTool() { return inkTool; },
   get marks() { return marks; },

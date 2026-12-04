@@ -121,10 +121,9 @@ body.inking .ink-canvas {
 
 /* A pen needs the margins of the page, and the nav arrows are 15%-wide columns
    down the whole of both of them. While writing they shrink to a pill halfway
-   down each edge — halfway, because the bottom corners are where the Setup
-   gear is and the top middle is where the pen's own toolbar is, and an arrow
-   hidden behind either of those is an arrow that cannot turn a page.
-   A page turn mid-annotation stays one tap. */
+   down each edge — halfway, because the bottom right corner is where the menu
+   icons are, and an arrow hidden behind those is an arrow that cannot turn a
+   page. A page turn mid-annotation stays one tap. */
 body.inking .nav {
   align-items: center;
 }
@@ -146,33 +145,21 @@ body.inking .nav-btn:disabled {
   opacity: 0.25;
 }
 
+/* The pen's tools, inside the pen's menu. They used to be a bar across the
+   top of the page — the one place on a score that is always the title. In the
+   corner they are out of the music and in the same place as everything else
+   that is not the music. */
 .ink-bar {
-  position: fixed;
-  z-index: 4;
-  top: max(env(safe-area-inset-top), 10px);
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 6px;
-  /* One row for as long as one row fits. Without a definite width, a
-     wrapping flex container shrinks to its own preferred width and folds
-     early — which put two rows on an iPad that had room for one. */
-  width: max-content;
-  max-width: calc(100% - 24px);
   /* Wrap rather than squash. On a narrow screen the row is wider than the
-     screen, and flex's answer to that is to compress everything — which
-     turned the colour swatches into ovals and crowded the words together.
-     A second row costs nothing on a phone and every label stays readable. */
+     sheet, and flex's answer to that is to compress everything — which turned
+     the colour swatches into ovals and crowded the words together. A second
+     row costs nothing on a phone and every label stays readable. */
   flex-wrap: wrap;
   justify-content: center;
   padding: 6px 8px;
-  border-radius: 999px;
-  /* It covers the top of the page, which on the first page is the title. Let
-     some of it through rather than punching a hole in the music. */
-  background: rgba(18, 21, 28, 0.82);
-  backdrop-filter: blur(8px);
-  box-shadow: var(--shadow);
 }
 
 /* On a phone the row ran past the edge and the last swatch was simply cut off
@@ -682,19 +669,22 @@ a.btn-block {
   color: var(--text);
 }
 
-/* --- Setup panel --- */
+/* --- Corner menus --- */
 
-/* The panel is anchored to the bottom and grows upward, so without a ceiling a
-   long body pushes its own header off the top of the screen — and the header is
-   the only way to close it. On an iPad that left the thing open over half the
-   score with nothing to tap. It now stops at the viewport and the body scrolls
-   inside it, so the header is always reachable. */
+/* Three icons in the bottom-right corner and, above them, whichever sheet is
+   open. The whole thing is anchored to the bottom and grows upward, so without
+   a ceiling a long sheet pushes the icons off the top of the screen — and the
+   icons are the only way to close it. It stops at the viewport and the sheet
+   scrolls inside itself, so the icons are always reachable. */
 .panel {
   position: absolute;
   z-index: 2; /* controls must stay clickable where they overlap the tap zones */
   right: max(env(safe-area-inset-right), 16px);
   bottom: max(env(safe-area-inset-bottom), 16px);
-  width: min(320px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
   /* And a ceiling below the full height, so some score is always showing.
      Filling the screen makes "tap outside to close" an escape with nowhere to
      land — on a phone the panel reached 632px of 664. This is a score reader;
@@ -711,8 +701,16 @@ a.btn-block {
     calc(100% - var(--watch-bottom, 0px) - max(env(safe-area-inset-bottom), 16px) - 12px),
     72%
   );
+}
+
+/* One open menu. Two of them stacked would be the old long panel again, in
+   pieces. */
+.sheet {
+  flex: 0 1 auto;
+  min-height: 0; /* so the body scrolls instead of the sheet overflowing */
   display: flex;
   flex-direction: column;
+  width: min(320px, calc(100vw - 32px));
   background: var(--panel);
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: var(--radius);
@@ -720,33 +718,49 @@ a.btn-block {
   overflow: hidden;
 }
 
-.panel-head {
-  width: 100%;
-  flex: 0 0 auto; /* never squeezed, never scrolled away */
+/* The pen's menu is its toolbar and nothing else, so it is only as wide as the
+   tools are. */
+.sheet-ink {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 0;
+}
+
+/* The row of icons. Closed, this is the whole of the app's chrome. */
+.dock {
+  flex: 0 0 auto;
   display: flex;
-  gap: 0;
-  justify-content: space-between;
-  align-items: center;
-  background: transparent;
-  border: 0;
+  gap: 8px;
+}
+
+.dock-btn {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  background: rgba(23, 26, 33, 0.55);
   color: var(--text);
-  font-size: 15px;
-  font-weight: 600;
-  padding: 14px 16px;
+  /* Faded, because over a score these are not the thing being looked at. The
+     one that is open, or doing something, comes forward. */
+  opacity: 0.55;
   cursor: pointer;
 }
 
-.chevron {
-  color: var(--muted);
-  transition: transform 0.15s ease;
+.dock-btn[aria-expanded="true"],
+.dock-btn[aria-pressed="true"] {
+  opacity: 1;
+  background: var(--panel);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
-.panel.collapsed .panel-body {
-  display: none;
-}
-
-.panel.collapsed .chevron {
-  transform: rotate(-90deg);
+.dock-btn:disabled {
+  opacity: 0.2;
+  cursor: default;
 }
 
 .panel-body {
@@ -931,37 +945,6 @@ a.btn-block {
   margin: 0;
 }
 
-/* Collapsed, the panel is a title bar and nothing else — the score is what the
-   player is looking at, and everything here is only wanted occasionally. */
-/* Closed, it is a gear: no label, no chevron, no box worth noticing. */
-.panel.collapsed {
-  width: auto;
-  background: rgba(23, 26, 33, 0.55);
-  border-color: rgba(255, 255, 255, 0.06);
-  box-shadow: none;
-  border-radius: 999px;
-}
-
-.panel.collapsed .panel-head {
-  padding: 9px 11px;
-  opacity: 0.55;
-}
-
-.panel.collapsed .panel-label,
-.panel.collapsed .chevron {
-  display: none;
-}
-
-.gear {
-  font-size: 17px;
-  line-height: 1;
-}
-
-.panel-label {
-  margin-right: auto;
-  margin-left: 8px;
-}
-
 .gesture {
   border-top: 1px solid rgba(255, 255, 255, 0.07);
   margin-top: 14px;
@@ -1074,20 +1057,6 @@ a.btn-block {
 }
 
 /* A problem is not progress, and should not wear progress's colour. */
-/* Out from behind the pen toolbar.
-   Both sit at the top centre, so a message about the copy covered the button
-   that had just been pressed to make it. While the toolbar is up the message
-   goes below it. */
-body.inking .drive-toast {
-  top: calc(env(safe-area-inset-top, 0px) + 74px);
-}
-
-@media (max-width: 460px) {
-  body.inking .drive-toast {
-    top: calc(env(safe-area-inset-top, 0px) + 60px);
-  }
-}
-
 .drive-toast.is-problem {
   color: #ff9a8a;
   border-color: rgba(255, 154, 138, 0.35);

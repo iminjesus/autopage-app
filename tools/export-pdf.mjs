@@ -35,11 +35,10 @@ const open = async (path) => {
   await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 30000 });
   await p.waitForTimeout(900); // the chord scan is deliberately not awaited
 };
+/** The score menu, which is where the key lives. */
 const panel = async () => {
-  if (await p.evaluate(() =>
-    document.getElementById("setupPanel").classList.contains("collapsed")
-  )) {
-    await p.click("#setupToggle");
+  if (!(await p.locator("#sheetScore").isVisible())) {
+    await p.click("#scoreTab");
     await p.waitForTimeout(250);
   }
 };

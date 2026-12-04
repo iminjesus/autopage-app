@@ -144,9 +144,7 @@ const openScore = async () => {
 const openPanel = async () => {
   // A page mid-navigation makes every one of these throw; that is not a result.
   try {
-    if (await p.evaluate(() =>
-      document.getElementById("setupPanel")?.classList.contains("collapsed")
-    )) {
+    if (!(await p.locator("#sheetSetup").isVisible())) {
       await p.click("#setupToggle", { timeout: 8000 });
       await p.waitForTimeout(300);
     }

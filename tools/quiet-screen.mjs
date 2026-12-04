@@ -34,7 +34,7 @@ const overlays = await p.evaluate(() =>
     .map((n) => n.id || n.className)
 );
 console.log("idle: over the score      :", JSON.stringify(overlays));
-console.log("idle: panel body open     :", await vis(".panel-body"));
+console.log("idle: a menu open         :", await p.locator(".sheet:not([hidden])").count() > 0);
 console.log("idle: camera card shown   :", await vis("#watch"));
 await p.screenshot({ path: "/tmp/quiet-idle.png" });
 

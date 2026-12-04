@@ -183,12 +183,12 @@ const answer = (docs) => answerEach([docs]);
  * Ask for Drive the way somebody would, from wherever they are.
  *
  * With a score open the first screen is gone, so the way in is the one in the
- * Setup panel — the same reason the chooser is in both places.
+ * score menu — the same reason the chooser is in both places.
  */
 const askForDrive = async () => {
   if (await p.locator("#driveBtn").isVisible()) return p.locator("#driveBtn").click();
-  if (await p.evaluate(() => document.getElementById("setupPanel").classList.contains("collapsed"))) {
-    await p.click("#setupToggle");
+  if (!(await p.locator("#sheetScore").isVisible())) {
+    await p.click("#scoreTab");
   }
   await p.locator("#panelDriveBtn").click();
 };

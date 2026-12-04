@@ -54,7 +54,7 @@ execFileSync("python3", [new URL("./make-test-pdf.py", import.meta.url).pathname
 
 await p.evaluate(() => {
   document.getElementById("setupPanel").hidden = false;
-  document.getElementById("setupToggle").setAttribute("aria-expanded", "true");
+  window.__autopage.showMenu("score");
 });
 await p.setInputFiles("#swapFileInput", other);
 await p.waitForFunction(() => window.__autopage.state.name === "Other.pdf", { timeout: 10000 });

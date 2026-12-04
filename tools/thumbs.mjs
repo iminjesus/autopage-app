@@ -196,8 +196,8 @@ await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 await p.setInputFiles("#fileInput", chart);
 await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
 await p.waitForTimeout(900);
-if (await p.evaluate(() => document.getElementById("setupPanel").classList.contains("collapsed"))) {
-  await p.click("#setupToggle");
+if (!(await p.locator("#sheetScore").isVisible())) {
+  await p.click("#scoreTab");
   await p.waitForTimeout(300);
 }
 await p.evaluate(() => { document.getElementById("thumbsOn").checked = true; });
