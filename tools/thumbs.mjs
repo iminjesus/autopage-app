@@ -138,13 +138,9 @@ await hand(null, 400);
 check((await hand("Thumb_Down", HOLD + 200)) === -1, "a thumb down lowers it");
 check((await shift()) === 3, `by a semitone, not a tone: ${await shift()}`);
 
-await p.evaluate(() => {
-  document.getElementById("thumbsDownOn").checked = false;
-  document.getElementById("thumbsDownOn").dispatchEvent(new Event("change", { bubbles: true }));
-});
-await hand(null, 400);
-check((await hand("Thumb_Down", HOLD + 400)) === 0, "and is ignored when it is turned off");
-check((await shift()) === 3, "leaving the key alone");
+// Down used to be a tick of its own, and so did the walk up the white notes.
+// Three boxes for one gesture, two of which nobody would ever find a reason
+// to clear. It is one box now, and this is what it does.
 
 // --- The undo ---------------------------------------------------------------
 //
@@ -250,18 +246,15 @@ for (let i = 0; i < 6; i++) {
 check(ladder.join(" ") === "C D E F G A B",
   `six thumbs from C walk the keys a band can read: ${ladder.join(" ")}`);
 
-// Turned off, it is a tone everywhere.
-await p.evaluate(() => {
-  const box = document.getElementById("naturalStepOn");
-  box.checked = false;
-  box.dispatchEvent(new Event("change", { bubbles: true }));
-});
+// And it is not optional. A tone from E is F#, a tone from B is C#: six and
+// seven sharps, which is not a key anybody hands a band on a Sunday. There is
+// no reading of "up" that wants those, so there is no tick box offering them.
 await p.click("#keyReset");
 await p.waitForTimeout(200);
 await toKey("E");
-check((await steps()) === 2, `switched off, E goes up a tone like anything else: ${await steps()}`);
+check((await steps()) === 1, `from E the step is a semitone, always: ${await steps()}`);
 await thumb();
-check((await keyNow()) === "Gb", `which lands on Gb: ${await keyNow()}`);
+check((await keyNow()) === "F", `landing on F, not on F#: ${await keyNow()}`);
 
 // --- A recogniser that blinks is not a hand coming down --------------------
 //

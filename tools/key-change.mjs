@@ -87,11 +87,13 @@ check(moved !== printed && moved < printed * 1.3,
 // be rid of. What is permanent is the control in the panel.
 check((await band()).startsWith("Chords in A"),
   `the screen says where the key went: "${await band()}"`);
-// The panel used to carry a sentence saying the staff itself does not move.
-// It is gone: the setup panel holds controls now, not prose. The band is the
-// only thing that speaks, and it names the key rather than explaining.
-check(!(await p.locator("#keyNote").count()),
-  "and the panel says nothing — the band already did");
+// And one line beside the control itself, permanently, because the band is
+// gone in a few seconds and the question it answers — "has it changed the
+// music or only the chord symbols?" — is asked the first time anybody presses
+// the button and never answered by watching the chords move.
+check((await p.locator("#keyNote").isVisible()) &&
+  /printed notes/i.test(await p.locator("#keyNote").textContent()),
+  `and the control says what it does and does not touch: "${(await p.locator("#keyNote").textContent()).trim()}"`);
 
 await p.waitForFunction(() => document.getElementById("keyBand").hidden, null, { timeout: 12000 })
   .then(() => check(true, "and gets out of the way on its own"))

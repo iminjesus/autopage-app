@@ -163,19 +163,13 @@
             <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
             <button type="button" id="keyReset" class="plain">original</button>
           </div>
+          <p class="field-hint" id="keyNote" hidden>Moves the chord symbols. The printed notes stay as they are.</p>
 
           <label class="field field-check" id="thumbsField" hidden>
             <input type="checkbox" id="thumbsOn" />
-            <span>Thumbs up raises the key</span>
+            <span>Thumbs up or down to change key</span>
           </label>
-          <label class="field field-check field-sub" id="naturalStepField" hidden>
-            <input type="checkbox" id="naturalStepOn" checked />
-            <span>E to F, B to C</span>
-          </label>
-          <label class="field field-check field-sub" id="thumbsDownField" hidden>
-            <input type="checkbox" id="thumbsDownOn" checked />
-            <span>Thumbs down lowers it</span>
-          </label>
+          <p class="field-hint" id="thumbsNote" hidden>Up to the next white note, down a semitone.</p>
 
           <div class="trainer-status" id="setupStatus">No score open.</div>
         </div>

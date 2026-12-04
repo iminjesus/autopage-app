@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-04i plain-status";
+const BUILD = "2026-12-04j one-thumbs-box";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -81,8 +81,7 @@ for (const id of [
   "offlineState", "offlineBtn", "screenState", "reloadBtn",
   "driveBtn", "panelDriveBtn", "driveToast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
-  "naturalStepField", "naturalStepOn",
-  "thumbsField", "thumbsOn", "thumbsDownField", "thumbsDownOn",
+  "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
   "watch", "calibStatus",
   "holdField", "holdInput", "holdLabel", "swapField", "swapInput",
@@ -1058,7 +1057,6 @@ async function showPage(n) {
 // ============================================================
 
 const THUMBS_KEY = "autopage-thumbs";
-const THUMBS_DOWN_KEY = "autopage-thumbs-down";
 
 // A third of the face's rate, not a fifth.
 //
@@ -1103,9 +1101,7 @@ const THUMB_DOWN = -1;
 // has its own semitone — E to F, B to C — so a thumb follows the scale rather
 // than the interval, and the ladder up reads C D E F G A B, all of them keys
 // somebody can actually read at speed.
-const NATURAL_STEP_KEY = "autopage-natural-step";
 const SEMITONE_FROM = new Set([4, 11]); // E and B
-let naturalStep = true;
 
 /** Where the chords are now, as a pitch class. */
 function keyPitch() {
@@ -1115,11 +1111,10 @@ function keyPitch() {
 
 function thumbUpSteps() {
   const pitch = keyPitch();
-  return naturalStep && pitch !== null && SEMITONE_FROM.has(pitch) ? 1 : THUMB_UP;
+  return pitch !== null && SEMITONE_FROM.has(pitch) ? 1 : THUMB_UP;
 }
 
 let thumbsOn = false;
-let thumbsDownOn = true;
 let recognizer = null;
 let handTimer = null;
 let thumbWhich = 0;
@@ -1239,7 +1234,7 @@ function gestureLine() {
 function handLine() {
   if (thumbsOn) return `\nhand  ${handReport}`;
   if (!firstChord) return "\nhand  off — no chord symbols on this score";
-  return '\nhand  off — tick "Thumbs up raises the key" in Setup';
+  return '\nhand  off — tick "Thumbs up or down to change key" in the score menu';
 }
 
 function handSignal(gesture, now) {
@@ -1248,7 +1243,7 @@ function handSignal(gesture, now) {
   const want =
     name === "Thumb_Up"
       ? thumbUpSteps()
-      : name === "Thumb_Down" && thumbsDownOn
+      : name === "Thumb_Down"
         ? THUMB_DOWN
         : 0;
 
@@ -1303,8 +1298,7 @@ function handSignal(gesture, now) {
 async function setThumbs(on) {
   thumbsOn = on;
   remember(THUMBS_KEY, on ? "1" : null);
-  if (el.thumbsDownField) el.thumbsDownField.hidden = !on;
-  if (el.naturalStepField) el.naturalStepField.hidden = !on;
+  if (el.thumbsNote) el.thumbsNote.hidden = !on;
   if (!on) {
     stopHands();
     return;
@@ -1382,9 +1376,9 @@ function showKey() {
   if (!el.keyRow) return;
   const has = Boolean(firstChord);
   el.keyRow.hidden = !has;
+  if (el.keyNote) el.keyNote.hidden = !has;
   if (el.thumbsField) el.thumbsField.hidden = !has;
-  if (el.thumbsDownField) el.thumbsDownField.hidden = !has || !thumbsOn;
-  if (el.naturalStepField) el.naturalStepField.hidden = !has || !thumbsOn;
+  if (el.thumbsNote) el.thumbsNote.hidden = !has || !thumbsOn;
   if (has) {
     el.keyNow.textContent = transposeBy
       ? `${keyName(firstChord, transposeBy)} (${transposeBy > 0 ? "+" : ""}${transposeBy})`
@@ -1474,10 +1468,11 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // number a player has to work out the meaning of and then has no use for.
   // What the count is good for is knowing when there was nothing to count.
   const counts = [...state.measures.values()];
+  const pages = `${doc.numPages} page${doc.numPages === 1 ? "" : "s"}`;
   setStatus(
     counts.every((c) => c === null)
-      ? `${doc.numPages} pages. No staves found — this looks like a scan.`
-      : `${doc.numPages} pages.`
+      ? `${pages}. No staves found — this looks like a scan.`
+      : `${pages}.`
   );
   render();
 }
@@ -1909,11 +1904,7 @@ function showCalibrationState() {
  */
 function loadThumbs() {
   thumbsOn = remembered(THUMBS_KEY) === "1";
-  thumbsDownOn = remembered(THUMBS_DOWN_KEY) !== "0";
-  naturalStep = remembered(NATURAL_STEP_KEY) !== "0";
   if (el.thumbsOn) el.thumbsOn.checked = thumbsOn;
-  if (el.thumbsDownOn) el.thumbsDownOn.checked = thumbsDownOn;
-  if (el.naturalStepOn) el.naturalStepOn.checked = naturalStep;
 }
 
 function loadHold() {
@@ -4547,14 +4538,6 @@ on("keyReset", "click", () => setKeyShift(0));
 // and the band is already the thing on screen saying it happened.
 on("keyBand", "click", () => setKeyShift(0));
 on("thumbsOn", "change", () => setThumbs(el.thumbsOn.checked));
-on("naturalStepOn", "change", () => {
-  naturalStep = el.naturalStepOn.checked;
-  remember(NATURAL_STEP_KEY, naturalStep ? null : "0"); // on unless turned off
-});
-on("thumbsDownOn", "change", () => {
-  thumbsDownOn = el.thumbsDownOn.checked;
-  remember(THUMBS_DOWN_KEY, thumbsDownOn ? null : "0"); // on unless turned off
-});
 on("driveBtn", "pointerdown", warmGoogle);
 on("panelDriveBtn", "pointerdown", warmGoogle);
 

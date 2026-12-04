@@ -848,6 +848,14 @@ a.btn-block {
   margin-bottom: 8px;
 }
 
+/* One line under the control it belongs to, rather than a paragraph above it. */
+.field-hint {
+  margin: -6px 0 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 .panel-desc-quiet {
   font-size: 12px;
   opacity: 0.75;
