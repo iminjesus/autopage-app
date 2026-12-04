@@ -103,11 +103,17 @@ body {
 
 /* Score and ink share one grid cell, so they are the same box however the
    window is resized. Nothing here measures anything. */
+.page-clip {
+  position: relative;
+  overflow: hidden; /* the margin hangs off the edges, it does not scroll */
+  max-width: 100%;
+  max-height: 100%;
+  box-shadow: var(--shadow);
+}
+
 .page-stack {
   position: relative;
   display: grid;
-  max-width: 100%;
-  max-height: 100%;
 }
 
 .page-stack > * {
@@ -261,13 +267,12 @@ body.inking .nav-btn:disabled {
   transition: opacity 0.15s ease;
 }
 
+/* Sized in px by the app, which knows the page's shape and the window's. A
+   percentage ceiling here would be a ceiling on the *clipped* box, which is
+   smaller than the page by exactly the margin being hidden — the page would
+   be squashed back to the size it was meant to escape. */
 .score-canvas {
-  max-width: 100%;
-  max-height: 100%;
-  /* Scores are printed black-on-white; inverting keeps the dark UI coherent
-     without fighting the source PDF. Toggleable later if players dislike it. */
   background: #fff;
-  box-shadow: var(--shadow);
 }
 
 .score-empty {

@@ -32,9 +32,16 @@
       <!-- The ink sits in the same grid cell as the score, so it lines up with
            the page by construction rather than by arithmetic that has to be
            redone on every resize. -->
-      <div class="page-stack" id="pageStack">
-        <canvas id="scoreCanvas" class="score-canvas" hidden></canvas>
-        <canvas id="inkCanvas" class="ink-canvas" hidden></canvas>
+      <!-- The window onto the page. The page behind it is drawn whole, margin
+           and all, and sits offset so that only the part with ink on it shows:
+           a phone screen is far taller than a page, and the paper's own border
+           is the one part of it nobody reads. Because the page is still whole,
+           a mark stored as a fraction of it has not moved. -->
+      <div class="page-clip" id="pageClip">
+        <div class="page-stack" id="pageStack">
+          <canvas id="scoreCanvas" class="score-canvas" hidden></canvas>
+          <canvas id="inkCanvas" class="ink-canvas" hidden></canvas>
+        </div>
       </div>
       <!-- Opening a stored score is seconds of work on a tablet. Something has
            to be happening on screen for those seconds. -->

@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-04d dark-declared";
+const BUILD = "2026-12-04e trim-margin";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -70,7 +70,7 @@ const state = {
 const el = {};
 for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
-  "pageStack", "inkCanvas", "inkBar", "saveMarkedBtn",
+  "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
   "penBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "nav", "prevBtn", "nextBtn",
   "setupPanel", "setupToggle", "diag", "allowBtn", "swapFileInput",
@@ -805,17 +805,158 @@ let firstChord = null;
 const pending = new Map();
 let showToken = 0; // guards against a slow render landing after a newer turn
 
+// ============================================================
+// The margin
+//
+// A page is printed with white round it, and a phone is a great deal taller
+// than a page is: fitting the paper to the glass spends a quarter of the
+// screen on the paper's own border and then letterboxes what is left. The
+// margin is the one part of the page nobody reads.
+//
+// So the ink is measured once, when the score is opened, and the page is
+// scaled to *that* instead. The paper still exists — it is drawn in full and
+// the marks are still fractions of the whole page, so nothing an old
+// annotation refers to has moved — it is just that the border hangs off the
+// edges of the window instead of sitting inside it.
+// ============================================================
+
+/** Below a thumbnail's worth of pixels the measurement stops being reliable. */
+const TRIM_SCAN_W = 120;
+/** Anything paler than this is paper, not ink. Scans are rarely pure white. */
+const TRIM_WHITE = 245;
+/** A sliver left on, so the music never touches the edge of the glass. */
+const TRIM_PAD = 0.012;
+/** Less than this is not worth having rendered the page twice for. */
+const TRIM_MIN = 0.02;
+/** A score is a few pages. Past this it is a book, and the open stalls. */
+const TRIM_MAX_PAGES = 40;
+
+let pageTrim = null;
+
+/** Where the ink is on one page, as insets from each edge (0..1). */
+async function inkBox(page) {
+  const base = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: TRIM_SCAN_W / base.width });
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(vp.width));
+  c.height = Math.max(1, Math.round(vp.height));
+  const g = c.getContext("2d", { alpha: false, willReadFrequently: true });
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: g, viewport: vp }).promise;
+
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let minX = c.width, maxX = -1, minY = c.height, maxY = -1;
+  for (let y = 0; y < c.height; y++) {
+    for (let x = 0; x < c.width; x++) {
+      const i = (y * c.width + x) * 4;
+      if (d[i] < TRIM_WHITE || d[i + 1] < TRIM_WHITE || d[i + 2] < TRIM_WHITE) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < 0) return null; // a blank page says nothing about the margins
+  return {
+    l: minX / c.width,
+    t: minY / c.height,
+    r: 1 - (maxX + 1) / c.width,
+    b: 1 - (maxY + 1) / c.height,
+  };
+}
+
+const tighter = (a, b) => !a ? b : !b ? a : {
+  l: Math.min(a.l, b.l), t: Math.min(a.t, b.t),
+  r: Math.min(a.r, b.r), b: Math.min(a.b, b.b),
+};
+
+/**
+ * One margin for the whole score, not one per page.
+ *
+ * Per page would mean the music changing size on every turn, which is a worse
+ * thing to do to a player than a wide margin. So it is the smallest margin any
+ * page has: whatever reaches furthest out on any page decides the box, and no
+ * page is ever cropped.
+ */
+async function measureTrim(doc) {
+  if (doc.numPages > TRIM_MAX_PAGES) return null;
+  let box = null;
+  for (let n = 1; n <= doc.numPages; n++) {
+    const page = await doc.getPage(n);
+    let one = null;
+    try {
+      one = await inkBox(page);
+    } catch {}
+    page.cleanup();
+    box = tighter(box, one);
+  }
+  return box;
+}
+
+/** The printed ink, plus anything written on it, plus a sliver. */
+function trimFor(box) {
+  if (!box) return null;
+
+  // Handwriting is part of the page too. Somebody who wrote "2x" out in the
+  // margin last Sunday is not going to be told it was never there.
+  for (const strokes of marks.values()) {
+    for (const stroke of strokes) {
+      for (let i = 0; i + 1 < stroke.p.length; i += 2) {
+        const [x, y] = [stroke.p[i], stroke.p[i + 1]];
+        box = tighter(box, { l: x, t: y, r: 1 - x, b: 1 - y });
+      }
+    }
+  }
+
+  const t = {
+    l: Math.max(0, box.l - TRIM_PAD),
+    t: Math.max(0, box.t - TRIM_PAD),
+    r: Math.max(0, box.r - TRIM_PAD),
+    b: Math.max(0, box.b - TRIM_PAD),
+  };
+  // A measurement this aggressive is a measurement that went wrong.
+  if (t.l + t.r > 0.5 || t.t + t.b > 0.5) return null;
+  if (Math.max(t.l, t.t, t.r, t.b) < TRIM_MIN) return null;
+  return t;
+}
+
+/** How much of the page is left once the margin is off: {w, h} as fractions. */
+function kept() {
+  if (!pageTrim) return { w: 1, h: 1 };
+  return { w: 1 - pageTrim.l - pageTrim.r, h: 1 - pageTrim.t - pageTrim.b };
+}
+
 function layoutKey() {
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
   const r = el.score.getBoundingClientRect();
-  return `${Math.round(r.width)}x${Math.round(r.height)}@${dpr}`;
+  const k = kept();
+  return `${Math.round(r.width)}x${Math.round(r.height)}@${dpr}+${k.w.toFixed(3)}x${k.h.toFixed(3)}`;
 }
 
 function fitScale(baseViewport) {
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
   const r = el.score.getBoundingClientRect();
-  const scale = Math.min(r.width / baseViewport.width, r.height / baseViewport.height);
+  const k = kept();
+  // The window is fitted to the ink, not to the paper. The paper then comes
+  // out larger than the window, which is the whole point, and the clip hides
+  // the overhang.
+  const scale = Math.min(
+    r.width / (baseViewport.width * k.w),
+    r.height / (baseViewport.height * k.h),
+  );
   return { scale: scale * dpr, dpr };
+}
+
+/** The window onto the page, and where the page sits behind it. */
+function sizeClip(entry) {
+  if (!el.pageClip) return;
+  const k = kept();
+  el.pageClip.style.width = `${entry.cssW * k.w}px`;
+  el.pageClip.style.height = `${entry.cssH * k.h}px`;
+  el.pageStack.style.marginLeft = `${-entry.cssW * (pageTrim?.l ?? 0)}px`;
+  el.pageStack.style.marginTop = `${-entry.cssH * (pageTrim?.t ?? 0)}px`;
 }
 
 async function rasterize(n) {
@@ -875,6 +1016,7 @@ async function showPage(n) {
   el.scoreCanvas.style.width = `${entry.cssW}px`;
   el.scoreCanvas.style.height = `${entry.cssH}px`;
   el.scoreCanvas.getContext("2d", { alpha: false }).drawImage(entry.canvas, 0, 0);
+  sizeClip(entry);
 
   // The marks belong to the page, so they arrive with it.
   sizeInk(entry);
@@ -1295,6 +1437,13 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // there is still, presumably, a network.
   gestureWanted = true;
   if (!gestureTimer) beginWatching();
+
+  // After the marks, because they are part of what has to stay on screen; last
+  // of all, because everything above is a flag being set and this is a scan of
+  // every page, and the controls should not wait behind it; and still before
+  // the first page, because a page that resizes once it is already up is worse
+  // than one that took a moment longer to arrive.
+  pageTrim = trimFor(await measureTrim(doc).catch(() => null));
 
   await showPage(state.page);
   render();
@@ -5139,6 +5288,15 @@ window.__autopage = {
   // a mouse cannot reach: what got stored, and what came back.
   get inking() { return inking; },
   setInking,
+  // The margin that was measured off the page, and a way to put it back —
+  // a test has to be able to see the same score both ways.
+  get trim() { return pageTrim; },
+  async setTrim(t) {
+    pageTrim = t;
+    pageCache.clear();
+    pending.clear();
+    await showPage(state.page);
+  },
   // Which of the three corner menus is open, and opening one without a tap.
   get openMenu() { return openMenu; },
   showMenu,

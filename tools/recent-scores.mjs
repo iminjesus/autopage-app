@@ -37,7 +37,20 @@ p.on("pageerror", (e) => errs.push(e.message));
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
 
-const show = () => p.evaluate(() => { document.getElementById("scoreEmpty").hidden = false; });
+/**
+ * The chooser lives on the first screen, so it has to be put back on screen to
+ * be tapped. Only once whatever is loading has landed, though: an open hides
+ * the first screen at the end of its own work, so unhiding it while one is
+ * still running hides it again a moment later and the tap goes nowhere.
+ */
+const settled = () => p.waitForFunction(() =>
+  document.getElementById("loading").hidden &&
+  !document.getElementById("score").classList.contains("busy"),
+  null, { timeout: 20000 });
+const show = async () => {
+  await settled();
+  await p.evaluate(() => { document.getElementById("scoreEmpty").hidden = false; });
+};
 
 /** Open one score on its own — a loose one. */
 const open = async (name) => {

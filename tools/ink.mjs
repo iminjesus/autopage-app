@@ -122,6 +122,7 @@ const boxes = await p.evaluate(() => {
     stack: r("pageStack"),
     score: r("scoreCanvas"),
     ink: r("inkCanvas"),
+    clip: r("pageClip"),
     display: getComputedStyle(document.getElementById("pageStack")).display,
     view: [window.innerWidth, window.innerHeight],
   };
@@ -129,8 +130,11 @@ const boxes = await p.evaluate(() => {
 check(boxes.display === "grid", `the two canvases share one grid cell (${boxes.display})`);
 check(JSON.stringify(boxes.score) === JSON.stringify(boxes.ink),
   `and so land on exactly the same box: ${JSON.stringify(boxes.score)} / ${JSON.stringify(boxes.ink)}`);
-check(boxes.score[1] >= 0 && boxes.score[1] + boxes.score[3] <= boxes.view[1] + 1,
-  `with the score still centred on the screen, not pushed off it: top ${boxes.score[1]}, bottom ${boxes.score[1] + boxes.score[3]} of ${boxes.view[1]}`);
+// The canvas is deliberately bigger than the window now — the page's printed
+// margin hangs off the edges rather than taking up screen. What has to be on
+// screen, and centred on it, is the window onto the page.
+check(boxes.clip[1] >= 0 && boxes.clip[1] + boxes.clip[3] <= boxes.view[1] + 1,
+  `with the page still centred on the screen, not pushed off it: top ${boxes.clip[1]}, bottom ${boxes.clip[1] + boxes.clip[3]} of ${boxes.view[1]}`);
 check(await p.evaluate(() =>
   Number(getComputedStyle(document.getElementById("scoreCanvas")).opacity) === 1),
   "and at full opacity when nothing is rendering");
