@@ -120,12 +120,49 @@ async function burnChords(page, pdfPage, semitones, flats, font) {
   return done;
 }
 
+/** The alpha a highlighter band is drawn at, on screen and here. */
+const HILITE_ALPHA = 0.38;
+
+/**
+ * A see-through band, as one path.
+ *
+ * Not a line per segment, which is how the pen is drawn: each segment's round
+ * cap would lay its alpha over the last one's and the band would come out
+ * darker down the middle than at its ends. One path composites once.
+ *
+ * drawSvgPath puts the path's origin at {x, y} with y running *down* from
+ * there, which is why this one is given the page's top-left and the points in
+ * page coordinates with y measured from the top.
+ */
+function burnBand(page, s, W, H) {
+  const p = s.p;
+  const d = [`M ${p[0] * W} ${p[1] * H}`];
+  if (p.length === 2) d.push(`L ${p[0] * W + 0.01} ${p[1] * H}`);
+  else for (let i = 2; i < p.length; i += 2) d.push(`L ${p[i] * W} ${p[i + 1] * H}`);
+  page.drawSvgPath(d.join(" "), {
+    x: 0,
+    y: H,
+    borderColor: colour(s.c, rgb(1, 0.83, 0)),
+    borderWidth: Math.max(0.5, (s.w ?? 0.022) * W),
+    borderOpacity: HILITE_ALPHA,
+    borderLineCap: 1,
+  });
+}
+
 /** The handwriting, on top of everything, because that is where it was. */
 function burnStrokes(page, strokes) {
   const { width: W, height: H } = page.getSize();
-  for (const s of strokes) {
+  // Highlighter under pen, the way it goes on paper and the way the screen
+  // draws it. Burning them in the order they were made would put a band over
+  // the note somebody circled.
+  const order = [...strokes.filter((s) => s.h), ...strokes.filter((s) => !s.h)];
+  for (const s of order) {
     const p = s.p ?? [];
     if (p.length < 2) continue;
+    if (s.h) {
+      burnBand(page, s, W, H);
+      continue;
+    }
     const thickness = Math.max(0.5, (s.w ?? 0.0032) * W);
     const colr = colour(s.c, rgb(0, 0, 0)); // unreadable ink is still ink
     // A tap is a dot: a zero-length line with a round cap.

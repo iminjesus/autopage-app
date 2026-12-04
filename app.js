@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-04j one-thumbs-box";
+const BUILD = "2026-12-04k highlighter";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -71,7 +71,8 @@ const el = {};
 for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
-  "penBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
+  "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
+  "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
   "setupPanel", "setupToggle", "diag", "allowBtn", "swapFileInput",
   "dock", "scoreTab", "writeTab", "sheetScore", "sheetWrite", "sheetSetup",
@@ -151,10 +152,17 @@ const INK_HISTORY = 24;
 const PEN_WIDTH = 0.0032;
 const ERASE_RADIUS = 0.013;
 
-let marks = new Map(); // page number -> strokes, each {c, w, p:[x,y,...]}
+// A highlighter is a band, not a line: wide enough to cover a line of lyrics
+// or a row of chord symbols, and see-through, because its whole job is to be
+// under the notes rather than over them.
+const HILITE_WIDTH = 0.022;
+const HILITE_ALPHA = 0.38;
+
+let marks = new Map(); // page number -> strokes, each {c, w, p:[x,y,...], h?}
 let inking = false;
 let inkTool = "pen";
 let inkColour = "#d4303a";
+let hiliteColour = "#ffd400";
 let inkHistory = [];
 let inkSaveTimer = null;
 let inkAspect = 1; // page height / width, for judging distance fairly
@@ -189,6 +197,11 @@ function sizeInk(entry) {
 function paintStroke(ctx, stroke, W, H) {
   const p = stroke.p;
   if (p.length < 2) return;
+  ctx.save();
+  // The whole stroke as one path, at one alpha. Segment by segment, every
+  // round cap would composite over its neighbour and the band would come out
+  // twice as strong down the middle as at its ends.
+  if (stroke.h) ctx.globalAlpha = HILITE_ALPHA;
   ctx.strokeStyle = stroke.c;
   ctx.lineWidth = Math.max(1, stroke.w * W);
   ctx.lineCap = "round";
@@ -200,6 +213,7 @@ function paintStroke(ctx, stroke, W, H) {
   if (p.length === 2) ctx.lineTo(p[0] * W + 0.01, p[1] * H);
   else for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i] * W, p[i + 1] * H);
   ctx.stroke();
+  ctx.restore();
 }
 
 /** Repaint the current page's marks. Only on a turn, an undo or a resize. */
@@ -209,7 +223,11 @@ function redrawInk() {
   const W = el.inkCanvas.width;
   const H = el.inkCanvas.height;
   ctx.clearRect(0, 0, W, H);
-  for (const stroke of strokesOn(state.page)) paintStroke(ctx, stroke, W, H);
+  // Highlighter first, pen second: a marker goes under the writing, the way
+  // it does on paper.
+  const here = strokesOn(state.page);
+  for (const stroke of here) if (stroke.h) paintStroke(ctx, stroke, W, H);
+  for (const stroke of here) if (!stroke.h) paintStroke(ctx, stroke, W, H);
 }
 
 function inkPoint(ev) {
@@ -290,7 +308,9 @@ function inkDown(ev) {
 
   pushInkHistory();
   const [x, y] = inkPoint(ev);
-  const stroke = { c: inkColour, w: PEN_WIDTH, p: [x, y] };
+  const stroke = inkTool === "hilite"
+    ? { c: hiliteColour, w: HILITE_WIDTH, p: [x, y], h: 1 }
+    : { c: inkColour, w: PEN_WIDTH, p: [x, y] };
   strokesHere().push(stroke);
   drawing = { stroke };
   paintStroke(inkCtx(), stroke, el.inkCanvas.width, el.inkCanvas.height);
@@ -309,10 +329,21 @@ function inkMove(ev) {
     return;
   }
 
+  const p = drawing.stroke.p;
+
+  // A see-through band cannot be extended a segment at a time — each new
+  // piece would lay its alpha over the last one's cap. The band is repainted
+  // whole, which also puts it back underneath the pen strokes it was drawn
+  // across.
+  if (drawing.stroke.h) {
+    for (const e of samples) p.push(...inkPoint(e));
+    redrawInk();
+    return;
+  }
+
   const ctx = inkCtx();
   const W = el.inkCanvas.width;
   const H = el.inkCanvas.height;
-  const p = drawing.stroke.p;
   ctx.strokeStyle = drawing.stroke.c;
   ctx.lineWidth = Math.max(1, drawing.stroke.w * W);
   ctx.lineCap = "round";
@@ -772,17 +803,26 @@ function setInkTool(tool) {
   showInkTool();
 }
 
+/** A highlighter colour as it comes out on white paper, for its own swatch. */
+function onPaper(hex, alpha) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const mix = (v) => Math.round(v * alpha + 255 * (1 - alpha));
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+
 function showInkTool() {
-  if (el.penBtn) {
-    el.penBtn.classList.toggle("is-on", inkTool === "pen");
-    el.penBtn.setAttribute("aria-pressed", String(inkTool === "pen"));
+  for (const [id, tool] of [["penBtn", "pen"], ["hiliteBtn", "hilite"], ["eraseBtn", "erase"]]) {
+    if (!el[id]) continue;
+    el[id].classList.toggle("is-on", inkTool === tool);
+    el[id].setAttribute("aria-pressed", String(inkTool === tool));
   }
-  if (el.eraseBtn) {
-    el.eraseBtn.classList.toggle("is-on", inkTool === "erase");
-    el.eraseBtn.setAttribute("aria-pressed", String(inkTool === "erase"));
-  }
+  // The row of colours belongs to the tool in hand. The eraser keeps whichever
+  // row was last up, so putting it down does not also change what the pen is.
+  if (el.penColours) el.penColours.hidden = inkTool === "hilite";
+  if (el.hiliteColours) el.hiliteColours.hidden = inkTool !== "hilite";
   for (const b of document.querySelectorAll(".ink-swatch")) {
-    b.classList.toggle("is-on", b.dataset.ink === inkColour);
+    const want = b.dataset.hi ? hiliteColour : inkColour;
+    b.classList.toggle("is-on", (b.dataset.ink ?? b.dataset.hi) === want);
   }
 }
 
@@ -5095,17 +5135,25 @@ document.addEventListener("keydown", (e) => {
 on("saveMarkedBtn", "click", saveMarked);
 on("inkDoneBtn", "click", () => setInking(false));
 on("penBtn", "click", () => setInkTool("pen"));
+on("hiliteBtn", "click", () => setInkTool("hilite"));
 on("eraseBtn", "click", () => setInkTool("erase"));
 on("undoInkBtn", "click", undoInk);
 on("clearInkBtn", "click", clearInkPage);
 
 for (const b of document.querySelectorAll(".ink-swatch")) {
   // The swatch is its own colour, so the button cannot disagree with what it
-  // paints.
-  b.style.color = b.dataset.ink;
+  // paints. A highlighter's swatch wears the colour it leaves on paper rather
+  // than the saturated one it is mixed from — otherwise the pink one looks
+  // like a marker pen and surprises you once.
+  b.style.color = b.dataset.hi ? onPaper(b.dataset.hi, HILITE_ALPHA) : b.dataset.ink;
   b.addEventListener("click", () => {
+    // Picking a colour means you want to draw with it, not rub out in it.
+    if (b.dataset.hi) {
+      hiliteColour = b.dataset.hi;
+      setInkTool("hilite");
+      return;
+    }
     inkColour = b.dataset.ink;
-    // Picking a colour means you want to write with it, not rub out in it.
     setInkTool("pen");
   });
 }

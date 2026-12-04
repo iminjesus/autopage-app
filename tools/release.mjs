@@ -9,15 +9,27 @@
 // So this compares the working tree against the branch it will be pushed to.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const base = process.argv[2] ?? "origin/main";
 const root = new URL("..", import.meta.url).pathname;
 const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf-8" }).trim();
 
-const SHELL = [
-  "index.html", "app.js", "style.css", "qr.js", "transpose.js", "chord-paint.js",
-  "share.html", "privacy.html", "manifest.json",
-];
+// Read off the worker rather than written out again here.
+//
+// There were two lists, and they drifted: export-pdf.js was added to the
+// worker's cache and not to this one, so a change to it would have passed
+// this check, shipped without a new cache name, and been served from the old
+// snapshot for ever. A second list of the same thing is a second thing to
+// forget.
+const SHELL = (() => {
+  const sw = readFileSync(join(root, "sw.js"), "utf-8");
+  const block = /const ASSETS = \[([\s\S]*?)\]/.exec(sw);
+  if (!block) throw new Error("sw.js has no ASSETS list to read");
+  return [...block[1].matchAll(/"\.\/([^"]*)"/g)]
+    .map((m) => m[1])
+    .filter(Boolean); // "./" is the page, not a file
+})();
 
 const cacheName = (text) => (/const CACHE = "([^"]*)"/.exec(text) ?? [])[1] ?? null;
 const buildName = (text) => (/const BUILD = "([^"]*)"/.exec(text) ?? [])[1] ?? null;

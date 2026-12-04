@@ -191,6 +191,14 @@
               <path d="M14.5 5.5l4 4" />
             </svg>
           </button>
+          <button type="button" id="hiliteBtn" class="ink-tool" aria-pressed="false" aria-label="Highlighter">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15.8 3.4l4.8 4.8-7.9 7.9-4.8-4.8z" />
+              <path d="M7.9 11.3L5 18l6.7-2.9" />
+              <path d="M4 21h16" />
+            </svg>
+          </button>
           <button type="button" id="eraseBtn" class="ink-tool" aria-pressed="false" aria-label="Eraser">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
                  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -201,9 +209,19 @@
             </svg>
           </button>
           <span class="ink-sep"></span>
-          <button type="button" class="ink-swatch is-on" data-ink="#d4303a" aria-label="Red"></button>
-          <button type="button" class="ink-swatch" data-ink="#1f6feb" aria-label="Blue"></button>
-          <button type="button" class="ink-swatch" data-ink="#111318" aria-label="Black"></button>
+          <!-- One row of three, whichever tool is in hand. Six at once would
+               wrap the bar onto a second line on a phone, and half of them
+               would be the wrong half. -->
+          <span class="ink-colours" id="penColours">
+            <button type="button" class="ink-swatch is-on" data-ink="#d4303a" aria-label="Red"></button>
+            <button type="button" class="ink-swatch" data-ink="#1f6feb" aria-label="Blue"></button>
+            <button type="button" class="ink-swatch" data-ink="#111318" aria-label="Black"></button>
+          </span>
+          <span class="ink-colours" id="hiliteColours" hidden>
+            <button type="button" class="ink-swatch is-on" data-hi="#ffd400" aria-label="Yellow"></button>
+            <button type="button" class="ink-swatch" data-hi="#9ae600" aria-label="Green"></button>
+            <button type="button" class="ink-swatch" data-hi="#ff4fa3" aria-label="Pink"></button>
+          </span>
           <span class="ink-sep"></span>
           <button type="button" id="undoInkBtn" class="ink-tool" aria-label="Undo">↶</button>
           <button type="button" id="clearInkBtn" class="ink-tool" aria-label="Clear this page">clear</button>

@@ -362,15 +362,23 @@ check(marked < 120, `a turn onto a marked-up page is still a blit (${marked.toFi
 // It ran off the edge of a phone and the last swatch was simply cut off. A
 // colour you cannot see is a colour you do not have, and nothing else in the
 // app would have noticed.
+// Both tools, because they bring different rows of colours with them and the
+// bar is only as wide as whichever is up.
 for (const w of [360, 390, 834]) {
   await p.setViewportSize({ width: w, height: 800 });
   await p.evaluate(() => window.__autopage.setInking(true));
   await p.waitForTimeout(250);
+ for (const tool of ["#penBtn", "#hiliteBtn"]) {
+  await p.click(tool);
+  await p.waitForTimeout(150);
   const fit = await p.evaluate(() => {
     const bar = document.getElementById("inkBar");
     const r = bar.getBoundingClientRect();
+    // Only what is on screen. The row of colours for the tool that is not in
+    // hand is hidden, and a hidden box sits at 0,0 with no size.
     const out = [...bar.children].filter((k) => {
       const q = k.getBoundingClientRect();
+      if (!q.width && !q.height) return false;
       return q.left < r.left - 0.5 || q.right > r.right + 0.5;
     });
     return {
@@ -379,7 +387,7 @@ for (const w of [360, 390, 834]) {
     };
   });
   check(fit.onScreen && !fit.clipped.length,
-    `at ${w}px every tool is on the screen${fit.clipped.length ? ` (cut off: ${fit.clipped})` : ""}`);
+    `at ${w}px every tool is on the screen with ${tool.slice(1)} in hand${fit.clipped.length ? ` (cut off: ${fit.clipped})` : ""}`);
 
   // A squashed swatch is the warning that flex has started compressing the
   // row instead of wrapping it, and the words go with it: at 390px the
@@ -391,6 +399,9 @@ for (const w of [360, 390, 834]) {
     })
   );
   check(round.every(Boolean), `and the colours are still circles at ${w}px`);
+ }
+ await p.click("#penBtn");
+ await p.waitForTimeout(150);
 
   // The toast and the toolbar both live at the top centre, so a message
   // about the copy sat on top of the button that had just been pressed to
@@ -426,7 +437,7 @@ const swatches = await p.evaluate(() => {
     const [sr, sg, sb] = n(cs.backgroundColor);
     const near = Math.abs(br - sr) + Math.abs(bg - sg) + Math.abs(bb - sb) < 60;
     const ringed = cs.borderTopColor !== "rgba(0, 0, 0, 0)" && parseFloat(cs.borderTopWidth) > 0;
-    return { ink: s.dataset.ink, tellable: !near || ringed };
+    return { ink: s.dataset.ink ?? s.dataset.hi, tellable: !near || ringed };
   });
 });
 check(swatches.every((s) => s.tellable),

@@ -252,6 +252,13 @@ body.inking .nav-btn:disabled {
   border-color: #fff;
 }
 
+/* The swatches for the tool in hand, as one item in the bar's row. */
+.ink-colours {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .ink-sep {
   width: 1px;
   height: 22px;
@@ -277,6 +284,10 @@ body.inking .nav-btn:disabled {
     height: 20px;
     border-width: 2px;
     margin: 0 2px;
+  }
+
+  .ink-colours {
+    gap: 3px;
   }
 
   .ink-sep {
