@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-04h fixed-shell";
+const BUILD = "2026-12-04i plain-status";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -1469,11 +1469,15 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   for (let n = 1; n <= doc.numPages; n++) {
     state.measures.set(n, await readPage(doc, n));
   }
+  // The bar counts themselves are not printed. Nothing reads them — they are
+  // groundwork for turning on time — and "measures: 49, 63" on the panel is a
+  // number a player has to work out the meaning of and then has no use for.
+  // What the count is good for is knowing when there was nothing to count.
   const counts = [...state.measures.values()];
   setStatus(
     counts.every((c) => c === null)
       ? `${doc.numPages} pages. No staves found — this looks like a scan.`
-      : `${doc.numPages} pages, measures: ${counts.map((c) => c ?? "?").join(", ")}.`
+      : `${doc.numPages} pages.`
   );
   render();
 }
