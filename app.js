@@ -1,5 +1,8 @@
 /**
- * AutoPage — automatic page turning for PDF sheet music.
+ * Volti — automatic page turning for PDF sheet music.
+ *
+ * Named for what is printed at the foot of an orchestral page when the next
+ * one has to be got to in a hurry: volti subito, turn at once.
  *
  * The app never tries to know where in the score the player is. It answers one
  * question per page: has the player reached the end of it yet?
@@ -23,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-04k highlighter";
+const BUILD = "2026-12-04l volti";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -41,8 +44,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
  * here, and there must never be one — this is a browser-only client, and a
  * secret in a static file is a secret given away.
  *
- * The consent screen is "AutoPage", and the only scope asked for is
- * drive.file, which is non-sensitive and so needs no Google review.
+ * The consent screen still says "AutoPage", because that name lives in the
+ * Google Cloud console and not in this file — changing it here would change
+ * nothing. The only scope asked for is drive.file, which is non-sensitive and
+ * so needs no Google review.
  */
 const GOOGLE_CLIENT_ID =
   "239071426944-oilkavqvffm07q1tal7hncfuuhtv2g9f.apps.googleusercontent.com";
@@ -4730,7 +4735,7 @@ on("shareBtn", "click", async () => {
   const url = location.href;
   try {
     await navigator.share({
-      title: "AutoPage",
+      title: "Volti",
       text: "Hands-free page turning for PDF sheet music.",
       url,
     });

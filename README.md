@@ -1,4 +1,10 @@
-# autopage-app
+# Volti
+
+PDF for musicians. The page turns when you do.
+
+*(The repository, the URL and everything stored on a device are still named
+`autopage`: the address is printed on cards and installed on phones, and the
+stored scores, marks and calibration are keyed by it.)*
 
 Hands-free automatic page turning for PDF sheet music, in the browser.
 

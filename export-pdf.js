@@ -4,7 +4,7 @@
  * On screen the ink is an overlay and the moved chords are painted onto a
  * rasterised page, because both have to be instant and neither may touch the
  * stored file. A copy to hand to somebody else is the opposite problem: it
- * has to be an ordinary PDF that opens anywhere, with no AutoPage involved.
+ * has to be an ordinary PDF that opens anywhere, with no Volti involved.
  *
  * So this is the one place the two are burned in. The original is never
  * modified — a new document is produced from its bytes — and the strokes stay

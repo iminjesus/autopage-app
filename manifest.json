@@ -1,7 +1,7 @@
 {
-  "name": "AutoPage",
-  "short_name": "AutoPage",
-  "description": "Automatic page turning for PDF sheet music, hands-free while you play.",
+  "name": "Volti",
+  "short_name": "Volti",
+  "description": "PDF for musicians. The page turns when you do, hands-free while you play.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
