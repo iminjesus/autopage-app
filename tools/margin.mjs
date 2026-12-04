@@ -133,6 +133,33 @@ for (const page of [1, 2, 3]) {
 check(new Set(sizes.map((w) => Math.round(w))).size === 1,
   `the page is the same size throughout: ${JSON.stringify(sizes.map((w) => Math.round(w)))}`);
 
+// --- Room is left for the status bar --------------------------------------
+//
+// Installed to the home screen the page is drawn underneath the status bar,
+// so the score area is padded down out of its way. Fitting the page to the
+// area's box rather than to the room inside it puts the clock on the top
+// stave and runs the last system off the bottom — the padding has to be
+// taken off both ends of the sum, not just looked at.
+await turnTo(1);
+await p.waitForTimeout(250);
+await p.evaluate(() => { document.getElementById("score").style.paddingTop = "60px"; });
+await p.evaluate(() => window.__autopage.setTrim(window.__autopage.trim));
+await p.waitForTimeout(600);
+const padded = await shot();
+check(padded.clip.y >= 59,
+  `the page starts below the status bar's room: ${padded.clip.y.toFixed(0)}px down`);
+check(padded.clip.y + padded.clip.h <= padded.view[1] + 1,
+  `and still ends on the screen: ${(padded.clip.y + padded.clip.h).toFixed(0)} of ${padded.view[1]}`);
+// Centred in the room that is left, not in the room there would have been.
+// This is the one that fails if the padding is looked at but not subtracted.
+const above = padded.clip.y - 60;
+const below = padded.view[1] - (padded.clip.y + padded.clip.h);
+check(Math.abs(above - below) < 2,
+  `and sits in the middle of what is left, not of what there was (${above.toFixed(0)} above, ${below.toFixed(0)} below)`);
+await p.evaluate(() => { document.getElementById("score").style.paddingTop = ""; });
+await p.evaluate(() => window.__autopage.setTrim(window.__autopage.trim));
+await p.waitForTimeout(500);
+
 // --- A mark stays on the note it was put against --------------------------
 //
 // The marks are fractions of the whole page, and the whole page is still what

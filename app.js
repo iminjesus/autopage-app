@@ -23,7 +23,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-04f sheet-padding";
+const BUILD = "2026-12-04g clear-statusbar";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -928,16 +928,31 @@ function kept() {
   return { w: 1 - pageTrim.l - pageTrim.r, h: 1 - pageTrim.t - pageTrim.b };
 }
 
+/**
+ * The room there is for a page: the score area less its padding.
+ *
+ * Not the bounding box. The padding is the status bar's — on a home-screen
+ * app the page is drawn underneath it — and a page fitted to the box rather
+ * than to the room inside it is a page with the clock on its top stave.
+ */
+function scoreBox() {
+  const cs = getComputedStyle(el.score);
+  return {
+    width: el.score.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+    height: el.score.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+  };
+}
+
 function layoutKey() {
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-  const r = el.score.getBoundingClientRect();
+  const r = scoreBox();
   const k = kept();
   return `${Math.round(r.width)}x${Math.round(r.height)}@${dpr}+${k.w.toFixed(3)}x${k.h.toFixed(3)}`;
 }
 
 function fitScale(baseViewport) {
   const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
-  const r = el.score.getBoundingClientRect();
+  const r = scoreBox();
   const k = kept();
   // The window is fitted to the ink, not to the paper. The paper then comes
   // out larger than the window, which is the whole point, and the clip hides

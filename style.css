@@ -63,6 +63,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* Installed to the home screen the page runs under the status bar — the
+     clock, the battery and the camera dot were sitting on the top system of
+     music. Now the page starts below them, with a little air besides. The
+     safe-area inset is 0 in a browser tab, where the toolbar already does
+     this, so nothing is given away there. */
+  padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
   background: #0b0d11;
 }
 
