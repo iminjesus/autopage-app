@@ -188,23 +188,28 @@ body.inking .nav-btn:disabled {
   color: #fff;
 }
 
-/* Every swatch keeps a light ring, because the toolbar is nearly black and so
-   is the black pen: without it that swatch is a colour you cannot see you
-   have. The ring goes solid white on the one in use. */
+/* A solid white rim on every swatch, because the toolbar is nearly black and
+   so is the black pen: a faint ring was all you could see of it, which read as
+   an empty circle rather than as a colour. Paper is white; so is the rim. */
 .ink-swatch {
   flex: none; /* a circle, at every width */
   width: 26px;
   height: 26px;
   padding: 0;
-  border: 2px solid rgba(255, 255, 255, 0.4);
+  border: 2px solid rgba(255, 255, 255, 0.85);
   border-radius: 50%;
   background: currentColor;
   cursor: pointer;
+  transition: transform 0.12s ease;
 }
 
+/* The one in use is the big one.
+   It used to be marked by thickening the border to white — and the box being
+   border-box, that ate into the circle, so the chosen pen came out *smaller*
+   than the two it was chosen over. Exactly backwards. */
 .ink-swatch.is-on {
+  transform: scale(1.25);
   border-color: #fff;
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
 }
 
 .ink-sep {
@@ -226,10 +231,12 @@ body.inking .nav-btn:disabled {
     font-size: 13px;
   }
 
+  /* Room for the chosen one to grow into without touching its neighbours. */
   .ink-swatch {
     width: 20px;
     height: 20px;
     border-width: 2px;
+    margin: 0 2px;
   }
 
   .ink-sep {
