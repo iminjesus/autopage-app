@@ -139,6 +139,38 @@ check(await p.evaluate(() =>
 await pen();
 check(await p.locator("#inkBar").isVisible(), "asking for it brings up pen, eraser, undo and clear");
 
+// --- A swatch shows the colour it paints -----------------------------------
+//
+// On a phone with the browser's own dark mode on, the black pen's swatch came
+// out rgb(241,242,246) — white — the red one salmon and the blue one sky blue.
+// Nothing told the browser the page was already dark, so it inverted the
+// lightness of every colour on it, including the one control whose entire job
+// is to show a colour. Reading the stylesheet would have found nothing wrong,
+// so this reads the pixels.
+const swatchPixel = async (hex) => {
+  const shot = (await p.locator(`.ink-swatch[data-ink="${hex}"]`).screenshot()).toString("base64");
+  return p.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + b64;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width;
+    c.height = img.height;
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(Math.round(c.width / 2), Math.round(c.height / 2), 1, 1).data;
+    return [d[0], d[1], d[2]];
+  }, shot);
+};
+for (const hex of ["#d4303a", "#1f6feb", "#111318"]) {
+  const want = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const got = await swatchPixel(hex);
+  check(got.every((v, i) => Math.abs(v - want[i]) <= 6),
+    `the ${hex} swatch is actually ${hex} on the screen: rgb(${got.join(",")})`);
+}
+check(await p.evaluate(() => getComputedStyle(document.documentElement).colorScheme === "dark"),
+  "and the page says it is already dark, so no browser inverts it on our behalf");
+
 await draw([[0.3, 0.3], [0.6, 0.32], [0.65, 0.5]]);
 check((await strokes()) === 1, `a drag leaves one stroke (${await strokes()})`);
 const firstInk = await painted();

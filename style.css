@@ -1,4 +1,10 @@
 :root {
+  /* This app is dark, and says so, because a browser that is not told assumes
+     the page is light and "helpfully" inverts it. On Samsung Internet with
+     dark mode on, that turned the black pen's swatch white (241,242,246),
+     the red one salmon and the blue one sky blue — every colour in the one
+     control whose entire job is to show a colour. */
+  color-scheme: dark;
   --bg: #0f1115;
   --panel: #171a21;
   --text: #e8eaed;
@@ -198,7 +204,12 @@ body.inking .nav-btn:disabled {
   padding: 0;
   border: 2px solid rgba(255, 255, 255, 0.85);
   border-radius: 50%;
-  background: currentColor;
+  /* Painted as an image rather than a background colour. color-scheme above
+     is the real fix, but a browser that forces dark anyway rewrites
+     background-color and leaves background-image alone — and this is the one
+     place in the app where the exact colour *is* the information. */
+  background-color: transparent;
+  background-image: linear-gradient(currentColor, currentColor);
   cursor: pointer;
   transition: transform 0.12s ease;
 }
