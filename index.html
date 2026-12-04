@@ -233,6 +233,22 @@
         </div>
       </div>
 
+      <!-- The click. It belongs here rather than in an app of its own
+           because the tempo belongs to the song on the screen, and a separate
+           metronome cannot know which song that is. -->
+      <div class="sheet" id="sheetTempo" hidden>
+        <div class="panel-body">
+          <div class="tempo-now"><b id="bpmNow">120</b> BPM</div>
+          <div class="tempo-row">
+            <button type="button" id="bpmDown" aria-label="Slower">−</button>
+            <button type="button" id="tempoPlay" class="btn btn-primary">Start</button>
+            <button type="button" id="bpmUp" aria-label="Faster">+</button>
+          </div>
+          <button type="button" id="tapTempo" class="btn btn-secondary btn-block">Tap tempo</button>
+          <p class="field-hint" id="tempoNote">Kept with this score.</p>
+        </div>
+      </div>
+
       <!-- Everything that is set once and then forgotten. -->
       <div class="sheet" id="sheetSetup" hidden>
         <div class="panel-body">
@@ -288,6 +304,9 @@
         </button>
         <button type="button" class="dock-btn" id="writeTab" aria-expanded="false" aria-pressed="false" aria-label="Write on the score">
           <span aria-hidden="true">✏️</span>
+        </button>
+        <button type="button" class="dock-btn dock-glyph" id="tempoTab" aria-expanded="false" aria-pressed="false" aria-label="Tempo">
+          <span aria-hidden="true">&#9833;</span>
         </button>
         <button type="button" class="dock-btn" id="setupToggle" aria-expanded="false" aria-label="Setup">
           <span aria-hidden="true">⚙️</span>

@@ -26,11 +26,12 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-04m plain-name";
+const BUILD = "2026-12-04n tempo";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
 import { findChords, placeChords } from "./chord-paint.js";
+import * as metronome from "./tempo.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
@@ -80,7 +81,9 @@ for (const id of [
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
   "setupPanel", "setupToggle", "diag", "allowBtn", "swapFileInput",
-  "dock", "scoreTab", "writeTab", "sheetScore", "sheetWrite", "sheetSetup",
+  "dock", "scoreTab", "writeTab", "tempoTab", "sheetScore", "sheetWrite",
+  "sheetTempo", "sheetSetup",
+  "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -843,6 +846,31 @@ function showInkTool() {
 // ============================================================
 
 const KEY_OF = (id) => `autopage-key:${id}`;
+
+// ============================================================
+// The click
+//
+// The reason a metronome is in a score reader at all: the tempo belongs to
+// the song, and a metronome in an app of its own cannot know which song is
+// on the screen. So it is stored beside the key, per score, and the next time
+// that chart is opened the number is already right.
+// ============================================================
+
+const BPM_OF = (id) => `autopage-bpm:${id}`;
+const DEFAULT_BPM = 120;
+
+function showTempo() {
+  if (el.bpmNow) el.bpmNow.textContent = String(metronome.tempo());
+  if (el.tempoPlay) el.tempoPlay.textContent = metronome.ticking() ? "Stop" : "Start";
+  // Lit while it is ticking, because the menu it lives in is shut most of the
+  // time and a click with no visible source is a mystery.
+  if (el.tempoTab) el.tempoTab.setAttribute("aria-pressed", String(metronome.ticking()));
+}
+
+function setTempo(n) {
+  metronome.setTempo(n);
+  if (state.scoreId) remember(BPM_OF(state.scoreId), String(metronome.tempo()));
+}
 let transposeBy = 0;
 let chordsByPage = new Map();
 let firstChord = null;
@@ -1468,6 +1496,12 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   firstChord = null;
   transposeBy = Number(remembered(KEY_OF(id))) || 0;
   showKey();
+
+  // A click at the last song's tempo over this song's chart is worse than no
+  // click, and a jump to the new tempo mid-bar is worse than silence.
+  metronome.stop();
+  metronome.setTempo(Number(remembered(BPM_OF(id))) || DEFAULT_BPM);
+  showTempo();
   pageCache.clear();
   pending.clear();
 
@@ -4979,6 +5013,7 @@ let openMenu = null;
 const MENUS = {
   score: ["scoreTab", "sheetScore"],
   write: ["writeTab", "sheetWrite"],
+  tempo: ["tempoTab", "sheetTempo"],
   setup: ["setupToggle", "sheetSetup"],
 };
 
@@ -5139,6 +5174,14 @@ document.addEventListener("keydown", (e) => {
 
 on("saveMarkedBtn", "click", saveMarked);
 on("inkDoneBtn", "click", () => setInking(false));
+on("tempoPlay", "click", () => metronome.toggle());
+on("bpmUp", "click", () => setTempo(metronome.tempo() + 1));
+on("bpmDown", "click", () => setTempo(metronome.tempo() - 1));
+on("tapTempo", "click", () => {
+  const got = metronome.tap();
+  if (got !== null && state.scoreId) remember(BPM_OF(state.scoreId), String(got));
+});
+
 on("penBtn", "click", () => setInkTool("pen"));
 on("hiliteBtn", "click", () => setInkTool("hilite"));
 on("eraseBtn", "click", () => setInkTool("erase"));
@@ -5259,6 +5302,8 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+metronome.onTempo(showTempo);
+showTempo();
 countVisit();
 renderRecent();
 loadCalibration();
@@ -5343,6 +5388,12 @@ window.__autopage = {
   // a mouse cannot reach: what got stored, and what came back.
   get inking() { return inking; },
   setInking,
+  // The click: its tempo, whether it is going, and the stored-per-score part
+  // that is the whole reason it is in here rather than in its own app.
+  get bpm() { return metronome.tempo(); },
+  get ticking() { return metronome.ticking(); },
+  setTempo,
+  storedBpm: (id) => remembered(BPM_OF(id)),
   // The margin that was measured off the page, and a way to put it back —
   // a test has to be able to see the same score both ways.
   get trim() { return pageTrim; },

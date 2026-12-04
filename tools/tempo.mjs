@@ -1,0 +1,183 @@
+// The click, and the reason it is in a score reader.
+//
+// A metronome is not a hard thing to write. What makes this one worth having
+// inside the page turner rather than beside it is that the tempo belongs to
+// the song: open the chart and the number is already right, the same way the
+// key already is. So most of this is about the number following the score
+// around, and the rest is about the clicks landing where they should.
+//
+// The timing is checked on the audio clock, not with a stopwatch. A test that
+// measures when setInterval fired would be measuring the thing the look-ahead
+// scheduler exists to stop mattering.
+import { chromium } from "playwright-core";
+import { executablePath } from "./browser.mjs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const here = new URL(".", import.meta.url).pathname;
+const dir = mkdtempSync(join(tmpdir(), "volti-tempo-"));
+const one = join(dir, "One.pdf");
+const two = join(dir, "Two.pdf");
+execFileSync("python3", [join(here, "make-test-pdf.py"), "One", one]);
+execFileSync("python3", [join(here, "make-test-pdf.py"), "Two", two]);
+
+const b = await chromium.launch({
+  executablePath,
+  args: ["--autoplay-policy=no-user-gesture-required"],
+});
+const ctx = await b.newContext({ viewport: { width: 834, height: 1194 } });
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(e.message));
+p.on("console", (m) => { if (m.type() === "error" && !m.text().includes("XNNPACK")) errs.push(m.text()); });
+
+let bad = 0;
+const check = (ok, line) => { if (!bad && !ok) bad++; else if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+// Every click the app schedules, with the audio-clock time it was booked for.
+const WATCH = `
+  window.__clicks = [];
+  const realStart = OscillatorNode.prototype.start;
+  OscillatorNode.prototype.start = function (when) {
+    window.__clicks.push(when ?? 0);
+    return realStart.apply(this, arguments);
+  };
+`;
+await p.addInitScript(WATCH);
+
+const open = async (path, name) => {
+  await p.setInputFiles("#fileInput", path);
+  await p.waitForFunction((n) => window.__autopage.state.name === n, name, { timeout: 20000 });
+  await p.waitForTimeout(500);
+};
+const bpm = () => p.evaluate(() => window.__autopage.bpm);
+const shown = () => p.evaluate(() => document.getElementById("bpmNow").textContent);
+
+await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
+await open(one, "One.pdf");
+
+// --- It is one of the icons in the corner ---------------------------------
+await p.click("#tempoTab");
+await p.waitForTimeout(250);
+check(await p.locator("#sheetTempo").isVisible(), "the quarter note opens a tempo");
+check((await bpm()) === 120 && (await shown()) === "120",
+  `a score with no tempo of its own starts at 120 (${await shown()})`);
+
+// --- Setting it ------------------------------------------------------------
+for (let i = 0; i < 4; i++) await p.click("#bpmDown");
+await p.waitForTimeout(150);
+check((await bpm()) === 116 && (await shown()) === "116", `down four is 116 (${await shown()})`);
+for (let i = 0; i < 2; i++) await p.click("#bpmUp");
+await p.waitForTimeout(150);
+check((await bpm()) === 118, `and up two is 118 (${await bpm()})`);
+
+// --- Tapping it ------------------------------------------------------------
+//
+// The average of the last few gaps, not the last one: a hand tapping along to
+// music is a few milliseconds out every time, and following only the most
+// recent gap makes the number jump about while somebody is still tapping.
+// Tapped from inside the page and timed there, because driving the taps over
+// the wire adds tens of milliseconds to each gap and the test would then be
+// measuring Playwright.
+const tapping = await p.evaluate(async () => {
+  const btn = document.getElementById("tapTempo");
+  const at = [];
+  for (let i = 0; i < 5; i++) {
+    at.push(performance.now());
+    btn.click();
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  const gaps = at.slice(1).map((t, i) => t - at[i]);
+  return { want: 60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length), got: window.__autopage.bpm };
+});
+check(Math.abs(tapping.got - tapping.want) <= 2,
+  `five taps are read back as the tempo they were tapped at: ${tapping.got} against ${tapping.want.toFixed(1)}`);
+
+// --- The clicks land on the audio clock ------------------------------------
+await p.evaluate(() => window.__autopage.setTempo(100));
+await p.evaluate(() => { window.__clicks.length = 0; });
+await p.click("#tempoPlay");
+check((await p.locator("#tempoPlay").textContent()) === "Stop", "it says Stop once it is going");
+await p.waitForTimeout(2600);
+const times = await p.evaluate(() => window.__clicks.slice());
+await p.click("#tempoPlay");
+
+const gaps = times.slice(1).map((t, i) => t - times[i]).filter((g) => g > 0);
+const worst = gaps.length ? Math.max(...gaps.map((g) => Math.abs(g - 0.6))) : 99;
+check(gaps.length >= 3, `it books clicks ahead of itself (${gaps.length} gaps in 2.6s)`);
+check(worst < 0.002,
+  `each one 600ms after the last, to within ${(worst * 1000).toFixed(2)}ms`);
+check((await p.locator("#tempoPlay").textContent()) === "Start", "and stops when told");
+
+// --- It keeps going with the menu shut ------------------------------------
+//
+// The pen is its menu; the click is not. Folding the panel away to see the
+// music must not silence it, and the icon has to say it is still going.
+await p.click("#tempoPlay");
+await p.waitForTimeout(200);
+await p.click("#tempoTab");
+await p.waitForTimeout(250);
+check(!(await p.locator("#sheetTempo").isVisible()) && (await p.evaluate(() => window.__autopage.ticking)),
+  "closing the menu leaves the click running");
+check((await p.getAttribute("#tempoTab", "aria-pressed")) === "true",
+  "and the icon is lit, so the sound has a visible source");
+
+// --- The tempo belongs to the score ---------------------------------------
+//
+// This is the whole argument for the click being in here rather than in an
+// app of its own: a metronome beside the score reader cannot know which song
+// is on the screen.
+await p.evaluate(() => window.__autopage.setTempo(96));
+await p.waitForTimeout(200);
+await open(two, "Two.pdf");
+check(!(await p.evaluate(() => window.__autopage.ticking)),
+  "opening another score stops the click rather than playing the last song's tempo over it");
+check((await bpm()) === 120, `the new score starts at its own default (${await bpm()})`);
+await p.evaluate(() => window.__autopage.setTempo(72));
+await p.waitForTimeout(200);
+
+await open(one, "One.pdf");
+check((await bpm()) === 96, `coming back to the first score comes back to 96 (${await bpm()})`);
+await open(two, "Two.pdf");
+check((await bpm()) === 72, `and the second to 72 (${await bpm()})`);
+
+// And it survives the app being shut.
+await p.reload({ waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state?.pageCount > 0, { timeout: 20000 });
+await p.waitForTimeout(600);
+check((await bpm()) === 72, `a restart reopens the score at its tempo (${await bpm()})`);
+
+// --- And it costs the page turn nothing -----------------------------------
+//
+// A turn is this app's whole job. The scheduler wakes 40 times a second; if
+// that were enough to be felt, the click would have cost more than it is
+// worth.
+// On a score with somewhere to turn to — the one-page fixtures above cannot
+// fail this check, which would make it pass for the wrong reason.
+await open("/workspace/autopage-app/fixtures/menuet-in-g.pdf", "menuet-in-g.pdf");
+await p.waitForTimeout(400);
+await p.click("#tempoTab");
+await p.waitForTimeout(200);
+await p.click("#tempoPlay");
+await p.waitForTimeout(300);
+await p.click("#tempoTab");
+await p.waitForTimeout(200);
+const turn = await p.evaluate(async () => {
+  const was = window.__autopage.state.page;
+  const t0 = performance.now();
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  for (let i = 0; i < 200 && window.__autopage.state.page === was; i++) {
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  return { ms: performance.now() - t0, page: window.__autopage.state.page, was };
+});
+check(turn.page !== turn.was && turn.ms < 400,
+  `a turn while it is ticking is still a turn (${turn.ms.toFixed(0)}ms, page ${turn.was} to ${turn.page})`);
+
+console.log("ERRORS:", errs.length ? errs : "none");
+await b.close();
+console.log(bad ? `${bad} FAILED` : "the click is accurate, and the tempo follows the score");
+process.exit(bad ? 1 : 0);

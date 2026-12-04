@@ -74,14 +74,14 @@ for (const [label, viewport] of [
   check(await p.locator("#setupPanel").evaluate((n) => n.classList.contains("collapsed")),
     `${label}: tapping outside closes it`);
 
-  // Closed, the whole of the app's chrome is three icons in the corner.
+  // Closed, the whole of the app's chrome is the row of icons in the corner.
   const shut = await p.evaluate(() => ({
     icons: [...document.querySelectorAll(".dock-btn")].filter((n) => n.offsetParent).length,
     sheets: [...document.querySelectorAll(".sheet")].filter((n) => n.offsetParent).length,
     box: document.getElementById("setupPanel").getBoundingClientRect().height,
   }));
-  check(shut.icons === 3 && shut.sheets === 0 && shut.box < 60,
-    `${label}: closed over a score it is three icons and nothing else (${JSON.stringify(shut)})`);
+  check(shut.icons === 4 && shut.sheets === 0 && shut.box < 60,
+    `${label}: closed over a score it is the icons and nothing else (${JSON.stringify(shut)})`);
 
   // One menu at a time. Two sheets open together would be the old long panel
   // again, in pieces, covering more of the score than it ever did.
