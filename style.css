@@ -788,8 +788,11 @@ a.btn-block {
   cursor: default;
 }
 
+/* Even padding all round. It used to open at the top with none, because the
+   "Setup" header sat there and gave it the space; with the header gone the
+   first button was flush against the edge of the sheet. */
 .panel-body {
-  padding: 0 16px 16px;
+  padding: 16px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain; /* scrolling the panel must not drag the page */
