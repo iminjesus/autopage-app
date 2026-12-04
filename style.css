@@ -38,6 +38,9 @@ body {
      resizing. */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* Nothing here scrolls; the panel sheets scroll inside themselves. */
+  overflow: hidden;
+  background: var(--bg);
 }
 
 body {
@@ -49,10 +52,24 @@ body {
   overflow: hidden;
 }
 
+/* Fixed, opaque, and the size of the window.
+
+   Partly because this app never scrolls and a scroll is never what is wanted
+   here. Mostly because iOS 26 lays a progressive blur over the top of a
+   home-screen web app, under the status bar — the "scroll edge effect" — and
+   on a dark page that comes out as the top of the score fading into a grey
+   haze. There is no meta tag and no CSS property that turns it off; what is
+   reported to work is top content that is fixed, opaque and spans the
+   viewport, which is what this is now. Unverified against Apple's own
+   documentation, so the padding above is the belt to this pair of braces:
+   even if the blur stays, it falls on the black and not on the music. */
 .app {
-  position: relative;
+  position: fixed;
+  top: 0;
+  left: 0;
   height: 100dvh;
   width: 100%;
+  background: var(--bg);
 }
 
 /* --- Score surface --- */
