@@ -177,8 +177,25 @@
            one of them sitting on the music. -->
       <div class="sheet sheet-ink" id="sheetWrite" hidden>
         <div class="ink-bar" id="inkBar">
-          <button type="button" id="penBtn" class="ink-tool is-on" aria-pressed="true" aria-label="Pen">✏️</button>
-          <button type="button" id="eraseBtn" class="ink-tool" aria-pressed="false" aria-label="Eraser">⌫</button>
+          <!-- Drawn, not spelled with a keyboard glyph. The eraser was ⌫,
+               which on every keyboard in the world means "back" — and it sits
+               next to a pencil, where "back" is a plausible thing to be. -->
+          <button type="button" id="penBtn" class="ink-tool is-on" aria-pressed="true" aria-label="Pen">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+              <path d="M14.5 5.5l4 4" />
+            </svg>
+          </button>
+          <button type="button" id="eraseBtn" class="ink-tool" aria-pressed="false" aria-label="Eraser">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
+                 stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <g transform="rotate(-45 12 11)">
+                <rect x="4.5" y="6.5" width="15" height="9" rx="2" />
+                <path d="M12 6.5v9" />
+              </g>
+            </svg>
+          </button>
           <span class="ink-sep"></span>
           <button type="button" class="ink-swatch is-on" data-ink="#d4303a" aria-label="Red"></button>
           <button type="button" class="ink-swatch" data-ink="#1f6feb" aria-label="Blue"></button>

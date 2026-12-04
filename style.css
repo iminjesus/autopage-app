@@ -166,6 +166,8 @@ body.inking .nav-btn:disabled {
    — a colour you cannot see is a colour you do not have. */
 .ink-tool {
   flex: none; /* a button narrower than its label is not a button */
+  display: grid;
+  place-items: center; /* words and drawn icons sit on the same middle */
   min-width: 40px;
   height: 40px;
   padding: 0 10px;
