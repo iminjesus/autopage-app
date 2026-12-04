@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Volti — scan this</title>
+  <title>Volti</title>
+  <!-- These two are what a home-screen shortcut is named, on a page with no
+       manifest of its own. Without them the shortcut is called whatever the
+       title says — and the title of a card that tells you to add to your home
+       screen is the last place to put extra words. -->
+  <meta name="apple-mobile-web-app-title" content="Volti" />
+  <meta name="application-name" content="Volti" />
   <link rel="icon" href="icon.svg" />
   <style>
     /* A card to hold up, show on a laptop, or print. Light on purpose: a QR
