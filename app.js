@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05m three-ways";
+const BUILD = "2026-12-05n no-head-click";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -87,7 +87,7 @@ for (const id of [
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
-  "tempoNote", "headCalBtn",
+  "tempoNote",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -1110,10 +1110,6 @@ const DEFAULT_BEATS = 4;
 // corner only exists once there is something to stop: before that it would be
 // a second start button, four pixels from the first.
 let tempoArmed = false;
-// Whether anybody has opened the tempo panel for this score. A nod can only
-// start a click on a score where that has happened: on a Sunday nobody went
-// near the metronome, nodding along to the music cannot make a noise.
-let tempoWanted = false;
 
 /**
  * The stop button in the corner.
@@ -1140,17 +1136,6 @@ function showTempo() {
   // Lit while it is ticking, because the menu it lives in is shut most of the
   // time and a click with no visible source is a mystery.
   if (el.tempoTab) el.tempoTab.setAttribute("aria-pressed", String(metronome.ticking()));
-  // Never promise a gesture that is not switched on. Until the nod has been
-  // measured it does nothing, and saying so is the only way anybody finds the
-  // button that turns it on.
-  if (el.tempoNote) {
-    el.tempoNote.textContent = headCal
-      ? "Kept with this score. Nod twice to start, shake twice to stop."
-      : "Kept with this score.";
-  }
-  if (el.headCalBtn) {
-    el.headCalBtn.textContent = headCal ? "Measure the nod again" : "Nod to start: measure it";
-  }
   showTransport();
 }
 
@@ -1794,7 +1779,6 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // click, and a jump to the new tempo mid-bar is worse than silence.
   metronome.stop();
   tempoArmed = false;
-  tempoWanted = false;
   metronome.setTempo(Number(remembered(BPM_OF(id))) || DEFAULT_BPM);
   metronome.setBar(Number(remembered(BEATS_OF(id))) || DEFAULT_BEATS);
   showTempo();
@@ -2169,26 +2153,6 @@ let lastWinkReport = ""; // kept so the evidence is still there to read later
 let prevPoints = null;
 let headMotion = 0;
 let headYaw = 0;
-// Three ways of seeing a nod, measured side by side because reasoning about
-// which one works has now been wrong twice. The calibration picks whichever
-// actually separates on the head in front of the camera.
-//
-//   travel — how far down the frame the eyes are. First-order for a nod, but
-//            the head pivots at the base of the skull, three centimetres
-//            below the eyes, so twenty degrees moves them about a
-//            centimetre — and leaning the body moves them further, which is
-//            why this read smaller for a big nod than for playing.
-//   tilt   — the nose's distance off the line between the eyes. Orientation
-//            only, so swaying cannot touch it, but nodding merely
-//            foreshortens it: a cosine, a few per cent.
-//   face   — the forehead's distance from the eyes against the chin's. The
-//            head pivots between them, so a nod swings the forehead towards
-//            the camera and the chin away, and at half a metre perspective
-//            makes one grow while the other shrinks. Orientation only, and
-//            first-order.
-const NOD_WAYS = ["travel", "tilt", "face"];
-const headNod = { travel: 0, tilt: 0, face: 0 };
-let headPitch = 0;
 const yawHistory = [];
 let yawSwing = 0;
 const rollHistory = []; // {at, roll}, trimmed by time rather than by count
@@ -2785,41 +2749,6 @@ function updateHeadPose(landmarks) {
   while (yawHistory.length > Math.round(GESTURE_FPS * 0.15)) yawHistory.shift();
   yawSwing = Math.max(...yawHistory) - Math.min(...yawHistory);
 
-  const foreheadPt = landmarks[10];
-  const chinPt = landmarks[152];
-  const midX = (eyeA.x + eyeB.x) / 2;
-  const midY = (eyeA.y + eyeB.y) / 2;
-
-  headNod.travel = midY / interEye;
-  const ex = eyeB.x - eyeA.x;
-  const ey = eyeB.y - eyeA.y;
-  headNod.tilt =
-    ((nose.x - eyeA.x) * ey - (nose.y - eyeA.y) * ex) / (interEye * interEye);
-  headNod.face =
-    foreheadPt && chinPt
-      ? dist({ x: midX, y: midY }, foreheadPt) / (dist({ x: midX, y: midY }, chinPt) || 1e-6)
-      : 0;
-
-  // How far down the frame the eyes are, in inter-eye widths.
-  //
-  // This started as the nose's distance off the line between the eyes, which
-  // is the textbook pitch proxy and was close to useless here. Measured on a
-  // real head at a real stand: a deliberate nod moved it 0.16 where playing
-  // moved it 0.14, against a shake that moved its own measure 0.76 against
-  // 0.39. Same effort, a fifth of the signal.
-  //
-  // The reason is that nodding only *foreshortens* that distance, which is a
-  // cosine — second order, a few per cent at twenty degrees. What a nod does
-  // first-order is swing the whole head about the neck, which is below and
-  // behind the face, so the face travels down the frame and back. That is the
-  // thing worth measuring, and it is several tenths of an inter-eye width.
-  //
-  // Divided by the distance between the eyes so it means the same close to
-  // the camera and far from it, and taken from the midpoint between them so
-  // that rolling the head — which swings one eye down and the other up —
-  // does not register as a nod.
-  headPitch = headNod.travel;
-
   const points = [nose, eyeA, eyeB];
   headMotion = prevPoints
     ? points.reduce((sum, p, i) => sum + dist(p, prevPoints[i]), 0) / points.length / interEye
@@ -2956,26 +2885,13 @@ function gestureFrame() {
  */
 function processFrame(landmarks, shapes, now = performance.now()) {
   frameNow = now;
-  if (landmarks) {
-    updateHeadPose(landmarks);
-    readHead(now);
-    // Measuring a nod means a head moving about on purpose. Nothing else gets
-    // to read those frames and decide a page should turn.
-    if (headTraining) return;
-  }
+  if (landmarks) updateHeadPose(landmarks);
   if (!shapes || !landmarks) {
     gestureHold = 0;
     // Hold the calibration clock rather than filling a phase with nothing.
     // Without this it counts down against an empty frame and reports a result
     // built from no samples at all.
     prevPoints = null;
-    pitchBase = null;
-    yawBase = null;
-    nodTrack.at.length = 0;
-    nodTrack.quietSince = 0;
-    shakeTrack.at.length = 0;
-    shakeTrack.quietSince = 0;
-    headPending = null;
     yawHistory.length = 0;
     yawSwing = 0;
     rollHistory.length = 0;
@@ -3070,340 +2986,10 @@ function processFrame(landmarks, shapes, now = performance.now()) {
     `peak openL ${peaks.l.toFixed(3)}  openR ${peaks.r.toFixed(3)}  diff ${peaks.net.toFixed(2)} ` +
     `/ ${limitsFor(signed > 0 ? 1 : -1).threshold.toFixed(2)}   yaw ${headYaw.toFixed(2)}/${MAX_YAW}` +
     ` swing ${yawSwing.toFixed(2)}/${MAX_YAW_SWING}` +
-    `   blendshape diff ${bsDiff >= 0 ? "+" : ""}${bsDiff.toFixed(2)}\n` +
-    headSaid +
+    `   blendshape diff ${bsDiff >= 0 ? "+" : ""}${bsDiff.toFixed(2)}` +
     handLine();
 
   decide(shaking ? 0 : winkDirection(signed, absDiff), shaking);
-}
-
-/**
- * Nod yes, shake no.
- *
- * Two of either, inside a second and a half. One of anything is a glance or a
- * musician keeping time, and a musician keeps time with their head constantly
- * — which is the whole reason this is two and not one, and the reason a nod
- * can only *start* the click on a score whose tempo panel has been opened.
- * On a Sunday where nobody went near the metronome, nodding cannot make a
- * noise.
- *
- * The two are told apart by which way the excursions go rather than by how
- * big they are: a nod is twice to the same side, a shake alternates. That
- * holds whichever way round a face model's axes happen to run, which is not
- * something to work out from landmark numbers.
- *
- * The thresholds below are the one part of this that was not measured — there
- * is no face here to measure. They are printed live in the panel's diagnostic
- * line so they can be read off a real one and moved.
- */
-// Two of them inside this, which is a deliberate double and not two separate
-// movements that happened to land near each other.
-const HEAD_WINDOW_MS = 1200;
-const HEAD_COOLDOWN_MS = 1800;
-/**
- * And the head has to have been still for this long first.
- *
- * The strongest thing separating "yes" from a musician keeping time, and it
- * costs nothing: keeping time is continuous, so there is never half a second
- * of stillness in front of it. A deliberate nod comes out of rest.
- */
-const HEAD_QUIET_MS = 500;
-/**
- * And it has to stop afterwards.
- *
- * Stillness in front is not enough on its own: somebody sitting still and
- * then starting to nod along with the band crosses twice on the first two
- * beats, which is a deliberate double as far as anything above can tell. What
- * it is not is *two*. Keeping time carries on, so the pair is held for this
- * long and thrown away if a third arrives — which costs the click a late
- * start and costs a false one everything.
- *
- * 800ms is one beat at 75, so continuous nodding at anything from there up
- * can never complete a pair. Below that the size of the movement is what
- * separates them, which is what the calibration measures.
- */
-const HEAD_SETTLE_MS = 800;
-const NOD_T = 0.18;
-const SHAKE_T = 0.14;
-const BACK_TO_MIDDLE = 0.4; // of the threshold, before another one can count
-const BASE_TAU = 0.04; // how fast "where the head rests" follows the head
-
-/**
- * Measured per person, and off until it has been.
- *
- * The two constants above are guesses — there is no face in the container
- * they were written in — and the gap that decides whether this works is
- * between a deliberate nod and the way a particular person's head moves while
- * they play, at their stand, on their seat. A guess at that is a click
- * starting by itself during a service.
- *
- * So the gesture does nothing until "Measure the nod" has measured it, and
- * that measurement refuses to save a nod it cannot tell from playing. The
- * constants survive only as the starting point the measurement is read
- * against.
- */
-const HEAD_CAL_KEY = "autopage.headCal";
-let headCal = null; // {way, nod, shake} once measured; null means it is off
-const nodWay = () => headCal?.way ?? "travel";
-const nodLimit = () => headCal?.nod ?? NOD_T;
-const shakeLimit = () => headCal?.shake ?? SHAKE_T;
-
-let pitchBase = null;
-let yawBase = null;
-const nodTrack = { at: [], armed: true, quietSince: 0, total: 0 };
-const shakeTrack = { at: [], armed: true, quietSince: 0, total: 0 };
-let headFiredAt = -Infinity;
-let headPending = null; // a pair, waiting to see whether it was only a pair
-let headSaid = "";
-
-/** The excursions past ±T in the last window, newest last. */
-function crossings(track, dev, T, now) {
-  const quiet = Math.abs(dev) < T * BACK_TO_MIDDLE;
-  if (quiet) {
-    track.armed = true;
-    if (!track.quietSince) track.quietSince = now;
-  } else {
-    if (track.armed && Math.abs(dev) > T) {
-      // The first of a pair has to come out of stillness. The second does not
-      // — it is half a second after the first, by construction.
-      const settled = track.at.length || now - (track.quietSince || now) >= HEAD_QUIET_MS;
-      if (settled) {
-        track.at.push({ side: Math.sign(dev), at: now });
-        track.total += 1;
-      }
-      track.armed = false;
-    }
-    track.quietSince = 0;
-  }
-  while (track.at.length && now - track.at[0].at > HEAD_WINDOW_MS) track.at.shift();
-  return track.at;
-}
-
-function readHead(now) {
-  // Whichever measure the calibration found works on this head.
-  headPitch = headNod[nodWay()] ?? headNod.travel;
-  if (pitchBase === null || yawBase === null) {
-    pitchBase = headPitch;
-    yawBase = headYaw;
-    return;
-  }
-  const dp = headPitch - pitchBase;
-  const dy = headYaw - yawBase;
-  // Where the head rests follows it, but only while it is resting — otherwise
-  // a held nod becomes the new neutral and the way back out of it is a nod of
-  // its own.
-  if (Math.abs(dp) < nodLimit() * BACK_TO_MIDDLE) pitchBase += (headPitch - pitchBase) * BASE_TAU;
-  if (Math.abs(dy) < shakeLimit() * BACK_TO_MIDDLE) yawBase += (headYaw - yawBase) * BASE_TAU;
-
-  if (headTraining) return sampleHeadCalibration(dp, dy, now);
-  // Not until it has been measured on this head.
-  if (!headCal) {
-    headSaid = "nod  off — not measured yet";
-    return;
-  }
-
-  const nods = crossings(nodTrack, dp, nodLimit(), now);
-  const shakes = crossings(shakeTrack, dy, shakeLimit(), now);
-  headSaid =
-    `nod ${dp >= 0 ? "+" : ""}${dp.toFixed(2)}/${nodLimit().toFixed(2)} x${nods.length}` +
-    `  shake ${dy >= 0 ? "+" : ""}${dy.toFixed(2)}/${shakeLimit().toFixed(2)} x${shakes.length}` +
-    (headCal ? "  measured" : "  defaults");
-
-  if (calibrating || now - headFiredAt < HEAD_COOLDOWN_MS) return;
-
-  const moves = nodTrack.total + shakeTrack.total;
-
-  // A pair that has not stopped yet is not a pair.
-  if (headPending) {
-    const age = now - headPending.at;
-    headSaid += `  holding ${Math.round(age)}/${HEAD_SETTLE_MS}ms`;
-    // It carried on, so it was time-keeping and not a pair.
-    if (moves > headPending.moves) headPending = null;
-    // Or the frames stopped coming. A held pair that outlives the gesture by
-    // this much is not waiting for stillness any more, it is a camera that
-    // stalled or an app that was put down — and firing on the far side of
-    // that is a click starting out of nowhere, minutes later.
-    else if (age > HEAD_SETTLE_MS * 2) headPending = null;
-    else if (age >= HEAD_SETTLE_MS) {
-      const what = headPending.what;
-      headPending = null;
-      fireHead(what, now);
-    }
-    return;
-  }
-
-  // Shaking is read first: a hard shake wobbles the chin as well, and "no"
-  // being heard as "yes" is the one of the two that makes a noise.
-  const alternating = shakes.length >= 3 &&
-    shakes.every((c, i) => i === 0 || c.side !== shakes[i - 1].side);
-  const twiceOver = nods.length >= 2 &&
-    nods[nods.length - 1].side === nods[nods.length - 2].side;
-
-  if (alternating) headPending = { what: "shake", at: now, moves };
-  else if (twiceOver) headPending = { what: "nod", at: now, moves };
-}
-
-/**
- * Measure this head.
- *
- * The defaults above are guesses — there was no face to measure them on — and
- * what a nod looks like depends on how high the stand is, how far away the
- * iPad sits and how much the person moves while playing anyway. So the limits
- * can be measured instead: how much the head moves while playing, then a
- * deliberate nod, then a deliberate shake, and the limit set between them the
- * way the tilt's is.
- */
-const HEAD_PHASES = [
-  // "Keep your eyes on the music" matters: a glance away is a bigger head
-  // movement than anything playing produces, and six seconds is short enough
-  // for one of them to set the floor for everything after.
-  { key: "rest", seconds: 6, prompt: "Play as you would, eyes on the music." },
-  { key: "nod", seconds: 5, prompt: "Nod YES, twice. Repeat." },
-  { key: "shake", seconds: 5, prompt: "Shake NO, twice. Repeat." },
-];
-let headTraining = null;
-
-function startHeadCalibration() {
-  if (headTraining) return stopHeadCalibration();
-  headTraining = {
-    index: 0,
-    until: 0,
-    // One list per candidate measure per phase, so the choice is made on
-    // numbers from this head rather than from geometry on a napkin.
-    ways: Object.fromEntries(NOD_WAYS.map((w) => [w, { rest: [], nod: [], shake: [] }])),
-    base: null,
-    yaw: { rest: [], nod: [], shake: [] },
-  };
-  showMenu(null);
-  el.camPreview.hidden = false;
-  el.cancelCalibBtn.hidden = false;
-  showWatch();
-  nextHeadPhase();
-}
-
-function stopHeadCalibration() {
-  headTraining = null;
-  el.camPreview.hidden = true;
-  el.cancelCalibBtn.hidden = true;
-  setCardMessage("");
-  showWatch();
-  showTempo();
-}
-
-function nextHeadPhase() {
-  const phase = HEAD_PHASES[headTraining.index];
-  headTraining.until = nowSeconds() + phase.seconds;
-  setCardMessage(phase.prompt);
-}
-
-function sampleHeadCalibration(dp, dy, now) {
-  const phase = HEAD_PHASES[headTraining.index];
-  const t = headTraining;
-
-  // Each candidate against its own slowly-following rest value, the same way
-  // the live gesture reads them.
-  t.base ??= { ...headNod };
-  for (const way of NOD_WAYS) {
-    const off = headNod[way] - t.base[way];
-    t.ways[way][phase.key].push(Math.abs(off));
-    if (Math.abs(off) < 0.02) t.base[way] += off * BASE_TAU;
-  }
-  t.yaw[phase.key].push(Math.abs(dy));
-
-  const left = Math.max(0, t.until - nowSeconds());
-  setCardMessage(`${phase.prompt}  ${left.toFixed(0)}s`);
-  headSaid = "measuring  " +
-    NOD_WAYS.map((w) => `${w} ${Math.abs(headNod[w] - t.base[w]).toFixed(2)}`).join("  ") +
-    `  shake ${Math.abs(dy).toFixed(2)}`;
-  if (left > 0) return;
-  headTraining.index += 1;
-  if (headTraining.index < HEAD_PHASES.length) return nextHeadPhase();
-  finishHeadCalibration(now);
-}
-
-function finishHeadCalibration() {
-  const { ways, yaw } = headTraining;
-  headTraining = null;
-  el.camPreview.hidden = true;
-  el.cancelCalibBtn.hidden = true;
-
-  // Playing is the thing a gesture has to clear, which is why the first
-  // phase is "play as you would" and not "hold still".
-  //
-  // The ninetieth rather than the ninety-fifth: over six seconds the top
-  // twentieth is a third of a second, which is one glance away from the
-  // music, and a floor set by that is a floor nothing can clear.
-  const floor = (list) => Math.max(percentile(list, 0.9), 0.005);
-  const NEEDS = 1.8;
-
-  // Whichever way of seeing a nod separates best on this head. Reasoning
-  // about which one would has been wrong twice; the numbers decide.
-  const tried = NOD_WAYS.map((way) => {
-    const rest = floor(ways[way].rest);
-    const did = topMean(ways[way].nod, 0.1);
-    return { way, rest, did, ratio: did / rest };
-  }).sort((a, b) => b.ratio - a.ratio);
-  const best = tried[0];
-
-  const restShake = floor(yaw.rest);
-  const didShake = topMean(yaw.shake, 0.1);
-
-  // A gesture no bigger than the head moves anyway cannot be told from it,
-  // and no threshold rescues that. Saying so — with the numbers, since they
-  // are the only way to tell "nod harder" from "the app cannot see it" —
-  // beats storing something that fires on its own all morning.
-  const sheet = tried
-    .map((t) => `${t.way} ${t.did.toFixed(2)}/${t.rest.toFixed(2)} = ${t.ratio.toFixed(1)}x`)
-    .join("   ");
-  if (best.ratio <= NEEDS || didShake <= restShake * NEEDS) {
-    setCardMessage(
-      `Not saved. Nod: ${sheet}\n` +
-        `Shake: ${didShake.toFixed(2)}/${restShake.toFixed(2)} = ${(didShake / restShake).toFixed(1)}x\n` +
-        `Each needs ${NEEDS}x. Try again, or send these numbers on.`
-    );
-    showTempo();
-    return;
-  }
-
-  // Between the two, and nearer the floor than the ceiling: it has to clear
-  // what the head does anyway, but nobody should have to repeat the
-  // demonstration to be understood.
-  headCal = {
-    way: best.way,
-    nod: Math.max(best.rest * 1.4, best.did * 0.45),
-    shake: Math.max(restShake * 1.4, didShake * 0.45),
-  };
-  remember(HEAD_CAL_KEY, JSON.stringify(headCal));
-  setCardMessage(
-    `Saved. A nod read by ${best.way}, over ${headCal.nod.toFixed(2)} ` +
-      `where playing reaches ${best.rest.toFixed(2)}.\n${sheet}`
-  );
-  showWatch();
-  showTempo();
-}
-
-function loadHeadCalibration() {
-  try {
-    const saved = JSON.parse(remembered(HEAD_CAL_KEY) ?? "null");
-    if (saved && saved.nod > 0 && saved.shake > 0) {
-      headCal = { ...saved, way: NOD_WAYS.includes(saved.way) ? saved.way : "travel" };
-    }
-  } catch {
-    // A half-written setting is no calibration, which is the default anyway.
-  }
-}
-
-function fireHead(what, now) {
-  headFiredAt = now;
-  headPending = null;
-  nodTrack.at.length = 0;
-  shakeTrack.at.length = 0;
-  if (what === "shake") {
-    if (metronome.ticking()) metronome.stop();
-    return;
-  }
-  // Only where somebody has already shown they want a click on this score.
-  if (tempoWanted && !metronome.ticking()) metronome.start();
 }
 
 /**
@@ -5641,9 +5227,7 @@ async function beginWatching() {
 on("allowBtn", "click", beginWatching);
 
 on("calibrateBtn", "click", startCalibration);
-// Whichever of the two is running — the page turn's or the click's.
-on("cancelCalibBtn", "click", () => (headTraining ? stopHeadCalibration() : startCalibration()));
-on("headCalBtn", "click", startHeadCalibration);
+on("cancelCalibBtn", "click", startCalibration); // a second press cancels
 
 /**
  * Calibrate before there is a score, from the first screen.
@@ -5726,12 +5310,9 @@ function showMenu(name) {
   // the pen down, because a pencil icon that is off while the canvas is still
   // listening is how you get a stroke across the page from a tap meant for the
   // score.
-  if (name === "tempo") {
-    tempoWanted = true;
-    // Inside the tap that opened the menu, because a nod cannot open an
-    // audio device and this is the last tap before one might be asked for.
-    metronome.wake();
-  }
+  // Inside the tap that opened the menu: a browser will only open an audio
+  // device during a real gesture, and this is the last one before Start.
+  if (name === "tempo") metronome.wake();
   if (name === "write") {
     if (!inking) setInking(true);
   } else if (inking) {
@@ -6179,7 +5760,6 @@ showTempo();
 countVisit();
 renderRecent();
 loadCalibration();
-loadHeadCalibration();
 loadHold();
 showCalibrationState();
 showMenu(null); // nothing but the score, until someone asks for more
@@ -6266,8 +5846,7 @@ window.__autopage = {
   get bpm() { return metronome.tempo(); },
   get beats() { return metronome.bar(); },
   get ticking() { return metronome.ticking(); },
-  get tempoWanted() { return tempoWanted; },
-  get headCal() { return headCal; },
+
   // The recordings pinned to this score, and a way to put one there without
   // holding a finger on the glass for six hundred milliseconds.
   get cues() { return cues; },

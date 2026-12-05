@@ -1110,3 +1110,53 @@ them.
 What it does not change: the 13MB of gesture models are still downloaded
 ahead of time and cached, because the camera is a Sunday feature. So is the
 sample score. So is every byte of the shell.
+
+## The head cannot say "stop the click", and three measurements say so
+
+Nodding to start the metronome and shaking to stop it was built, measured
+three times on the head it was for, and taken out. The numbers are kept here
+because the conclusion is not obvious and the next person to have the idea
+deserves them.
+
+Each run is a six-second phase of ordinary playing, then the gesture. The
+ratio is the gesture against the ninetieth percentile of playing; it has to
+clear 1.8 to be worth storing.
+
+| measure | nod | playing | shake | playing |
+|---|---|---|---|---|
+| nose off the eye line | 0.16 | 0.14 | 0.76 | 0.39 |
+| how far the eyes travel | 0.13 | 0.14 | 0.69 | 0.21 |
+| three at once, after fixing the baseline | 0.29 | 0.23 | 0.46 | 0.54 |
+
+The first measure is the textbook pitch proxy, and it fails because nodding
+only foreshortens it — a cosine, a few per cent at twenty degrees.
+
+The second fails for a better reason. A nod does not pivot at the neck; it
+pivots at the base of the skull, about three centimetres below the eyes. So
+twenty degrees of it moves them a centimetre, while leaning the body moves
+them further. Measuring how far the eyes travel measures the sway, with the
+nod somewhere underneath.
+
+The third run measured three candidates at once and the shake failed too, at
+0.46 against 0.54 of playing, where the same shake on the same head had read
+3.3x a few minutes earlier. That was a bug — a rest value started from one
+frame and allowed to move only while the head was already near it never
+recovered from a bad first frame — and it is fixed. But it is also the point:
+a quantity this sensitive to how the measurement starts is not a quantity to
+hang a gesture on.
+
+What stands against it, under all of that:
+
+- A musician keeps time with their head constantly, so the thing a deliberate
+  gesture has to be told apart from is the same gesture, smaller. Every guard
+  that makes that safe — two of them, out of stillness, then stop — makes the
+  gesture slower and more deliberate than reaching for a button.
+- The click is a rehearsal tool. Rehearsal is where both hands are nearest to
+  the screen. The case for hands-free was weakest exactly where the feature
+  was hardest.
+- The stop button in the corner already does the job in one tap, and it
+  cannot fire on its own.
+
+The page turn's own gestures are unaffected and stay: a tilt or a wink is a
+movement nobody makes by accident while reading, which is the whole
+difference.
