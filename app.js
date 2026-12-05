@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05t clock-not-timer";
+const BUILD = "2026-12-05u one-trip-back";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2137,11 +2137,17 @@ let starting = null; // the attempt in flight, shared by every caller
 let gestureWanted = false; // a score is open and nobody refused the camera
 let retries = 0;
 let retryTimer = null;
-const RETRY_EVERY_MS = 4000;
-const RETRY_TIMES = 5;
+// Four seconds was chosen for a camera that had failed to start, where the
+// next try costs nothing and nobody is watching the clock. It is far too slow
+// for the case that actually bites: somebody standing in front of a stand who
+// has just come back to the app. Ten seconds of deadline plus four of waiting
+// is fourteen before the second ask, and nobody waits fourteen seconds before
+// deciding a thing is broken.
+const RETRY_EVERY_MS = 1500;
+const RETRY_TIMES = 12;
 // Past the quick attempts, one in every this many ticks — about every half
 // minute, which is cheap enough to leave running for a whole service.
-const SLOW_RETRY_EVERY = 8;
+const SLOW_RETRY_EVERY = 20;
 let gestureHold = 0;
 // The longest a direction has been held since this was last cleared. Kept so
 // that "how long does this movement actually read as a gesture?" is a number
@@ -2383,6 +2389,26 @@ const START_LIMIT_MS = 90000; // the backstop, not the working limit
 // just left has not let go of the camera yet.
 const MODEL_LIMIT_MS = 60000;
 const CAM_LIMIT_MS = 10000;
+/**
+ * And a much shorter one for the moments just after coming back.
+ *
+ * The system has not finished letting go of the camera yet, so the first ask
+ * after a return is the one most likely to sit there — and it is also the one
+ * where waiting ten seconds for an answer is worst, because somebody is
+ * looking at the screen deciding whether this works. A camera that is going
+ * to answer answers in well under a second; one that does not is better asked
+ * again than waited on.
+ *
+ * Only in this window, and only because the permission is already granted by
+ * then: a first-ever ask can put a prompt on screen, and two and a half
+ * seconds is not long enough to read one.
+ */
+const CAM_QUICK_MS = 2500;
+const JUST_BACK_MS = 15000;
+let cameBack = 0;
+
+const cameraBudget = () =>
+  cameBack && Date.now() - cameBack < JUST_BACK_MS ? CAM_QUICK_MS : CAM_LIMIT_MS;
 
 /**
  * The same promise, with a deadline and a name for where it got stuck.
@@ -2425,6 +2451,10 @@ let startedAt = 0;
  * that, and anything that runs afterwards can check it.
  */
 let startDeadline = 0;
+// When the app last went away. An attempt that began before this one spanned
+// a trip to another app — which is the thing that breaks it, and the thing a
+// fixed five-second staleness test cannot tell apart from a slow start.
+let wentAway = 0;
 
 // Write off the attempt in flight. Whatever it is waiting on may still answer
 // later; the token is what makes sure the answer is thrown away instead of
@@ -2607,8 +2637,9 @@ async function openCamera(token) {
     // measurement running out, not a threshold needing a nudge. Asked for as
     // `ideal` so a camera that cannot manage it still starts. The request is
     // already in flight; this is where we start waiting on it.
-    enter("camera", CAM_LIMIT_MS);
-    stream = await atMost(stage, CAM_LIMIT_MS, ask).catch((err) => {
+    const budget = cameraBudget();
+    enter("camera", budget);
+    stream = await atMost(stage, budget, ask).catch((err) => {
       gaveUpOnCamera = true;
       throw err;
     });
@@ -3761,14 +3792,20 @@ document.addEventListener("visibilitychange", () => {
   // didn't work" — and until now that did nothing at all for a camera that
   // was not running. Two things have to happen, in this order.
   //
-  // First: an attempt still in flight from before we left is waiting on
-  // something that is not going to answer, and while it is in flight nothing
-  // below will try. Write it off. The camera it was asking for may well have
-  // been let go by whatever was holding it, which is the whole reason coming
-  // back is a better signal than any timer.
-  if (gestureWanted && !gestureTimer && starting && Date.now() - startedAt > STALE_START_MS) {
+  // First: an attempt that began before this visit is waiting on something
+  // that is not going to answer, and while it is in flight nothing below
+  // will try. Write it off. The camera it was asking for may well have been
+  // let go by whatever was holding it, which is the whole reason coming back
+  // is a better signal than any timer.
+  //
+  // Measured against when the app came back rather than against a fixed five
+  // seconds: an attempt that spanned the trip is suspect however young it
+  // looks, and its deadline stopped counting for the whole of that trip.
+  if (gestureWanted && !gestureTimer && starting && wentAway && startedAt < wentAway) {
     abandonStart("was still waiting when the app came back");
   }
+  wentAway = 0;
+  cameBack = Date.now();
   // Then: start again from scratch, with the retry count reset, because this
   // is a fresh chance rather than a continuation of the failed run.
   if (gestureWanted && !gestureTimer && !starting) {
@@ -4346,9 +4383,46 @@ function rememberPage(page) {
  * event the browser decides to send, which matters because this phone does
  * not always send visibilitychange on the way in.
  */
+/**
+ * Put the camera down, without giving up on wanting it.
+ *
+ * `stopGesture` means "the player turned this off" and clears
+ * `gestureWanted` accordingly. Going to another app is not that: the score
+ * is still open and the camera is still wanted the moment we are back.
+ */
+function letGoOfCamera(why) {
+  const wanted = gestureWanted;
+  stopGesture(why);
+  gestureWanted = wanted;
+  // stopGesture takes the watchdog down with it. Coming back has to find
+  // something still trying, because this phone does not reliably announce
+  // that we are back.
+  if (wanted) watchGesture();
+}
+
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
-  if (gestureWanted && !gestureTimer) abandonStart("the app went away mid-start");
+  if (!gestureWanted) return;
+  /**
+   * "Go out and come back and it doesn't work; go out and come back again
+   * and it does."
+   *
+   * That is this handler being too timid, and the second trip doing the
+   * tidying the first one skipped. On the first way out the camera is still
+   * running, so `gestureTimer` is set and nothing was released: the track
+   * died on its own while we were away, and on the way back the frame loop
+   * discovered a dead track and asked for a new camera at the one moment
+   * Android has not finished letting go of it. That attempt sticks. On the
+   * second way out `gestureTimer` is already null and the stuck attempt was
+   * written off here — which is exactly why the second return worked.
+   *
+   * So the first way out now does what the second one did. The camera is
+   * going to be taken from us regardless; letting go tidily means every
+   * return takes the same clean path, instead of only the ones that happen
+   * to follow a failure.
+   */
+  wentAway = Date.now();
+  letGoOfCamera("the app went away");
 });
 
 document.addEventListener("visibilitychange", () => {

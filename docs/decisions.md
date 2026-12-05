@@ -1563,3 +1563,49 @@ runs.
 `tools/camera-frozen.mjs` holds it: `setTimeout` stops delivering the way it
 does in the background, the attempt hangs past its deadline, and recovery has
 to happen with **no tap and no visibility event** — the clock alone.
+
+## One trip away, not two
+
+> "Go out once and come back and it doesn't work. So go out and come back
+> again, and it does."
+
+A symptom that names its own cause, once you ask what the second trip does
+that the first did not.
+
+On the first way out the camera is still running, so `gestureTimer` is set —
+and the hide handler only tidied up `if (gestureWanted && !gestureTimer)`.
+It did nothing. The track then died on its own while the app was away.
+
+On the first way back, `gestureTimer` was *still* set, so both recovery
+branches in the return handler skipped: each of them requires `!gestureTimer`.
+Recovery fell to the frame loop noticing a dead track, which calls
+`restartCamera`, which asks for a camera at the one moment Android has not
+finished letting go of the old one. That attempt sticks.
+
+On the second way out, `gestureTimer` is null by then and a start is pending,
+so the hide handler finally fired and wrote it off. On the second way back the
+state was clean, the camera was free, and it worked.
+
+So the second trip was performing the tidy-up the first one skipped. The fix
+is to make the first way out do it: `letGoOfCamera` puts the camera down
+deliberately — the system is going to take it regardless — while keeping
+`gestureWanted` true, because leaving an app is not turning the feature off,
+and restarting the watchdog, because `stopGesture` takes it down and this
+phone does not reliably announce the way back in.
+
+Every return now takes the same path, instead of only the ones that happen to
+follow a failure.
+
+One detail worth keeping: the "is this attempt stale" test used to be a fixed
+five seconds, which cannot tell a slow start from one that spanned a trip to
+another app. It is measured against when the app went away now. An attempt
+that was in flight across the boundary is suspect however young it looks,
+because its deadline stopped counting for the whole of that trip.
+
+That is the sixth round. Every one of them has been the same shape: a
+recovery path that was correct for the state it was written against and
+silently inapplicable in a neighbouring one. `!gestureTimer` was the guard
+this time — right for "the camera failed to start", wrong for "the camera is
+running but is about to be taken away". The question that keeps paying is not
+"is this branch correct" but "which states does this branch quietly decline
+to handle".

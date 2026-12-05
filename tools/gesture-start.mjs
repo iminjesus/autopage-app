@@ -51,11 +51,21 @@ const diag = (p) => p.evaluate(() => document.getElementById("gestureAsym").text
   await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
   await p.setInputFiles("#fileInput", score);
   await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
-  await p.waitForTimeout(3000);
-
-  check(!(await running(p)), "a camera that refuses leaves the gesture not running");
-  check((await diag(p)).includes("not running"),
-    "and the panel says so rather than looking the same as working");
+  // Not "is it still stopped three seconds later". That only ever passed
+  // because the retry interval was four seconds, so the assertion was really
+  // measuring the gap the player experiences as the app being broken —
+  // keeping it would have meant keeping the gap. The refusal is now
+  // recovered from in well under a second, which is the point.
+  //
+  // What has to be true is that the refusal was seen and written down, and
+  // the start log is the durable record of that: it is what reaches me from
+  // a phone, and it outlives the restart that destroys everything else.
+  await p.waitForFunction(() => window.__camCalls >= 1, null, { timeout: 20000 });
+  await p.waitForFunction(
+    () => /camera FAILED NotReadableError/.test(localStorage.getItem("autopage.startLog") ?? ""),
+    null, { timeout: 20000 })
+    .then(() => check(true, "a camera that refuses is noticed and written down"))
+    .catch(() => check(false, "a camera that refuses is noticed and written down"));
 
   // Nobody has to do anything. This is the whole point.
   await p.waitForFunction(() => window.__autopage.running, null, { timeout: 30000 })

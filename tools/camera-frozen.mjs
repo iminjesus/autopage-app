@@ -78,10 +78,15 @@ await p.waitForFunction(() => window.__autopage.startPending, null, { timeout: 2
   .then(() => check(true, "a start is in flight, asking a camera that will not answer"))
   .catch(() => check(false, "a start is in flight, asking a camera that will not answer"));
 
-// Well past the ten-second camera deadline, which cannot fire.
-await p.waitForTimeout(13000);
+// Past the point where a ticking deadline would have fired is not what this
+// establishes — the clock-based catch deliberately fires a little after that,
+// so observing too late sees the fix rather than the precondition. Six
+// seconds is comfortably inside the ten-second budget and comfortably past
+// anything else: if the attempt is still in flight here, its deadline is
+// genuinely not counting.
+await p.waitForTimeout(6000);
 check(await A(() => window.__autopage.startPending),
-  `and its deadline has not fired, because deadlines do not tick while away: age ${await A(() => window.__autopage.startAge)}ms`);
+  `and its deadline is not counting down: still in flight after ${await A(() => window.__autopage.startAge)}ms`);
 
 // --- Back, with nobody tapping anything -------------------------------------
 //
