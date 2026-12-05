@@ -74,6 +74,51 @@ for (let i = 0; i < 2; i++) await p.click("#bpmUp");
 await p.waitForTimeout(150);
 check((await bpm()) === 118, `and up two is 118 (${await bpm()})`);
 
+// --- Holding a stepper runs it ---------------------------------------------
+//
+// 30 to 240 is two hundred taps, which is not a control. A tap still moves
+// exactly one, and the click that follows a hold is swallowed — otherwise
+// every hold ends one past where it was let go.
+const holdFor = async (sel, ms) => {
+  const box = await p.locator(sel).boundingBox();
+  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await p.mouse.down();
+  await p.waitForTimeout(ms);
+  await p.mouse.up();
+  await p.waitForTimeout(200);
+};
+
+await p.evaluate(() => window.__autopage.setTempo(120));
+await p.waitForTimeout(150);
+await holdFor("#bpmUp", 1400);
+const ran = await bpm();
+check(ran >= 128, `holding + runs the tempo up (120 to ${ran})`);
+
+// And it has to cross the range in a usable time: the gap between steps
+// shortens, then the step itself grows to five. Rate alone took five
+// seconds to get from one end to the other, which is still not a control.
+await p.evaluate(() => window.__autopage.setTempo(60));
+await p.waitForTimeout(150);
+await holdFor("#bpmUp", 2600);
+const far = await bpm();
+check(far - 60 > 90, `three seconds covers most of the range (60 to ${far})`);
+check(far <= 240, `and never past the top of it (${far})`);
+await p.evaluate(() => window.__autopage.setTempo(130));
+await p.waitForTimeout(150);
+
+const afterHold = await bpm();
+await p.waitForTimeout(300);
+check((await bpm()) === afterHold, "and stops the moment it is let go");
+
+await p.click("#bpmDown");
+await p.waitForTimeout(150);
+check((await bpm()) === afterHold - 1,
+  `a tap still moves exactly one, after a hold (${await bpm()})`);
+
+await holdFor("#bpmDown", 1400);
+check((await bpm()) < afterHold - 8, `and holding − runs it back down (${await bpm()})`);
+check((await bpm()) >= 30, `never below the bottom of the range (${await bpm()})`);
+
 // --- Tapping it ------------------------------------------------------------
 //
 // The average of the last few gaps, not the last one: a hand tapping along to

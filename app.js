@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05j says-what-seeks";
+const BUILD = "2026-12-05k hold-to-run";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -5899,10 +5899,66 @@ on("linkRemove", "click", () => {
 
 on("saveMarkedBtn", "click", saveMarked);
 on("inkDoneBtn", "click", () => setInking(false));
+/**
+ * Hold a stepper down and it keeps going, faster the longer it is held.
+ *
+ * Tempo runs from 30 to 240. Getting from one end of that to the other was
+ * two hundred taps, which is not a control, and the two places anyone
+ * actually wants to go — the other side of a hundred, or a few off where it
+ * is — are at opposite ends of what a single tap is good for.
+ *
+ * The press does the repeating and the click does the single step, so a tap
+ * still moves exactly one. A click that follows a repeat is swallowed, or
+ * every hold would end one past where it was let go.
+ *
+ * It gets faster twice over: the gap between steps shortens, and once it is
+ * as short as it is going to get the step itself grows to five. Rate alone
+ * took five seconds to cross the range, which is still not a control — and
+ * five is the size anybody nudging a tempo by hand uses anyway. The last
+ * few are tapped in.
+ */
+const HOLD_START_MS = 450;
+const HOLD_SLOW_MS = 160;
+const HOLD_FAST_MS = 55;
+const HOLD_BIG_AFTER = 8; // steps, after which it moves five at a time
+
+function holdToRepeat(id, step) {
+  const btn = el[id];
+  if (!btn) return;
+  let timer = null;
+  let repeated = false;
+  let n = 0;
+
+  const tick = () => {
+    repeated = true;
+    step(n >= HOLD_BIG_AFTER ? 5 : 1);
+    n += 1;
+    timer = setTimeout(tick, Math.max(HOLD_FAST_MS, HOLD_SLOW_MS - n * 12));
+  };
+
+  btn.addEventListener("pointerdown", (ev) => {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    repeated = false;
+    n = 0;
+    clearTimeout(timer);
+    timer = setTimeout(tick, HOLD_START_MS);
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+    btn.addEventListener(type, () => clearTimeout(timer));
+  }
+  btn.addEventListener("click", () => {
+    if (repeated) {
+      repeated = false;
+      return;
+    }
+    step(1);
+  });
+}
+
 on("tempoPlay", "click", () => metronome.toggle());
 on("tempoStop", "click", () => metronome.toggle());
-on("bpmUp", "click", () => setTempo(metronome.tempo() + 1));
-on("bpmDown", "click", () => setTempo(metronome.tempo() - 1));
+holdToRepeat("bpmUp", (by) => setTempo(metronome.tempo() + by));
+holdToRepeat("bpmDown", (by) => setTempo(metronome.tempo() - by));
 on("beatsUp", "click", () => setBar(metronome.bar() + 1));
 on("beatsDown", "click", () => setBar(metronome.bar() - 1));
 on("tapTempo", "click", () => {

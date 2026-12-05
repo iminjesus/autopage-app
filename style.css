@@ -1294,6 +1294,11 @@ a.btn-block {
    a primary button and came out looking like a third stepper. */
 .tempo-row button:not(.btn) {
   flex: 0 0 56px;
+  /* Held down rather than tapped, so neither the browser's double-tap zoom
+     nor its text selection gets a say. */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   background: transparent;
