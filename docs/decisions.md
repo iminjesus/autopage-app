@@ -1909,3 +1909,45 @@ This is a recovery for a cause reasoned to and not proven, and it is built so
 that it says which. If the line `no face for 30s — the picture may be dead`
 appears the next time it fails, that was it and it healed itself. If it never
 appears, the cause is somewhere else and the log has ruled this one out.
+
+## Three guesses, none confirmed, and the reading that was missing
+
+"It works, then it stops, and only leaving the app fixes it" has now had
+three explanations from me and no evidence for any of them.
+
+- **The latch sticking.** Fits the report exactly. Could not be reproduced:
+  any movement that dips under the threshold clears it, and a head that holds
+  still has the baseline adopt and clear it. Two constructed attempts failed.
+- **The pen left down.** `!inking` does block a turn — but an app switch does
+  not clear `inking`, and an app switch is what fixes it. Ruled out by the
+  report itself.
+- **A baseline taken while the head was down at the phone.** Plausible right
+  after Check for update, which is exactly when it was reported. But
+  `NEUTRAL_ADOPT_MS` is 1500ms, so a still head corrects it in a second and a
+  half.
+
+Three in a row is not bad luck, it is a missing instrument. All five
+candidate causes produce the identical screen — camera on, no turns, nothing
+logged — and the one reading that separates them was on screen the whole time
+and not in the text the player can copy.
+
+The copied diagnostics now carry it:
+
+```
+gesture tilt   face never (12s)   LATCHED   PEN DOWN   frames 340
+seeing: no face in frame | hand off
+```
+
+and each field answers a different one of them. `face` old or never says the
+picture is dead, and the blind restart should already have fired. `LATCHED`
+says the latch does stick and my test was wrong. `PEN DOWN` says `inking` is
+stuck. A recent face with `seeing: tilt 2° / 9° needed` says it can see
+perfectly well and the threshold is wrong. `seeing: Gesture error:` says
+MediaPipe is throwing every frame.
+
+One correction worth keeping. The first cut seeded `lastFaceAt` at camera
+start so the thirty-second restart clock had something to count from — which
+made the panel report a face that had never been seen, in the one field this
+entire round exists to read. The restart clock counts from the camera start
+separately now, and "never" says never. An instrument that lies in the
+situation it was built for is worse than no instrument.

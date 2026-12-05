@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06a blind-camera-restart";
+const BUILD = "2026-12-06b say-what-it-sees";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2764,7 +2764,9 @@ async function openCamera(token) {
   camStream = stream;
   lastSeenTime = -1;
   lastAdvanceAt = performance.now();
-  lastFaceAt = performance.now();
+  // Not lastFaceAt: seeding that would make the panel report a face that was
+  // never seen, which is the one reading this whole line of work turns on.
+  cameraOnAt = performance.now();
   if (thumbsOn) startHands().catch((err) => console.warn("hands:", err.message));
   gestureTimer = setInterval(onGestureFrame, Math.round(1000 / GESTURE_FPS));
   // Written here, not in beginWatching: startGesture hands every caller the
@@ -3176,7 +3178,8 @@ let faceFrames = 0; // only so the cost of anything else can be measured
  * and a restart now costs a couple of hundred milliseconds and is invisible.
  * The cheap recovery is worth more than the certainty.
  */
-let lastFaceAt = 0;
+let lastFaceAt = 0;   // a real face, or zero for never
+let cameraOnAt = 0;   // when this camera started, so "never" still has a clock
 const NO_FACE_RESTART_MS = 30000;
 /**
  * Once per camera, and then never again until a face is seen.
@@ -3302,7 +3305,11 @@ function onGestureFrame() {
   // A live clock and a dead picture look the same to everything above this
   // line. The only thing that can tell them apart is whether a face is ever
   // found, and the only cure is a new camera.
-  if (!triedBlindRestart && lastFaceAt && now - lastFaceAt > NO_FACE_RESTART_MS) {
+  // Counted from the last face, or from when this camera started if there
+  // has never been one — a camera that is blind from its first frame is the
+  // case most worth catching.
+  const sinceFace = now - Math.max(lastFaceAt, cameraOnAt);
+  if (!triedBlindRestart && cameraOnAt && sinceFace > NO_FACE_RESTART_MS) {
     triedBlindRestart = true;
     restartCamera(`no face for ${NO_FACE_RESTART_MS / 1000}s — the picture may be dead`);
     return;
@@ -4715,9 +4722,33 @@ function watchDiag(on) {
 
 function renderDiag() {
   const escape = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+  /**
+   * What the gesture is seeing, right now.
+   *
+   * Three times running, a report has arrived saying the gesture stopped
+   * working while this panel said "camera on" — and three times there has
+   * been nothing here to say whether a face was in frame, whether the loop
+   * was latched, or whether the pen was down. Every one of those produces
+   * the identical symptom and needs a different fix, and I have guessed at
+   * all three and confirmed none.
+   *
+   * The live readout exists; it was simply not in the text the player can
+   * copy. It is now.
+   */
+  const faceAge = lastFaceAt
+    ? `${Math.round((performance.now() - lastFaceAt) / 1000)}s ago`
+    : gestureTimer
+      ? `never (${Math.round((performance.now() - cameraOnAt) / 1000)}s)`
+      : "never";
+  const seeing = (el.gestureAsym?.textContent ?? "").trim().replace(/\s*\n\s*/g, " | ");
+
   el.diag.innerHTML = [
     `page ${state.page}/${state.pageCount || "?"}   camera ${landmarker ? "on" : "off"}` +
       `   screen ${wakeState()}   build ${BUILD}`,
+    `gesture ${gestureMode}${gestureTimer ? "" : " NOT RUNNING"}   face ${faceAge}` +
+      `   ${gestureLatched ? "LATCHED" : "free"}${inking ? "   PEN DOWN" : ""}` +
+      `   frames ${faceFrames}`,
+    seeing ? `seeing: ${escape(seeing)}` : "",
     state.turnLog.length
       ? "turns: " +
         state.turnLog
