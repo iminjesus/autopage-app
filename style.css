@@ -1134,6 +1134,70 @@ a.btn-block {
 
 /* Shown only while calibrating — the camera is not something to stare at, but
    you do have to see your own face once to know it is in frame. */
+/**
+ * Hidden, but still rendered.
+ *
+ * `hidden` is `display: none`, and a video that is not rendered is a video
+ * Chromium on Android is entitled to stop decoding. The gesture reads frames
+ * straight out of this element, so when that happens the camera is open, the
+ * track is live, the panel says "camera on" — and not one frame ever reaches
+ * the face model. Measured on the player's phone as `frames 0` with the
+ * camera fifteen seconds old, and it is the shape of the whole complaint:
+ * works for a while, stops, and comes back only when the app is left and
+ * re-entered, which rebuilds the element's state.
+ *
+ * So it stays in the rendering tree: two pixels in the corner at an opacity
+ * that cannot be seen on a screen but is not zero, because zero is another
+ * invitation to optimise it away. The `hidden` attribute is kept as the
+ * app's own flag for "is the preview showing" — `showWatch` reads it — and
+ * only what it means visually is overridden.
+ */
+/**
+ * And the card it lives in, for the same reason.
+ *
+ * A child of a `display: none` ancestor has no box however it is styled, so
+ * keeping the video rendered is worth nothing while the card around it is
+ * hidden — which it is for the whole of a service. The card becomes the same
+ * two invisible pixels; everything inside it is hidden on its own account
+ * anyway, and `publishWatchHeight` already publishes 0 when the card carries
+ * the attribute, so the panel above does not move.
+ */
+.watch[hidden] {
+  display: block !important;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  height: 2px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  opacity: 0.01;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.cam[hidden] {
+  /* `!important`, because the rule at the top of this file uses it to stop
+     .nav and .watch out-ranking the UA default, and a plain declaration here
+     loses to it silently — which is how the first attempt at this changed
+     nothing at all. More specific *and* important, so it wins on purpose. */
+  display: block !important;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  height: 2px;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  opacity: 0.01;
+  pointer-events: none;
+  z-index: -1;
+}
+
 .cam {
   width: 100%;
   /* Capped, because on a phone a 4:3 preview filled the card and pushed the

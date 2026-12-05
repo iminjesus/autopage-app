@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06b say-what-it-sees";
+const BUILD = "2026-12-06c preview-keeps-decoding";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2778,8 +2778,13 @@ async function openCamera(token) {
     `camera on (attempt ${attempt}, ${Date.now() - began}ms = ` +
     `model ${times.model} + cam ${times.camera}, budget ${cameraBudget()}, perm ${knownPermission})`
   );
-  // Whatever was being said about starting, it has started.
+  // Whatever was being said about starting, it has started. Both of them:
+  // "Restarting the camera…" is a progress message set by reviveCamera, and
+  // the branch that hands over to a full restart returns without clearing
+  // it — so it sat on the player's screen permanently while the camera
+  // underneath it was perfectly well.
   setCardMessage("");
+  setProgress("");
   el.holdField.hidden = false;
   el.swapField.hidden = false;
   el.modeField.hidden = false;

@@ -1951,3 +1951,66 @@ made the panel report a face that had never been seen, in the one field this
 entire round exists to read. The restart clock counts from the camera start
 separately now, and "never" says never. An instrument that lies in the
 situation it was built for is worse than no instrument.
+
+## frames 0
+
+The reading that ended six rounds of guessing, one line into the panel that
+had just been taught to show it:
+
+```
+page 2/3   camera on
+gesture tilt   face never (15s)   free   frames 0
+seeing: gesture starting the camera… 0s
+```
+
+**`frames 0`.** The camera was open, the track was live, the panel said
+"camera on", and the frame loop had never once reached the line that reads a
+frame. Nothing above it could see anything wrong, because nothing was wrong
+with the camera.
+
+The preview is `hidden`, and `hidden` is `display: none`, and a video that is
+not rendered is a video Chromium on Android is entitled to stop decoding. The
+gesture reads its frames straight out of that element. That is the whole
+report, every part of it: works for a while, stops, nothing logged, the panel
+healthy throughout, and only leaving the app and coming back fixes it —
+because that rebuilds the element.
+
+Six rounds were spent on the camera because the camera was the thing with
+moving parts. It was never the camera.
+
+The same log also closed the previous round's open question. `camera off: no
+face for 30s — the picture may be dead` fired, exactly as designed, and the
+replacement camera was equally blind — which is what a dead *element* rather
+than a dead camera looks like, and was the clue that the fault was on this
+side of the stream all along.
+
+Two attempts at the fix, both wrong in ways the test caught at once:
+
+- A plain `display: block` on `.cam[hidden]` lost to `[hidden] { display:
+  none !important }` at the top of the stylesheet, added long ago so `.nav`
+  and `.watch` could not out-rank the UA default. The first version changed
+  nothing whatsoever.
+- With that fixed it still measured 0×0, because the video lives inside the
+  camera card and a child of a `display: none` ancestor has no box however it
+  is styled. The card had to stay rendered too.
+
+Both are two pixels in a corner at an opacity that cannot be seen but is not
+zero, zero being another invitation to optimise the thing away.
+`publishWatchHeight` already publishes 0 for a card carrying the attribute,
+so nothing moves.
+
+Also fixed, from the same screenshot: "Restarting the camera…" staying up for
+ever. `reviveCamera` sets it, and the branch that hands over to a full
+restart returns without clearing it, so it sat on the player's screen while
+the camera underneath was perfectly well.
+
+Headless Chromium will not reproduce Android's decision to stop decoding, so
+`preview-decodes.mjs` does not pretend to. It holds the property that was
+silently lost and would be silently lost again by anyone tidying that CSS:
+hidden to the app, rendered to the browser, with frames arriving.
+
+The lesson is the one this file keeps relearning, in its sharpest form yet.
+Six rounds of reasoning about which await was hanging, and the answer came
+from one number that nothing had ever displayed. Before theorising about why
+a thing is not working, check whether it is running at all — and if there is
+no way to see that it is running, that is the bug to fix first.
