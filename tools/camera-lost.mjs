@@ -133,7 +133,11 @@ check(live === 1, `exactly one camera is running at the end: ${live} live`);
 //
 // This is what has to come off the phone next time instead of a theory.
 const log = await A(() => localStorage.getItem("autopage.startLog") ?? "");
-check(/restarting: the stream ended/.test(log), "the log records why it restarted");
+// Every stop carries its reason now. The camera going off is the most
+// important thing that can happen to this feature, and for four rounds it
+// left no trace: a log that said "camera on" next to a panel that said
+// "camera off", with nothing in between naming who turned it off.
+check(/camera off: the stream ended/.test(log), "the log records why the camera went off");
 check(/at camera after \d+ms/.test(log),
   `and which stage it got stuck at:\n    ${log.split("\n").find((l) => /at camera/.test(l)) ?? "(none)"}`);
 

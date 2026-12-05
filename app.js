@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05p one-camera-path";
+const BUILD = "2026-12-05q say-what-happened";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -91,7 +91,7 @@ for (const id of [
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
-  "offlineState", "offlineBtn", "screenState", "reloadBtn",
+  "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "driveBtn", "panelDriveBtn", "driveToast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
   "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
@@ -2550,7 +2550,12 @@ async function openCamera(token) {
   describeGesture();
 }
 
-function stopGesture() {
+function stopGesture(why = "asked to") {
+  // Every stop, with its reason. The camera going off is the single most
+  // important thing that can happen to this feature and it used to leave no
+  // trace at all: a log that said "camera on" and a panel that said "camera
+  // off", with nothing in between to say who turned it off.
+  if (gestureTimer || landmarker || camStream) noteStart(`camera off: ${why}`);
   gestureWanted = false;
   // An attempt in flight does not know the gesture has been turned off, and
   // nothing downstream of it checks: it would open the camera and start the
@@ -2932,8 +2937,7 @@ let reviveTries = 0;
  * it true again — in that order, because the retry watchdog reads it.
  */
 function restartCamera(why) {
-  noteStart(`restarting: ${why}`);
-  stopGesture();
+  stopGesture(why);
   beginWatching();
 }
 
@@ -4287,7 +4291,10 @@ const prevPage = () => turnTo(state.page - 1);
  * restart that hid the problem.
  */
 const START_LOG_KEY = "autopage.startLog";
-const START_LOG_KEEP = 6;
+// Six lines was a minute of nothing on a phone that retries every four
+// seconds, and the one line that would have explained a report was always the
+// one that had just been pushed off the end.
+const START_LOG_KEEP = 24;
 
 function noteStart(what) {
   try {
@@ -4310,6 +4317,16 @@ function startLog() {
   }
 }
 
+let diagTimer = null;
+
+function watchDiag(on) {
+  clearInterval(diagTimer);
+  diagTimer = null;
+  if (!on || !el.diag) return;
+  renderDiag();
+  diagTimer = setInterval(renderDiag, 1000);
+}
+
 function renderDiag() {
   const escape = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
   el.diag.innerHTML = [
@@ -4326,7 +4343,7 @@ function renderDiag() {
     // in the status line above the controls, where it was the longest thing in
     // the panel by far and the first thing anyone read.
     lastWinkReport ? escape(lastWinkReport) : "",
-    startLog() ? `starts:\n${escape(startLog())}` : "",
+    startLog() ? `starts (newest first):\n${escape(startLog())}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -5541,6 +5558,12 @@ function showMenu(name) {
   // Inside the tap that opened the menu: a browser will only open an audio
   // device during a real gesture, and this is the last one before Start.
   if (name === "tempo") metronome.wake();
+  // While Setup is open, the diagnostics are being read by someone watching
+  // the thing they describe. It used to redraw only when a start was logged,
+  // so a camera that went off after the last entry left the panel showing a
+  // minute-old snapshot next to a live turn log — one screenshot, two
+  // different moments, and no way to tell from the outside.
+  watchDiag(name === "setup");
   if (name === "write") {
     if (!inking) setInking(true);
   } else if (inking) {
@@ -5562,6 +5585,32 @@ function showMenu(name) {
  * demand, so that is asked for explicitly first.
  */
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The log, as text, because a screenshot of a scrolling box is a screenshot
+ * of part of it.
+ *
+ * Four rounds of the recurring camera fault were argued from logs that were
+ * cut off at the fold, and at least one of those rounds went the wrong way
+ * because of what was below it.
+ */
+on("copyDiagBtn", "click", async () => {
+  const text = `${el.diag.innerText}\n\nua: ${navigator.userAgent}`;
+  try {
+    await navigator.clipboard.writeText(text);
+    el.copyDiagBtn.textContent = "Copied";
+  } catch {
+    // No clipboard permission, or no clipboard. Select it instead so that a
+    // long press can still copy it.
+    const range = document.createRange();
+    range.selectNodeContents(el.diag);
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    el.copyDiagBtn.textContent = "Selected — long-press to copy";
+  }
+  setTimeout(() => { el.copyDiagBtn.textContent = "Copy diagnostics"; }, 2500);
+});
 
 on("reloadBtn", "click", async () => {
   el.reloadBtn.disabled = true;
@@ -6022,6 +6071,12 @@ if (missingEls.length) {
 }
 
 loadThumbs();
+
+// The reload boundary, which is the thing a log of timestamps cannot be read
+// without. Check for update reloads the page, so "it still does not work
+// after an update" is a question about what happened on which side of this
+// line — and without it the lines above and below look like one story.
+noteStart(`— app started (${navigator.onLine ? "online" : "offline"}) —`);
 
 window.__autopageReady = true;
 

@@ -1327,3 +1327,52 @@ the same dangerous thing. One audited path and one unaudited copy of it is not
 a fixed bug; it is a fixed bug and a loaded one. The grep that would have
 found this is `getUserMedia`, and it returns two hits.
 
+
+## The log could not answer the question, which is its own bug
+
+The fourth fix shipped, the phone said no again, and the screenshot that came
+back settled nothing. That is worth an entry on its own, because the reason it
+settled nothing was not bad luck.
+
+What the log did prove was real and new: `camera on (attempt 3, 501ms)`. The
+import, the wasm, the 13MB model and `getUserMedia` all finished in half a
+second, so nothing was hanging and the model cache had survived the update —
+and three entries in the same second showed the new recovery path doing its
+job: gave up on a stale start, retried on coming back, camera on.
+
+What it could not say was why, a minute later, the panel read `camera off`.
+That means `landmarker === null`, which means `stopGesture` ran, and
+`stopGesture` had exactly one caller which logged first — and no such line was
+there. Meanwhile the turn log, which lives in memory and dies on reload,
+showed turns from after that point, so the page had not reloaded. Something
+switched the camera off and left no trace.
+
+Three faults in the instrument, all of them mine:
+
+- **A stop was not an event.** Starts were logged, failures were logged,
+  write-offs were logged. The camera going *off* — the single most important
+  thing that can happen to this feature — was logged only when it happened to
+  pass through one particular function. `stopGesture` takes a reason now and
+  always writes it.
+- **The panel was not one moment.** `renderDiag` ran only when a start was
+  logged, so a camera that went off after the last entry left the panel
+  showing a minute-old `camera off` next to a live turn log. One screenshot,
+  two moments, and nothing on it to say so. It redraws every second while
+  Setup is open.
+- **Six lines, and a phone that retries every four seconds.** Under a minute
+  of history, and the line that would have explained the report was always
+  the one just pushed off the end. Twenty-four now.
+
+And two things that are not faults so much as an unexamined assumption: that a
+log is read by its author. It is not — it is photographed by someone standing
+in a rehearsal room, and a photograph of a scrolling box is a photograph of
+part of it. At least three of these four rounds were argued from logs cut off
+at the fold. There is a **Copy diagnostics** button now, and every page load
+writes `— app started —`, because a column of timestamps spanning an update
+cannot be read without knowing which side of the reload each line is on.
+
+No fix is claimed here. The previous four entries each claimed one, and the
+first three were wrong in the same way: confident from a symptom about which
+line of code was at fault. The difference this time is that the next report
+will arrive as text, with the reload marked, the stops named and a minute of
+history either side — and that is worth more than a fifth guess.
