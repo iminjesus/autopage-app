@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05s ask-inside-the-tap";
+const BUILD = "2026-12-05t clock-not-timer";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2411,6 +2411,20 @@ function atMost(stage, ms, work) {
 const STALE_START_MS = 5000;
 let startToken = 0;
 let startedAt = 0;
+/**
+ * When the stage in flight should have answered by, as a wall clock.
+ *
+ * The per-stage deadlines are `setTimeout`s, and a `setTimeout` does not run
+ * while the app is in the background — which is exactly when the camera is
+ * taken away. From the player's log: an attempt began at 19:13:51, got
+ * through the model in 214ms, went to another app, and was still in flight
+ * twelve seconds later with its ten-second deadline unfired. Nothing wrote
+ * it off, so nothing retried, and the app sat there until a tap rescued it.
+ *
+ * A clock that keeps time while frozen is the only thing that can catch
+ * that, and anything that runs afterwards can check it.
+ */
+let startDeadline = 0;
 
 // Write off the attempt in flight. Whatever it is waiting on may still answer
 // later; the token is what makes sure the answer is thrown away instead of
@@ -2419,6 +2433,7 @@ function abandonStart(why) {
   if (!starting) return false;
   startToken++;
   starting = null;
+  startDeadline = 0;
   noteStart(`gave up on a start that ${why}`);
   return true;
 }
@@ -2549,6 +2564,12 @@ async function openCamera(token) {
   const times = { model: 0, camera: 0 };
   let stage = "model";
   let stageBegan = began;
+  const enter = (name, budget) => {
+    stage = name;
+    stageBegan = Date.now();
+    startDeadline = stageBegan + budget;
+  };
+  enter("model", MODEL_LIMIT_MS);
   let gaveUpOnCamera = false;
 
   /**
@@ -2586,8 +2607,7 @@ async function openCamera(token) {
     // measurement running out, not a threshold needing a nudge. Asked for as
     // `ideal` so a camera that cannot manage it still starts. The request is
     // already in flight; this is where we start waiting on it.
-    stage = "camera";
-    stageBegan = Date.now();
+    enter("camera", CAM_LIMIT_MS);
     stream = await atMost(stage, CAM_LIMIT_MS, ask).catch((err) => {
       gaveUpOnCamera = true;
       throw err;
@@ -4316,6 +4336,21 @@ function rememberPage(page) {
 // Swiping the app away is the normal way to put it down, and it does not wait
 // for a debounce. Flush on the way out so the page you stopped on is the page
 // you come back to.
+/**
+ * Going away is as much an event as coming back.
+ *
+ * Android takes the camera when the app leaves, so a start in flight at that
+ * moment is already doomed — and its deadline is about to stop ticking. Left
+ * alone it is still "in flight" on the way back in, and every retry path
+ * stands down for it. Written off here, the way back is clear whichever
+ * event the browser decides to send, which matters because this phone does
+ * not always send visibilitychange on the way in.
+ */
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden") return;
+  if (gestureWanted && !gestureTimer) abandonStart("the app went away mid-start");
+});
+
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && pendingPage !== null) {
     clearTimeout(pageWrite);
@@ -5438,9 +5473,21 @@ on("prevBtn", "click", () => {
 function watchGesture() {
   clearInterval(retryTimer);
   retryTimer = setInterval(() => {
-    if (!gestureWanted || gestureTimer || starting) return;
+    if (!gestureWanted || gestureTimer) return;
     // Off screen there is no point asking: see startGesture.
     if (document.visibilityState !== "visible") return;
+    if (starting) {
+      // Standing down for an attempt in flight is right, but only while that
+      // attempt still has time left. Its deadline is a timer, and timers
+      // stop while the app is away, so an attempt that spent two minutes in
+      // the background comes back with nine of its ten seconds unspent and
+      // every retry path politely waiting on it. The clock says otherwise.
+      // One tick of slack, so this never races the real deadline.
+      if (startDeadline && Date.now() > startDeadline + RETRY_EVERY_MS) {
+        abandonStart("outlived its deadline while the app was away");
+      }
+      return;
+    }
     // After the quick ones it slows down rather than stopping. Giving up for
     // good meant that twenty seconds of bad luck — a camera another app had
     // not let go of, a model fetch on a dead network — cost the gesture the

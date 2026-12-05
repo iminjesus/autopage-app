@@ -1504,3 +1504,62 @@ One more thing, for the next time: an attempt *beginning* is now a log line.
 A log that goes quiet for nine minutes is ambiguous between "nothing ever
 tried" and "something is still trying", those need opposite fixes, and that
 ambiguity cost a full round on its own.
+
+## A deadline is a timer, and timers stop when the app does
+
+The tap fix worked, and the log that proved it also contained the next fault
+in full. This is the moment the player captured as "it isn't working", read
+oldest first:
+
+```
+19:13:51  — app started (online) —
+19:13:51  trying (attempt 1)
+19:13:51  model built in 214ms (import 20 wasm 4 create 190)
+            ... nothing at all ...
+19:14:03  gave up on a start that a tap can ask for the camera and a timer cannot
+19:14:03  camera retry on a tap
+19:14:03  camera on (attempt 3, 197ms = model 1 + cam 194)
+```
+
+The attempt got through the model in 214ms, asked for the camera, and sat
+there for twelve seconds **with a ten-second deadline that never fired**.
+
+It could not fire. Deadlines here are `setTimeout`s, and a `setTimeout` does
+not run while the app is in the background — which is exactly where the phone
+was, because going to another app is the thing that provokes this. So the
+attempt stayed in flight, and every retry path in the file stands down for an
+attempt in flight. The watchdog stood down. Coming back stood down.
+
+And note what is *not* in that log: there is no `camera retry on coming
+back`. **This phone did not send a visibilitychange on the way in.** The one
+thing that rescued it was a tap, and only because a tap had been taught, that
+same morning, to stand a doomed attempt down. An hour earlier it would have
+sat there until the app was closed.
+
+Two things follow, and the second is the more important.
+
+**A budget measured by a timer is not a budget.** Anything that has to hold
+while the app is frozen has to be a wall clock, because the clock keeps time
+and the timer does not. The in-flight start now carries a `startDeadline` as
+an absolute time, and the retry watchdog — which is running again by the time
+anyone looks — compares it against `Date.now()` rather than standing down
+unconditionally. One tick of slack, so it never races the real deadline.
+
+**Going away is an event, not just coming back.** Android takes the camera
+when the app leaves, so a start in flight at that moment is already doomed and
+its deadline is about to stop counting. It is written off on the way out now.
+That matters precisely because the way back cannot be relied on: the fix must
+not depend on which event this browser decides to send, and on this one the
+answer turned out to be "sometimes none".
+
+That is the fifth round, and the shape of the mistake has been the same every
+time, including in the fixes: *this recovery path covers it* — while some
+other path, or some other condition, quietly did not. The audit that keeps
+finding things is not "where is the bug", it is "what else assumed this".
+Four assumptions have failed so far: that an attempt always finishes, that
+`getUserMedia` lives in one place, that a tap is spare, and now that a timer
+runs.
+
+`tools/camera-frozen.mjs` holds it: `setTimeout` stops delivering the way it
+does in the background, the attempt hangs past its deadline, and recovery has
+to happen with **no tap and no visibility event** — the clock alone.
