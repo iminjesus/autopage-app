@@ -41,7 +41,7 @@ const WATCH = `
   window.__clicks = [];
   const realStart = OscillatorNode.prototype.start;
   OscillatorNode.prototype.start = function (when) {
-    window.__clicks.push(when ?? 0);
+    window.__clicks.push({ at: when ?? 0, hz: Math.round(this.frequency.value) });
     return realStart.apply(this, arguments);
   };
 `;
@@ -102,15 +102,54 @@ await p.evaluate(() => { window.__clicks.length = 0; });
 await p.click("#tempoPlay");
 check((await p.locator("#tempoPlay").textContent()) === "Stop", "it says Stop once it is going");
 await p.waitForTimeout(2600);
-const times = await p.evaluate(() => window.__clicks.slice());
+const booked = await p.evaluate(() => window.__clicks.slice());
 await p.click("#tempoPlay");
 
+const times = booked.map((c) => c.at);
 const gaps = times.slice(1).map((t, i) => t - times[i]).filter((g) => g > 0);
 const worst = gaps.length ? Math.max(...gaps.map((g) => Math.abs(g - 0.6))) : 99;
 check(gaps.length >= 3, `it books clicks ahead of itself (${gaps.length} gaps in 2.6s)`);
 check(worst < 0.002,
   `each one 600ms after the last, to within ${(worst * 1000).toFixed(2)}ms`);
 check((await p.locator("#tempoPlay").textContent()) === "Start", "and stops when told");
+
+// --- One of them is the downbeat ------------------------------------------
+//
+// Without an accent a click is a wall of identical ticks and you have to
+// count the bar yourself, which is the job it was turned on to do for you.
+const pattern = booked.map((c) => (c.hz === 1500 ? "D" : "."));
+const accentsEvery = (marks, n) =>
+  marks.length >= n + 1 && marks.every((c, i) => (c === "D") === (i % n === 0));
+check(pattern.length >= 4 && pattern[0] === "D",
+  `it starts on a downbeat (${pattern.join("")})`);
+check(accentsEvery(pattern, 4), `and accents one beat in four: ${pattern.join("")}`);
+
+// --- Beats to a bar --------------------------------------------------------
+check(await p.locator("#beatsRow").isVisible(), "the bar length is on the panel");
+await p.click("#beatsDown");
+await p.waitForTimeout(150);
+check((await p.evaluate(() => window.__autopage.beats)) === 3 &&
+  (await p.locator("#beatsNow").textContent()) === "3",
+  `down one is three to a bar (${await p.locator("#beatsNow").textContent()})`);
+
+await p.evaluate(() => { window.__clicks.length = 0; });
+await p.click("#tempoPlay");
+await p.waitForTimeout(4200); // long enough for two bars of three at 100 BPM
+await p.click("#tempoPlay");
+const three = (await p.evaluate(() => window.__clicks.slice()))
+  .map((c) => (c.hz === 1500 ? "D" : "."));
+check(accentsEvery(three, 3), `and the accent follows it: ${three.join("")}`);
+
+// It stops where a bar can still be counted at either end.
+for (let i = 0; i < 6; i++) await p.click("#beatsDown");
+await p.waitForTimeout(150);
+check((await p.evaluate(() => window.__autopage.beats)) === 1,
+  `it will not go below one beat to a bar (${await p.evaluate(() => window.__autopage.beats)})`);
+for (let i = 0; i < 12; i++) await p.click("#beatsUp");
+await p.waitForTimeout(150);
+check((await p.evaluate(() => window.__autopage.beats)) === 8,
+  `nor above eight (${await p.evaluate(() => window.__autopage.beats)})`);
+await p.evaluate(() => window.__autopage.setBar(4));
 
 // --- It keeps going with the menu shut ------------------------------------
 //
@@ -130,25 +169,29 @@ check((await p.getAttribute("#tempoTab", "aria-pressed")) === "true",
 // This is the whole argument for the click being in here rather than in an
 // app of its own: a metronome beside the score reader cannot know which song
 // is on the screen.
-await p.evaluate(() => window.__autopage.setTempo(96));
+await p.evaluate(() => { window.__autopage.setTempo(96); window.__autopage.setBar(6); });
 await p.waitForTimeout(200);
 await open(two, "Two.pdf");
 check(!(await p.evaluate(() => window.__autopage.ticking)),
   "opening another score stops the click rather than playing the last song's tempo over it");
-check((await bpm()) === 120, `the new score starts at its own default (${await bpm()})`);
-await p.evaluate(() => window.__autopage.setTempo(72));
+check((await bpm()) === 120 && (await p.evaluate(() => window.__autopage.beats)) === 4,
+  `the new score starts at its own defaults (${await bpm()}, ${await p.evaluate(() => window.__autopage.beats)} beats)`);
+await p.evaluate(() => { window.__autopage.setTempo(72); window.__autopage.setBar(3); });
 await p.waitForTimeout(200);
 
 await open(one, "One.pdf");
-check((await bpm()) === 96, `coming back to the first score comes back to 96 (${await bpm()})`);
+check((await bpm()) === 96 && (await p.evaluate(() => window.__autopage.beats)) === 6,
+  `coming back to the first score comes back to 96 in 6 (${await bpm()}, ${await p.evaluate(() => window.__autopage.beats)})`);
 await open(two, "Two.pdf");
-check((await bpm()) === 72, `and the second to 72 (${await bpm()})`);
+check((await bpm()) === 72 && (await p.evaluate(() => window.__autopage.beats)) === 3,
+  `and the second to 72 in 3 (${await bpm()}, ${await p.evaluate(() => window.__autopage.beats)})`);
 
 // And it survives the app being shut.
 await p.reload({ waitUntil: "networkidle" });
 await p.waitForFunction(() => window.__autopage?.state?.pageCount > 0, { timeout: 20000 });
 await p.waitForTimeout(600);
-check((await bpm()) === 72, `a restart reopens the score at its tempo (${await bpm()})`);
+check((await bpm()) === 72 && (await p.evaluate(() => window.__autopage.beats)) === 3,
+  `a restart reopens the score at its tempo and meter (${await bpm()}, ${await p.evaluate(() => window.__autopage.beats)})`);
 
 // --- And it costs the page turn nothing -----------------------------------
 //

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-04n tempo";
+const BUILD = "2026-12-05a downbeat";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -84,6 +84,7 @@ for (const id of [
   "dock", "scoreTab", "writeTab", "tempoTab", "sheetScore", "sheetWrite",
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
+  "beatsRow", "beatsNow", "beatsUp", "beatsDown",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -857,10 +858,13 @@ const KEY_OF = (id) => `autopage-key:${id}`;
 // ============================================================
 
 const BPM_OF = (id) => `autopage-bpm:${id}`;
+const BEATS_OF = (id) => `autopage-beats:${id}`;
 const DEFAULT_BPM = 120;
+const DEFAULT_BEATS = 4;
 
 function showTempo() {
   if (el.bpmNow) el.bpmNow.textContent = String(metronome.tempo());
+  if (el.beatsNow) el.beatsNow.textContent = String(metronome.bar());
   if (el.tempoPlay) el.tempoPlay.textContent = metronome.ticking() ? "Stop" : "Start";
   // Lit while it is ticking, because the menu it lives in is shut most of the
   // time and a click with no visible source is a mystery.
@@ -870,6 +874,11 @@ function showTempo() {
 function setTempo(n) {
   metronome.setTempo(n);
   if (state.scoreId) remember(BPM_OF(state.scoreId), String(metronome.tempo()));
+}
+
+function setBar(n) {
+  metronome.setBar(n);
+  if (state.scoreId) remember(BEATS_OF(state.scoreId), String(metronome.bar()));
 }
 let transposeBy = 0;
 let chordsByPage = new Map();
@@ -1501,6 +1510,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // click, and a jump to the new tempo mid-bar is worse than silence.
   metronome.stop();
   metronome.setTempo(Number(remembered(BPM_OF(id))) || DEFAULT_BPM);
+  metronome.setBar(Number(remembered(BEATS_OF(id))) || DEFAULT_BEATS);
   showTempo();
   pageCache.clear();
   pending.clear();
@@ -5177,6 +5187,8 @@ on("inkDoneBtn", "click", () => setInking(false));
 on("tempoPlay", "click", () => metronome.toggle());
 on("bpmUp", "click", () => setTempo(metronome.tempo() + 1));
 on("bpmDown", "click", () => setTempo(metronome.tempo() - 1));
+on("beatsUp", "click", () => setBar(metronome.bar() + 1));
+on("beatsDown", "click", () => setBar(metronome.bar() - 1));
 on("tapTempo", "click", () => {
   const got = metronome.tap();
   if (got !== null && state.scoreId) remember(BPM_OF(state.scoreId), String(got));
@@ -5391,8 +5403,10 @@ window.__autopage = {
   // The click: its tempo, whether it is going, and the stored-per-score part
   // that is the whole reason it is in here rather than in its own app.
   get bpm() { return metronome.tempo(); },
+  get beats() { return metronome.bar(); },
   get ticking() { return metronome.ticking(); },
   setTempo,
+  setBar,
   storedBpm: (id) => remembered(BPM_OF(id)),
   // The margin that was measured off the page, and a way to put it back —
   // a test has to be able to see the same score both ways.

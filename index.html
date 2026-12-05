@@ -245,6 +245,14 @@
             <button type="button" id="bpmUp" aria-label="Faster">+</button>
           </div>
           <button type="button" id="tapTempo" class="btn btn-secondary btn-block">Tap tempo</button>
+          <!-- Laid out like the Key row, because it is the same kind of thing:
+               a number belonging to the song, nudged a step at a time. -->
+          <div class="keyrow" id="beatsRow">
+            <span class="keyrow-label">Beats</span>
+            <button type="button" id="beatsDown" aria-label="Fewer beats to a bar">−</button>
+            <span id="beatsNow">4</span>
+            <button type="button" id="beatsUp" aria-label="More beats to a bar">+</button>
+          </div>
           <p class="field-hint" id="tempoNote">Kept with this score.</p>
         </div>
       </div>

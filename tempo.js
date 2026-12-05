@@ -17,6 +17,8 @@
 
 export const MIN_BPM = 30;
 export const MAX_BPM = 240;
+export const MIN_BEATS = 1;
+export const MAX_BEATS = 8;
 
 /** How often the timer wakes, and how far ahead of itself it schedules. */
 const LOOKAHEAD_MS = 25;
@@ -30,6 +32,8 @@ let out = null;
 let timer = null;
 let nextAt = 0;
 let bpm = 120;
+let beats = 4;
+let beat = 0;
 let playing = false;
 let taps = [];
 let onChange = () => {};
@@ -40,6 +44,7 @@ export function onTempo(fn) {
 }
 
 export const tempo = () => bpm;
+export const bar = () => beats;
 export const ticking = () => playing;
 
 /**
@@ -57,14 +62,17 @@ function audio() {
   return ctx;
 }
 
-function click(at) {
+function click(at, down) {
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
-  osc.frequency.value = 1000;
+  // The downbeat is higher and louder. Without one a click is a wall of
+  // identical ticks and you have to count the bar yourself, which is the job
+  // you turned the thing on to be rid of.
+  osc.frequency.value = down ? 1500 : 1000;
   // Ramped, not switched: a gain that jumps to full leaves a click of its own
   // on top of the click, which on a tablet speaker is a thud.
   g.gain.setValueAtTime(0.0001, at);
-  g.gain.exponentialRampToValueAtTime(0.4, at + 0.001);
+  g.gain.exponentialRampToValueAtTime(down ? 0.6 : 0.4, at + 0.001);
   g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
   osc.connect(g);
   g.connect(out);
@@ -74,8 +82,9 @@ function click(at) {
 
 function pump() {
   while (nextAt < ctx.currentTime + SCHEDULE_AHEAD) {
-    click(nextAt);
+    click(nextAt, beat === 0);
     nextAt += 60 / bpm;
+    beat = (beat + 1) % beats;
   }
 }
 
@@ -87,10 +96,27 @@ export function setTempo(n) {
   return bpm;
 }
 
+/**
+ * Beats to a bar, and where the accent falls.
+ *
+ * Changing it starts a new bar rather than carrying the old count: going from
+ * four to three halfway through means the next click is a downbeat, which is
+ * what anybody changing it is listening for.
+ */
+export function setBar(n) {
+  const next = Math.round(Math.min(MAX_BEATS, Math.max(MIN_BEATS, n || 0)));
+  if (next === beats) return beats;
+  beats = next;
+  beat = 0;
+  onChange();
+  return beats;
+}
+
 export function start() {
   if (playing) return;
   audio();
   playing = true;
+  beat = 0;
   nextAt = ctx.currentTime + 0.05;
   timer = setInterval(pump, LOOKAHEAD_MS);
   onChange();
