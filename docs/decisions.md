@@ -2139,3 +2139,54 @@ That is the second time in three rounds that a test has been wrong about the
 *shape* of the fault rather than the fault itself, and both times it
 accused working code. A reproduction that does not match the report measures
 something real and irrelevant.
+
+## paused true
+
+One word in the log ended it:
+
+```
+no data from the preview: readyState 0, paused true
+```
+
+The element was not broken, not blind, and not waiting on a camera. It was
+**paused**. `play()` is the whole of the cure.
+
+And the previous round had just taken `play()` away from exactly this case.
+"Replace, don't coax" reasoned that an element which has never shown a
+picture will not be talked round by `play()` — true of a preview the browser
+has given up on, false of one that nobody ever started, and it removed the
+only remedy the second kind has. The log shows what that cost: attempts four
+through eleven in nine seconds, two new streams, two new elements, and not
+once simply pressing play.
+
+A paused preview is played now, before any conclusion is drawn about it,
+because it costs nothing and settles most of this.
+
+### Why it hid for a fortnight
+
+The other half, and the reason every log looked clean:
+
+```js
+.catch((err) => (err?.name === "AbortError" ? "" : err?.name || "play failed"))
+```
+
+`AbortError` means a newer load superseded this play, which is usually
+harmless, so it was discarded. But if the element is **still paused**
+afterwards then nothing superseded anything and it simply is not playing. So
+every `camera on` line in every log the player sent reported success, while
+the element behind it had never started. The state is cheaper to read than
+to reason about: it is read now, and the line carries `PLAY still paused`
+when it happens.
+
+That is the whole fortnight in one pattern. Every round added a recovery for
+a state that was inferred, while the one fact that would have named it — is
+the element actually playing — was both unlogged and actively reported as
+fine.
+
+### And a caution about the round before
+
+"Replace, don't coax" was built on a plausible generalisation and shipped
+with a passing test, and it made this case worse. The test passed because it
+poisoned the element in a way that also made `play()` useless, so removing
+`play()` cost nothing in the test and everything on the phone. A test built
+from the same wrong model as the fix will agree with it.

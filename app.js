@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06f new-preview-element";
+const BUILD = "2026-12-06g just-press-play";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2743,6 +2743,24 @@ async function openCamera(token) {
       .play()
       .then(() => "")
       .catch((err) => (err?.name === "AbortError" ? "" : err?.name || "play failed"));
+
+    /**
+     * And then check, rather than believe it.
+     *
+     * An AbortError here means a newer load superseded this play, which is
+     * usually harmless — so it was being discarded. But if the element is
+     * still paused afterwards, nothing superseded anything and it simply
+     * is not playing: `readyState 0, paused true`, a gesture that never
+     * reads a frame, and a "camera on" line with no complaint in it.
+     *
+     * The state is cheaper to read than to reason about.
+     */
+    if (el.camPreview.paused) {
+      playFailed = await el.camPreview
+        .play()
+        .then(() => (el.camPreview.paused ? "still paused" : ""))
+        .catch((err) => err?.name || "play failed");
+    }
   } catch (err) {
     // Which stage, and how long it sat there. Both go in the start log.
     gaveUpOnCamera = true; // whatever failed, nobody is waiting for that camera
@@ -3295,8 +3313,38 @@ async function reviveCamera() {
   try {
     const track = camStream?.getVideoTracks?.()[0];
     const ended = !camStream || !track || track.readyState === "ended";
-    // An element that has never shown anything is not going to be talked
-    // round by play(). Only one that was working and stopped is.
+
+    /**
+     * Paused is paused, whatever else is true.
+     *
+     * `no data from the preview: readyState 0, paused true` — the element
+     * was not broken, not blind and not waiting on a camera. It was simply
+     * not playing, and `play()` is the whole of the cure.
+     *
+     * The previous round took `play()` away from exactly this case, on the
+     * reasoning that an element which has never shown a picture will not be
+     * talked round by it. That reasoning is right about a preview the
+     * browser has given up on and wrong about one nobody ever started, and
+     * it removed the only remedy the second kind has. Checked before any of
+     * that, because it costs nothing and settles most of it.
+     */
+    if (!ended && el.camPreview.paused) {
+      setProgress("Restarting the camera…");
+      const failed = await el.camPreview
+        .play()
+        .then(() => "")
+        .catch((err) => err?.name || "play failed");
+      noteStart(`the preview was paused; play() ${failed || "worked"}`);
+      lastSeenTime = -1;
+      lastAdvanceAt = performance.now();
+      noDataSince = 0;
+      setProgress("");
+      if (!failed) return;
+      // It would not play. Fall through and take the element apart.
+    }
+
+    // An element the browser has stopped feeding is not going to be talked
+    // round. Only one that was working and merely stopped is.
     const neverStarted = !sawData;
 
     // A second blind camera in a row is not the camera's fault.
