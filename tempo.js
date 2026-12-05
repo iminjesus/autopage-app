@@ -112,6 +112,21 @@ export function setBar(n) {
   return beats;
 }
 
+/**
+ * Open the audio device while there is a tap to do it inside.
+ *
+ * A browser will only create or wake an AudioContext during a real gesture,
+ * and a nod is not one. Opening the tempo menu is, so the device is opened
+ * there and the click that a nod asks for a minute later has somewhere to go.
+ */
+export function wake() {
+  try {
+    audio();
+  } catch {
+    // No audio is not a reason to fail to open a menu.
+  }
+}
+
 export function start() {
   if (playing) return;
   audio();

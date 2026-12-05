@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05b corner-stop";
+const BUILD = "2026-12-05c nod-shake";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -866,6 +866,10 @@ const DEFAULT_BEATS = 4;
 // corner only exists once there is something to stop: before that it would be
 // a second start button, four pixels from the first.
 let tempoArmed = false;
+// Whether anybody has opened the tempo panel for this score. A nod can only
+// start a click on a score where that has happened: on a Sunday nobody went
+// near the metronome, nodding along to the music cannot make a noise.
+let tempoWanted = false;
 
 /**
  * The stop button in the corner.
@@ -1534,6 +1538,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // click, and a jump to the new tempo mid-bar is worse than silence.
   metronome.stop();
   tempoArmed = false;
+  tempoWanted = false;
   metronome.setTempo(Number(remembered(BPM_OF(id))) || DEFAULT_BPM);
   metronome.setBar(Number(remembered(BEATS_OF(id))) || DEFAULT_BEATS);
   showTempo();
@@ -1907,6 +1912,7 @@ let lastWinkReport = ""; // kept so the evidence is still there to read later
 let prevPoints = null;
 let headMotion = 0;
 let headYaw = 0;
+let headPitch = 0;
 const yawHistory = [];
 let yawSwing = 0;
 const rollHistory = []; // {at, roll}, trimmed by time rather than by count
@@ -2503,6 +2509,18 @@ function updateHeadPose(landmarks) {
   while (yawHistory.length > Math.round(GESTURE_FPS * 0.15)) yawHistory.shift();
   yawSwing = Math.max(...yawHistory) - Math.min(...yawHistory);
 
+  // How far the nose sits off the line between the eyes, in inter-eye widths.
+  //
+  // Measured across the eye line itself rather than down the screen, so a
+  // head that is tilted reads the same as one that is not: rolling turns the
+  // line and the nose together. Nodding does not — the chin comes down and
+  // the nose rises towards the line in the image — which is the one movement
+  // this is for. (The z coordinate stays out, for the reason above dist().)
+  const ex = eyeB.x - eyeA.x;
+  const ey = eyeB.y - eyeA.y;
+  const cross = (nose.x - eyeA.x) * ey - (nose.y - eyeA.y) * ex;
+  headPitch = cross / (interEye * interEye);
+
   const points = [nose, eyeA, eyeB];
   headMotion = prevPoints
     ? points.reduce((sum, p, i) => sum + dist(p, prevPoints[i]), 0) / points.length / interEye
@@ -2639,13 +2657,20 @@ function gestureFrame() {
  */
 function processFrame(landmarks, shapes, now = performance.now()) {
   frameNow = now;
-  if (landmarks) updateHeadPose(landmarks);
+  if (landmarks) {
+    updateHeadPose(landmarks);
+    readHead(now);
+  }
   if (!shapes || !landmarks) {
     gestureHold = 0;
     // Hold the calibration clock rather than filling a phase with nothing.
     // Without this it counts down against an empty frame and reports a result
     // built from no samples at all.
     prevPoints = null;
+    pitchBase = null;
+    yawBase = null;
+    nodTrack.at.length = 0;
+    shakeTrack.at.length = 0;
     yawHistory.length = 0;
     yawSwing = 0;
     rollHistory.length = 0;
@@ -2740,10 +2765,100 @@ function processFrame(landmarks, shapes, now = performance.now()) {
     `peak openL ${peaks.l.toFixed(3)}  openR ${peaks.r.toFixed(3)}  diff ${peaks.net.toFixed(2)} ` +
     `/ ${limitsFor(signed > 0 ? 1 : -1).threshold.toFixed(2)}   yaw ${headYaw.toFixed(2)}/${MAX_YAW}` +
     ` swing ${yawSwing.toFixed(2)}/${MAX_YAW_SWING}` +
-    `   blendshape diff ${bsDiff >= 0 ? "+" : ""}${bsDiff.toFixed(2)}` +
+    `   blendshape diff ${bsDiff >= 0 ? "+" : ""}${bsDiff.toFixed(2)}\n` +
+    headSaid +
     handLine();
 
   decide(shaking ? 0 : winkDirection(signed, absDiff), shaking);
+}
+
+/**
+ * Nod yes, shake no.
+ *
+ * Two of either, inside a second and a half. One of anything is a glance or a
+ * musician keeping time, and a musician keeps time with their head constantly
+ * — which is the whole reason this is two and not one, and the reason a nod
+ * can only *start* the click on a score whose tempo panel has been opened.
+ * On a Sunday where nobody went near the metronome, nodding cannot make a
+ * noise.
+ *
+ * The two are told apart by which way the excursions go rather than by how
+ * big they are: a nod is twice to the same side, a shake alternates. That
+ * holds whichever way round a face model's axes happen to run, which is not
+ * something to work out from landmark numbers.
+ *
+ * The thresholds below are the one part of this that was not measured — there
+ * is no face here to measure. They are printed live in the panel's diagnostic
+ * line so they can be read off a real one and moved.
+ */
+const HEAD_WINDOW_MS = 1600;
+const HEAD_COOLDOWN_MS = 1800;
+const NOD_T = 0.08;
+const SHAKE_T = 0.10;
+const BACK_TO_MIDDLE = 0.4; // of the threshold, before another one can count
+const BASE_TAU = 0.04; // how fast "where the head rests" follows the head
+
+let pitchBase = null;
+let yawBase = null;
+const nodTrack = { at: [], armed: true };
+const shakeTrack = { at: [], armed: true };
+let headFiredAt = -Infinity;
+let headSaid = "";
+
+/** The excursions past ±T in the last window, newest last. */
+function crossings(track, dev, T, now) {
+  if (Math.abs(dev) < T * BACK_TO_MIDDLE) track.armed = true;
+  else if (track.armed && Math.abs(dev) > T) {
+    track.at.push({ side: Math.sign(dev), at: now });
+    track.armed = false;
+  }
+  while (track.at.length && now - track.at[0].at > HEAD_WINDOW_MS) track.at.shift();
+  return track.at;
+}
+
+function readHead(now) {
+  if (pitchBase === null || yawBase === null) {
+    pitchBase = headPitch;
+    yawBase = headYaw;
+    return;
+  }
+  const dp = headPitch - pitchBase;
+  const dy = headYaw - yawBase;
+  // Where the head rests follows it, but only while it is resting — otherwise
+  // a held nod becomes the new neutral and the way back out of it is a nod of
+  // its own.
+  if (Math.abs(dp) < NOD_T * BACK_TO_MIDDLE) pitchBase += (headPitch - pitchBase) * BASE_TAU;
+  if (Math.abs(dy) < SHAKE_T * BACK_TO_MIDDLE) yawBase += (headYaw - yawBase) * BASE_TAU;
+
+  const nods = crossings(nodTrack, dp, NOD_T, now);
+  const shakes = crossings(shakeTrack, dy, SHAKE_T, now);
+  headSaid =
+    `nod ${dp >= 0 ? "+" : ""}${dp.toFixed(2)}/${NOD_T} x${nods.length}` +
+    `  shake ${dy >= 0 ? "+" : ""}${dy.toFixed(2)}/${SHAKE_T} x${shakes.length}`;
+
+  if (calibrating || now - headFiredAt < HEAD_COOLDOWN_MS) return;
+
+  // Shaking is read first: a hard shake wobbles the chin as well, and "no"
+  // being heard as "yes" is the one of the two that makes a noise.
+  const alternating = shakes.length >= 3 &&
+    shakes.every((c, i) => i === 0 || c.side !== shakes[i - 1].side);
+  const twiceOver = nods.length >= 2 &&
+    nods[nods.length - 1].side === nods[nods.length - 2].side;
+
+  if (alternating) fireHead("shake", now);
+  else if (twiceOver) fireHead("nod", now);
+}
+
+function fireHead(what, now) {
+  headFiredAt = now;
+  nodTrack.at.length = 0;
+  shakeTrack.at.length = 0;
+  if (what === "shake") {
+    if (metronome.ticking()) metronome.stop();
+    return;
+  }
+  // Only where somebody has already shown they want a click on this score.
+  if (tempoWanted && !metronome.ticking()) metronome.start();
 }
 
 /**
@@ -5064,6 +5179,12 @@ function showMenu(name) {
   // the pen down, because a pencil icon that is off while the canvas is still
   // listening is how you get a stroke across the page from a tap meant for the
   // score.
+  if (name === "tempo") {
+    tempoWanted = true;
+    // Inside the tap that opened the menu, because a nod cannot open an
+    // audio device and this is the last tap before one might be asked for.
+    metronome.wake();
+  }
   if (name === "write") {
     if (!inking) setInking(true);
   } else if (inking) {
@@ -5432,6 +5553,7 @@ window.__autopage = {
   get bpm() { return metronome.tempo(); },
   get beats() { return metronome.bar(); },
   get ticking() { return metronome.ticking(); },
+  get tempoWanted() { return tempoWanted; },
   setTempo,
   setBar,
   storedBpm: (id) => remembered(BPM_OF(id)),
