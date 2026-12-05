@@ -1664,3 +1664,48 @@ timers of five seconds or more, written when the camera stage had ten; once
 the stage dropped to 2.5s the freeze no longer covered the thing it exists to
 freeze, and the test quietly stopped testing anything. Both now track what
 they are actually about.
+
+## The picker and the camera, out of each other's way
+
+> "When you do Open PDF, there's no need to connect the camera, is there?"
+
+No — and on Android it is worse than merely pointless. The file picker is a
+system screen that commonly offers the Camera app as one of its sources, so
+the one moment the app has least use for the camera is a moment something
+else may be taking it. The app was holding the camera right through the
+picker and, with the retry interval now at 1.5s, asking for it again every
+second and a half while the picker was open. Fighting over a device nobody
+here wanted yet, at exactly the moment most likely to leave a request stuck.
+
+Opening the picker now puts the camera down and stops asking. Three things
+can say the picker has gone — a file arriving, the window losing focus and
+getting it back, or a touch on the score — and behind all three a clock, so
+that a picker whose ending is never announced costs a minute rather than the
+rest of the service. That last part is the standing lesson of this whole
+sequence: never a flag that only an event can clear.
+
+### Two mistakes in the test, which cost more than the change
+
+Worth writing down, because both produced confident wrong conclusions about
+the app.
+
+**The test answered its own picker.** Playwright needs a `filechooser`
+handler, and the obvious one — `setFiles([])` — fires a `change` the instant
+the picker opens. So the app was being told "they chose nothing, carry on"
+immediately, put the camera straight back, and the test reported that
+standing the camera down did not work. I believed it for two rounds and
+changed the app on the strength of it, before taking a stack trace that named
+`donePicking` called from the `change` handler and settled it in a minute.
+The chooser is left unanswered now unless the test means to answer it.
+
+**And then it re-chose the same file.** Picking the file already in the input
+is not a change and fires no event; the phase was testing the browser's
+deduplication rather than the app. It picks a different score now.
+
+The change I made while mistaken — requiring a `blur` before treating `focus`
+as the picker closing — is kept, because it is right on its own terms: a
+focus with no blur before it is the picker *opening*. But it was not the
+cause of anything, and the two rounds spent reasoning toward it produced less
+than one stack trace did. When a test and the code disagree, the cheapest
+next move is to ask the program what happened, not to decide which of them is
+wrong.

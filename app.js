@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05v budget-by-permission";
+const BUILD = "2026-12-05w picker-lets-go";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2135,6 +2135,17 @@ let gestureTimer = null;
 // undefined.
 let starting = null; // the attempt in flight, shared by every caller
 let gestureWanted = false; // a score is open and nobody refused the camera
+// Declared here rather than beside its wiring: `startGesture` reads it, and
+// a const used above where it is written is one reload away from a
+// temporal-dead-zone throw that only shows up on the unlucky path.
+const PICKING_MS = 60000;
+let pickingUntil = 0;
+// A picker that really opened takes the focus away first. Without this,
+// `focus` alone marks the picker finished the moment it opens — measured:
+// the camera went down and came back up 150ms later, still behind the
+// picker, which is the whole thing this was meant to avoid.
+let lostFocusToPicker = false;
+const pickingFile = () => Date.now() < pickingUntil;
 let retries = 0;
 let retryTimer = null;
 // Four seconds was chosen for a camera that had failed to start, where the
@@ -2516,6 +2527,15 @@ function startGesture() {
     const err = new Error("the app is not on screen");
     err.name = "NotVisibleError";
     err.stage = "visible";
+    return Promise.reject(err);
+  }
+  // Opening a score does not need a camera, and the picker may itself be
+  // offering the Camera app. Asking now is a fight over a device nobody here
+  // wants yet.
+  if (pickingFile()) {
+    const err = new Error("the file picker is open");
+    err.name = "PickingError";
+    err.stage = "picking";
     return Promise.reject(err);
   }
 
@@ -5536,7 +5556,45 @@ on("installDismiss", "click", () => {
   } catch {}
 });
 
-on("fileInput", "change", (e) => loadFiles(e.target.files));
+/**
+ * While the file picker is up, the camera is nobody's business.
+ *
+ * Opening a score does not need a camera, and on Android the picker is a
+ * system screen that commonly offers the Camera app as one of its sources —
+ * so the one moment we have least use for the camera is a moment something
+ * else may be taking it. Holding it, or asking for it again every second and
+ * a half while the picker is open, is a fight over a device we do not want.
+ *
+ * Bounded by the clock, not by an event. A picker that is cancelled fires
+ * nothing reliable, and a flag that only an event can clear is the wedge
+ * this whole file has been spent removing. It expires on its own.
+ */
+on("fileInput", "click", () => {
+  pickingUntil = Date.now() + PICKING_MS;
+  lostFocusToPicker = false;
+  if (gestureWanted && (gestureTimer || starting)) letGoOfCamera("the file picker is open");
+});
+
+/**
+ * Chose one, or came back having chosen nothing. Either way the picker is
+ * gone and the camera is ours to ask for again.
+ *
+ * Three ways to learn that, because a cancelled picker announces nothing and
+ * no single one of these is reliable everywhere — and, behind all of them, a
+ * clock, so that a picker whose ending is never announced costs a minute
+ * rather than the rest of the service.
+ */
+const donePicking = () => {
+  if (!pickingFile()) return;
+  pickingUntil = 0;
+  if (gestureWanted && !gestureTimer && !starting) beginWatching();
+};
+on("fileInput", "change", (e) => { donePicking(); loadFiles(e.target.files); });
+window.addEventListener("blur", () => { if (pickingFile()) lostFocusToPicker = true; });
+window.addEventListener("focus", () => { if (lostFocusToPicker) donePicking(); });
+// Touching the score again is the plainest possible statement that whatever
+// was on top of it has gone.
+window.addEventListener("pointerdown", donePicking, true);
 // The one on the empty screen goes away with the empty screen, and on a tablet
 // there is no dragging a file onto anything. Reopening the last score
 // automatically would otherwise mean never being able to open a different one.
@@ -5584,8 +5642,9 @@ function watchGesture() {
   clearInterval(retryTimer);
   retryTimer = setInterval(() => {
     if (!gestureWanted || gestureTimer) return;
-    // Off screen there is no point asking: see startGesture.
+    // Off screen, or busy choosing a score: see startGesture.
     if (document.visibilityState !== "visible") return;
+    if (pickingFile()) return;
     if (starting) {
       // Standing down for an attempt in flight is right, but only while that
       // attempt still has time left. Its deadline is a timer, and timers
