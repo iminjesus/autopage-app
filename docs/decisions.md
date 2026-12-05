@@ -1745,3 +1745,37 @@ commit claimed to fix.
 Two controls that do the same job are two places to forget, and I forgot the
 one that mattered. The test now drives both, which is the only reason the
 next pair will not go the same way.
+
+## The Google Drive button comes out
+
+The Camera entry in Android's chooser turned out not to be removable — the
+player checked, it is still there, and the accept attribute does not drive
+it on this browser. So `.pdf` went back into `accept`: narrowing it bought
+nothing, and the extension token is worth keeping, because some Android file
+providers register PDFs with an odd MIME type and the extension is what
+keeps those selectable. A change with no upside and a small downside should
+not stay.
+
+The useful thing came out of looking at that sheet, and the player saw it
+first: **the system picker already lists Google Drive among its sources, and
+it can take several files at once.** So the app's own Google Drive button
+was offering a worse version of something the system does better, next door
+to the button that does it well — and taking up the space on the start
+screen where the scores live.
+
+Both buttons are gone, the start screen one and the one in the score menu.
+
+What is behind them stays, for now: the Drive picker, the folder walk, the
+set grouping, and the "Add more" and "Browse folders" cards that continue a
+part-finished set. None of it is reachable from the screen any more. That is
+deliberate rather than overlooked — deleting it is a much larger change than
+was asked for, and the upload path may still be wanted for saving marked
+copies. It costs nothing while it sits there: the Google scripts were only
+ever fetched by `warmGoogle` on those buttons' `pointerdown`, so with the
+buttons gone nothing asks Google for anything at all.
+
+`drive-set.mjs` now drives the flow through the test hook instead of through
+a button that no longer exists. Deleting the test would have been the easy
+move and would have left the largest untested surface in the app untested.
+A few hundred lines with no way in is a loose end either way, and it is
+recorded here so that it is a decision rather than a thing nobody noticed.

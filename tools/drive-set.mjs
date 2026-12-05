@@ -186,11 +186,13 @@ const answer = (docs) => answerEach([docs]);
  * score menu — the same reason the chooser is in both places.
  */
 const askForDrive = async () => {
-  if (await p.locator("#driveBtn").isVisible()) return p.locator("#driveBtn").click();
-  if (!(await p.locator("#sheetScore").isVisible())) {
-    await p.click("#scoreTab");
-  }
-  await p.locator("#panelDriveBtn").click();
+  // Through the hook, because the buttons are gone: Android's own picker
+  // lists Drive among its sources and takes several files at once, so a
+  // second button beside Open PDF was a worse version of something the
+  // system already does. Everything behind the button is still here and
+  // still worth holding to account.
+  await p.evaluate(() => { window.__autopage.warmGoogle(); });
+  await p.evaluate(() => { window.__autopage.openFromDrive(); });
 };
 const pdf = (id, parentId) => ({ id, name: LIBRARY[id].name, mimeType: "application/pdf", parentId });
 const folder = (id, name) => ({ id, name, mimeType: "application/vnd.google-apps.folder" });
@@ -208,7 +210,7 @@ await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 // point of the app: on a dead wifi they do not fail, they hang.
 await p.waitForTimeout(600);
 check(hits.length === 0, `nothing is asked of Google until somebody asks for Drive (${JSON.stringify(hits)})`);
-check(await p.locator("#driveBtn").isVisible(), "the way in is on the first screen");
+check(!(await p.locator("#driveBtn").count()), "and there is no Google Drive button to press");
 
 // --- Picking the songs themselves ------------------------------------------
 await answer([pdf("f-king"), pdf("f-build"), pdf("f-good")]);

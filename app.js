@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05x pdf-only-picker";
+const BUILD = "2026-12-05y no-drive-button";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -92,7 +92,7 @@ for (const id of [
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
-  "driveBtn", "panelDriveBtn", "driveToast",
+  "driveToast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
   "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
@@ -5371,8 +5371,21 @@ async function loadSample() {
 }
 
 on("sampleBtn", "click", loadSample);
-on("driveBtn", "click", openFromDrive);
-on("panelDriveBtn", "click", openFromDrive);
+/**
+ * The Google Drive buttons are gone.
+ *
+ * Android's own picker already lists Drive among its sources, and it can
+ * take several files at once — so a second button beside Open PDF offered a
+ * worse version of something the system does better, and took up the space
+ * on the start screen where the scores are.
+ *
+ * What is behind them is still here: the picker, the folder walk, the set
+ * grouping, and the "Add more" and "Browse folders" cards that continue a
+ * part-finished set. None of it is reachable from the screen any more, so
+ * nothing asks Google for anything unless a card from an older flow does.
+ * It is tested through the hook rather than through a button that no longer
+ * exists.
+ */
 on("driveToast", "click", () => setProgress("")); // read it, dismiss it
 on("keyUp", "click", () => setKeyShift(transposeBy + 1));
 on("keyDown", "click", () => setKeyShift(transposeBy - 1));
@@ -5381,8 +5394,7 @@ on("keyReset", "click", () => setKeyShift(0));
 // and the band is already the thing on screen saying it happened.
 on("keyBand", "click", () => setKeyShift(0));
 on("thumbsOn", "change", () => setThumbs(el.thumbsOn.checked));
-on("driveBtn", "pointerdown", warmGoogle);
-on("panelDriveBtn", "pointerdown", warmGoogle);
+
 
 // --- Installing ---
 //
@@ -6551,6 +6563,9 @@ window.__autopage = {
   get copyReady() { return readyCopy?.key === copyKey(); },
   // Still exercised by the suite, still not on any path the app takes.
   driveUpload,
+  // No button opens this now; the suite still drives the flow behind it.
+  openFromDrive,
+  warmGoogle,
   noAccess,
   whyRefused,
   handOver,
