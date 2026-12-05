@@ -1376,3 +1376,68 @@ first three were wrong in the same way: confident from a symptom about which
 line of code was at fault. The difference this time is that the next report
 will arrive as text, with the reload marked, the stops named and a minute of
 history either side — and that is worth more than a fifth guess.
+
+## Eighteen seconds, and the model that was built and thrown away
+
+The log arrived as text, and it answered in one reading. Oldest first, the
+same shape three times:
+
+```
+18:48:14  — app started (online) —
+            ... eighteen seconds of nothing ...
+18:48:32  gave up on a start that was still waiting when the app came back
+18:48:32  camera retry on coming back
+18:48:33  camera on (attempt 1, 319ms)
+```
+
+The first attempt after a launch was still going eighteen seconds later.
+Every attempt after it, in the same page, finished in 319–502ms. Three times
+out of three. That gap is the import, the WASM compile and the 13MB model,
+and on a Galaxy running Samsung Internet — while the first page of a score is
+also being rendered — it is genuinely that slow. Nothing was hanging. The
+player switching to another app and back was *rescuing* it: the write-off
+retried, found the expensive work warm, and the camera came up in a third of
+a second.
+
+So three rounds of this were spent hunting a hang that, this time, was not
+one. The instrument said so immediately once it could.
+
+And inside that, the real defect, which the log catches twice:
+
+```
+camera FAILED NotAllowedError at camera after 428ms permission=granted
+```
+
+`NotAllowedError` with the permission *granted* is the browser refusing
+because nobody has touched the page yet — a launch, or a Check for update,
+which reloads by itself. It is a camera-stage failure, and `discard()` closed
+the marker on any failure at all. **The app spent eighteen seconds building a
+model and then binned it because the camera stage was refused.** Then it
+built it again.
+
+The model is the page's, not the attempt's. It is built once and kept — not
+closed on a failed attempt, not closed by `stopGesture`. It is shared as a
+promise rather than a value, so an attempt written off mid-build does not
+leave a second 13MB build running beside the first on a phone that is already
+struggling; a retry waits for the build in progress, which is the honest
+answer, because the work is not done yet.
+
+Two things about measuring, both of which the first cut got wrong and the
+tests caught:
+
+- **Timings that only exist on the first build are not timings.** Reusing a
+  built model reported `import 0 wasm 0 model 0`, because the numbers were
+  filled in inside the build and every later attempt skipped it. The build
+  writes its own line once, where it happens, and each attempt reports only
+  what *it* waited for — which is a different and more useful quantity.
+- **The stage that fails never records its own time.** A camera stage that
+  sat there for ten seconds was written down as `cam 0`, losing the single
+  number that says whether it was slow or stuck. There is a test for that
+  number now, not just for the stage name.
+
+Last, the thing that turned a slow start into four rounds of bug reports:
+eighteen seconds of silence is indistinguishable from broken. The app said
+nothing at all while it worked. After four seconds it now says "Starting the
+camera… the sides of the score turn pages meanwhile." Every one of these
+rounds opened with "still doesn't work", and at least one of them was a
+camera that was about to start.

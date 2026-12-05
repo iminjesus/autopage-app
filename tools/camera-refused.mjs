@@ -80,7 +80,7 @@ const log = await p.evaluate(() => document.getElementById("diag").textContent);
 // own phone rather than out of a theory. Three rounds of the recurring
 // camera bug were spent reasoning about which await was hanging because the
 // log could not say.
-check(/camera FAILED NotAllowedError at camera after \d+ms permission=granted/.test(log),
+check(/camera FAILED NotAllowedError at camera after \d+ms \(model \d+ cam \d+\) permission=granted/.test(log),
   `the failure is written down with its reason, stage and wait: ${JSON.stringify((log.match(/camera FAILED[^\n]*/) ?? [""])[0])}`);
 check(/camera on/.test(log), "and so is the recovery");
 check(log.includes("2026-"), "each line says which build it was");

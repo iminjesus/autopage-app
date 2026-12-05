@@ -138,8 +138,14 @@ const log = await A(() => localStorage.getItem("autopage.startLog") ?? "");
 // left no trace: a log that said "camera on" next to a panel that said
 // "camera off", with nothing in between naming who turned it off.
 check(/camera off: the stream ended/.test(log), "the log records why the camera went off");
-check(/at camera after \d+ms/.test(log),
-  `and which stage it got stuck at:\n    ${log.split("\n").find((l) => /at camera/.test(l)) ?? "(none)"}`);
+// Not just the stage: the time that stage actually spent. The stage that
+// failed never recorded its own, so a camera that sat there for ten seconds
+// was written down as "cam 0" — the one number that would have said whether
+// it was slow or stuck.
+const stuck = log.split("\n").find((l) => /at camera/.test(l)) ?? "(none)";
+check(/at camera after \d+ms/.test(log), `and which stage it got stuck at:\n    ${stuck}`);
+check(/cam (\d{4,})\)/.test(stuck),
+  "and how long that stage really sat there, not a zero");
 
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05q say-what-happened";
+const BUILD = "2026-12-05r keep-the-model";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2440,6 +2440,24 @@ function startGesture() {
 
   const token = ++startToken;
   startedAt = Date.now();
+
+  /**
+   * Eighteen seconds of nothing is indistinguishable from broken.
+   *
+   * On the player's phone the first attempt after a launch spends that long
+   * building the model, and the app said nothing at all while it did — so
+   * the reasonable conclusion, every time, was that the update had broken
+   * the camera again. It had not. It was working, silently, in the one
+   * situation where silence is the whole problem.
+   *
+   * Only after a few seconds, because saying it on every launch would put a
+   * message on screen for half a second before every service.
+   */
+  const SAY_SLOW_AFTER_MS = 4000;
+  const slowTimer = setTimeout(() => {
+    if (token !== startToken || gestureTimer) return;
+    setCardMessage("Starting the camera… the sides of the score turn pages meanwhile.");
+  }, SAY_SLOW_AFTER_MS);
   const gaveUp = new Promise((_, reject) => {
     setTimeout(() => {
       if (token !== startToken) return; // somebody already moved on
@@ -2448,44 +2466,95 @@ function startGesture() {
   });
 
   starting = Promise.race([openCamera(token), gaveUp]).finally(() => {
+    clearTimeout(slowTimer);
     if (token === startToken) starting = null;
   });
   return starting;
 }
 
-async function openCamera(token) {
-  let marker = null;
-  let stream = null;
-  // Everything this attempt built, put back. Used by the failure path and by
-  // both of the "this attempt was written off while it was waiting" checks.
-  const discard = () => {
-    marker?.close();
-    stream?.getTracks().forEach((t) => t.stop());
-  };
-  const began = Date.now();
-  let stage = "import";
-  let gaveUpOnCamera = false;
-  try {
+/**
+ * The model, built once for the life of the page.
+ *
+ * The import, the WASM compile and the 13MB model are identical work every
+ * time and they are not cheap on a phone. Measured on the player's Galaxy,
+ * from the start log: the first attempt after a launch was still going
+ * eighteen seconds later, while every attempt after it in the same page
+ * finished in 319-502ms. That gap is this build.
+ *
+ * And it was being thrown away. `discard()` closed the marker on *any*
+ * failure, the camera stage included — so a launch that hit Samsung's
+ * "nobody has touched the page yet" refusal paid eighteen seconds for a
+ * model and then binned it. The log shows that exact sequence twice.
+ *
+ * Shared as a promise rather than a value, so that an attempt written off
+ * mid-build does not leave a second 13MB build running beside the first on a
+ * phone that is already struggling. A retry waits for the build in progress,
+ * which is the honest answer: the work is not done yet.
+ */
+let modelBuild = null;
+
+function faceModel() {
+  modelBuild ??= (async () => {
+    const began = Date.now();
+    let t = began;
     // Imported here rather than at the top: the model and its runtime are
     // 13MB, and someone who never turns this on should never pay for them.
     const { FaceLandmarker, FilesetResolver } =
-      await atMost(stage, MODEL_LIMIT_MS, import("./vendor/mediapipe/vision_bundle.js"));
-    stage = "wasm";
-    const fileset = await atMost(stage, MODEL_LIMIT_MS,
+      await atMost("import", MODEL_LIMIT_MS, import("./vendor/mediapipe/vision_bundle.js"));
+    const imported = Date.now() - t;
+    t = Date.now();
+    const fileset = await atMost("wasm", MODEL_LIMIT_MS,
       FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm"));
-    stage = "model";
-    marker = await atMost(stage, MODEL_LIMIT_MS, FaceLandmarker.createFromOptions(fileset, {
+    const wasm = Date.now() - t;
+    t = Date.now();
+    const built = await atMost("model", MODEL_LIMIT_MS, FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: "./vendor/mediapipe/face_landmarker.task" },
       outputFaceBlendshapes: true,
       runningMode: "VIDEO",
       numFaces: 1,
     }));
+    // Written once, where it happens, rather than copied into every attempt's
+    // line — the build is a property of the page, not of the attempt that
+    // happened to trigger it, and the attempts after it reuse it.
+    noteStart(
+      `model built in ${Date.now() - began}ms ` +
+      `(import ${imported} wasm ${wasm} create ${Date.now() - t})`
+    );
+    return built;
+  })().catch((err) => {
+    modelBuild = null; // a failed build is not a built model
+    throw err;
+  });
+  return modelBuild;
+}
+
+async function openCamera(token) {
+  let marker = null;
+  let stream = null;
+  // The stream is this attempt's; the model is the page's and is kept. Giving
+  // back a camera costs nothing to re-acquire. Giving back the model costs
+  // eighteen seconds.
+  const discard = () => {
+    stream?.getTracks().forEach((t) => t.stop());
+  };
+  const began = Date.now();
+  // What this attempt waited for, which is not the same as what the build
+  // cost: an attempt that reuses a built model waits nothing for it, and an
+  // attempt that arrives mid-build waits for the part that is left.
+  const times = { model: 0, camera: 0 };
+  let stage = "model";
+  let stageBegan = began;
+  let gaveUpOnCamera = false;
+  try {
+    marker = await faceModel();
+    times.model = Date.now() - stageBegan;
 
     // 720p, not VGA. On a stand the face is 50-70cm away and small in frame,
     // and at VGA an eyelid gap is a handful of pixels there — which is the
     // measurement running out, not a threshold needing a nudge. Asked for as
     // `ideal` so a camera that cannot manage it still starts.
     stage = "camera";
+    stageBegan = Date.now();
     const ask = navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
     });
@@ -2502,6 +2571,7 @@ async function openCamera(token) {
       gaveUpOnCamera = true;
       throw err;
     });
+    times.camera = Date.now() - stageBegan;
 
     // Checked here, before the preview element is touched. That element is
     // shared state like any other — the frame loop reads from it — so an
@@ -2519,6 +2589,10 @@ async function openCamera(token) {
     // Which stage, and how long it sat there. Both go in the start log.
     err.stage = err.stage ?? stage;
     err.waited = Date.now() - began;
+    // The stage that failed never recorded its own time, so a camera-stage
+    // failure read "cam 0" no matter how long it had sat there.
+    times[stage === "camera" ? "camera" : "model"] = Date.now() - stageBegan;
+    err.spent = `model ${times.model} cam ${times.camera}`;
     // Put back everything that did work, so the next attempt starts clean
     // rather than finding half of one already in place.
     discard();
@@ -2543,7 +2617,14 @@ async function openCamera(token) {
   // Written here, not in beginWatching: startGesture hands every caller the
   // same in-flight promise, so logging per caller wrote one start down twice.
   // This runs once per camera that actually opened.
-  noteStart(`camera on (attempt ${attempt}, ${Date.now() - began}ms)`);
+  // Where the time went, not just how much of it there was. "Slow" and
+  // "stuck" look identical from outside and need opposite fixes.
+  noteStart(
+    `camera on (attempt ${attempt}, ${Date.now() - began}ms = ` +
+    `model ${times.model} + cam ${times.camera})`
+  );
+  // Whatever was being said about starting, it has started.
+  setCardMessage("");
   el.holdField.hidden = false;
   el.swapField.hidden = false;
   el.modeField.hidden = false;
@@ -2581,7 +2662,8 @@ function stopGesture(why = "asked to") {
   el.holdField.hidden = true;
   el.swapField.hidden = true;
   el.modeField.hidden = true;
-  landmarker?.close();
+  // Not closed: it is the page's, not this run's, and rebuilding it is the
+  // eighteen seconds that made this look broken.
   landmarker = null;
 }
 
@@ -5454,7 +5536,8 @@ async function beginWatching() {
     const permission = await cameraPermission();
     noteStart(
       `camera FAILED ${err?.name ?? "?"} at ${err?.stage ?? "?"} ` +
-      `after ${err?.waited ?? 0}ms permission=${permission} attempt=${attempt}`
+      `after ${err?.waited ?? 0}ms (${err?.spent ?? "?"}) ` +
+      `permission=${permission} attempt=${attempt}`
     );
     if (over) gestureWanted = false;
     el.allowBtn.hidden = false;
