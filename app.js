@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05i plain-digits";
+const BUILD = "2026-12-05j says-what-seeks";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -78,7 +78,7 @@ for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
   "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
-  "linkFind", "linkAt", "linkSwap",
+  "linkFind", "linkAt", "linkSwap", "linkNote",
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
@@ -940,13 +940,54 @@ function clock(at) {
   return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-/** The score's recording, started at a given second. */
+/** A plain audio or video file, which the browser itself can be told to seek. */
+const MEDIA = /\.(mp3|m4a|aac|wav|ogg|opus|flac|mp4|m4v|webm|mov)$/i;
+
+/**
+ * The score's recording, started at a given second.
+ *
+ * A media file is seeked with a media fragment — "#t=107" — which the
+ * browser's own player honours, so an audio file on Drive lands on the bar
+ * rather than at the top of the song. Everything else gets "?t=", which is
+ * what YouTube reads.
+ */
 function atSecond(url, at) {
   const u = new URL(url);
+  if (MEDIA.test(u.pathname)) {
+    u.hash = `t=${at}`;
+    return u.toString();
+  }
   u.searchParams.delete("t");
   u.searchParams.delete("start");
   u.searchParams.set("t", String(at));
   return u.toString();
+}
+
+/**
+ * Services that will open the song but ignore the moment.
+ *
+ * Spotify has no start time for a track: the old "spotify:...#mm:ss" form
+ * stopped working in the desktop client and open.spotify.com links never had
+ * one. The link still opens, which is worth something, but the pin lands at
+ * the top of the song — and that is the whole point of a pin, so it is said
+ * before five of them have been put in rather than after.
+ */
+function ignoresTime(url) {
+  try {
+    return /(^|\.)spotify\.(com|link)$/i.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function showLinkNote(url) {
+  if (!el.linkNote) return;
+  const warn = Boolean(url) && ignoresTime(url);
+  el.linkNote.hidden = !warn;
+  if (warn) {
+    el.linkNote.textContent =
+      "Spotify has no start time for a song — this will open it at the top.";
+  }
 }
 
 /**
@@ -1024,6 +1065,7 @@ function openLinkCard(at) {
       ? "Open the recording, to find the moment"
       : `Find "${songName()}" on YouTube`;
   }
+  showLinkNote(recording);
   el.linkCard.hidden = false;
   (recording ? el.linkAt : el.linkUrl).focus();
 }
@@ -5791,6 +5833,9 @@ if (el.pageClip) {
 
 on("linkCancel", "click", closeLinkCard);
 
+// Said while the address is being typed, not after five pins are in.
+on("linkUrl", "input", () => showLinkNote(el.linkUrl.value.trim()));
+
 on("linkSwap", "click", () => {
   el.linkUrl.hidden = false;
   el.linkSwap.hidden = true;
@@ -6085,6 +6130,7 @@ window.__autopage = {
   get recording() { return recording; },
   secondsOf: seconds,
   clockOf: clock,
+  startAt: atSecond,
   pinCue(x, y, url) {
     if (!playable(url)) return false;
     cues.push({ p: state.page, x, y, url });

@@ -209,6 +209,12 @@ body.inking .cue-layer {
   font-size: 15px;
 }
 
+/* When the thing on the other end will not do what is being asked of it. */
+.link-note {
+  margin: -4px 0 10px;
+  color: var(--armed);
+}
+
 /* The step before the link: finding the song at all. */
 .link-find {
   display: block;

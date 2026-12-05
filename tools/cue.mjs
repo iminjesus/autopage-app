@@ -215,6 +215,41 @@ await press(0.45, 0.7);
 await p.click("#linkRemove");
 await p.waitForTimeout(250);
 
+// --- What the other end will and will not do ------------------------------
+//
+// Spotify opens the song and ignores the moment: the old "spotify:…#mm:ss"
+// form stopped working in the desktop client and open.spotify.com links
+// never had one. The pin would land at the top of the song, which is the
+// whole point of a pin — so it is said while the address is being typed,
+// not after five of them are in.
+await press(0.5, 0.45);
+await p.click("#linkSwap");
+await p.fill("#linkUrl", "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT");
+await p.waitForTimeout(150);
+check(await p.locator("#linkNote").isVisible() &&
+  /start time/i.test(await p.textContent("#linkNote")),
+  `a Spotify address says so as it is typed: ${JSON.stringify(await p.textContent("#linkNote"))}`);
+await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
+await p.waitForTimeout(150);
+check(await p.locator("#linkNote").isHidden(), "and a YouTube one says nothing");
+await p.click("#linkCancel");
+await p.waitForTimeout(150);
+
+// An audio file is seeked by the browser's own player, with a media
+// fragment rather than a query — so a recording on Drive lands on the bar.
+const built = await p.evaluate(() => [
+  "https://youtu.be/dQw4w9WgXcQ",
+  "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=9",
+  "https://example.org/takes/chorus.mp3",
+  "https://example.org/takes/run%20through.m4a?x=1",
+].map((u) => window.__autopage.startAt(u, 107)));
+check(JSON.stringify(built) === JSON.stringify([
+  "https://youtu.be/dQw4w9WgXcQ?t=107",
+  "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=107",
+  "https://example.org/takes/chorus.mp3#t=107",
+  "https://example.org/takes/run%20through.m4a?x=1#t=107",
+]), `a link is built the way its own player reads it: ${JSON.stringify(built)}`);
+
 // --- The recording can be changed -----------------------------------------
 //
 // It could not be, which made pasting the wrong video a permanent mistake.
