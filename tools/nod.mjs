@@ -35,7 +35,7 @@ const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL
  * turns it, 0 is resting. The face is otherwise the one the other gesture
  * tests use — eyes open, head level — so nothing here can turn a page.
  */
-const HEAD = (moves, fps = 30) => p.evaluate(([moves, fps]) => {
+const HEAD = (moves, { fps = 30, tail = 1.1 } = {}) => p.evaluate(([moves, fps, tail]) => {
   const A = window.__autopage;
   const base = (window.__simClock ?? 0) + 2000;
   const face = (pitch, turn) => {
@@ -68,14 +68,17 @@ const HEAD = (moves, fps = 30) => p.evaluate(([moves, fps]) => {
       A.processFrame(face(pitch, turn), shapes, base + (t++) * (1000 / fps));
     }
   };
-  push(0, 0, 1); // settle: where this head rests
+  // A second of rest first. The app wants half of one before it will take the
+  // first of a pair, which is the thing that keeps a musician's time-keeping
+  // out of this, so a replay with no rest in it tests nothing.
+  push(0, 0, 1);
   for (const [axis, amount, secs] of moves) {
     push(axis === "p" ? amount : 0, axis === "y" ? amount : 0, secs);
   }
-  push(0, 0, 0.3);
+  push(0, 0, tail); // long enough for a held pair to be released, or not
   window.__simClock = base + t * (1000 / fps);
   return { ticking: A.ticking, page: A.state.page };
-}, [moves, fps]);
+}, [moves, fps, tail]);
 
 // A single dip of the chin, and a single turn of the head.
 const DIP = (n = 1) => Array.from({ length: n }, () => [["p", -1, 0.18], [0, 0, 0.18]]).flat();
@@ -110,7 +113,55 @@ check(!r.ticking, "one nod is a musician keeping time, and starts nothing");
 r = await HEAD(DIP(2));
 check(r.ticking, "two starts the click");
 
+// --- Keeping time is not a nod -------------------------------------------
+//
+// The case this whole feature can fail on, and it has two halves.
+//
+// A head going up and down in time with the music crosses the threshold over
+// and over. What it never does is stop after two, so a pair is held and
+// thrown away if a third arrives — that covers the whole of a song.
+//
+// What that cannot cover is the moment somebody stops: the last two beats of
+// nodding along are the same shape as a deliberate double. Nothing in the
+// timing separates those. What separates them is size — keeping time is a
+// fraction of a deliberate nod — and the only way to know where the line
+// falls on a given head at a given stand is to measure it, which is what
+// "Measure the nod" in the tempo panel is for. The numbers below are the
+// ratio that calibration refuses to save below.
+const ensureStopped = async () => {
+  await p.click("#tempoTab");
+  await p.waitForTimeout(200);
+  if (await p.evaluate(() => window.__autopage.ticking)) await p.click("#tempoPlay");
+  await p.waitForTimeout(150);
+  await p.click("#tempoTab");
+  await p.waitForTimeout(200);
+};
+
+// Nodding along, at 94 to the minute and as hard as a deliberate nod: the
+// worst case there is. Read while it is still going, because that is when it
+// would start a click somebody is playing over.
+await ensureStopped();
+const KEEPING_TIME = Array.from({ length: 10 }, () => [["p", -1, 0.16], [0, 0, 0.16]]).flat();
+r = await HEAD(KEEPING_TIME, { tail: 0 });
+check(!r.ticking, "ten beats of nodding along, as hard as a nod, start nothing");
+
+await ensureStopped();
+r = await HEAD([[0, 0, 1], ...KEEPING_TIME], { tail: 0 });
+check(!r.ticking, "nor does it when the nodding starts out of stillness");
+
+// And at the size keeping time actually is beside a deliberate nod, it never
+// reaches the threshold at all — stopping included.
+await ensureStopped();
+r = await HEAD(Array.from({ length: 10 }, () => [["p", -0.35, 0.16], [0, 0, 0.16]]).flat());
+check(!r.ticking, "and at a third the size it never reaches the threshold, even on stopping");
+
 // --- And two shakes stop it -----------------------------------------------
+await p.click("#tempoTab");
+await p.waitForTimeout(200);
+await p.click("#tempoPlay"); // running again, to be shaken off
+await p.waitForTimeout(150);
+await p.click("#tempoTab");
+await p.waitForTimeout(200);
 r = await HEAD(TURN([1, -1]));
 check(r.ticking, "one shake across and back leaves it running");
 
@@ -135,6 +186,19 @@ check(!r.ticking, "stopped again");
 r = await HEAD(TURN([1, -1, 1, -1]));
 check(!r.ticking, "and shaking at a stopped one changes nothing either");
 
+// --- A held pair does not outlive the gesture -----------------------------
+//
+// Found by this file rather than reasoned out: a pair waiting to see whether
+// the head stops was still waiting when the frames came back, and fired on
+// the first one. In the app that is a camera stall or the iPad being put
+// down, and a click starting by itself minutes later.
+await ensureStopped();
+r = await HEAD(DIP(2), { tail: 0 }); // two nods, then the frames stop dead
+check(!r.ticking, "two nods with the frames cut off straight after do not fire");
+await p.waitForTimeout(100);
+r = await HEAD([], { tail: 0.2 }); // and the camera comes back, seconds later
+check(!r.ticking, "and do not fire when the camera comes back either");
+
 // --- None of it turns a page ----------------------------------------------
 //
 // The head is the page turner's instrument too. A nod is pitch and a shake is
@@ -153,6 +217,85 @@ await p.evaluate(() => {
   for (let i = 0; i < 10; i++) window.__autopage.processFrame(null, null, performance.now() + i * 33);
 });
 check(true, "an empty frame is survivable");
+
+// --- Measuring it on the head in front of the camera ----------------------
+//
+// The thresholds above are guesses, and the gap that matters — between a
+// deliberate nod and the way this person's head moves while they play — is
+// different for every player, stand height and seat. So it can be measured.
+// Sixteen seconds of real time, because the phases run on the wall clock.
+const feed = async (pitchOf, yawOf, secs) => {
+  const until = Date.now() + secs * 1000;
+  let i = 0;
+  while (Date.now() < until) {
+    await p.evaluate(([pitch, turn, n]) => {
+      const A = window.__autopage;
+      const face = (pitch, turn) => {
+        const half = 0.06, cx = 0.5 + turn * 0.05, cy = 0.32;
+        const L = { x: cx + half, y: cy }, R = { x: cx - half, y: cy };
+        const pt = (x, y) => ({ x, y, z: 0 });
+        const m = [];
+        m[10] = pt(0.5, 0.2); m[152] = pt(0.5, 0.5);
+        m[1] = pt(0.5 + turn * 0.06, 0.36 - pitch * 0.03);
+        m[386] = pt(L.x, L.y - 0.0075); m[374] = pt(L.x, L.y + 0.0075); m[362] = pt(L.x - 0.02, L.y);
+        m[159] = pt(R.x, R.y - 0.0075); m[145] = pt(R.x, R.y + 0.0075); m[133] = pt(R.x + 0.02, R.y);
+        m[33] = pt(R.x - 0.02, R.y); m[263] = pt(L.x + 0.02, L.y);
+        return m;
+      };
+      const shapes = ["eyeBlinkLeft", "eyeBlinkRight", "browInnerUp", "browDownLeft", "browDownRight"]
+        .map((categoryName) => ({ categoryName, score: 0 }));
+      A.processFrame(face(pitch, turn), shapes, performance.now());
+    }, [pitchOf(i), yawOf(i), i]);
+    i++;
+    await p.waitForTimeout(33);
+  }
+};
+const still = () => 0;
+const wave = (amp, period) => (i) => amp * Math.sin((2 * Math.PI * i) / period);
+
+await p.evaluate(() => localStorage.removeItem("autopage.headCal"));
+await p.click("#tempoTab");
+await p.waitForTimeout(250);
+await p.click("#headCalBtn");
+await p.waitForTimeout(300);
+check(await p.locator("#camPreview").isVisible(), "measuring shows the camera and a prompt");
+
+// Playing, with the head keeping time at a third of a deliberate nod.
+await feed(wave(0.35, 18), wave(0.2, 23), 6.4);
+await feed(wave(1, 11), still, 5.4);   // nodding, deliberately
+await feed(still, wave(1, 11), 5.4);   // shaking, deliberately
+await p.waitForTimeout(400);
+
+const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("autopage.headCal") ?? "null"));
+check(saved && saved.nod > 0 && saved.shake > 0,
+  `it saves a limit for each: ${JSON.stringify(saved)}`);
+check(await p.locator("#camPreview").isHidden(), "and puts the camera away afterwards");
+
+// Between the two, which is the only place a limit is any use: above what
+// the head does while playing, below what a deliberate one reaches.
+const PLAYING_NOD = 0.35 * 0.03 * 6.25; // the simulator's pitch, in app units
+const DELIBERATE = 1.0 * 0.03 * 6.25;
+check(saved.nod > PLAYING_NOD && saved.nod < DELIBERATE,
+  `the nod limit sits between playing (${PLAYING_NOD.toFixed(3)}) and a nod (${DELIBERATE.toFixed(3)}): ${saved.nod.toFixed(3)}`);
+
+// --- And it refuses to save one that cannot work --------------------------
+//
+// A nod no bigger than the head moves anyway cannot be told from it, and no
+// threshold rescues that. Saying so beats storing a number that spends the
+// morning starting a click on its own.
+await p.evaluate(() => localStorage.removeItem("autopage.headCal"));
+await p.click("#tempoTab");
+await p.waitForTimeout(250);
+await p.click("#headCalBtn");
+await p.waitForTimeout(300);
+await feed(wave(1, 18), wave(1, 23), 6.4); // playing, with a lot of movement
+await feed(wave(1, 11), still, 5.4);       // a "nod" the same size as that
+await feed(still, wave(1, 11), 5.4);
+await p.waitForTimeout(400);
+check(!(await p.evaluate(() => localStorage.getItem("autopage.headCal"))),
+  "a nod no bigger than the head moves anyway is not saved");
+check(/Not saved/.test(await p.textContent("#gestureStatus")),
+  `and it says why: ${JSON.stringify((await p.textContent("#gestureStatus")).slice(0, 72))}`);
 
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
