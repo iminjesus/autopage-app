@@ -1850,3 +1850,62 @@ wait needed re-tuning, and twice it did not get it. The fixed wait is gone:
 what proves the freeze mattered is the log line, because only the clock
 writes that one. A test whose correctness depends on constants it does not
 mention will be wrong again the next time one of them changes.
+
+## It works, then it stops, and only leaving the app fixes it
+
+The timing work landed — the slow launches went from six seconds to about
+two, and `camera off: the app was put away` in the log says `pagehide` is
+firing. The next report was a different and worse fault:
+
+> "It works fine, but once it starts failing you have to go out and come back
+> in. That's too dangerous."
+
+Dangerous is right. It happens mid-service, with both hands on an
+instrument, and the remedy is to pick the iPad up and switch apps.
+
+The detail that matters is what is **not** in the log: nothing at all when it
+happens, and the panel still says `camera on`. So the camera is running and
+the frames are arriving. What stops is further up.
+
+### The latch, which I could not make stick
+
+One turn per lean is enforced by latching when a turn fires and unlatching
+when the head reads level again. If the baseline drifted, every frame would
+read as a direction, the latch would never clear, and no further turn would
+fire — camera on, nothing logged, and only `stopGesture` clearing it, which
+only an app switch reaches. It fits the report exactly.
+
+It also does not happen. Any movement that dips back under the threshold
+releases the latch, and a head that holds still has the baseline adopt it and
+release it too. I wrote the test to produce it and could not: the first
+attempt wobbled too gently and the baseline simply caught up, and the second,
+with a swing big enough to never count as still, cleared it the ordinary way
+on the downswing.
+
+So the five-second clock on the latch stays as a guard, and is described as
+one. `latch-stuck.mjs` records in its own text that the unstick never fires —
+a test that quietly asserts nothing is how two others in this file ended up
+green and useless, and a note saying "this does not reproduce" is worth more
+than deleting the file.
+
+### The picture, which is where an app switch actually helps
+
+What an app switch does that nothing else does is throw the camera away and
+take a new one. That points at the picture.
+
+This phone can hand back a feed whose clock advances — so the stall watchdog,
+which asks exactly that, is satisfied — while the picture itself is dead. No
+face is ever found in it, no gesture ever fires, and every check in the file
+reports health. Thirty seconds without a face while the camera is running now
+triggers one restart, with its reason in the log.
+
+Once per camera, and not again until a face is seen. Nobody is in front of
+the stand during the sermon, and a camera that restarted every thirty seconds
+for an hour would fill the twenty-four line log with one repeated entry and
+throw away the history that makes it worth keeping — and it would be a loop,
+since if a new camera does not fix the picture another will not either.
+
+This is a recovery for a cause reasoned to and not proven, and it is built so
+that it says which. If the line `no face for 30s — the picture may be dead`
+appears the next time it fails, that was it and it healed itself. If it never
+appears, the cause is somewhere else and the log has ruled this one out.

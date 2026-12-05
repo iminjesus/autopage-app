@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05z two-seconds-not-six";
+const BUILD = "2026-12-06a blind-camera-restart";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2180,6 +2180,15 @@ let gestureDirection = 0;
 const recent = [];
 let lastGestureAt = -Infinity;
 let gestureLatched = false;
+let latchedAt = 0;
+/**
+ * The longest a latch can mean anything.
+ *
+ * A real one clears within a second of the head coming back to level. Five
+ * seconds latched does not mean the player is still leaning; it means the
+ * level it is being measured against is wrong.
+ */
+const LATCH_MAX_MS = 5000;
 let calibration = null; // {threshold, separation}
 let calibrating = null; // {phase, samples, until}
 let staleCalibration = false; // a saved calibration from an older measurement
@@ -2755,6 +2764,7 @@ async function openCamera(token) {
   camStream = stream;
   lastSeenTime = -1;
   lastAdvanceAt = performance.now();
+  lastFaceAt = performance.now();
   if (thumbsOn) startHands().catch((err) => console.warn("hands:", err.message));
   gestureTimer = setInterval(onGestureFrame, Math.round(1000 / GESTURE_FPS));
   // Written here, not in beginWatching: startGesture hands every caller the
@@ -2793,6 +2803,7 @@ function stopGesture(why = "asked to") {
   lastSeenTime = -1;
   lastAdvanceAt = 0;
   gestureLatched = false;
+  latchedAt = 0;
   gestureHold = 0;
   // Whoever picks it up next gets their own level, not the last player's.
   neutralRoll = null;
@@ -3146,6 +3157,37 @@ function updateHeadPose(landmarks) {
  */
 const CAMERA_STALL_MS = 2500;
 let faceFrames = 0; // only so the cost of anything else can be measured
+/**
+ * When a face was last actually found, and how long that may go on.
+ *
+ * The report this exists for: it works, then it stops, and the only cure is
+ * to leave the app and come back. Nothing is logged when it happens and the
+ * panel still says "camera on" — because the camera is on. What an app
+ * switch does that nothing else does is throw the camera away and take a new
+ * one, which points at the picture rather than at the gesture.
+ *
+ * A camera handed back by this phone after another app has had it can
+ * deliver a feed whose clock advances — so the stall watchdog is satisfied —
+ * while the picture itself is dead. No face is ever found in it, no gesture
+ * ever fires, and nothing is wrong as far as any check here could tell.
+ *
+ * Thirty seconds without a face is not proof of that. It is, though, long
+ * enough that a player standing at a stand has been in view for some of it,
+ * and a restart now costs a couple of hundred milliseconds and is invisible.
+ * The cheap recovery is worth more than the certainty.
+ */
+let lastFaceAt = 0;
+const NO_FACE_RESTART_MS = 30000;
+/**
+ * Once per camera, and then never again until a face is seen.
+ *
+ * Nobody is in front of the stand during the sermon, and a camera that
+ * restarts every thirty seconds for an hour would fill the start log —
+ * twenty-four lines of it — with the same entry and throw away the history
+ * that makes the log worth having. It would also be a loop: if a new camera
+ * does not fix the picture, asking for another one will not either.
+ */
+let triedBlindRestart = false;
 let lastSeenTime = -1; // the video's own clock, which stops when it does
 let lastAdvanceAt = 0;
 let reviving = false;
@@ -3257,6 +3299,15 @@ function onGestureFrame() {
   }
   if (video.readyState < 2) return;
 
+  // A live clock and a dead picture look the same to everything above this
+  // line. The only thing that can tell them apart is whether a face is ever
+  // found, and the only cure is a new camera.
+  if (!triedBlindRestart && lastFaceAt && now - lastFaceAt > NO_FACE_RESTART_MS) {
+    triedBlindRestart = true;
+    restartCamera(`no face for ${NO_FACE_RESTART_MS / 1000}s — the picture may be dead`);
+    return;
+  }
+
   faceFrames++;
   try {
     gestureFrame();
@@ -3271,7 +3322,12 @@ function onGestureFrame() {
 
 function gestureFrame() {
   const result = landmarker.detectForVideo(el.camPreview, performance.now());
-  processFrame(result.faceLandmarks?.[0], result.faceBlendshapes?.[0]?.categories);
+  const face = result.faceLandmarks?.[0];
+  if (face) {
+    lastFaceAt = performance.now();
+    triedBlindRestart = false; // a face proves the picture; start again from there
+  }
+  processFrame(face, result.faceBlendshapes?.[0]?.categories);
 }
 
 /**
@@ -3458,6 +3514,37 @@ function decide(direction, shaking) {
     peakHeld = 0;
   }
 
+  /**
+   * A latch with nothing left to clear it is a page turner that has stopped.
+   *
+   * The latch is released by the head reading level again, which is the
+   * right rule while the level it is compared against is right. The
+   * baseline can drift — the thing that re-adopts it stands down whenever
+   * the player is moving, and a player is moving for most of a service — and
+   * once it has, every frame reads as a direction, the latch never clears,
+   * and no further turn fires.
+   *
+   * From the outside that is: the camera running, frames arriving, the panel
+   * saying "camera on", and not one line in the log. Which is exactly the
+   * report — "it works, then it stops, and you have to leave the app and
+   * come back" — because leaving the app is the only path that reaches
+   * `stopGesture`, and `stopGesture` is the only thing that was clearing
+   * this.
+   *
+   * So the latch gets a clock, like everything else here that could stick.
+   * Clearing the baseline rather than guessing a new one: `headRoll` takes
+   * the next frame as level when it is null, which is the same thing it does
+   * for a new player.
+   */
+  if (gestureLatched && frameNow - latchedAt > LATCH_MAX_MS) {
+    const held = Math.round((frameNow - latchedAt) / 1000);
+    gestureLatched = false;
+    peakHeld = 0;
+    neutralRoll = null;
+    awaySince = null;
+    noteStart(`unstuck: latched ${held}s with no way back to level; took it again`);
+  }
+
   // Leaning over a chart to write on it is the same movement as a tilt, and a
   // page that turns under the pen takes the stroke with it. Writing is done
   // standing still with both hands anyway, so the hands-free turn waits; the
@@ -3470,6 +3557,7 @@ function decide(direction, shaking) {
   ) {
     gestureHold = 0;
     gestureLatched = true;
+    latchedAt = frameNow;
     lastGestureAt = frameNow;
     const gesture = gestureMode === "tilt" ? "tilt" : "wink";
     state.turnedBy = gesture;
@@ -6525,6 +6613,11 @@ window.__autopage = {
   get handReport() { return handReport; },
   get mode() { return gestureMode; },
   get peakHeld() { return peakHeld; },
+  // One turn per gesture is a latch, and a latch that cannot clear is the
+  // gesture silently ending. Visible from here so a test can watch it
+  // rather than infer it from whether pages move.
+  get latched() { return gestureLatched; },
+  get neutralRoll2() { return neutralRoll; },
   clearPeak() { peakHeld = 0; },
   get ready() { return landmarker !== null; },
   get threshold() { return asymThreshold(); },
