@@ -1379,6 +1379,14 @@ history either side — and that is worth more than a fifth guess.
 
 ## Eighteen seconds, and the model that was built and thrown away
 
+> **Corrected by the next log.** The model was never the slow part: with the
+> build timed, it came in at `model built in 151ms (import 25 wasm 2 create
+> 124)`. The eighteen seconds were spent in the camera stage, not here, and
+> the entry below reads that gap as a slow build on the strength of a retry
+> that happened to be fast. Keeping the model is still right — throwing away
+> a built model on a camera-stage failure was real — but it is not what made
+> the camera fail to start. The entry after this one has the measurement.
+
 The log arrived as text, and it answered in one reading. Oldest first, the
 same shape three times:
 
@@ -1441,3 +1449,58 @@ nothing at all while it worked. After four seconds it now says "Starting the
 camera… the sides of the score turn pages meanwhile." Every one of these
 rounds opened with "still doesn't work", and at least one of them was a
 camera that was about to start.
+
+## The tap that was always being thrown away
+
+The build timings landed and took my previous answer apart in one line:
+
+```
+19:00:42  — app started (online) —
+19:00:42  model built in 151ms (import 25 wasm 2 create 124)
+```
+
+A hundred and fifty-one milliseconds. The entry above this one reads an
+eighteen-second gap as a slow model build, on the strength of a retry that
+happened to be fast, and it was wrong. The model was never the problem. That
+is the third wrong answer in this sequence, and all three had the same cause:
+a number inferred from a symptom rather than measured.
+
+What is actually in the log, three separate times, always within a second or
+two of a page load:
+
+```
+camera FAILED NotAllowedError at camera after 1217ms permission=granted
+```
+
+`NotAllowedError` **with the permission granted** is not a refusal. It is the
+browser saying nobody has touched this page yet. And Check for update reloads
+the page by itself, so the new page has no user gesture to its name — which
+is why this failure belongs to updating specifically, and why "닫고 다시 열면
+된다" worked: opening the app by hand is a gesture.
+
+The app already had the answer to this and was wasting it. Two ways.
+
+**The tap was spent before the call that needed it.** `openCamera` awaited the
+model and *then* asked for the camera. Even 151ms of awaits puts that request
+outside the tick the tap started. `getUserMedia` is now the first thing in
+`openCamera`, before anything is awaited, so an attempt that began in a tap
+asks from inside it. The model build is awaited afterwards, while the camera
+request is already in flight.
+
+**And the tap handler stood down whenever a start was in flight** — which is
+nearly always, because attempts last seconds and the watchdog keeps them
+coming. `armTouchRetry` returned on `if (starting) return`, keeping itself
+armed but spending the tap on nothing. That is exactly backwards: an attempt
+in flight was started by a *timer* and carries no activation, so it cannot
+succeed where the tap can. A tap now stands that attempt down and asks again
+from inside the gesture, rate-limited to one every three seconds because the
+sides of the score are also how pages are turned.
+
+It was also armed only after a failure had been logged, so on a fresh load —
+the exact case — nothing was listening for the first tap at all. It is armed
+before the attempt now.
+
+One more thing, for the next time: an attempt *beginning* is now a log line.
+A log that goes quiet for nine minutes is ambiguous between "nothing ever
+tried" and "something is still trying", those need opposite fixes, and that
+ambiguity cost a full round on its own.

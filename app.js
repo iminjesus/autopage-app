@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05r keep-the-model";
+const BUILD = "2026-12-05s ask-inside-the-tap";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2538,6 +2538,11 @@ async function openCamera(token) {
     stream?.getTracks().forEach((t) => t.stop());
   };
   const began = Date.now();
+  // An attempt beginning is an event. Without it, a log that goes quiet for
+  // nine minutes is ambiguous between "nothing ever tried" and "something is
+  // still trying", and those need opposite fixes. That ambiguity cost a
+  // whole round of this.
+  noteStart(`trying (attempt ${attempt})`);
   // What this attempt waited for, which is not the same as what the build
   // cost: an attempt that reuses a built model waits nothing for it, and an
   // attempt that arrives mid-build waits for the part that is left.
@@ -2545,6 +2550,33 @@ async function openCamera(token) {
   let stage = "model";
   let stageBegan = began;
   let gaveUpOnCamera = false;
+
+  /**
+   * Asked for first, before anything at all is awaited.
+   *
+   * "NotAllowedError, permission=granted" is in the player's log three
+   * times, always just after a load. It is not a refusal — the permission is
+   * granted. It is the browser saying nobody has touched this page yet, and
+   * Check for update reloads by itself, so the new page has no gesture to
+   * its name.
+   *
+   * The only thing that answers that is a tap, and a tap counts only while
+   * the task it started is still running. Awaiting the model first — even
+   * the 151ms it actually takes — spent the gesture before the one call that
+   * needed it. This line now runs in the same tick as the tap that led here.
+   */
+  const ask = navigator.mediaDevices.getUserMedia({
+    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+  });
+  // A getUserMedia that answers after we stopped waiting still hands over a
+  // live camera that nothing is holding. Left alone it keeps the device busy,
+  // so the attempt we gave up on becomes the reason the next one cannot work.
+  // Nothing can cancel the request, so the answer gets thrown away.
+  ask.then(
+    (late) => { if (gaveUpOnCamera) late.getTracks().forEach((t) => t.stop()); },
+    () => {}
+  );
+
   try {
     marker = await faceModel();
     times.model = Date.now() - stageBegan;
@@ -2552,21 +2584,10 @@ async function openCamera(token) {
     // 720p, not VGA. On a stand the face is 50-70cm away and small in frame,
     // and at VGA an eyelid gap is a handful of pixels there — which is the
     // measurement running out, not a threshold needing a nudge. Asked for as
-    // `ideal` so a camera that cannot manage it still starts.
+    // `ideal` so a camera that cannot manage it still starts. The request is
+    // already in flight; this is where we start waiting on it.
     stage = "camera";
     stageBegan = Date.now();
-    const ask = navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
-    });
-    // A getUserMedia that answers after we stopped waiting still hands over a
-    // live camera, and nothing is holding it. Left alone it keeps the device
-    // busy, so every later attempt fails for want of the camera it is sitting
-    // on — the attempt we gave up on becomes the reason the next one cannot
-    // work. Nothing can cancel the request, so the answer gets thrown away.
-    ask.then(
-      (late) => { if (gaveUpOnCamera) late.getTracks().forEach((t) => t.stop()); },
-      () => {}
-    );
     stream = await atMost(stage, CAM_LIMIT_MS, ask).catch((err) => {
       gaveUpOnCamera = true;
       throw err;
@@ -2587,6 +2608,7 @@ async function openCamera(token) {
     await el.camPreview.play().catch(() => {});
   } catch (err) {
     // Which stage, and how long it sat there. Both go in the start log.
+    gaveUpOnCamera = true; // whatever failed, nobody is waiting for that camera
     err.stage = err.stage ?? stage;
     err.waited = Date.now() - began;
     // The stage that failed never recorded its own time, so a camera-stage
@@ -5461,6 +5483,14 @@ async function cameraDenied() {
  * "closed it and opened it again" into "carried on playing".
  */
 let touchRetryArmed = false;
+// A tap is worth a retry, but not thirty of them: turning pages is tapping.
+const TAP_RETRY_EVERY_MS = 3000;
+let lastTapRetry = 0;
+
+// Someone who said no must not leave a listener behind waiting to ask them
+// again. Arming now happens before every attempt, so the refusal path has to
+// take it back down.
+let disarmTouchRetry = () => {};
 
 function armTouchRetry() {
   if (touchRetryArmed) return;
@@ -5472,21 +5502,34 @@ function armTouchRetry() {
     };
     if (!gestureWanted || gestureTimer) return done();
 
-    // A tap is somebody telling us they are waiting, which is what the card
-    // asks them to do. If what they are waiting on is an attempt that has
-    // not answered, that attempt is the thing in the way.
-    if (starting && Date.now() - startedAt > STALE_START_MS) {
-      abandonStart("was still waiting when the screen was tapped");
-    }
-    // A fresh attempt gets its chance — but the arm is kept, so the next tap
-    // is not wasted. It used to disarm first and bail second, so one tap
-    // during a start burned the only retry a tap would ever get.
-    if (starting) return;
+    /**
+     * A tap is not just "somebody is waiting". It is the one thing in the
+     * app that carries user activation, and "NotAllowedError, permission
+     * granted" is the browser asking for precisely that.
+     *
+     * So an attempt already in flight is no reason to stand down: that
+     * attempt was started by a timer, it has no activation, and it cannot
+     * succeed where this tap can. It used to return here — keeping the arm,
+     * but spending the tap — and since a start is in flight most of the
+     * time, the retry the card asks for almost never happened.
+     *
+     * Rate-limited, because the sides of the score are also how pages are
+     * turned, and somebody reading music taps a lot.
+     */
+    const now = Date.now();
+    if (now - lastTapRetry < TAP_RETRY_EVERY_MS) return;
+    lastTapRetry = now;
 
+    abandonStart("a tap can ask for the camera and a timer cannot");
     done();
+    noteStart("camera retry on a tap");
     beginWatching();
   };
   window.addEventListener("pointerdown", go, true);
+  disarmTouchRetry = () => {
+    window.removeEventListener("pointerdown", go, true);
+    touchRetryArmed = false;
+  };
 }
 
 let attempt = 0;
@@ -5504,6 +5547,10 @@ async function beginWatching() {
   // Before the attempt, not after it. Started inside the success path, the
   // watchdog only ever existed once there was nothing left for it to do.
   watchGesture();
+  // Armed before the attempt, not only after one has failed. On a fresh load
+  // nothing had failed yet, so nothing was listening for the tap that is the
+  // only way past "nobody has touched this page".
+  armTouchRetry();
   showGestureState();
   try {
     await startGesture();
@@ -5539,7 +5586,10 @@ async function beginWatching() {
       `after ${err?.waited ?? 0}ms (${err?.spent ?? "?"}) ` +
       `permission=${permission} attempt=${attempt}`
     );
-    if (over) gestureWanted = false;
+    if (over) {
+      gestureWanted = false;
+      disarmTouchRetry();
+    }
     el.allowBtn.hidden = false;
     setCardMessage(
       over
