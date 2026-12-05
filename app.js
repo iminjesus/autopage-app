@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06e replace-dont-coax";
+const BUILD = "2026-12-06f new-preview-element";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -3209,6 +3209,51 @@ let noDataSince = 0;
  * seconds each, before anything asks for a new camera.
  */
 let sawData = false;
+// How many cameras in a row have been handed to this element and produced
+// nothing. One is bad luck; two says the element is the problem.
+let blindRestarts = 0;
+
+/**
+ * A new `<video>`, because a new stream was not enough.
+ *
+ * From the player's phone: "the preview never produced a picture" fires,
+ * a fresh camera is taken, and the replacement is just as blind —
+ * attempts three, four, five and six, all `video rs0 t0.0`, inside five
+ * seconds. Restarting the stream demonstrably does not help. Closing the
+ * app and opening it again does.
+ *
+ * The thing that differs between those is not the camera and not the
+ * stream: it is this element. So once a replacement stream has failed to
+ * revive it, the element is replaced too, which is the part of "close it
+ * and open it again" that was actually doing the work.
+ *
+ * Everything reaches the preview through `el.camPreview`, and nothing
+ * listens for events on it, so swapping it is a matter of building the same
+ * tag and repointing that one reference.
+ */
+function freshPreview(why) {
+  const old = el.camPreview;
+  if (!old) return;
+  const next = document.createElement("video");
+  next.id = old.id;
+  next.className = old.className;
+  // Both, because the attribute is what the autoplay rules read and the
+  // property is what the element plays by.
+  next.setAttribute("playsinline", "");
+  next.setAttribute("muted", "");
+  next.playsInline = true;
+  next.muted = true;
+  next.hidden = old.hidden;
+  try {
+    old.pause();
+  } catch {
+    // Already gone, which is the state we were heading for anyway.
+  }
+  old.srcObject = null;
+  old.replaceWith(next);
+  el.camPreview = next;
+  noteStart(`new preview element: ${why}`);
+}
 let lastFaceAt = 0;   // a real face, or zero for never
 let cameraOnAt = 0;   // when this camera started, so "never" still has a clock
 const NO_FACE_RESTART_MS = 30000;
@@ -3253,6 +3298,12 @@ async function reviveCamera() {
     // An element that has never shown anything is not going to be talked
     // round by play(). Only one that was working and stopped is.
     const neverStarted = !sawData;
+
+    // A second blind camera in a row is not the camera's fault.
+    if (neverStarted && ++blindRestarts >= 2) {
+      blindRestarts = 0;
+      freshPreview("a new stream did not wake the old element");
+    }
 
     if (ended || neverStarted || reviveTries >= REVIVE_TRIES) {
       /**
@@ -3333,7 +3384,10 @@ function onGestureFrame() {
     lastSeenTime = video.currentTime;
     lastAdvanceAt = now;
     reviveTries = 0; // the picture is moving; whatever that was, it is over
-    if (video.readyState >= 2 && video.currentTime > 0) sawData = true;
+    if (video.readyState >= 2 && video.currentTime > 0) {
+      sawData = true;
+      blindRestarts = 0; // this element works; start counting again from here
+    }
   }
   if (!lastAdvanceAt) lastAdvanceAt = now;
 

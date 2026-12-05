@@ -2095,3 +2095,47 @@ fault before the code reacts measures nothing. It now stays dead until the
 app has given up on it, which is also closer to the real case: the shadow is
 on the element, so it survives the app taking a new stream, exactly as a
 preview that will not start does.
+
+## When a new camera is not enough, a new element
+
+The previous round's detection worked, and the log showed the cure failing:
+
+```
+09:02:23  camera on (attempt 3, 96ms)
+09:02:25  camera off: the preview never produced a picture
+09:02:25  trying (attempt 4)
+09:02:26  camera retry on a tap → trying (attempt 5)
+09:02:28  trying (attempt 6)
+```
+
+and still `video rs0 t0.0`, `frames 0`. Four cameras in five seconds, every
+one of them blind. Taking a new stream was never going to help, and the app
+kept doing it.
+
+What does help is closing the app and opening it again. The difference
+between a restart and a reload is not the camera and not the stream: it is
+the `<video>` element, which a reload rebuilds and a restart hands another
+stream to. So once a replacement stream has failed to wake it, the element
+is rebuilt too — same tag, same attributes, still hidden, `el.camPreview`
+repointed. That is the part of "close it and open it again" that was doing
+the work.
+
+Everything reaches the preview through that one reference and nothing
+listens for events on it, which is the only reason this is a small change.
+
+3175ms from a preview that is blind on its first frame to frames flowing,
+against picking the phone up.
+
+### The test misled me twice, the same way
+
+Its first version poisoned a *working* camera. That sends the app down a
+different and much slower path — `sawData` is already true, so it spends
+three `play()` attempts before concluding anything — and the test reported
+failure for a case that was not the player's. The phone's element is blind
+from its first frame. Poisoning before the camera ever opens reproduces the
+real shape, and that is where 3.2s came from.
+
+That is the second time in three rounds that a test has been wrong about the
+*shape* of the fault rather than the fault itself, and both times it
+accused working code. A reproduction that does not match the report measures
+something real and irrelevant.
