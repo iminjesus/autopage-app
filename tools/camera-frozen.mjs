@@ -65,7 +65,7 @@ await p.evaluate(() => {
   // freezes every timer, so erring wide is also the truthful direction.
   window.__freezeDeadlines = () => {
     window.setTimeout = (fn, ms, ...rest) =>
-      ms >= 2000 ? 0 : realTimeout(fn, ms, ...rest);
+      ms >= 300 ? 0 : realTimeout(fn, ms, ...rest);
   };
   window.__thawDeadlines = () => { window.setTimeout = realTimeout; };
 });
@@ -84,13 +84,13 @@ await p.waitForFunction(() => window.__autopage.startPending, null, { timeout: 2
   .then(() => check(true, "a start is in flight, asking a camera that will not answer"))
   .catch(() => check(false, "a start is in flight, asking a camera that will not answer"));
 
-// Between the two: past where a ticking 2.5s deadline would have fired, and
-// short of where the clock-based catch does (2.5s budget + one 1.5s tick).
-// Too early and the freeze is not demonstrated; too late and this observes
-// the fix rather than the condition it fixes.
-await p.waitForTimeout(3000);
+// No fixed wait here any more. It used to sit between the deadline and the
+// clock that catches it, which meant the assertion had to be re-tuned every
+// time either constant moved — and twice it was not, so the test quietly
+// stopped testing anything. What proves the freeze mattered is the log line
+// at the end: only the clock writes that one.
 check(await A(() => window.__autopage.startPending),
-  `and its deadline is not counting down: still in flight after ${await A(() => window.__autopage.startAge)}ms`);
+  `a start is in flight with its deadline frozen: ${await A(() => window.__autopage.startAge)}ms old`);
 
 // --- Back, with nobody tapping anything -------------------------------------
 //

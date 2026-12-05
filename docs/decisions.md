@@ -1779,3 +1779,74 @@ a button that no longer exists. Deleting the test would have been the easy
 move and would have left the largest untested surface in the app untested.
 A few hundred lines with no way in is a loose end either way, and it is
 recorded here so that it is a decision rather than a thing nobody noticed.
+
+## Six seconds is a failure, even when it ends in success
+
+The log the player sent had five launches and five successes. Three came up
+in 361ms, 397ms and 550ms. Two looked like this:
+
+```
+22:16:24  — app started —   →  model built in 281ms
+            ... five seconds of nothing ...
+22:16:29  gave up on a start that outlived its deadline while the app was away
+22:16:30  camera on (attempt 3, 110ms)
+```
+
+Nothing in that is broken, and "why is this so unstable, it's the most
+important thing" is still the correct response to it. Six seconds of a dead
+camera in front of a music stand is the same experience as a camera that
+never starts. Every round of this has ended with some version of "it
+recovers eventually", and eventually is what has been getting reported as
+broken the whole time.
+
+So this round has no new fault in it. The six seconds was entirely my own
+constants, and taking them apart:
+
+| | was | now |
+|---|---|---|
+| camera budget, which could not tick | 2500ms | 1200ms |
+| slack before the clock writes it off | 1500ms | 400ms |
+| then a *further* whole interval before re-asking | 1500ms | none |
+| the interval itself, which bounds when the clock is consulted | 1500ms | 700ms |
+
+The third line was pure waste: the watchdog wrote the stuck attempt off and
+then returned, so nothing asked the camera again until the next tick. The
+fourth became the biggest remaining term once the others came down — a tick
+that does nothing returns immediately when the camera is running, so its
+interval should be set by how long somebody stands in front of a stand, not
+by thrift.
+
+The budget is the one worth justifying: every successful attempt in that log
+took 108ms, 139ms, 266ms, or no measurable time at all. 1200ms is four times
+the slowest of them, and anything past that is not a camera being slow, it
+is a camera that is not coming.
+
+And one change aimed at the cause rather than the clock: the camera is now
+released on `pagehide`, not only on `visibilitychange`. `pagehide` is the one
+teardown event mobile browsers deliver reliably, and this phone has already
+been caught not sending the other. A page that goes away still holding the
+camera leaves the *next* launch asking for a device the previous instance
+has not let go of — which is precisely the shape of those slow starts:
+attempt one hangs, and seconds later a retry walks straight in.
+
+`tools/camera-soon.mjs` asserts a wall clock rather than an outcome: a
+launch whose first ask hangs has to be running inside three seconds. It is
+2199ms now, and it could not have been done at all before — 2500 that cannot
+tick, plus 1500, plus 1500, is over five before anything is asked twice.
+
+### Two tests that had quietly stopped testing anything
+
+Both of the same kind, and worth naming because a green test that checks
+nothing is worse than no test.
+
+`camera-soon`'s freeze was keyed on the number of asks so far, but a
+deadline is created *after* its ask — so the freeze had already lifted by
+the time the thing it was meant to freeze existed, and the run measured the
+ordinary timeout path instead of the clock. It is keyed on a flag now.
+
+`camera-frozen` pinned its precondition to a fixed wait sitting between the
+deadline and the clock that catches it. Every time either constant moved the
+wait needed re-tuning, and twice it did not get it. The fixed wait is gone:
+what proves the freeze mattered is the log line, because only the clock
+writes that one. A test whose correctness depends on constants it does not
+mention will be wrong again the next time one of them changes.

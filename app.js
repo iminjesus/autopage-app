@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05y no-drive-button";
+const BUILD = "2026-12-05z two-seconds-not-six";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2154,11 +2154,20 @@ let retryTimer = null;
 // has just come back to the app. Ten seconds of deadline plus four of waiting
 // is fourteen before the second ask, and nobody waits fourteen seconds before
 // deciding a thing is broken.
-const RETRY_EVERY_MS = 1500;
-const RETRY_TIMES = 12;
+// Once the budget and the slack came down, this became the biggest term
+// left: a stuck attempt is written off by the clock, and the clock is only
+// consulted on a tick. A tick that does nothing is nearly free — it returns
+// at once whenever the camera is running — so the interval is set by how
+// long somebody should stand in front of a stand, not by thrift.
+const RETRY_EVERY_MS = 700;
+const RETRY_TIMES = 20;
 // Past the quick attempts, one in every this many ticks — about every half
 // minute, which is cheap enough to leave running for a whole service.
-const SLOW_RETRY_EVERY = 20;
+const SLOW_RETRY_EVERY = 45;
+// How far past its deadline an attempt is allowed to run before the clock
+// writes it off. Only enough not to race the deadline itself; it used to be
+// a whole retry interval, which was a second and a half of nothing.
+const STALE_SLACK_MS = 400;
 let gestureHold = 0;
 // The longest a direction has been held since this was last cleared. Kept so
 // that "how long does this movement actually read as a gesture?" is a number
@@ -2414,7 +2423,12 @@ const CAM_LIMIT_MS = 10000;
  * then: a first-ever ask can put a prompt on screen, and two and a half
  * seconds is not long enough to read one.
  */
-const CAM_QUICK_MS = 2500;
+// Measured on the player's phone, every successful attempt in one log:
+// 108ms, 139ms, 266ms, and 0ms twice. Fifteen hundred is five times the
+// slowest of those. Waiting longer than that for a camera that is not
+// coming is time somebody spends looking at a stand wondering why the app
+// is broken.
+const CAM_QUICK_MS = 1200;
 
 /**
  * Which budget, decided by the permission rather than by an event.
@@ -4456,6 +4470,21 @@ function letGoOfCamera(why) {
   if (wanted) watchGesture();
 }
 
+/**
+ * The app being put away for good, rather than merely hidden.
+ *
+ * `pagehide` is the one teardown event mobile browsers deliver reliably —
+ * visibilitychange is not guaranteed when the app is swapped out or killed,
+ * and this phone has already been caught not sending it. A page that goes
+ * away still holding the camera leaves the *next* launch asking for a device
+ * the previous instance has not let go of, which is exactly the shape of the
+ * slow starts in the log: attempt one hangs, and five seconds later a retry
+ * walks straight in.
+ */
+window.addEventListener("pagehide", () => {
+  if (gestureWanted) letGoOfCamera("the app was put away");
+});
+
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden") return;
   if (!gestureWanted) return;
@@ -5667,14 +5696,15 @@ function watchGesture() {
     if (starting) {
       // Standing down for an attempt in flight is right, but only while that
       // attempt still has time left. Its deadline is a timer, and timers
-      // stop while the app is away, so an attempt that spent two minutes in
-      // the background comes back with nine of its ten seconds unspent and
-      // every retry path politely waiting on it. The clock says otherwise.
-      // One tick of slack, so this never races the real deadline.
-      if (startDeadline && Date.now() > startDeadline + RETRY_EVERY_MS) {
-        abandonStart("outlived its deadline while the app was away");
-      }
-      return;
+      // stop while the app is away, so an attempt that spent a while in the
+      // background comes back with most of its budget unspent and every
+      // retry path politely waiting on it. The clock says otherwise.
+      if (!startDeadline || Date.now() <= startDeadline + STALE_SLACK_MS) return;
+      abandonStart("outlived its deadline while the app was away");
+      // And then straight on to a new attempt, in this same tick. Returning
+      // here cost a further whole interval before anything was asked of the
+      // camera again — measured on the player's phone as part of a six
+      // second gap between the app opening and the gesture working.
     }
     // After the quick ones it slows down rather than stopping. Giving up for
     // good meant that twenty seconds of bad luck — a camera another app had
