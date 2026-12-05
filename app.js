@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05a downbeat";
+const BUILD = "2026-12-05b corner-stop";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -84,7 +84,7 @@ for (const id of [
   "dock", "scoreTab", "writeTab", "tempoTab", "sheetScore", "sheetWrite",
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
-  "beatsRow", "beatsNow", "beatsUp", "beatsDown",
+  "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -862,13 +862,37 @@ const BEATS_OF = (id) => `autopage-beats:${id}`;
 const DEFAULT_BPM = 120;
 const DEFAULT_BEATS = 4;
 
+// Whether the click has been started on this score. The transport in the
+// corner only exists once there is something to stop: before that it would be
+// a second start button, four pixels from the first.
+let tempoArmed = false;
+
+/**
+ * The stop button in the corner.
+ *
+ * A click coming out of a panel that is shut needs a way to be stopped that
+ * is not three taps away — and once stopped it becomes a play button, because
+ * the next run-through is the next thing that happens in a rehearsal. It
+ * stays out of the way while the tempo menu itself is open, which has the
+ * same two buttons in it, spelled out.
+ */
+function showTransport() {
+  if (!el.tempoStop) return;
+  el.tempoStop.hidden = !(tempoArmed && openMenu !== "tempo");
+  el.tempoStop.classList.toggle("is-stopped", !metronome.ticking());
+  el.tempoStop.setAttribute(
+    "aria-label", metronome.ticking() ? "Stop the click" : "Start the click");
+}
+
 function showTempo() {
+  if (metronome.ticking()) tempoArmed = true;
   if (el.bpmNow) el.bpmNow.textContent = String(metronome.tempo());
   if (el.beatsNow) el.beatsNow.textContent = String(metronome.bar());
   if (el.tempoPlay) el.tempoPlay.textContent = metronome.ticking() ? "Stop" : "Start";
   // Lit while it is ticking, because the menu it lives in is shut most of the
   // time and a click with no visible source is a mystery.
   if (el.tempoTab) el.tempoTab.setAttribute("aria-pressed", String(metronome.ticking()));
+  showTransport();
 }
 
 function setTempo(n) {
@@ -1509,6 +1533,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // A click at the last song's tempo over this song's chart is worse than no
   // click, and a jump to the new tempo mid-bar is worse than silence.
   metronome.stop();
+  tempoArmed = false;
   metronome.setTempo(Number(remembered(BPM_OF(id))) || DEFAULT_BPM);
   metronome.setBar(Number(remembered(BEATS_OF(id))) || DEFAULT_BEATS);
   showTempo();
@@ -5044,6 +5069,7 @@ function showMenu(name) {
   } else if (inking) {
     setInking(false);
   }
+  showTransport();
 }
 
 /**
@@ -5185,6 +5211,7 @@ document.addEventListener("keydown", (e) => {
 on("saveMarkedBtn", "click", saveMarked);
 on("inkDoneBtn", "click", () => setInking(false));
 on("tempoPlay", "click", () => metronome.toggle());
+on("tempoStop", "click", () => metronome.toggle());
 on("bpmUp", "click", () => setTempo(metronome.tempo() + 1));
 on("bpmDown", "click", () => setTempo(metronome.tempo() - 1));
 on("beatsUp", "click", () => setBar(metronome.bar() + 1));

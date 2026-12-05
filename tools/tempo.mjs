@@ -164,6 +164,38 @@ check(!(await p.locator("#sheetTempo").isVisible()) && (await p.evaluate(() => w
 check((await p.getAttribute("#tempoTab", "aria-pressed")) === "true",
   "and the icon is lit, so the sound has a visible source");
 
+// --- A stop button, for when the menu is shut -----------------------------
+//
+// The click comes out of a panel that is closed most of the time. Three taps
+// to stop it is two too many in the middle of a rehearsal.
+// The menu is shut and the click is running, from the section above.
+check(await p.locator("#tempoStop").isVisible(),
+  "closing the menu on a running click puts a stop in the corner");
+check(!(await p.evaluate(() =>
+  document.getElementById("tempoStop").classList.contains("is-stopped"))),
+  "showing a stop, because that is what it would do");
+
+await p.click("#tempoStop");
+await p.waitForTimeout(250);
+check(!(await p.evaluate(() => window.__autopage.ticking)), "tapping it stops the click");
+check(await p.locator("#tempoStop").isVisible() &&
+  (await p.evaluate(() =>
+    document.getElementById("tempoStop").classList.contains("is-stopped"))),
+  "and it turns into a play, so the next run-through is one tap");
+
+await p.click("#tempoStop");
+await p.waitForTimeout(250);
+check(await p.evaluate(() => window.__autopage.ticking), "which starts it again");
+
+await p.click("#tempoTab"); // open the menu again
+await p.waitForTimeout(250);
+check(await p.locator("#tempoStop").isHidden(),
+  "opening the menu takes it away again — the same two buttons, spelled out");
+await p.click("#tempoPlay"); // stop
+await p.waitForTimeout(200);
+await p.click("#tempoTab"); // and shut it
+await p.waitForTimeout(200);
+
 // --- The tempo belongs to the score ---------------------------------------
 //
 // This is the whole argument for the click being in here rather than in an
@@ -174,6 +206,8 @@ await p.waitForTimeout(200);
 await open(two, "Two.pdf");
 check(!(await p.evaluate(() => window.__autopage.ticking)),
   "opening another score stops the click rather than playing the last song's tempo over it");
+check(await p.locator("#tempoStop").isHidden(),
+  "and takes the stop button with it — there is nothing running to stop");
 check((await bpm()) === 120 && (await p.evaluate(() => window.__autopage.beats)) === 4,
   `the new score starts at its own defaults (${await bpm()}, ${await p.evaluate(() => window.__autopage.beats)} beats)`);
 await p.evaluate(() => { window.__autopage.setTempo(72); window.__autopage.setBar(3); });

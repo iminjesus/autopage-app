@@ -316,6 +316,18 @@
         <button type="button" class="dock-btn dock-glyph" id="tempoTab" aria-expanded="false" aria-pressed="false" aria-label="Tempo">
           <span aria-hidden="true">&#9833;</span>
         </button>
+        <!-- Only once the click has been started, and only while its menu is
+             shut: a click coming out of a closed panel needs a way to be
+             stopped that is not three taps away. It becomes a play button
+             when it is stopped, so the next run-through is one tap. -->
+        <button type="button" class="dock-btn dock-transport" id="tempoStop" hidden aria-label="Stop the click">
+          <svg class="t-stop" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2.5" />
+          </svg>
+          <svg class="t-play" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">
+            <path d="M8.5 5.8 18 12l-9.5 6.2z" />
+          </svg>
+        </button>
         <button type="button" class="dock-btn" id="setupToggle" aria-expanded="false" aria-label="Setup">
           <span aria-hidden="true">⚙️</span>
         </button>

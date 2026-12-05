@@ -824,6 +824,22 @@ a.btn-block {
   padding-bottom: 2px;
 }
 
+/* The transport, which is one button wearing two faces. */
+.dock-transport {
+  opacity: 1;
+  background: var(--panel);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.dock-transport .t-play,
+.dock-transport.is-stopped .t-stop {
+  display: none;
+}
+
+.dock-transport.is-stopped .t-play {
+  display: block;
+}
+
 .dock-btn:disabled {
   opacity: 0.2;
   cursor: default;
