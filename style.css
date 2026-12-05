@@ -143,6 +143,77 @@ body {
   grid-area: 1 / 1;
 }
 
+/* The recording pointers, over the page and under everything else. */
+.cue-layer {
+  position: relative;
+  pointer-events: none;
+}
+
+/* Deaf while the pen is up: a tap on the music then belongs to the pen. */
+body.inking .cue-layer {
+  display: none;
+}
+
+.cue {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(47, 111, 235, 0.92);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+/* Putting a recording against a place on the score. Centred and over
+   everything, because it is the only thing being done while it is up. */
+.link-card {
+  position: fixed;
+  z-index: 70;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(380px, calc(100vw - 32px));
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--shadow);
+}
+
+.link-what {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.link-card input {
+  width: 100%;
+  padding: 11px 12px;
+  margin-bottom: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0f1115;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.link-row {
+  display: flex;
+  gap: 8px;
+}
+
+.link-row .btn {
+  margin: 0;
+}
+
 /* Transparent, and deaf until there is something to write with. */
 .ink-canvas {
   pointer-events: none;

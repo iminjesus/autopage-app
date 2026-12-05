@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05e off-until-measured";
+const BUILD = "2026-12-05f pin-a-recording";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -77,6 +77,7 @@ const el = {};
 for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
+  "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
@@ -858,6 +859,98 @@ const KEY_OF = (id) => `autopage-key:${id}`;
 // that chart is opened the number is already right.
 // ============================================================
 
+// ============================================================
+// What the professionals did here
+//
+// A recording does not follow the score. It adds an intro, plays the first
+// verse three times, repeats the chorus to the end — so where bar 34 lands in
+// it cannot be worked out from a tempo and a start time, however carefully.
+// The first repeat breaks the arithmetic.
+//
+// So there is no arithmetic. A link is pinned to a place on the page, with
+// the time already in it, by somebody who heard the recording get there. Two
+// or three per song, put in once, and nothing between them is guessed at.
+// ============================================================
+
+const CUES_OF = (id) => `autopage-cues:${id}`;
+const CUE_NEAR = 0.035; // a press this close to a pin is a press on it
+let cues = [];
+let cueEditing = null;
+
+function loadCues(id) {
+  cues = [];
+  try {
+    const saved = JSON.parse(remembered(CUES_OF(id)) ?? "[]");
+    if (Array.isArray(saved)) cues = saved.filter((c) => playable(c?.url));
+  } catch {
+    // A half-written setting is no pins, which is where everyone starts.
+  }
+}
+
+function saveCues() {
+  if (state.scoreId) remember(CUES_OF(state.scoreId), cues.length ? JSON.stringify(cues) : null);
+}
+
+/**
+ * Only a web address, and only one a browser will follow out of the page.
+ *
+ * This is the one place the app puts something a person typed into an href.
+ * "javascript:" in there runs in this page with everything it can reach, so
+ * the scheme is checked rather than the spelling.
+ */
+function playable(url) {
+  try {
+    const u = new URL(String(url));
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/** The pins on the page being shown. */
+function renderCues() {
+  if (!el.cueLayer) return;
+  el.cueLayer.replaceChildren();
+  for (const cue of cues) {
+    if (cue.p !== state.page) continue;
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "cue";
+    pin.style.left = `${cue.x * 100}%`;
+    pin.style.top = `${cue.y * 100}%`;
+    pin.textContent = "\u25B6";
+    pin.setAttribute("aria-label", "Play a recording from here");
+    pin.addEventListener("click", (e) => {
+      e.stopPropagation();
+      window.open(cue.url, "_blank", "noopener");
+    });
+    el.cueLayer.append(pin);
+  }
+}
+
+function cueNear([x, y]) {
+  return cues.find(
+    (c) => c.p === state.page &&
+      Math.abs(c.x - x) < CUE_NEAR && Math.abs((c.y - y) * inkAspect) < CUE_NEAR
+  ) ?? null;
+}
+
+function openLinkCard(at) {
+  cueEditing = { at, existing: cueNear(at) };
+  el.linkUrl.value = cueEditing.existing?.url ?? "";
+  el.linkRemove.hidden = !cueEditing.existing;
+  el.linkWhat.textContent = cueEditing.existing
+    ? "The recording pinned here"
+    : "Play a recording from here";
+  el.linkCard.hidden = false;
+  el.linkUrl.focus();
+}
+
+function closeLinkCard() {
+  cueEditing = null;
+  el.linkCard.hidden = true;
+}
+
 const BPM_OF = (id) => `autopage-bpm:${id}`;
 const BEATS_OF = (id) => `autopage-beats:${id}`;
 const DEFAULT_BPM = 120;
@@ -1157,6 +1250,7 @@ async function showPage(n) {
   // The marks belong to the page, so they arrive with it.
   sizeInk(entry);
   redrawInk();
+  renderCues();
 
   // The next page is what a turn will need; the previous one is what a mistaken
   // turn has to fall back to. Both are worth having ready.
@@ -1560,6 +1654,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // Before the first page is shown, so a turn never lands on the last score's
   // marks — the strokes are the one thing here that must not outlive its PDF.
   await loadMarks(id);
+  loadCues(id);
   setInking(false);
 
   el.scoreEmpty.hidden = true;
@@ -5541,6 +5636,74 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+// --- Pinning a recording to a place on the score ---------------------------
+//
+// A long press, because every short one on this page already means something:
+// the margins turn, the middle shuts whatever menu is open, and while the pen
+// is up the whole page belongs to the pen.
+const LONG_PRESS_MS = 600;
+const LONG_PRESS_SLOP = 10; // px of drift still counts as holding still
+let pressTimer = null;
+let pressFrom = null;
+
+function pageFraction(ev) {
+  const r = el.inkCanvas.getBoundingClientRect();
+  if (!r.width || !r.height) return null;
+  return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
+}
+
+function endPress() {
+  clearTimeout(pressTimer);
+  pressTimer = null;
+  pressFrom = null;
+}
+
+if (el.pageClip) {
+  el.pageClip.addEventListener("pointerdown", (ev) => {
+    if (inking || !state.doc || !el.linkCard.hidden) return;
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    const at = pageFraction(ev);
+    if (!at) return;
+    pressFrom = { x: ev.clientX, y: ev.clientY };
+    pressTimer = setTimeout(() => {
+      pressTimer = null;
+      openLinkCard(at);
+    }, LONG_PRESS_MS);
+  });
+  // Anything that is not still is a drag, a turn or a scroll, not a press.
+  el.pageClip.addEventListener("pointermove", (ev) => {
+    if (!pressFrom) return;
+    if (Math.abs(ev.clientX - pressFrom.x) > LONG_PRESS_SLOP ||
+        Math.abs(ev.clientY - pressFrom.y) > LONG_PRESS_SLOP) endPress();
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+    el.pageClip.addEventListener(type, endPress);
+  }
+}
+
+on("linkCancel", "click", closeLinkCard);
+
+on("linkSave", "click", () => {
+  const url = el.linkUrl.value.trim();
+  if (!playable(url)) {
+    el.linkWhat.textContent = "That is not a web address the app can open.";
+    return;
+  }
+  const [x, y] = cueEditing.at;
+  if (cueEditing.existing) cueEditing.existing.url = url;
+  else cues.push({ p: state.page, x, y, url });
+  saveCues();
+  closeLinkCard();
+  renderCues();
+});
+
+on("linkRemove", "click", () => {
+  cues = cues.filter((c) => c !== cueEditing.existing);
+  saveCues();
+  closeLinkCard();
+  renderCues();
+});
+
 // --- Writing ---
 
 on("saveMarkedBtn", "click", saveMarked);
@@ -5770,6 +5933,16 @@ window.__autopage = {
   get ticking() { return metronome.ticking(); },
   get tempoWanted() { return tempoWanted; },
   get headCal() { return headCal; },
+  // The recordings pinned to this score, and a way to put one there without
+  // holding a finger on the glass for six hundred milliseconds.
+  get cues() { return cues; },
+  pinCue(x, y, url) {
+    if (!playable(url)) return false;
+    cues.push({ p: state.page, x, y, url });
+    saveCues();
+    renderCues();
+    return true;
+  },
   setTempo,
   setBar,
   storedBpm: (id) => remembered(BPM_OF(id)),

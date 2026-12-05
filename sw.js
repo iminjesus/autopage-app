@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v92";
+const CACHE = "autopage-v93";
 
 // The face model lives in its own cache, and that name never changes.
 //

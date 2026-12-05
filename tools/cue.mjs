@@ -1,0 +1,208 @@
+// Pinning a recording to a place on the score.
+//
+// The point of this is rehearsal: "how did they play the chorus?". The reason
+// it is a pin and not a calculation is that a recording does not follow the
+// score — it adds an intro, plays the first verse three times, repeats the
+// chorus to the end — so where bar 34 lands in it cannot be worked out from a
+// tempo and a start time. The first repeat breaks the arithmetic. A person
+// who heard the recording get there puts the link where it belongs, and
+// nothing in between is guessed at.
+//
+// Two things have to hold: a pin opens exactly the address that was put
+// there, and the address is one a browser will follow out of the page — this
+// is the only place in the app where something typed by a person ends up in
+// an href, and "javascript:" in there runs inside the app.
+import { chromium } from "playwright-core";
+import { executablePath } from "./browser.mjs";
+
+const score = new URL("../fixtures/menuet-in-g.pdf", import.meta.url).pathname;
+const b = await chromium.launch({ executablePath });
+const ctx = await b.newContext({ viewport: { width: 834, height: 1194 } });
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(e.message));
+p.on("console", (m) => { if (m.type() === "error" && !m.text().includes("XNNPACK")) errs.push(m.text()); });
+
+// What the app asked the browser to open, rather than what the browser made
+// of it. A test that follows the link is a test of this container's network,
+// and it fails here for a reason that has nothing to do with the app.
+await p.addInitScript(() => {
+  window.__opened = [];
+  window.open = (url) => {
+    window.__opened.push(String(url));
+    return null;
+  };
+});
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+const at = async (fx, fy) => {
+  const r = await p.evaluate(() => {
+    const b = document.getElementById("inkCanvas").getBoundingClientRect();
+    return { x: b.left, y: b.top, w: b.width, h: b.height };
+  });
+  return [r.x + fx * r.w, r.y + fy * r.h];
+};
+/** Hold a finger on the page, which is the only gesture left that is free. */
+const press = async (fx, fy, ms = 800) => {
+  const [x, y] = await at(fx, fy);
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.waitForTimeout(ms);
+  await p.mouse.up();
+  await p.waitForTimeout(200);
+};
+const pins = () => p.evaluate(() => [...document.querySelectorAll(".cue")].map((n) => ({
+  left: n.style.left, top: n.style.top,
+})));
+
+await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
+await p.setInputFiles("#fileInput", score);
+await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
+await p.waitForTimeout(600);
+
+// --- Nothing on a score nobody has pinned anything to ---------------------
+check((await pins()).length === 0, "a score starts with nothing pinned to it");
+check(await p.locator("#linkCard").isHidden(), "and no card in the way");
+
+// --- A short press is not a long one --------------------------------------
+//
+// Every short press on this page already means something: the margins turn
+// the page and the middle shuts whatever menu is open.
+await press(0.5, 0.45, 150);
+check(await p.locator("#linkCard").isHidden(), "a tap on the music asks for nothing");
+
+// --- Holding one asks ------------------------------------------------------
+await press(0.5, 0.45);
+check(await p.locator("#linkCard").isVisible(), "holding it asks for a recording");
+check(await p.locator("#linkRemove").isHidden(), "with nothing to remove yet");
+
+await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ?t=107");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+check(await p.locator("#linkCard").isHidden(), "saving puts the card away");
+const one = await pins();
+check(one.length === 1, `and leaves a pin on the page (${one.length})`);
+check(one[0].left.startsWith("50") && one[0].top.startsWith("45"),
+  `where the finger was: ${JSON.stringify(one[0])}`);
+
+// --- Tapping it opens that recording, at that time ------------------------
+await p.locator(".cue").first().click();
+await p.waitForTimeout(200);
+const opened = await p.evaluate(() => window.__opened.slice());
+check(opened.length === 1 && opened[0] === "https://youtu.be/dQw4w9WgXcQ?t=107",
+  `tapping it opens exactly the link that was pinned: ${JSON.stringify(opened)}`);
+
+// --- It belongs to the page it was put on ---------------------------------
+await p.keyboard.press("ArrowRight");
+await p.waitForTimeout(500);
+check((await pins()).length === 0, "turning the page leaves it behind");
+await press(0.3, 0.6);
+await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ?t=215");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+check((await pins()).length === 1, "page two takes its own");
+await p.keyboard.press("ArrowLeft");
+await p.waitForTimeout(500);
+const back = await pins();
+check(back.length === 1 && back[0].top.startsWith("45"), "and page one's is still page one's");
+
+// --- Changing and removing one --------------------------------------------
+await press(0.5, 0.45);
+check(await p.locator("#linkCard").isVisible() &&
+  (await p.inputValue("#linkUrl")) === "https://youtu.be/dQw4w9WgXcQ?t=107",
+  "holding a pin brings back what is on it");
+check(await p.locator("#linkRemove").isVisible(), "and offers to take it off");
+await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ?t=131");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+check((await pins()).length === 1, "changing it does not add a second");
+
+await press(0.5, 0.45);
+await p.click("#linkRemove");
+await p.waitForTimeout(250);
+check((await pins()).length === 0, "removing it takes it off the page");
+
+// --- Only addresses a browser will follow ---------------------------------
+//
+// The one place in this app where something a person typed goes into an href.
+// A "javascript:" link there runs inside the app, with everything it can
+// reach: the scores, the handwriting, the Drive session.
+await press(0.4, 0.4);
+await p.fill("#linkUrl", "javascript:alert(document.cookie)");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+check(await p.locator("#linkCard").isVisible(), "a script address is refused");
+check((await pins()).length === 0, "and nothing is pinned");
+check(/not a web address/i.test(await p.textContent("#linkWhat")),
+  `and it says so: ${JSON.stringify(await p.textContent("#linkWhat"))}`);
+await p.click("#linkCancel");
+await p.waitForTimeout(150);
+
+// --- The margins still turn the page --------------------------------------
+//
+// The page-turn zones are full-height columns down both edges, so a press
+// there belongs to them and a pin cannot be put in the outer sixth of the
+// width. Worth knowing rather than discovering: a label hard against the
+// left margin has to be pinned a little inboard of itself.
+const was = await p.evaluate(() => window.__autopage.state.page);
+const nav = await p.evaluate(() => {
+  const b = document.getElementById("prevBtn").getBoundingClientRect();
+  return { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) };
+});
+await p.mouse.move(nav.x, nav.y);
+await p.mouse.down();
+await p.waitForTimeout(800);
+await p.mouse.up();
+await p.waitForTimeout(400);
+check(await p.locator("#linkCard").isHidden(),
+  "holding the turn zone does not ask for a recording");
+check((await p.evaluate(() => window.__autopage.state.page)) !== was ||
+  was === 1, "it turns the page, which is what that column is for");
+
+// --- They survive the app being shut --------------------------------------
+await press(0.6, 0.3);
+await p.fill("#linkUrl", "https://www.youtube.com/watch?v=abc123XYZ_1&t=93");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+await p.reload({ waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state?.pageCount === 4, { timeout: 20000 });
+await p.waitForTimeout(700);
+const kept = await pins();
+check(kept.length === 1 && kept[0].left.startsWith("60"),
+  `a restart brings the pins back where they were (${JSON.stringify(kept)})`);
+
+// --- The pen owns the page while it is up ---------------------------------
+//
+// Otherwise a stroke that pauses becomes a card asking for a YouTube link.
+await p.evaluate(() => window.__autopage.setInking(true));
+await p.waitForTimeout(250);
+check(!(await p.locator(".cue").first().isVisible()),
+  "the pins get out of the way while the pen is up");
+await press(0.35, 0.5);
+check(await p.locator("#linkCard").isHidden(), "and holding the pen still asks for nothing");
+await p.evaluate(() => window.__autopage.setInking(false));
+await p.waitForTimeout(250);
+check(await p.locator(".cue").first().isVisible(), "they come back when it is put down");
+
+// --- And they are not marks on the music ----------------------------------
+//
+// A pin is a pointer, not something written on the score, so a copy saved to
+// take away has no business carrying it.
+// Clear the dot the pen test above left behind, so this counts pins and not
+// that.
+await p.evaluate(() => window.__autopage.clearInkPage());
+await p.waitForTimeout(200);
+const marked = await p.evaluate(async () => {
+  const { report } = await window.__autopage.markedCopy();
+  return report;
+});
+check((await pins()).length === 1 && marked.strokes === 0,
+  `a saved copy carries no pins as ink (${(await pins()).length} on screen, ${marked.strokes} in the file)`);
+
+console.log("ERRORS:", errs.length ? errs : "none");
+await b.close();
+console.log(bad ? `${bad} FAILED` : "a recording can be pinned to a place on the score, and opens there");
+process.exit(bad ? 1 : 0);
