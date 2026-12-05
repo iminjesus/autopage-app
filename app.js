@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05h change-recording";
+const BUILD = "2026-12-05i plain-digits";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -906,13 +906,38 @@ function saveCues() {
  */
 function seconds(text) {
   const t = String(text).trim().toLowerCase();
+
   let m = /^(\d+)m\s*(\d+)s?$/.exec(t);
   if (m) return Number(m[1]) * 60 + Number(m[2]);
+
   m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(t);
-  if (m) return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
-  m = /^(\d+)s?$/.exec(t);
+  if (m) {
+    const [, h, mm, ss] = m;
+    return Number(ss) < 60 ? Number(h ?? 0) * 3600 + Number(mm) * 60 + Number(ss) : null;
+  }
+
+  // An "s" on the end is the one way to mean seconds outright: "107s".
+  m = /^(\d+)s$/.exec(t);
   if (m) return Number(m[1]);
+
+  // Bare digits are the clock with the colon left out, because that is what
+  // somebody reading 1:57 off a player types: 157. Treating them as seconds
+  // put 157 at two and a half minutes, which is nowhere anybody meant.
+  m = /^(\d{1,4})$/.exec(t);
+  if (m) {
+    const n = m[1];
+    if (n.length <= 2) return Number(n); // under a minute, written as itself
+    const ss = Number(n.slice(-2));
+    return ss < 60 ? Number(n.slice(0, -2)) * 60 + ss : null;
+  }
   return null;
+}
+
+/** The other way round, so a pin being edited shows the time it was given. */
+function clock(at) {
+  const m = Math.floor(at / 60);
+  const s = String(at % 60).padStart(2, "0");
+  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
 /** The score's recording, started at a given second. */
@@ -980,7 +1005,10 @@ function openLinkCard(at) {
   el.linkUrl.hidden = Boolean(recording);
   el.linkUrl.value = recording ?? "";
   if (el.linkSwap) el.linkSwap.hidden = !recording;
-  el.linkAt.value = existing ? String(startOf(existing.url) ?? "") : "";
+  // Written as a clock, not as a count of seconds: "107" in this box now
+  // means 1:07, so putting the raw number back would quietly move the pin.
+  const was = existing ? startOf(existing.url) : null;
+  el.linkAt.value = was === null ? "" : clock(was);
   el.linkRemove.hidden = !existing;
   el.linkWhat.textContent = existing
     ? "The recording pinned here"
@@ -1000,11 +1028,22 @@ function openLinkCard(at) {
   (recording ? el.linkAt : el.linkUrl).focus();
 }
 
-/** The second a stored link starts at, so editing a pin shows its time. */
+/**
+ * The second a stored link starts at, so editing a pin shows its time.
+ *
+ * Read as a URL means it, not as a person would: "t=107" in an address is a
+ * hundred and seven seconds, where 107 typed into the box is 1:07. Reading
+ * one with the other's rule moved every pin by forty seconds the moment it
+ * was opened to be looked at.
+ */
 function startOf(url) {
   try {
     const t = new URL(url).searchParams.get("t");
-    return t === null ? null : seconds(t);
+    if (t === null) return null;
+    if (/^\d+$/.test(t)) return Number(t);
+    const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(t);
+    if (!m || !(m[1] || m[2] || m[3])) return null;
+    return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
   } catch {
     return null;
   }
@@ -5780,7 +5819,7 @@ on("linkSave", "click", () => {
   const typedAt = el.linkAt.value.trim();
   const at = typedAt ? seconds(typedAt) : null;
   if (typedAt && at === null) {
-    el.linkWhat.textContent = "A time like 1:47, or leave it empty to start at the top.";
+    el.linkWhat.textContent = "A time like 1:47 — or 157, which is the same thing.";
     return;
   }
   const url = at === null ? base : atSecond(base, at);
@@ -6045,6 +6084,7 @@ window.__autopage = {
   get cues() { return cues; },
   get recording() { return recording; },
   secondsOf: seconds,
+  clockOf: clock,
   pinCue(x, y, url) {
     if (!playable(url)) return false;
     cues.push({ p: state.page, x, y, url });

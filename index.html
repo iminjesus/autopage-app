@@ -381,8 +381,10 @@
     <p class="link-what" id="linkWhat">Play a recording from here</p>
     <input type="url" id="linkUrl" inputmode="url" autocomplete="off"
            placeholder="Paste the link to the recording" />
-    <input type="text" id="linkAt" inputmode="numeric" autocomplete="off"
-           placeholder="Start at — the time off the player, like 1:47" />
+    <!-- No inputmode. "numeric" gets a keypad with no colon on it, which is
+         how the one thing this field is for became untypeable. -->
+    <input type="text" id="linkAt" autocomplete="off"
+           placeholder="Start at — 1:47, or just 157" />
     <button type="button" id="linkSwap" class="linkish link-find" hidden>Change the recording</button>
     <button type="button" id="linkFind" class="linkish link-find" hidden></button>
     <div class="link-row">

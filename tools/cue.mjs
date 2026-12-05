@@ -115,7 +115,7 @@ check(back.length === 1 && back[0].top.startsWith("45"), "and page one's is stil
 // --- Changing and removing one --------------------------------------------
 await press(0.5, 0.45);
 check(await p.locator("#linkCard").isVisible() &&
-  (await p.inputValue("#linkAt")) === "107",
+  (await p.inputValue("#linkAt")) === "1:47",
   `holding a pin brings back the moment it points at: ${await p.inputValue("#linkAt")}`);
 check(await p.locator("#linkRemove").isVisible(), "and offers to take it off");
 await p.fill("#linkAt", "2:11");
@@ -172,7 +172,7 @@ check((await p.evaluate(() => window.__autopage.recording)) === "https://youtu.b
 await press(0.45, 0.7);
 check(await p.locator("#linkUrl").isHidden(),
   "so the next pin never asks for an address again");
-await p.fill("#linkAt", "2:14");
+await p.fill("#linkAt", "214"); // no colon, which is how it gets typed
 await p.click("#linkSave");
 await p.waitForTimeout(250);
 await p.evaluate(() => { window.__opened.length = 0; });
@@ -181,14 +181,35 @@ await p.locator(".cue").nth(1).click();
 await p.waitForTimeout(200);
 const fromTime = await p.evaluate(() => window.__opened.slice());
 check(fromTime.length === 1 && fromTime[0].includes("dQw4w9WgXcQ") && /[?&]t=134\b/.test(fromTime[0]),
-  `and "2:14" opens the same video at 134 seconds: ${JSON.stringify(fromTime)}`);
+  `and "214" opens the same video at 2:14: ${JSON.stringify(fromTime)}`);
 
-// However it was written down.
-const parsed = await p.evaluate(() => ["1:47", "107", "2:03:10", "1m47s", "half past"]
-  .map((t) => [t, window.__autopage.secondsOf(t)]));
-check(JSON.stringify(parsed) ===
-  JSON.stringify([["1:47", 107], ["107", 107], ["2:03:10", 7390], ["1m47s", 107], ["half past", null]]),
-  `a time is read however it was written: ${JSON.stringify(parsed)}`);
+// However it was written down — and above all, the way somebody reading
+// 1:57 off a player types it, which is 157. Reading bare digits as seconds
+// put that at two and a half minutes, which is nowhere anybody meant.
+const want = [
+  ["1:47", 107], ["157", 117], ["230", 150], ["1230", 750],
+  ["47", 47], ["5", 5], ["107s", 107], ["1m47s", 107],
+  ["2:03:10", 7390], ["175", null], ["1:75", null], ["half past", null],
+];
+const parsed = await p.evaluate((ts) => ts.map((t) => [t, window.__autopage.secondsOf(t)]),
+  want.map(([t]) => t));
+check(JSON.stringify(parsed) === JSON.stringify(want),
+  `a time is read the way it is typed: ${JSON.stringify(parsed)}`);
+
+// And a pin being edited shows a clock, not a count of seconds — "107" in
+// that box now means 1:07, so putting the raw number back would move the pin.
+const shown = await p.evaluate(() => [0, 47, 107, 150, 7390].map((n) => window.__autopage.clockOf(n)));
+check(JSON.stringify(shown) === JSON.stringify(["0:00", "0:47", "1:47", "2:30", "2:03:10"]),
+  `and written back as a clock: ${JSON.stringify(shown)}`);
+
+// A URL's own "t=" is seconds, whatever the box makes of bare digits. Reading
+// one with the other's rule moved every pin by forty seconds the moment it
+// was opened to be looked at.
+await press(0.5, 0.45);
+check((await p.inputValue("#linkAt")) === "1:47",
+  `a pin stored at t=107 reads back as 1:47, not 1:07: ${await p.inputValue("#linkAt")}`);
+await p.click("#linkCancel");
+await p.waitForTimeout(150);
 
 await press(0.45, 0.7);
 await p.click("#linkRemove");
