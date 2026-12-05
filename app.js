@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05g link-once";
+const BUILD = "2026-12-05h change-recording";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -78,7 +78,7 @@ for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
   "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
-  "linkFind", "linkAt",
+  "linkFind", "linkAt", "linkSwap",
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
@@ -975,8 +975,11 @@ function openLinkCard(at) {
   // The address is asked for once per score and then never again. Asking for
   // it on every pin is what made this a trip through YouTube's share sheet
   // three times a song, which is work nobody does twice.
+  // Out of the way once it is known, but never out of reach: the wrong video
+  // pasted once was otherwise the wrong video for ever.
   el.linkUrl.hidden = Boolean(recording);
   el.linkUrl.value = recording ?? "";
+  if (el.linkSwap) el.linkSwap.hidden = !recording;
   el.linkAt.value = existing ? String(startOf(existing.url) ?? "") : "";
   el.linkRemove.hidden = !existing;
   el.linkWhat.textContent = existing
@@ -5749,6 +5752,14 @@ if (el.pageClip) {
 
 on("linkCancel", "click", closeLinkCard);
 
+on("linkSwap", "click", () => {
+  el.linkUrl.hidden = false;
+  el.linkSwap.hidden = true;
+  el.linkWhat.textContent = "Change the recording — every pin on this score moves to it";
+  el.linkUrl.focus();
+  el.linkUrl.select();
+});
+
 on("linkFind", "click", () => {
   if (recording) return window.open(recording, "_blank", "noopener");
   const q = encodeURIComponent(songName());
@@ -5756,11 +5767,15 @@ on("linkFind", "click", () => {
 });
 
 on("linkSave", "click", () => {
-  const base = recording ?? el.linkUrl.value.trim();
+  const base = el.linkUrl.hidden ? recording : el.linkUrl.value.trim();
   if (!playable(base)) {
     el.linkWhat.textContent = "That is not a web address the app can open.";
     return;
   }
+  // A different video for the same song: the pins keep their moments and
+  // follow it. They were put where they are by somebody listening, and the
+  // times are the part worth keeping even when they need nudging after.
+  const moved = recording && base !== recording;
 
   const typedAt = el.linkAt.value.trim();
   const at = typedAt ? seconds(typedAt) : null;
@@ -5770,8 +5785,14 @@ on("linkSave", "click", () => {
   }
   const url = at === null ? base : atSecond(base, at);
 
+  if (moved) {
+    for (const cue of cues) {
+      const was = startOf(cue.url);
+      cue.url = was === null ? base : atSecond(base, was);
+    }
+  }
   // Which video this score's pins are in, asked once.
-  if (!recording) {
+  if (!recording || moved) {
     recording = base;
     remember(REC_OF(state.scoreId), base);
   }

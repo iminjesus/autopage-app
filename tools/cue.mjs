@@ -194,6 +194,40 @@ await press(0.45, 0.7);
 await p.click("#linkRemove");
 await p.waitForTimeout(250);
 
+// --- The recording can be changed -----------------------------------------
+//
+// It could not be, which made pasting the wrong video a permanent mistake.
+// The field is out of the way once the score knows its recording, but it is
+// never out of reach — and the pins follow, keeping their moments, because
+// somebody put them there by listening and the times are the part worth
+// keeping even when they need nudging after.
+await press(0.5, 0.45);
+check(await p.locator("#linkUrl").isHidden() && await p.locator("#linkSwap").isVisible(),
+  "a pin offers to change the recording rather than hiding it for ever");
+await p.click("#linkSwap");
+check(await p.locator("#linkUrl").isVisible() &&
+  (await p.inputValue("#linkUrl")) === "https://youtu.be/dQw4w9WgXcQ",
+  "which brings the address back, as it stands");
+await p.fill("#linkUrl", "https://youtu.be/JGwWNGJdvx8");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+check((await p.evaluate(() => window.__autopage.recording)) === "https://youtu.be/JGwWNGJdvx8",
+  "saving moves the score to the new one");
+
+await p.evaluate(() => { window.__opened.length = 0; });
+await p.locator(".cue").first().click();
+await p.waitForTimeout(200);
+const moved = await p.evaluate(() => window.__opened.slice());
+check(moved.length === 1 && moved[0].includes("JGwWNGJdvx8") && /[?&]t=107\b/.test(moved[0]),
+  `and the pins come with it, still at their moments: ${JSON.stringify(moved)}`);
+
+// Back, so the rest of the file reads as it did.
+await press(0.5, 0.45);
+await p.click("#linkSwap");
+await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+
 // --- The margins still turn the page --------------------------------------
 //
 // The page-turn zones are full-height columns down both edges, so a press
