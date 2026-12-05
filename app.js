@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05w picker-lets-go";
+const BUILD = "2026-12-05x pdf-only-picker";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -5569,11 +5569,18 @@ on("installDismiss", "click", () => {
  * nothing reliable, and a flag that only an event can clear is the wedge
  * this whole file has been spent removing. It expires on its own.
  */
-on("fileInput", "click", () => {
+const aboutToPick = () => {
   pickingUntil = Date.now() + PICKING_MS;
   lostFocusToPicker = false;
   if (gestureWanted && (gestureTimer || starting)) letGoOfCamera("the file picker is open");
-});
+};
+
+// Both of them. There are two Open PDF buttons — the one on the start screen
+// and the one in the score menu — and only the first was wired, which is to
+// say the one in the menu, the one actually used to change scores mid-
+// rehearsal, kept the camera running right through the picker.
+on("fileInput", "click", aboutToPick);
+on("swapFileInput", "click", aboutToPick);
 
 /**
  * Chose one, or came back having chosen nothing. Either way the picker is
@@ -5598,7 +5605,7 @@ window.addEventListener("pointerdown", donePicking, true);
 // The one on the empty screen goes away with the empty screen, and on a tablet
 // there is no dragging a file onto anything. Reopening the last score
 // automatically would otherwise mean never being able to open a different one.
-on("swapFileInput", "change", (e) => loadFiles(e.target.files));
+on("swapFileInput", "change", (e) => { donePicking(); loadFiles(e.target.files); });
 
 on("score", "dragover", (e) => e.preventDefault());
 on("score", "drop", (e) => {

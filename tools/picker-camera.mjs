@@ -109,6 +109,32 @@ await p.waitForFunction(() => window.__autopage.running, null, { timeout: 40000 
   .then(() => check(true, "and choosing a score gives the camera back too"))
   .catch(() => check(false, "and choosing a score gives the camera back too"));
 
+// --- The other Open PDF ----------------------------------------------------
+//
+// There are two: the one on the start screen and the one in the score menu.
+// Only the first was wired, so the one actually used to change scores
+// mid-rehearsal kept the camera running right through the picker. A pair of
+// controls that do the same thing is a pair of places to forget.
+await p.waitForFunction(() => window.__autopage.running, null, { timeout: 40000 });
+answerChooserWith = null;
+await A(() => {
+  window.__asked = 0;
+  document.getElementById("swapFileInput").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+});
+await p.waitForTimeout(2500);
+check(!(await A(() => window.__autopage.running)),
+  "the score menu's Open PDF stands the camera down too");
+check((await A(() => window.__asked)) === 0,
+  `and asks for nothing while it is open: ${await A(() => window.__asked)} asks`);
+
+answerChooserWith = ["/workspace/autopage-app/fixtures/menuet-in-g.pdf"];
+await A(() => {
+  document.getElementById("swapFileInput").dispatchEvent(new MouseEvent("click", { bubbles: true }));
+});
+await p.waitForFunction(() => window.__autopage.running, null, { timeout: 40000 })
+  .then(() => check(true, "and gives it back when a score is chosen there"))
+  .catch(() => check(false, "and gives it back when a score is chosen there"));
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "the picker and the camera stay out of each other's way");

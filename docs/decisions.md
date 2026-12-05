@@ -1709,3 +1709,39 @@ cause of anything, and the two rounds spent reasoning toward it produced less
 than one stack trace did. When a test and the code disagree, the cheapest
 next move is to ask the program what happened, not to decide which of them is
 wrong.
+
+## "Camera" in the Open PDF chooser, and the button I did not wire
+
+A screenshot settled what the previous entry had guessed at. Tapping Open
+PDF brings up Android's "Choose an action" sheet offering **Camera**,
+**Camera (Camcorder)** and **Files** — and that sheet, not the app's own
+camera handling, was what the player meant by "there's no need to connect
+the camera when you open a PDF". I had read it as being about the app's
+camera and built a whole change on that reading. The change was worth making
+anyway, but it was not the question being asked.
+
+Two things came out of the screenshot.
+
+**The accept list.** It was `accept="application/pdf,.pdf"`. Android builds
+the chooser's intent from that list, and a bare extension token beside a MIME
+type can widen it to `*/*` — which is exactly what a Camera app advertises
+itself for. It is now `application/pdf` alone on both inputs, which is also
+simply more correct, since the extension was redundant.
+
+This one is unverified and has to be said so. Nothing in the suite can reach
+an Android chooser; headless Chromium does not have one. Some Samsung
+Internet versions show that action sheet for *any* file input whatever the
+accept says, in which case this changes nothing and the sheet is not
+something a page can control.
+
+**And the button I did not wire.** There are two Open PDF controls — the
+start screen and the score menu — and the previous commit wired the
+stand-down to `fileInput` only. The one in the screenshot is
+`swapFileInput`: the one actually used to change scores mid-rehearsal. On
+the path the player uses, the camera kept running right through the picker
+and kept being asked for every 1.5 seconds, which is the whole thing that
+commit claimed to fix.
+
+Two controls that do the same job are two places to forget, and I forgot the
+one that mattered. The test now drives both, which is the only reason the
+next pair will not go the same way.
