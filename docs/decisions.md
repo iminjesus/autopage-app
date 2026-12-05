@@ -2014,3 +2014,52 @@ Six rounds of reasoning about which await was hanging, and the answer came
 from one number that nothing had ever displayed. Before theorising about why
 a thing is not working, check whether it is running at all — and if there is
 no way to see that it is running, that is the bug to fix first.
+
+## The bare return
+
+```
+page 1/3   camera on
+gesture tilt   face never (20s)   free   frames 0
+seeing: gesture starting the camera… 0s     ← stale, written before it started
+```
+
+Three builds running, the same reading, and an empty log underneath it. The
+answer is one line in the frame loop:
+
+```js
+if (video.readyState < 2) return;
+```
+
+A bare `return`, in a loop that runs thirty times a second. When the preview
+holds a live track and produces no picture, every pass turns round there —
+before the frame counter, before the stall watchdog, before the blind
+restart. All three of those sit below that line. Hence `frames 0` with
+nothing logged while the panel said "camera on", and hence the player's
+description: close it and reopen and it works, do it again and it does not,
+over and over. Whether the element comes up with data is a coin flip on this
+phone, and when it lost, nothing here was ever going to notice.
+
+It also explains why six rounds of camera work changed nothing. The camera
+was fine every time. "camera on" only ever meant the model was built and a
+track was live; whether the `<video>` was playing anything was a different
+question, and nobody was asking it.
+
+Two faults, the same shape:
+
+- **`if (readyState < 2) return;`** — a guard with no clock, which is the
+  thing this file has spent a fortnight removing from every other path. Two
+  and a half seconds of a live track and no picture is now noticed, written
+  down, and handed to the revive path.
+- **`await play().catch(() => {})`** — `AbortError` from a superseded load
+  really is harmless, and every other rejection was being discarded with it.
+  A preview that never started playing is a gesture that never reads a
+  frame. Anything else now lands on the `camera on` line as `PLAY <name>`.
+
+And the panel carries `video rs0 t0.0 PAUSED`, which is the reading that
+would have ended this in round one.
+
+The general lesson, stated as plainly as it can be: **every `return` in a
+loop is a place a fault can live for ever.** The retry watchdog, the stall
+watchdog and the blind restart were all built carefully and all placed below
+the line that was actually firing. Before adding another recovery, check
+which of the existing ones the broken state can even reach.

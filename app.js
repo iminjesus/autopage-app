@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06c preview-keeps-decoding";
+const BUILD = "2026-12-06d no-silent-return";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2671,6 +2671,7 @@ async function openCamera(token) {
   // cost: an attempt that reuses a built model waits nothing for it, and an
   // attempt that arrives mid-build waits for the part that is left.
   const times = { model: 0, camera: 0 };
+  let playFailed = "";
   let stage = "model";
   let stageBegan = began;
   const enter = (name, budget) => {
@@ -2733,9 +2734,15 @@ async function openCamera(token) {
     if (token !== startToken) return discard();
 
     el.camPreview.srcObject = stream;
-    // A play() that a newer load supersedes rejects with AbortError, and that
-    // is not a failure — the newer load is the one that matters.
-    await el.camPreview.play().catch(() => {});
+    // A play() that a newer load supersedes rejects with AbortError, and
+    // that one really is not a failure. Every other rejection was being
+    // swallowed with it, and a preview that never started playing is a
+    // gesture that never reads a frame — `frames 0`, in the panel, with
+    // nothing anywhere saying why.
+    playFailed = await el.camPreview
+      .play()
+      .then(() => "")
+      .catch((err) => (err?.name === "AbortError" ? "" : err?.name || "play failed"));
   } catch (err) {
     // Which stage, and how long it sat there. Both go in the start log.
     gaveUpOnCamera = true; // whatever failed, nobody is waiting for that camera
@@ -2776,7 +2783,8 @@ async function openCamera(token) {
   // "stuck" look identical from outside and need opposite fixes.
   noteStart(
     `camera on (attempt ${attempt}, ${Date.now() - began}ms = ` +
-    `model ${times.model} + cam ${times.camera}, budget ${cameraBudget()}, perm ${knownPermission})`
+    `model ${times.model} + cam ${times.camera}, budget ${cameraBudget()}, ` +
+    `perm ${knownPermission}${playFailed ? `, PLAY ${playFailed}` : ""})`
   );
   // Whatever was being said about starting, it has started. Both of them:
   // "Restarting the camera…" is a progress message set by reviveCamera, and
@@ -3183,6 +3191,9 @@ let faceFrames = 0; // only so the cost of anything else can be measured
  * and a restart now costs a couple of hundred milliseconds and is invisible.
  * The cheap recovery is worth more than the certainty.
  */
+// How long a preview may sit there holding a live track and no picture.
+const NO_DATA_MS = 2500;
+let noDataSince = 0;
 let lastFaceAt = 0;   // a real face, or zero for never
 let cameraOnAt = 0;   // when this camera started, so "never" still has a clock
 const NO_FACE_RESTART_MS = 30000;
@@ -3305,7 +3316,29 @@ function onGestureFrame() {
     reviveCamera();
     return;
   }
-  if (video.readyState < 2) return;
+  /**
+   * An element with no data is not a reason to do nothing for ever.
+   *
+   * This was a bare `return`, and it is the line the loop was dying on: the
+   * camera open, the track live, the panel saying "camera on", and every
+   * single frame turning round here before anything was counted, revived or
+   * written down. `frames 0`, on the player's phone, three builds running,
+   * with an empty log underneath it — because the two watchdogs that would
+   * have noticed both sit below this line.
+   *
+   * A preview that has not produced data a couple of seconds after the
+   * camera opened is not going to on its own.
+   */
+  if (video.readyState < 2) {
+    if (!noDataSince) noDataSince = now;
+    else if (now - noDataSince > NO_DATA_MS) {
+      noDataSince = 0;
+      noteStart(`no data from the preview: readyState ${video.readyState}, paused ${video.paused}`);
+      reviveCamera();
+    }
+    return;
+  }
+  noDataSince = 0;
 
   // A live clock and a dead picture look the same to everything above this
   // line. The only thing that can tell them apart is whether a face is ever
@@ -4746,10 +4779,19 @@ function renderDiag() {
       ? `never (${Math.round((performance.now() - cameraOnAt) / 1000)}s)`
       : "never";
   const seeing = (el.gestureAsym?.textContent ?? "").trim().replace(/\s*\n\s*/g, " | ");
+  // The element itself. "camera on" only ever meant the model was built and
+  // a track was live; whether the <video> is actually playing anything is a
+  // different question and turned out to be the one that mattered.
+  const v = el.camPreview;
+  const vid = v
+    ? `video rs${v.readyState} t${v.currentTime.toFixed(1)}${v.paused ? " PAUSED" : ""}` +
+      `${v.srcObject ? "" : " NO STREAM"}`
+    : "video missing";
 
   el.diag.innerHTML = [
     `page ${state.page}/${state.pageCount || "?"}   camera ${landmarker ? "on" : "off"}` +
       `   screen ${wakeState()}   build ${BUILD}`,
+    vid,
     `gesture ${gestureMode}${gestureTimer ? "" : " NOT RUNNING"}   face ${faceAge}` +
       `   ${gestureLatched ? "LATCHED" : "free"}${inking ? "   PEN DOWN" : ""}` +
       `   frames ${faceFrames}`,
