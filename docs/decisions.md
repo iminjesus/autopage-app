@@ -1074,3 +1074,39 @@ before the attempt rather than after it.
 
 The test opens the app against a camera that refuses the first time, and
 checks that nobody has to do anything about it.
+
+## Offline is for the service, not for the practice room
+
+Stated by the person this is built for, after a week of design decisions that
+had quietly assumed otherwise: the network is normally there. Rehearsal
+happens at home or in a hall with wifi, and a feature that wants the network
+during rehearsal is fine. What must survive without it is the Sunday — the
+score on the stand, the page turning, the handwriting, the click.
+
+This splits the app in two, and the split is worth naming because several
+good ideas were refused for the wrong half of it:
+
+**Must work offline** — the shell, the stored scores and their pages, the
+marks, the key, the tempo, the gesture models. All of it is already cached
+and tested by `tools/offline.mjs`, and none of it should ever acquire a
+network dependency. A page that will not turn because the building's wifi is
+down is not a page turner.
+
+**May need the network** — anything used while preparing: opening a score
+from Drive, checking for an update, and the recordings pinned to a score,
+which are links out to YouTube and were never going to work in a basement.
+
+What this changes going forward: "it needs the network" stops being an
+objection to a rehearsal feature on its own. The embedded player that was
+refused for marking a recording — listen inside the app, tap once to pin the
+moment, instead of copying a timestamped link in from YouTube — is back on
+the table on those grounds. It is still refused on the others: videos whose
+owners disable embedding simply will not play, YouTube's terms do not allow
+hiding the player to use it as an audio source, and it would put a
+third-party script on a page that currently loads none. Those are the
+reasons to weigh if it is ever picked up, and the offline one is not among
+them.
+
+What it does not change: the 13MB of gesture models are still downloaded
+ahead of time and cached, because the camera is a Sunday feature. So is the
+sample score. So is every byte of the shell.
