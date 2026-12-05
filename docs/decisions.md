@@ -1160,3 +1160,85 @@ What stands against it, under all of that:
 The page turn's own gestures are unaffected and stay: a tilt or a wink is a
 movement nobody makes by accident while reading, which is the whole
 difference.
+
+## The same bug a third time: what "only closing it fixes it" was hiding
+
+> "After the update it didn't recognise the camera. Going to another app and
+> back didn't recognise it either. Closing it and opening it again works.
+> This happened last time too — it isn't getting better, it's unstable."
+
+Twice before, this symptom has been traced and declared fixed. It came back
+because both of those fixes were right about the cause they found and neither
+of them was the last one. Worse, the second fix *built* the third fault.
+
+Read the entry above this one. Its fix 2 made the attempt in flight shared, so
+three callers open one camera — correct, and necessary. Its fix 3 added a
+watchdog that retries every four seconds. Put together, they left this:
+
+```js
+if (!gestureWanted || gestureTimer || starting) return;
+if (retries >= RETRY_TIMES) return;
+```
+
+Every retry path in the file stands down while an attempt is in flight. That
+is the right rule and there were three of them: the watchdog, the touch retry,
+and the handler for coming back to the app. **Nothing gave the attempt a time
+limit.** A dynamic import, a 3.7MB model fetch and `getUserMedia` can each
+hang indefinitely — a camera another app is holding does not refuse, it simply
+never answers — and when one of them did, `starting` stayed set for ever and
+all three retry paths stood down for ever with it.
+
+That is the shape of the complaint, exactly. Not "it failed": it *hung*, and a
+hang is indistinguishable from a failure on screen while being the opposite in
+code, because the thing that is meant to recover from a failure is waiting
+politely for the hang. Only a reload clears `starting`. Only closing the app
+reloads.
+
+Three more things were wrong once that was looked at properly:
+
+- **The watchdog gave up for good.** Five attempts, four seconds apart. Twenty
+  seconds of bad luck — a camera another app had not let go of yet, a model
+  fetch on the church wifi — and nothing in the page would ever try again for
+  the rest of the service. It now keeps trying, slowly, about every half
+  minute, for as long as a score is open. The panel used to read
+  `trying again (5/5)` and sit there; there is no denominator any more,
+  because it no longer counts towards anything.
+- **Coming back from another app did nothing.** The handler resumed a camera
+  that was already running and never started one that was not — so the user's
+  own remedy, the obvious one, was the one path with no code behind it.
+- **A tap disarmed itself before bailing.** `armTouchRetry` removed its
+  listener, *then* returned because `starting` was set. So the one tap the
+  card asks for ("tap the screen if the gesture does not come up") was spent
+  doing nothing, and no later tap would do anything either.
+
+The fix is a time limit of sixty seconds — long enough never to cut short a
+genuine slow start on a bad connection — plus the thing that matters more:
+coming back to the app, or tapping the screen, writes off an attempt older
+than five seconds on the spot. A person switching away and back *is* the
+signal. It is the moment the camera another app was holding gets let go, and
+the moment somebody is standing in front of a music stand waiting.
+
+An abandoned attempt may still answer later, so each one carries a token.
+A camera that opens for an attempt nobody is waiting on is closed again rather
+than installed behind the back of the one that replaced it — otherwise the
+cure is two cameras running and a frame loop reading the wrong one.
+
+Two smaller things fell out of it. Turning the gesture off while an attempt
+was in flight left nothing to stop that attempt, so the camera would come on a
+minute after it was switched off; `stopGesture` writes it off now. And since
+the watchdog no longer gives up, a machine with no camera at all would be
+asked for one every half minute until the tab closed, so `NotFoundError` now
+ends it the way a refusal does — final, but still correctable with Allow.
+
+`tools/camera-hang.mjs` is the test, and it is in two halves because the two
+faults are different. A camera that *refuses* repeatedly, past the first five
+attempts, and then comes free: it has to start on its own, with no tap and no
+reload. And a camera that *never answers*: the app has to stop waiting for it
+when somebody comes back to the app. Both halves fail on the previous code,
+which is the only reason to believe them.
+
+The lesson worth keeping is not about cameras. Each of these three rounds
+found a real cause, fixed it, and wrote a test that passed. What none of them
+asked is the question that would have ended it two rounds earlier: *given that
+only a reload fixes this, which piece of state does a reload clear?* The
+symptom named the shape of the answer every time.

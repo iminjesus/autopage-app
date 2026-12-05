@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05n no-head-click";
+const BUILD = "2026-12-05o camera-unstick";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -1577,9 +1577,14 @@ function showGestureState() {
 /** Whether the gesture is running at all, for the diagnostics line. */
 function gestureLine() {
   if (gestureTimer) return "";
-  if (starting) return "\ngesture  starting the camera…";
+  // How long it has been starting, not just that it is. "Starting the
+  // camera…" looks the same at one second and at forty, and the difference
+  // between those two is the whole question of whether anything is wrong.
+  if (starting) return `\ngesture  starting the camera… ${Math.round((Date.now() - startedAt) / 1000)}s`;
   if (!gestureWanted) return "\ngesture  not running — tap Allow, or the sides to turn pages";
-  return `\ngesture  not running — trying again (${retries}/${RETRY_TIMES})`;
+  // No denominator any more: it keeps trying, so there is nothing to count
+  // towards. It used to read "(5/5)" and sit there for ever.
+  return `\ngesture  not running — trying again (attempt ${retries})`;
 }
 
 function handLine() {
@@ -2134,6 +2139,9 @@ let retries = 0;
 let retryTimer = null;
 const RETRY_EVERY_MS = 4000;
 const RETRY_TIMES = 5;
+// Past the quick attempts, one in every this many ticks — about every half
+// minute, which is cheap enough to leave running for a whole service.
+const SLOW_RETRY_EVERY = 8;
 let gestureHold = 0;
 // The longest a direction has been held since this was last cleared. Kept so
 // that "how long does this movement actually read as a gesture?" is a number
@@ -2350,18 +2358,70 @@ const asymThreshold = () => calibration?.threshold ?? DEFAULT_ASYM_THRESHOLD;
  * So nothing becomes the app's state until all of it has worked, a failure
  * puts back what it took, and a second caller waits on the first.
  */
+/**
+ * And an attempt that never answers is an attempt that has to be abandoned.
+ *
+ * Every retry path in this file checks `starting` and stands down while one
+ * is in flight, which is right — two cameras opening at once was its own
+ * bug. But nothing here has a time limit: a dynamic import, a model fetch
+ * and getUserMedia can each hang indefinitely, and when one does, `starting`
+ * stays set for ever and every retry stands down for ever with it. Leaving
+ * the app and coming back does not clear it. Closing the app does, which is
+ * exactly the shape of "it does nothing until I close it and open it again".
+ *
+ * So an attempt is given a minute and then written off. The one it was
+ * waiting on may still finish afterwards, which is why it carries a token:
+ * a camera that opens for an abandoned attempt is closed again rather than
+ * installed behind the back of the one that replaced it.
+ */
+const START_LIMIT_MS = 60000;
+// Coming back from another app is a stronger signal than any timer: it is the
+// moment the camera another app was holding gets let go, and the moment
+// somebody is standing there waiting for it. An attempt that has been waiting
+// longer than this is written off there and then rather than at the limit.
+const STALE_START_MS = 5000;
+let startToken = 0;
+let startedAt = 0;
+
+// Write off the attempt in flight. Whatever it is waiting on may still answer
+// later; the token is what makes sure the answer is thrown away instead of
+// installed behind the back of whatever started after it.
+function abandonStart(why) {
+  if (!starting) return false;
+  startToken++;
+  starting = null;
+  noteStart(`gave up on a start that ${why}`);
+  return true;
+}
+
 function startGesture() {
   if (gestureTimer) return Promise.resolve(); // running is the only "started"
   if (starting) return starting; // one attempt at a time, shared by all callers
-  starting = openCamera().finally(() => {
-    starting = null;
+
+  const token = ++startToken;
+  startedAt = Date.now();
+  const gaveUp = new Promise((_, reject) => {
+    setTimeout(() => {
+      if (token !== startToken) return; // somebody already moved on
+      reject(new Error(`the camera did not answer in ${START_LIMIT_MS / 1000}s`));
+    }, START_LIMIT_MS);
+  });
+
+  starting = Promise.race([openCamera(token), gaveUp]).finally(() => {
+    if (token === startToken) starting = null;
   });
   return starting;
 }
 
-async function openCamera() {
+async function openCamera(token) {
   let marker = null;
   let stream = null;
+  // Everything this attempt built, put back. Used by the failure path and by
+  // both of the "this attempt was written off while it was waiting" checks.
+  const discard = () => {
+    marker?.close();
+    stream?.getTracks().forEach((t) => t.stop());
+  };
   try {
     // Imported here rather than at the top: the model and its runtime are
     // 13MB, and someone who never turns this on should never pay for them.
@@ -2383,6 +2443,14 @@ async function openCamera() {
       video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
     });
 
+    // Checked here, before the preview element is touched. That element is
+    // shared state like any other — the frame loop reads from it — so an
+    // attempt that was written off while it waited must not point it at a
+    // stream it is about to stop. Doing that leaves the gesture reading a
+    // dead element, which is the bug being fixed wearing a different face.
+    // The test caught exactly that.
+    if (token !== startToken) return discard();
+
     el.camPreview.srcObject = stream;
     // A play() that a newer load supersedes rejects with AbortError, and that
     // is not a failure — the newer load is the one that matters.
@@ -2390,9 +2458,17 @@ async function openCamera() {
   } catch (err) {
     // Put back everything that did work, so the next attempt starts clean
     // rather than finding half of one already in place.
-    marker?.close();
-    stream?.getTracks().forEach((t) => t.stop());
+    discard();
     throw err;
+  }
+
+  // play() is an await too, so the attempt can be written off during it.
+  // Here the element has already been pointed at this stream, so put back
+  // whatever is actually running — which may be nothing at all.
+  if (token !== startToken) {
+    discard();
+    el.camPreview.srcObject = camStream;
+    return;
   }
 
   landmarker = marker;
@@ -2413,6 +2489,10 @@ async function openCamera() {
 
 function stopGesture() {
   gestureWanted = false;
+  // An attempt in flight does not know the gesture has been turned off, and
+  // nothing downstream of it checks: it would open the camera and start the
+  // frame loop a minute after you switched it off. Write it off here.
+  abandonStart("was still waiting when the gesture was turned off");
   clearInterval(retryTimer);
   retryTimer = null;
   stopHands();
@@ -3451,6 +3531,27 @@ document.addEventListener("visibilitychange", () => {
   // Coming back is when the camera is most likely to have been paused behind
   // our back, and it is also the moment somebody is about to need it.
   if (gestureTimer && el.camPreview.paused) el.camPreview.play().catch(() => {});
+
+  // Leaving the app and coming back is what somebody does when the gesture
+  // has not come up — "I went to another app and came back and it still
+  // didn't work" — and until now that did nothing at all for a camera that
+  // was not running. Two things have to happen, in this order.
+  //
+  // First: an attempt still in flight from before we left is waiting on
+  // something that is not going to answer, and while it is in flight nothing
+  // below will try. Write it off. The camera it was asking for may well have
+  // been let go by whatever was holding it, which is the whole reason coming
+  // back is a better signal than any timer.
+  if (gestureWanted && !gestureTimer && starting && Date.now() - startedAt > STALE_START_MS) {
+    abandonStart("was still waiting when the app came back");
+  }
+  // Then: start again from scratch, with the retry count reset, because this
+  // is a fresh chance rather than a continuation of the failed run.
+  if (gestureWanted && !gestureTimer && !starting) {
+    retries = 0;
+    noteStart("camera retry on coming back");
+    beginWatching();
+  }
 });
 
 const wakeState = () =>
@@ -5121,8 +5222,12 @@ function watchGesture() {
   clearInterval(retryTimer);
   retryTimer = setInterval(() => {
     if (!gestureWanted || gestureTimer || starting) return;
-    if (retries >= RETRY_TIMES) return;
+    // After the quick ones it slows down rather than stopping. Giving up for
+    // good meant that twenty seconds of bad luck — a camera another app had
+    // not let go of, a model fetch on a dead network — cost the gesture the
+    // whole service, with nothing left that would ever try again.
     retries++;
+    if (retries > RETRY_TIMES && retries % SLOW_RETRY_EVERY !== 0) return;
     console.warn(`gesture not running; attempt ${retries}`);
     beginWatching();
     showGestureState();
@@ -5164,9 +5269,24 @@ function armTouchRetry() {
   if (touchRetryArmed) return;
   touchRetryArmed = true;
   const go = () => {
-    window.removeEventListener("pointerdown", go, true);
-    touchRetryArmed = false;
-    if (!gestureWanted || gestureTimer || starting) return;
+    const done = () => {
+      window.removeEventListener("pointerdown", go, true);
+      touchRetryArmed = false;
+    };
+    if (!gestureWanted || gestureTimer) return done();
+
+    // A tap is somebody telling us they are waiting, which is what the card
+    // asks them to do. If what they are waiting on is an attempt that has
+    // not answered, that attempt is the thing in the way.
+    if (starting && Date.now() - startedAt > STALE_START_MS) {
+      abandonStart("was still waiting when the screen was tapped");
+    }
+    // A fresh attempt gets its chance — but the arm is kept, so the next tap
+    // is not wasted. It used to disarm first and bail second, so one tap
+    // during a start burned the only retry a tap would ever get.
+    if (starting) return;
+
+    done();
     beginWatching();
   };
   window.addEventListener("pointerdown", go, true);
@@ -5209,16 +5329,23 @@ async function beginWatching() {
     // and the camera still would not open, nobody refused anything.
     const named = err?.name === "NotAllowedError" || err?.name === "SecurityError";
     const denied = named && (await cameraDenied());
+    // There being no camera on this machine at all is as final as being told
+    // no, and now that the watchdog does not give up, it needs saying:
+    // otherwise a laptop with no webcam would be asked for one every half
+    // minute until the tab was closed. Still correctable — plug one in and
+    // tap Allow.
+    const none = err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError";
+    const over = denied || none;
     const permission = await cameraPermission();
     noteStart(`camera FAILED ${err?.name ?? "?"} permission=${permission} attempt=${attempt}`);
-    if (denied) gestureWanted = false;
+    if (over) gestureWanted = false;
     el.allowBtn.hidden = false;
     setCardMessage(
-      denied
+      over
         ? `No camera — ${err.message}.\nTap the sides of the score to turn pages.`
         : "Starting the camera… tap the screen if the gesture does not come up."
     );
-    if (!denied) armTouchRetry();
+    if (!over) armTouchRetry();
   }
   showGestureState();
   render();
@@ -5826,6 +5953,10 @@ window.__autopage = {
   get touchRetryArmed() { return touchRetryArmed; },
   beginWatching,
   startGesture,
+  // A start that is still in flight is the one state a test cannot see from
+  // the outside, and it is exactly the one that used to wedge the app.
+  get startPending() { return starting !== null; },
+  get startAge() { return starting ? Date.now() - startedAt : 0; },
   get retries() { return retries; },
   get handReport() { return handReport; },
   get mode() { return gestureMode; },
