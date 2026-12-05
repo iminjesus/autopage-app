@@ -2063,3 +2063,35 @@ loop is a place a fault can live for ever.** The retry watchdog, the stall
 watchdog and the blind restart were all built carefully and all placed below
 the line that was actually firing. Before adding another recovery, check
 which of the existing ones the broken state can even reach.
+
+## Home screen fine, another app not
+
+A sharper report than any so far, and it named the distinction itself:
+
+> "This time going to the home screen and back is fine, but going to another
+> app and back doesn't work."
+
+Going to the home screen, nothing takes the camera, and the preview that
+comes back starts normally. Going to another app, something may have had the
+camera, and what comes back is an element that **never starts at all** — as
+against one that was running and got paused.
+
+Those two want opposite treatment and were getting the same one.
+`reviveCamera` calls `play()` and gives it three goes, two and a half seconds
+apart, before anything asks for a new camera. For a preview that was working
+a moment ago that is exactly right and costs nothing. For one that has never
+shown a single frame it is ten seconds of coaxing something that was never
+going to answer, followed at last by the new camera it needed from the start.
+
+So the two are told apart by whether this camera has ever put a picture on
+the screen. If it has not, `play()` is skipped and a new camera is taken
+immediately: 2618ms, against the ten-second path.
+
+Worth recording that the test nearly fooled me the same way the picker test
+did. Its first run reported a triumphant 282ms — because it healed the fake
+dead element the instant the app noticed, so the recovery never ran and the
+log line it was supposed to find was correctly absent. A test that heals the
+fault before the code reacts measures nothing. It now stays dead until the
+app has given up on it, which is also closer to the real case: the shadow is
+on the element, so it survives the app taking a new stream, exactly as a
+preview that will not start does.

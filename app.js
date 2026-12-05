@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06d no-silent-return";
+const BUILD = "2026-12-06e replace-dont-coax";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2770,6 +2770,7 @@ async function openCamera(token) {
   landmarker = marker;
   camStream = stream;
   lastSeenTime = -1;
+  sawData = false; // this camera has shown nothing yet
   lastAdvanceAt = performance.now();
   // Not lastFaceAt: seeding that would make the panel report a face that was
   // never seen, which is the one reading this whole line of work turns on.
@@ -3194,6 +3195,20 @@ let faceFrames = 0; // only so the cost of anything else can be measured
 // How long a preview may sit there holding a live track and no picture.
 const NO_DATA_MS = 2500;
 let noDataSince = 0;
+/**
+ * Whether this camera has ever put a picture on the screen.
+ *
+ * "Going to the home screen and back is fine; going to another app and back
+ * is not." The difference is that another app may have taken the camera, and
+ * what comes back is an element that never starts at all — as against one
+ * that was running and got paused.
+ *
+ * Those two want opposite treatment and were getting the same. `play()` is
+ * the right cheap fix for a preview that was working a moment ago; for one
+ * that has never produced a frame it is three wasted goes, at two and a half
+ * seconds each, before anything asks for a new camera.
+ */
+let sawData = false;
 let lastFaceAt = 0;   // a real face, or zero for never
 let cameraOnAt = 0;   // when this camera started, so "never" still has a clock
 const NO_FACE_RESTART_MS = 30000;
@@ -3235,8 +3250,11 @@ async function reviveCamera() {
   try {
     const track = camStream?.getVideoTracks?.()[0];
     const ended = !camStream || !track || track.readyState === "ended";
+    // An element that has never shown anything is not going to be talked
+    // round by play(). Only one that was working and stopped is.
+    const neverStarted = !sawData;
 
-    if (ended || reviveTries >= REVIVE_TRIES) {
+    if (ended || neverStarted || reviveTries >= REVIVE_TRIES) {
       /**
        * This used to ask for the camera itself, and that was the bug.
        *
@@ -3261,7 +3279,13 @@ async function reviveCamera() {
        * retry behind it.
        */
       reviveTries = 0;
-      restartCamera(ended ? "the stream ended" : "the picture would not restart");
+      restartCamera(
+        ended
+          ? "the stream ended"
+          : neverStarted
+            ? "the preview never produced a picture"
+            : "the picture would not restart"
+      );
       return;
     }
 
@@ -3309,6 +3333,7 @@ function onGestureFrame() {
     lastSeenTime = video.currentTime;
     lastAdvanceAt = now;
     reviveTries = 0; // the picture is moving; whatever that was, it is over
+    if (video.readyState >= 2 && video.currentTime > 0) sawData = true;
   }
   if (!lastAdvanceAt) lastAdvanceAt = now;
 
