@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05d measured-nod";
+const BUILD = "2026-12-05e off-until-measured";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -84,7 +84,8 @@ for (const id of [
   "dock", "scoreTab", "writeTab", "tempoTab", "sheetScore", "sheetWrite",
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
-  "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop", "headCalBtn",
+  "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
+  "tempoNote", "headCalBtn",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -896,6 +897,17 @@ function showTempo() {
   // Lit while it is ticking, because the menu it lives in is shut most of the
   // time and a click with no visible source is a mystery.
   if (el.tempoTab) el.tempoTab.setAttribute("aria-pressed", String(metronome.ticking()));
+  // Never promise a gesture that is not switched on. Until the nod has been
+  // measured it does nothing, and saying so is the only way anybody finds the
+  // button that turns it on.
+  if (el.tempoNote) {
+    el.tempoNote.textContent = headCal
+      ? "Kept with this score. Nod twice to start, shake twice to stop."
+      : "Kept with this score.";
+  }
+  if (el.headCalBtn) {
+    el.headCalBtn.textContent = headCal ? "Measure the nod again" : "Nod to start: measure it";
+  }
   showTransport();
 }
 
@@ -2829,9 +2841,22 @@ const SHAKE_T = 0.10;
 const BACK_TO_MIDDLE = 0.4; // of the threshold, before another one can count
 const BASE_TAU = 0.04; // how fast "where the head rests" follows the head
 
-// Measured per person by the click's own calibration, when it has been run.
+/**
+ * Measured per person, and off until it has been.
+ *
+ * The two constants above are guesses — there is no face in the container
+ * they were written in — and the gap that decides whether this works is
+ * between a deliberate nod and the way a particular person's head moves while
+ * they play, at their stand, on their seat. A guess at that is a click
+ * starting by itself during a service.
+ *
+ * So the gesture does nothing until "Measure the nod" has measured it, and
+ * that measurement refuses to save a nod it cannot tell from playing. The
+ * constants survive only as the starting point the measurement is read
+ * against.
+ */
 const HEAD_CAL_KEY = "autopage.headCal";
-let headCal = null; // the limits in use: {nod, shake} or null for the defaults
+let headCal = null; // {nod, shake} once measured; null means the gesture is off
 const nodLimit = () => headCal?.nod ?? NOD_T;
 const shakeLimit = () => headCal?.shake ?? SHAKE_T;
 
@@ -2881,6 +2906,11 @@ function readHead(now) {
   if (Math.abs(dy) < shakeLimit() * BACK_TO_MIDDLE) yawBase += (headYaw - yawBase) * BASE_TAU;
 
   if (headTraining) return sampleHeadCalibration(dp, dy, now);
+  // Not until it has been measured on this head.
+  if (!headCal) {
+    headSaid = "nod  off — not measured yet";
+    return;
+  }
 
   const nods = crossings(nodTrack, dp, nodLimit(), now);
   const shakes = crossings(shakeTrack, dy, shakeLimit(), now);
@@ -3012,6 +3042,7 @@ function finishHeadCalibration() {
     shake: Math.min(0.35, Math.max(restShake * 1.8, didShake * 0.45)),
   };
   remember(HEAD_CAL_KEY, JSON.stringify(headCal));
+  showTempo();
   setCardMessage(
     `Saved. Nod over ${headCal.nod.toFixed(2)}, shake over ${headCal.shake.toFixed(2)} — ` +
       `playing reaches ${restNod.toFixed(2)} and ${restShake.toFixed(2)}.`
@@ -5738,6 +5769,7 @@ window.__autopage = {
   get beats() { return metronome.bar(); },
   get ticking() { return metronome.ticking(); },
   get tempoWanted() { return tempoWanted; },
+  get headCal() { return headCal; },
   setTempo,
   setBar,
   storedBpm: (id) => remembered(BPM_OF(id)),

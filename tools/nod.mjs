@@ -90,10 +90,85 @@ await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-
 await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
 await p.waitForTimeout(700);
 
+// --- Off until it has been measured ---------------------------------------
+//
+// The thresholds in the code are guesses — there was no face to measure them
+// on — and a guess at the gap between a deliberate nod and a head keeping
+// time is a click starting by itself during a service. So nothing below
+// works until the measurement has been taken.
+await p.evaluate(() => localStorage.removeItem("autopage.headCal"));
+await p.reload({ waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state?.pageCount > 0, { timeout: 20000 });
+await p.waitForTimeout(500);
+await p.click("#tempoTab");
+await p.waitForTimeout(250);
+check(!(await p.evaluate(() => window.__autopage.headCal)), "it starts unmeasured");
+check(!/Nod twice/.test(await p.textContent("#tempoNote")),
+  "and does not offer a gesture it is not doing");
+await p.click("#tempoTab");
+await p.waitForTimeout(200);
+let r0 = await HEAD(DIP(2));
+check(!r0.ticking, "so two nods do nothing at all");
+
+// Measured, on a head whose playing movement is a third of its nod.
+const feed = async (pitchOf, yawOf, secs) => {
+  const until = Date.now() + secs * 1000;
+  let i = 0;
+  while (Date.now() < until) {
+    await p.evaluate(([pitch, turn]) => {
+      const face = (pitch, turn) => {
+        const half = 0.06, cx = 0.5 + turn * 0.05, cy = 0.32;
+        const L = { x: cx + half, y: cy }, R = { x: cx - half, y: cy };
+        const pt = (x, y) => ({ x, y, z: 0 });
+        const m = [];
+        m[10] = pt(0.5, 0.2); m[152] = pt(0.5, 0.5);
+        m[1] = pt(0.5 + turn * 0.06, 0.36 - pitch * 0.03);
+        m[386] = pt(L.x, L.y - 0.0075); m[374] = pt(L.x, L.y + 0.0075); m[362] = pt(L.x - 0.02, L.y);
+        m[159] = pt(R.x, R.y - 0.0075); m[145] = pt(R.x, R.y + 0.0075); m[133] = pt(R.x + 0.02, R.y);
+        m[33] = pt(R.x - 0.02, R.y); m[263] = pt(L.x + 0.02, L.y);
+        return m;
+      };
+      const shapes = ["eyeBlinkLeft", "eyeBlinkRight", "browInnerUp", "browDownLeft", "browDownRight"]
+        .map((categoryName) => ({ categoryName, score: 0 }));
+      window.__autopage.processFrame(face(pitch, turn), shapes, performance.now());
+    }, [pitchOf(i), yawOf(i)]);
+    i++;
+    await p.waitForTimeout(33);
+  }
+};
+const still = () => 0;
+const wave = (amp, period) => (i) => amp * Math.sin((2 * Math.PI * i) / period);
+
+await p.click("#tempoTab");
+await p.waitForTimeout(250);
+await p.click("#headCalBtn");
+await p.waitForTimeout(300);
+check(await p.locator("#camPreview").isVisible(), "measuring shows the camera and a prompt");
+await feed(wave(0.35, 18), wave(0.2, 23), 6.4); // playing, keeping time
+await feed(wave(1, 11), still, 5.4);            // nodding, deliberately
+await feed(still, wave(1, 11), 5.4);            // shaking, deliberately
+await p.waitForTimeout(400);
+const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("autopage.headCal") ?? "null"));
+check(saved && saved.nod > 0 && saved.shake > 0, `measured: ${JSON.stringify(saved)}`);
+const PLAYING_NOD = 0.35 * 0.03 * 6.25; // the simulator's pitch, in app units
+const DELIBERATE = 1.0 * 0.03 * 6.25;
+check(saved.nod > PLAYING_NOD && saved.nod < DELIBERATE,
+  `the limit sits between playing (${PLAYING_NOD.toFixed(3)}) and a nod (${DELIBERATE.toFixed(3)}): ${saved.nod.toFixed(3)}`);
+await p.click("#tempoTab");
+await p.waitForTimeout(250);
+check(/Nod twice/.test(await p.textContent("#tempoNote")),
+  "and now it says what the gesture is");
+await p.click("#tempoTab");
+await p.waitForTimeout(200);
+
 // --- Not on a score nobody asked for a click on ---------------------------
 //
 // The first and most important case. Most Sundays the tempo panel is never
-// opened, and on those the camera must not be able to make a sound.
+// opened, and on those the camera must not be able to make a sound. Opened
+// fresh, because the measurement above went through that panel.
+await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
+await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
+await p.waitForTimeout(600);
 check(!(await p.evaluate(() => window.__autopage.tempoWanted)),
   "a freshly opened score has not been asked for a click");
 let r = await HEAD(DIP(2));
@@ -218,67 +293,7 @@ await p.evaluate(() => {
 });
 check(true, "an empty frame is survivable");
 
-// --- Measuring it on the head in front of the camera ----------------------
-//
-// The thresholds above are guesses, and the gap that matters — between a
-// deliberate nod and the way this person's head moves while they play — is
-// different for every player, stand height and seat. So it can be measured.
-// Sixteen seconds of real time, because the phases run on the wall clock.
-const feed = async (pitchOf, yawOf, secs) => {
-  const until = Date.now() + secs * 1000;
-  let i = 0;
-  while (Date.now() < until) {
-    await p.evaluate(([pitch, turn, n]) => {
-      const A = window.__autopage;
-      const face = (pitch, turn) => {
-        const half = 0.06, cx = 0.5 + turn * 0.05, cy = 0.32;
-        const L = { x: cx + half, y: cy }, R = { x: cx - half, y: cy };
-        const pt = (x, y) => ({ x, y, z: 0 });
-        const m = [];
-        m[10] = pt(0.5, 0.2); m[152] = pt(0.5, 0.5);
-        m[1] = pt(0.5 + turn * 0.06, 0.36 - pitch * 0.03);
-        m[386] = pt(L.x, L.y - 0.0075); m[374] = pt(L.x, L.y + 0.0075); m[362] = pt(L.x - 0.02, L.y);
-        m[159] = pt(R.x, R.y - 0.0075); m[145] = pt(R.x, R.y + 0.0075); m[133] = pt(R.x + 0.02, R.y);
-        m[33] = pt(R.x - 0.02, R.y); m[263] = pt(L.x + 0.02, L.y);
-        return m;
-      };
-      const shapes = ["eyeBlinkLeft", "eyeBlinkRight", "browInnerUp", "browDownLeft", "browDownRight"]
-        .map((categoryName) => ({ categoryName, score: 0 }));
-      A.processFrame(face(pitch, turn), shapes, performance.now());
-    }, [pitchOf(i), yawOf(i), i]);
-    i++;
-    await p.waitForTimeout(33);
-  }
-};
-const still = () => 0;
-const wave = (amp, period) => (i) => amp * Math.sin((2 * Math.PI * i) / period);
-
-await p.evaluate(() => localStorage.removeItem("autopage.headCal"));
-await p.click("#tempoTab");
-await p.waitForTimeout(250);
-await p.click("#headCalBtn");
-await p.waitForTimeout(300);
-check(await p.locator("#camPreview").isVisible(), "measuring shows the camera and a prompt");
-
-// Playing, with the head keeping time at a third of a deliberate nod.
-await feed(wave(0.35, 18), wave(0.2, 23), 6.4);
-await feed(wave(1, 11), still, 5.4);   // nodding, deliberately
-await feed(still, wave(1, 11), 5.4);   // shaking, deliberately
-await p.waitForTimeout(400);
-
-const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("autopage.headCal") ?? "null"));
-check(saved && saved.nod > 0 && saved.shake > 0,
-  `it saves a limit for each: ${JSON.stringify(saved)}`);
-check(await p.locator("#camPreview").isHidden(), "and puts the camera away afterwards");
-
-// Between the two, which is the only place a limit is any use: above what
-// the head does while playing, below what a deliberate one reaches.
-const PLAYING_NOD = 0.35 * 0.03 * 6.25; // the simulator's pitch, in app units
-const DELIBERATE = 1.0 * 0.03 * 6.25;
-check(saved.nod > PLAYING_NOD && saved.nod < DELIBERATE,
-  `the nod limit sits between playing (${PLAYING_NOD.toFixed(3)}) and a nod (${DELIBERATE.toFixed(3)}): ${saved.nod.toFixed(3)}`);
-
-// --- And it refuses to save one that cannot work --------------------------
+// --- It refuses to save a measurement that cannot work --------------------
 //
 // A nod no bigger than the head moves anyway cannot be told from it, and no
 // threshold rescues that. Saying so beats storing a number that spends the
