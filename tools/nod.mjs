@@ -39,16 +39,18 @@ const HEAD = (moves, { fps = 30, tail = 1.1 } = {}) => p.evaluate(([moves, fps, 
   const A = window.__autopage;
   const base = (window.__simClock ?? 0) + 2000;
   const face = (pitch, turn) => {
-    const half = 0.06, cx = 0.5 + turn * 0.05, cy = 0.32;
+    // Nodding swings the head about the neck, which is below and behind the
+    // face, so the whole face travels down the frame and back — that is what
+    // the app measures, and a simulator that only moved the nose was
+    // modelling the proxy that did not work on a real head.
+    const half = 0.06, cx = 0.5 + turn * 0.05, cy = 0.32 - pitch * 0.05;
     const L = { x: cx + half, y: cy };
     const R = { x: cx - half, y: cy };
     const pt = (x, y) => ({ x, y, z: 0 });
     const m = [];
-    m[10] = pt(0.5, 0.2);
-    m[152] = pt(0.5, 0.5);
-    // The nose: turning moves it sideways, pitching moves it towards the
-    // line between the eyes, which is what the app measures.
-    m[1] = pt(0.5 + turn * 0.06, 0.36 - pitch * 0.03);
+    m[10] = pt(0.5, cy - 0.12);
+    m[152] = pt(0.5, cy + 0.18);
+    m[1] = pt(0.5 + turn * 0.06, cy + 0.04);
     m[386] = pt(L.x, L.y - 0.0075);
     m[374] = pt(L.x, L.y + 0.0075);
     m[362] = pt(L.x - 0.02, L.y);
@@ -117,12 +119,13 @@ const feed = async (pitchOf, yawOf, secs) => {
   while (Date.now() < until) {
     await p.evaluate(([pitch, turn]) => {
       const face = (pitch, turn) => {
-        const half = 0.06, cx = 0.5 + turn * 0.05, cy = 0.32;
+        // The same head as above: a nod travels, it does not just foreshorten.
+        const half = 0.06, cx = 0.5 + turn * 0.05, cy = 0.32 - pitch * 0.05;
         const L = { x: cx + half, y: cy }, R = { x: cx - half, y: cy };
         const pt = (x, y) => ({ x, y, z: 0 });
         const m = [];
-        m[10] = pt(0.5, 0.2); m[152] = pt(0.5, 0.5);
-        m[1] = pt(0.5 + turn * 0.06, 0.36 - pitch * 0.03);
+        m[10] = pt(0.5, cy - 0.12); m[152] = pt(0.5, cy + 0.18);
+        m[1] = pt(0.5 + turn * 0.06, cy + 0.04);
         m[386] = pt(L.x, L.y - 0.0075); m[374] = pt(L.x, L.y + 0.0075); m[362] = pt(L.x - 0.02, L.y);
         m[159] = pt(R.x, R.y - 0.0075); m[145] = pt(R.x, R.y + 0.0075); m[133] = pt(R.x + 0.02, R.y);
         m[33] = pt(R.x - 0.02, R.y); m[263] = pt(L.x + 0.02, L.y);
@@ -150,8 +153,10 @@ await feed(still, wave(1, 11), 5.4);            // shaking, deliberately
 await p.waitForTimeout(400);
 const saved = await p.evaluate(() => JSON.parse(localStorage.getItem("autopage.headCal") ?? "null"));
 check(saved && saved.nod > 0 && saved.shake > 0, `measured: ${JSON.stringify(saved)}`);
-const PLAYING_NOD = 0.35 * 0.03 * 6.25; // the simulator's pitch, in app units
-const DELIBERATE = 1.0 * 0.03 * 6.25;
+// The simulator's nod amplitude, in the app's units: the face travels
+// amplitude x 0.05 of the frame, against 0.16 between the eyes.
+const PLAYING_NOD = 0.35 * 0.05 / 0.16;
+const DELIBERATE = 1.0 * 0.05 / 0.16;
 check(saved.nod > PLAYING_NOD && saved.nod < DELIBERATE,
   `the limit sits between playing (${PLAYING_NOD.toFixed(3)}) and a nod (${DELIBERATE.toFixed(3)}): ${saved.nod.toFixed(3)}`);
 await p.click("#tempoTab");

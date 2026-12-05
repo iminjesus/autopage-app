@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05k hold-to-run";
+const BUILD = "2026-12-05l nod-travels";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2766,17 +2766,25 @@ function updateHeadPose(landmarks) {
   while (yawHistory.length > Math.round(GESTURE_FPS * 0.15)) yawHistory.shift();
   yawSwing = Math.max(...yawHistory) - Math.min(...yawHistory);
 
-  // How far the nose sits off the line between the eyes, in inter-eye widths.
+  // How far down the frame the eyes are, in inter-eye widths.
   //
-  // Measured across the eye line itself rather than down the screen, so a
-  // head that is tilted reads the same as one that is not: rolling turns the
-  // line and the nose together. Nodding does not — the chin comes down and
-  // the nose rises towards the line in the image — which is the one movement
-  // this is for. (The z coordinate stays out, for the reason above dist().)
-  const ex = eyeB.x - eyeA.x;
-  const ey = eyeB.y - eyeA.y;
-  const cross = (nose.x - eyeA.x) * ey - (nose.y - eyeA.y) * ex;
-  headPitch = cross / (interEye * interEye);
+  // This started as the nose's distance off the line between the eyes, which
+  // is the textbook pitch proxy and was close to useless here. Measured on a
+  // real head at a real stand: a deliberate nod moved it 0.16 where playing
+  // moved it 0.14, against a shake that moved its own measure 0.76 against
+  // 0.39. Same effort, a fifth of the signal.
+  //
+  // The reason is that nodding only *foreshortens* that distance, which is a
+  // cosine — second order, a few per cent at twenty degrees. What a nod does
+  // first-order is swing the whole head about the neck, which is below and
+  // behind the face, so the face travels down the frame and back. That is the
+  // thing worth measuring, and it is several tenths of an inter-eye width.
+  //
+  // Divided by the distance between the eyes so it means the same close to
+  // the camera and far from it, and taken from the midpoint between them so
+  // that rolling the head — which swings one eye down and the other up —
+  // does not register as a nod.
+  headPitch = (eyeA.y + eyeB.y) / 2 / interEye;
 
   const points = [nose, eyeA, eyeB];
   headMotion = prevPoints
@@ -3081,8 +3089,8 @@ const HEAD_QUIET_MS = 500;
  * separates them, which is what the calibration measures.
  */
 const HEAD_SETTLE_MS = 800;
-const NOD_T = 0.08;
-const SHAKE_T = 0.10;
+const NOD_T = 0.18;
+const SHAKE_T = 0.14;
 const BACK_TO_MIDDLE = 0.4; // of the threshold, before another one can count
 const BASE_TAU = 0.04; // how fast "where the head rests" follows the head
 
@@ -3209,7 +3217,10 @@ function readHead(now) {
  * way the tilt's is.
  */
 const HEAD_PHASES = [
-  { key: "rest", seconds: 6, prompt: "Play as you would. Keep time with your head." },
+  // "Keep your eyes on the music" matters: a glance away is a bigger head
+  // movement than anything playing produces, and six seconds is short enough
+  // for one of them to set the floor for everything after.
+  { key: "rest", seconds: 6, prompt: "Play as you would, eyes on the music." },
   { key: "nod", seconds: 5, prompt: "Nod YES, twice. Repeat." },
   { key: "shake", seconds: 5, prompt: "Shake NO, twice. Repeat." },
 ];
@@ -3261,15 +3272,19 @@ function finishHeadCalibration() {
 
   // Keeping time is the thing a nod has to clear, which is why the first
   // phase is "play as you would" and not "hold still".
-  const restNod = Math.max(percentile(pitch.rest, 0.95), 0.01);
-  const restShake = Math.max(percentile(yaw.rest, 0.95), 0.01);
+  //
+  // The ninetieth rather than the ninety-fifth: over six seconds the top
+  // twentieth is a third of a second, which is one glance away from the
+  // music, and a floor set by that is a floor nothing can clear.
+  const restNod = Math.max(percentile(pitch.rest, 0.9), 0.01);
+  const restShake = Math.max(percentile(yaw.rest, 0.9), 0.01);
   const didNod = topMean(pitch.nod, 0.1);
   const didShake = topMean(yaw.shake, 0.1);
 
   // A nod no bigger than the head moves anyway cannot be told from it, and no
   // threshold rescues that. Saying so beats storing a number that will fire
   // on its own all morning.
-  const clear = (did, rest) => did > rest * 2.2;
+  const clear = (did, rest) => did > rest * 1.8;
   if (!clear(didNod, restNod) || !clear(didShake, restShake)) {
     setCardMessage(
       `Not saved — a nod reached ${didNod.toFixed(2)} against ${restNod.toFixed(2)} of playing, ` +
@@ -3282,9 +3297,12 @@ function finishHeadCalibration() {
 
   // Between the two, the way the tilt's limit is: a fraction of what was
   // performed, floored by what the head does anyway.
+  // Between the two, and nearer the floor than the ceiling: a gesture has to
+  // clear what the head does anyway, but nobody should have to repeat the
+  // demonstration to be understood.
   headCal = {
-    nod: Math.min(0.3, Math.max(restNod * 1.8, didNod * 0.45)),
-    shake: Math.min(0.35, Math.max(restShake * 1.8, didShake * 0.45)),
+    nod: Math.max(restNod * 1.4, didNod * 0.45),
+    shake: Math.max(restShake * 1.4, didShake * 0.45),
   };
   remember(HEAD_CAL_KEY, JSON.stringify(headCal));
   showTempo();
