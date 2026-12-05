@@ -57,9 +57,15 @@ await p.evaluate(() => {
   // Everything else — the retry interval — is left alone, because on the way
   // back it is running again and is the thing that has to catch this.
   const realTimeout = window.setTimeout.bind(window);
+  // Anything that could be a stage deadline. The threshold has to track the
+  // budget actually in use — it was five seconds, written when the camera
+  // stage had ten, and once the stage dropped to 2.5s the freeze stopped
+  // covering the very thing it exists to freeze, so the deadline fired
+  // normally and the test stopped testing anything. A real background
+  // freezes every timer, so erring wide is also the truthful direction.
   window.__freezeDeadlines = () => {
     window.setTimeout = (fn, ms, ...rest) =>
-      ms >= 5000 ? 0 : realTimeout(fn, ms, ...rest);
+      ms >= 2000 ? 0 : realTimeout(fn, ms, ...rest);
   };
   window.__thawDeadlines = () => { window.setTimeout = realTimeout; };
 });
@@ -78,13 +84,11 @@ await p.waitForFunction(() => window.__autopage.startPending, null, { timeout: 2
   .then(() => check(true, "a start is in flight, asking a camera that will not answer"))
   .catch(() => check(false, "a start is in flight, asking a camera that will not answer"));
 
-// Past the point where a ticking deadline would have fired is not what this
-// establishes — the clock-based catch deliberately fires a little after that,
-// so observing too late sees the fix rather than the precondition. Six
-// seconds is comfortably inside the ten-second budget and comfortably past
-// anything else: if the attempt is still in flight here, its deadline is
-// genuinely not counting.
-await p.waitForTimeout(6000);
+// Between the two: past where a ticking 2.5s deadline would have fired, and
+// short of where the clock-based catch does (2.5s budget + one 1.5s tick).
+// Too early and the freeze is not demonstrated; too late and this observes
+// the fix rather than the condition it fixes.
+await p.waitForTimeout(3000);
 check(await A(() => window.__autopage.startPending),
   `and its deadline is not counting down: still in flight after ${await A(() => window.__autopage.startAge)}ms`);
 

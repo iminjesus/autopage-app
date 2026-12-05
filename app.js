@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05u one-trip-back";
+const BUILD = "2026-12-05v budget-by-permission";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2404,11 +2404,47 @@ const CAM_LIMIT_MS = 10000;
  * seconds is not long enough to read one.
  */
 const CAM_QUICK_MS = 2500;
-const JUST_BACK_MS = 15000;
-let cameBack = 0;
 
-const cameraBudget = () =>
-  cameBack && Date.now() - cameBack < JUST_BACK_MS ? CAM_QUICK_MS : CAM_LIMIT_MS;
+/**
+ * Which budget, decided by the permission rather than by an event.
+ *
+ * This was keyed off "did we just come back", set in the visibilitychange
+ * handler — the one signal this phone has already been shown not to send
+ * reliably. When it did not fire, the budget silently stayed at ten seconds,
+ * which is exactly the "Starting the camera…" the player is still looking
+ * at. Keying recovery off an event that may not arrive is the mistake this
+ * bug keeps making in new costumes.
+ *
+ * The permission is the real question anyway. The only reason to wait ten
+ * seconds for a camera is that a prompt might be on screen and somebody has
+ * to read it. Once it is granted there is no prompt, and a camera that is
+ * going to answer answers in well under a second.
+ *
+ * Read from a cached value, never awaited: `getUserMedia` has to be the
+ * first thing openCamera does, or the user activation that a tap provides is
+ * spent before the call that needs it.
+ */
+let knownPermission = "unknown";
+
+const cameraBudget = () => (knownPermission === "granted" ? CAM_QUICK_MS : CAM_LIMIT_MS);
+
+/**
+ * There was a guard here that allowed only one outstanding `getUserMedia`,
+ * on the reasoning that a written-off attempt leaves its request alive and
+ * still claiming the camera, and that piling those up makes the camera
+ * busier rather than freer. The reasoning is sound. The guard was not.
+ *
+ * A request that hangs never answers, so the counter never came back down,
+ * so every later attempt was refused with the camera untouched — seventeen
+ * of them, in the test that caught it. That is exactly the shape of every
+ * other bug in this sequence: one stuck thing, and all recovery politely
+ * standing down for it. Written while removing that very pattern.
+ *
+ * If the pile-up turns out to be real it has to be bounded by the clock,
+ * like everything else here, not by a counter that a hang can strand. The
+ * token and the late-answer cleanup already stop a straggler installing
+ * itself or holding a camera once it does answer.
+ */
 
 /**
  * The same promise, with a deadline and a name for where it got stuck.
@@ -2694,7 +2730,7 @@ async function openCamera(token) {
   // "stuck" look identical from outside and need opposite fixes.
   noteStart(
     `camera on (attempt ${attempt}, ${Date.now() - began}ms = ` +
-    `model ${times.model} + cam ${times.camera})`
+    `model ${times.model} + cam ${times.camera}, budget ${cameraBudget()}, perm ${knownPermission})`
   );
   // Whatever was being said about starting, it has started.
   setCardMessage("");
@@ -3805,7 +3841,7 @@ document.addEventListener("visibilitychange", () => {
     abandonStart("was still waiting when the app came back");
   }
   wentAway = 0;
-  cameBack = Date.now();
+
   // Then: start again from scratch, with the retry count reset, because this
   // is a fresh chance rather than a continuation of the failed run.
   if (gestureWanted && !gestureTimer && !starting) {
@@ -5584,11 +5620,21 @@ function watchGesture() {
 async function cameraPermission() {
   try {
     const status = await navigator.permissions?.query({ name: "camera" });
-    return status?.state ?? "unknown";
+    knownPermission = status?.state ?? "unknown";
+    // Asked once, then kept current, so the budget can be decided without an
+    // await in front of getUserMedia.
+    if (status && !status.__watched) {
+      status.__watched = true;
+      status.addEventListener?.("change", () => { knownPermission = status.state; });
+    }
+    return knownPermission;
   } catch {
     return "unknown";
   }
 }
+
+// Ask once at startup so the very first attempt already knows.
+cameraPermission();
 
 async function cameraDenied() {
   return (await cameraPermission()) === "denied";
@@ -5705,7 +5751,7 @@ async function beginWatching() {
     noteStart(
       `camera FAILED ${err?.name ?? "?"} at ${err?.stage ?? "?"} ` +
       `after ${err?.waited ?? 0}ms (${err?.spent ?? "?"}) ` +
-      `permission=${permission} attempt=${attempt}`
+      `budget=${cameraBudget()} permission=${permission} attempt=${attempt}`
     );
     if (over) {
       gestureWanted = false;

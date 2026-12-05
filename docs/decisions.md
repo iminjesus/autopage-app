@@ -1609,3 +1609,58 @@ this time — right for "the camera failed to start", wrong for "the camera is
 running but is about to be taken away". The question that keeps paying is not
 "is this branch correct" but "which states does this branch quietly decline
 to handle".
+
+## Keyed off the one event this phone does not send
+
+The short camera budget shipped and the player reported no change, with one
+new detail: "when it doesn't work it says Starting the camera."
+
+That message appears after four seconds of a pending start. With a 2.5s
+budget it should not be reachable — so the 2.5s budget was never in force.
+
+It was gated on `cameBack`, set in the `visibilitychange` → visible handler.
+Two rounds earlier the logs had already shown this phone sometimes not
+sending that event on the way in; that is why the tap was the only thing
+that rescued it. I then hung the new fix off exactly that signal. When it did
+not fire, `cameBack` stayed zero and the budget silently stayed at ten
+seconds, which is the four-second message the player is looking at.
+
+That is the recurring mistake of this whole sequence, now committed twice in
+a row knowingly: **recovery that depends on an event arriving.** Every durable
+fix here has been the opposite — the clock, the permission, the attempt token
+— things that can be read whenever anyone happens to look.
+
+So the budget asks the real question. The only reason to wait ten seconds for
+a camera is that a prompt might be on screen and somebody has to read it.
+Once the permission is granted there is no prompt, and a camera that will
+answer answers in well under a second. The state is cached and read
+synchronously, because `getUserMedia` must stay the first thing `openCamera`
+does or a tap's activation is spent before the call that needs it.
+
+### And a wedge written while removing wedges
+
+The same change added a guard allowing one outstanding `getUserMedia` at a
+time, reasoning that a written-off attempt leaves its request alive and still
+claiming the camera, and that asking every 1.5s could pile those up. The
+reasoning is sound. The guard was not: a request that hangs never answers, so
+the counter never came back down, and every later attempt was refused without
+touching the camera — seventeen of them in `camera-lost`.
+
+One stuck thing, and all recovery standing down for it. The exact pattern
+this file has spent a week removing, written by hand into the commit that was
+removing it. The suite caught it in a single run, which is the whole argument
+for the suite.
+
+If the pile-up is real it has to be bounded by the clock like everything else,
+not by a counter a hang can strand. Removed.
+
+### Two tests that were measuring the old slowness
+
+Worth recording because a passing test that measures the wrong thing is worse
+than no test. `gesture-start` asserted the gesture was still stopped three
+seconds after a refusal — true only because retries were four seconds apart,
+so keeping it would have meant keeping the delay. `camera-frozen` froze
+timers of five seconds or more, written when the camera stage had ten; once
+the stage dropped to 2.5s the freeze no longer covered the thing it exists to
+freeze, and the test quietly stopped testing anything. Both now track what
+they are actually about.
