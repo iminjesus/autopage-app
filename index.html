@@ -380,7 +380,10 @@
   <div class="link-card" id="linkCard" hidden>
     <p class="link-what" id="linkWhat">Play a recording from here</p>
     <input type="url" id="linkUrl" inputmode="url" autocomplete="off"
-           placeholder="Paste a link (YouTube, with its start time)" />
+           placeholder="Paste the link to the recording" />
+    <input type="text" id="linkAt" inputmode="numeric" autocomplete="off"
+           placeholder="Start at — the time off the player, like 1:47" />
+    <button type="button" id="linkFind" class="linkish link-find" hidden></button>
     <div class="link-row">
       <button type="button" id="linkRemove" class="btn btn-quiet" hidden>Remove</button>
       <button type="button" id="linkCancel" class="btn btn-secondary">Cancel</button>

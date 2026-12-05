@@ -79,7 +79,10 @@ await press(0.5, 0.45);
 check(await p.locator("#linkCard").isVisible(), "holding it asks for a recording");
 check(await p.locator("#linkRemove").isHidden(), "with nothing to remove yet");
 
-await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ?t=107");
+check(await p.locator("#linkUrl").isVisible(),
+  "the first one asks for the recording's address");
+await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
+await p.fill("#linkAt", "1:47");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
 check(await p.locator("#linkCard").isHidden(), "saving puts the card away");
@@ -92,15 +95,15 @@ check(one[0].left.startsWith("50") && one[0].top.startsWith("45"),
 await p.locator(".cue").first().click();
 await p.waitForTimeout(200);
 const opened = await p.evaluate(() => window.__opened.slice());
-check(opened.length === 1 && opened[0] === "https://youtu.be/dQw4w9WgXcQ?t=107",
-  `tapping it opens exactly the link that was pinned: ${JSON.stringify(opened)}`);
+check(opened.length === 1 && opened[0].includes("dQw4w9WgXcQ") && /[?&]t=107\b/.test(opened[0]),
+  `tapping it opens that recording at 1:47: ${JSON.stringify(opened)}`);
 
 // --- It belongs to the page it was put on ---------------------------------
 await p.keyboard.press("ArrowRight");
 await p.waitForTimeout(500);
 check((await pins()).length === 0, "turning the page leaves it behind");
 await press(0.3, 0.6);
-await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ?t=215");
+await p.fill("#linkAt", "3:35");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
 check((await pins()).length === 1, "page two takes its own");
@@ -112,10 +115,10 @@ check(back.length === 1 && back[0].top.startsWith("45"), "and page one's is stil
 // --- Changing and removing one --------------------------------------------
 await press(0.5, 0.45);
 check(await p.locator("#linkCard").isVisible() &&
-  (await p.inputValue("#linkUrl")) === "https://youtu.be/dQw4w9WgXcQ?t=107",
-  "holding a pin brings back what is on it");
+  (await p.inputValue("#linkAt")) === "107",
+  `holding a pin brings back the moment it points at: ${await p.inputValue("#linkAt")}`);
 check(await p.locator("#linkRemove").isVisible(), "and offers to take it off");
-await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ?t=131");
+await p.fill("#linkAt", "2:11");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
 check((await pins()).length === 1, "changing it does not add a second");
@@ -130,16 +133,66 @@ check((await pins()).length === 0, "removing it takes it off the page");
 // The one place in this app where something a person typed goes into an href.
 // A "javascript:" link there runs inside the app, with everything it can
 // reach: the scores, the handwriting, the Drive session.
+// Forget the recording first, so the address field is the one being tested.
+await p.evaluate(() => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith("autopage-rec:")) localStorage.removeItem(k);
+});
+await p.reload({ waitUntil: "networkidle" });
+await p.waitForFunction(() => window.__autopage?.state?.pageCount === 4, { timeout: 20000 });
+await p.waitForTimeout(700);
 await press(0.4, 0.4);
 await p.fill("#linkUrl", "javascript:alert(document.cookie)");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
 check(await p.locator("#linkCard").isVisible(), "a script address is refused");
-check((await pins()).length === 0, "and nothing is pinned");
 check(/not a web address/i.test(await p.textContent("#linkWhat")),
   `and it says so: ${JSON.stringify(await p.textContent("#linkWhat"))}`);
 await p.click("#linkCancel");
 await p.waitForTimeout(150);
+check((await pins()).length === 0, "and nothing is pinned");
+
+// Put a real one back, since the wipe above took the score's recording with
+// it, and the section below is about what happens once there is one.
+await press(0.5, 0.45);
+await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
+await p.fill("#linkAt", "1:47");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+
+// --- The second pin is four keystrokes ------------------------------------
+//
+// The whole feature turns on how much work one pin is. Finding a song,
+// pausing it, hunting for the share sheet's start-time toggle, copying,
+// switching apps and pasting — three times per song — is work nobody does
+// twice. So the first pin carries the address and the score remembers which
+// video it means; after that a time off the player is enough.
+check((await p.evaluate(() => window.__autopage.recording)) === "https://youtu.be/dQw4w9WgXcQ",
+  "the first address becomes the score's recording");
+
+await press(0.45, 0.7);
+check(await p.locator("#linkUrl").isHidden(),
+  "so the next pin never asks for an address again");
+await p.fill("#linkAt", "2:14");
+await p.click("#linkSave");
+await p.waitForTimeout(250);
+await p.evaluate(() => { window.__opened.length = 0; });
+check((await pins()).length === 2, `and it joins the one already there (${(await pins()).length})`);
+await p.locator(".cue").nth(1).click();
+await p.waitForTimeout(200);
+const fromTime = await p.evaluate(() => window.__opened.slice());
+check(fromTime.length === 1 && fromTime[0].includes("dQw4w9WgXcQ") && /[?&]t=134\b/.test(fromTime[0]),
+  `and "2:14" opens the same video at 134 seconds: ${JSON.stringify(fromTime)}`);
+
+// However it was written down.
+const parsed = await p.evaluate(() => ["1:47", "107", "2:03:10", "1m47s", "half past"]
+  .map((t) => [t, window.__autopage.secondsOf(t)]));
+check(JSON.stringify(parsed) ===
+  JSON.stringify([["1:47", 107], ["107", 107], ["2:03:10", 7390], ["1m47s", 107], ["half past", null]]),
+  `a time is read however it was written: ${JSON.stringify(parsed)}`);
+
+await press(0.45, 0.7);
+await p.click("#linkRemove");
+await p.waitForTimeout(250);
 
 // --- The margins still turn the page --------------------------------------
 //
@@ -164,15 +217,16 @@ check((await p.evaluate(() => window.__autopage.state.page)) !== was ||
 
 // --- They survive the app being shut --------------------------------------
 await press(0.6, 0.3);
-await p.fill("#linkUrl", "https://www.youtube.com/watch?v=abc123XYZ_1&t=93");
+await p.fill("#linkAt", "1:33");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
+const before = await pins();
 await p.reload({ waitUntil: "networkidle" });
 await p.waitForFunction(() => window.__autopage?.state?.pageCount === 4, { timeout: 20000 });
 await p.waitForTimeout(700);
 const kept = await pins();
-check(kept.length === 1 && kept[0].left.startsWith("60"),
-  `a restart brings the pins back where they were (${JSON.stringify(kept)})`);
+check(JSON.stringify(kept) === JSON.stringify(before),
+  `a restart brings every pin back where it was (${JSON.stringify(kept)})`);
 
 // --- The pen owns the page while it is up ---------------------------------
 //
@@ -199,7 +253,7 @@ const marked = await p.evaluate(async () => {
   const { report } = await window.__autopage.markedCopy();
   return report;
 });
-check((await pins()).length === 1 && marked.strokes === 0,
+check((await pins()).length > 0 && marked.strokes === 0,
   `a saved copy carries no pins as ink (${(await pins()).length} on screen, ${marked.strokes} in the file)`);
 
 console.log("ERRORS:", errs.length ? errs : "none");

@@ -194,6 +194,10 @@ body.inking .cue-layer {
   font-size: 13px;
 }
 
+.link-card input + input {
+  margin-top: -2px;
+}
+
 .link-card input {
   width: 100%;
   padding: 11px 12px;
@@ -203,6 +207,13 @@ body.inking .cue-layer {
   background: #0f1115;
   color: var(--text);
   font-size: 15px;
+}
+
+/* The step before the link: finding the song at all. */
+.link-find {
+  display: block;
+  margin: -4px 0 12px;
+  font-size: 13px;
 }
 
 .link-row {

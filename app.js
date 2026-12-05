@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05f pin-a-recording";
+const BUILD = "2026-12-05g link-once";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -78,6 +78,7 @@ for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
   "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
+  "linkFind", "linkAt",
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
@@ -873,11 +874,15 @@ const KEY_OF = (id) => `autopage-key:${id}`;
 // ============================================================
 
 const CUES_OF = (id) => `autopage-cues:${id}`;
+const REC_OF = (id) => `autopage-rec:${id}`;
+let recording = null; // the video this score's pins point into
 const CUE_NEAR = 0.035; // a press this close to a pin is a press on it
 let cues = [];
 let cueEditing = null;
 
 function loadCues(id) {
+  recording = remembered(REC_OF(id));
+  if (!playable(recording)) recording = null;
   cues = [];
   try {
     const saved = JSON.parse(remembered(CUES_OF(id)) ?? "[]");
@@ -889,6 +894,34 @@ function loadCues(id) {
 
 function saveCues() {
   if (state.scoreId) remember(CUES_OF(state.scoreId), cues.length ? JSON.stringify(cues) : null);
+}
+
+/**
+ * A time somebody read off a player, in whatever shape they wrote it down.
+ *
+ * This exists so that pinning the second place in a song is four keystrokes
+ * instead of a trip through YouTube's share sheet. The first pin carries the
+ * whole address; after that the score knows which recording it means and a
+ * time is enough.
+ */
+function seconds(text) {
+  const t = String(text).trim().toLowerCase();
+  let m = /^(\d+)m\s*(\d+)s?$/.exec(t);
+  if (m) return Number(m[1]) * 60 + Number(m[2]);
+  m = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(t);
+  if (m) return Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+  m = /^(\d+)s?$/.exec(t);
+  if (m) return Number(m[1]);
+  return null;
+}
+
+/** The score's recording, started at a given second. */
+function atSecond(url, at) {
+  const u = new URL(url);
+  u.searchParams.delete("t");
+  u.searchParams.delete("start");
+  u.searchParams.set("t", String(at));
+  return u.toString();
 }
 
 /**
@@ -936,14 +969,47 @@ function cueNear([x, y]) {
 }
 
 function openLinkCard(at) {
-  cueEditing = { at, existing: cueNear(at) };
-  el.linkUrl.value = cueEditing.existing?.url ?? "";
-  el.linkRemove.hidden = !cueEditing.existing;
-  el.linkWhat.textContent = cueEditing.existing
+  const existing = cueNear(at);
+  cueEditing = { at, existing };
+
+  // The address is asked for once per score and then never again. Asking for
+  // it on every pin is what made this a trip through YouTube's share sheet
+  // three times a song, which is work nobody does twice.
+  el.linkUrl.hidden = Boolean(recording);
+  el.linkUrl.value = recording ?? "";
+  el.linkAt.value = existing ? String(startOf(existing.url) ?? "") : "";
+  el.linkRemove.hidden = !existing;
+  el.linkWhat.textContent = existing
     ? "The recording pinned here"
-    : "Play a recording from here";
+    : recording
+      ? "Play from here"
+      : "Play a recording from here";
+
+  // Searching for the song is the step before all of this, and typing its
+  // name on a tablet is the worst part of it. The score knows its own name.
+  if (el.linkFind) {
+    el.linkFind.hidden = !state.name;
+    el.linkFind.textContent = recording
+      ? "Open the recording, to find the moment"
+      : `Find "${songName()}" on YouTube`;
+  }
   el.linkCard.hidden = false;
-  el.linkUrl.focus();
+  (recording ? el.linkAt : el.linkUrl).focus();
+}
+
+/** The second a stored link starts at, so editing a pin shows its time. */
+function startOf(url) {
+  try {
+    const t = new URL(url).searchParams.get("t");
+    return t === null ? null : seconds(t);
+  } catch {
+    return null;
+  }
+}
+
+/** The song, as well as the file can say it. */
+function songName() {
+  return (state.name ?? "").replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim();
 }
 
 function closeLinkCard() {
@@ -5683,11 +5749,31 @@ if (el.pageClip) {
 
 on("linkCancel", "click", closeLinkCard);
 
+on("linkFind", "click", () => {
+  if (recording) return window.open(recording, "_blank", "noopener");
+  const q = encodeURIComponent(songName());
+  window.open(`https://www.youtube.com/results?search_query=${q}`, "_blank", "noopener");
+});
+
 on("linkSave", "click", () => {
-  const url = el.linkUrl.value.trim();
-  if (!playable(url)) {
+  const base = recording ?? el.linkUrl.value.trim();
+  if (!playable(base)) {
     el.linkWhat.textContent = "That is not a web address the app can open.";
     return;
+  }
+
+  const typedAt = el.linkAt.value.trim();
+  const at = typedAt ? seconds(typedAt) : null;
+  if (typedAt && at === null) {
+    el.linkWhat.textContent = "A time like 1:47, or leave it empty to start at the top.";
+    return;
+  }
+  const url = at === null ? base : atSecond(base, at);
+
+  // Which video this score's pins are in, asked once.
+  if (!recording) {
+    recording = base;
+    remember(REC_OF(state.scoreId), base);
   }
   const [x, y] = cueEditing.at;
   if (cueEditing.existing) cueEditing.existing.url = url;
@@ -5936,6 +6022,8 @@ window.__autopage = {
   // The recordings pinned to this score, and a way to put one there without
   // holding a finger on the glass for six hundred milliseconds.
   get cues() { return cues; },
+  get recording() { return recording; },
+  secondsOf: seconds,
   pinCue(x, y, url) {
     if (!playable(url)) return false;
     cues.push({ p: state.page, x, y, url });
