@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05o camera-unstick";
+const BUILD = "2026-12-05p one-camera-path";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2374,7 +2374,36 @@ const asymThreshold = () => calibration?.threshold ?? DEFAULT_ASYM_THRESHOLD;
  * a camera that opens for an abandoned attempt is closed again rather than
  * installed behind the back of the one that replaced it.
  */
-const START_LIMIT_MS = 60000;
+const START_LIMIT_MS = 90000; // the backstop, not the working limit
+// The model stage may be a 13MB download the very first time, so it gets a
+// long budget. The camera stage does not: a camera that is going to answer
+// answers in a moment, and one that is going to hang hangs for ever. Ten
+// seconds, and then the attempt is written off and retried — which is what
+// the phone needs, because this is the stage that hangs when the app you
+// just left has not let go of the camera yet.
+const MODEL_LIMIT_MS = 60000;
+const CAM_LIMIT_MS = 10000;
+
+/**
+ * The same promise, with a deadline and a name for where it got stuck.
+ *
+ * The name is the point. "The camera did not start" is the thing the player
+ * can already see; which of the four stages it stopped at is the thing that
+ * says what to fix, and it has to come off their phone rather than out of a
+ * theory. It goes in the start log, which the Setup panel shows.
+ */
+function atMost(stage, ms, work) {
+  let timer = null;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const err = new Error(`${stage} did not answer in ${Math.round(ms / 1000)}s`);
+      err.name = "TimeoutError";
+      err.stage = stage;
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
 // Coming back from another app is a stronger signal than any timer: it is the
 // moment the camera another app was holding gets let go, and the moment
 // somebody is standing there waiting for it. An attempt that has been waiting
@@ -2397,6 +2426,17 @@ function abandonStart(why) {
 function startGesture() {
   if (gestureTimer) return Promise.resolve(); // running is the only "started"
   if (starting) return starting; // one attempt at a time, shared by all callers
+
+  // Android will not give a camera to a page that is not on screen, and
+  // asking anyway buys an attempt that fails — or worse, never answers, and
+  // is then in the way of the real attempt when the page does come back.
+  // The visibilitychange handler is what starts it.
+  if (document.visibilityState !== "visible") {
+    const err = new Error("the app is not on screen");
+    err.name = "NotVisibleError";
+    err.stage = "visible";
+    return Promise.reject(err);
+  }
 
   const token = ++startToken;
   startedAt = Date.now();
@@ -2422,25 +2462,45 @@ async function openCamera(token) {
     marker?.close();
     stream?.getTracks().forEach((t) => t.stop());
   };
+  const began = Date.now();
+  let stage = "import";
+  let gaveUpOnCamera = false;
   try {
     // Imported here rather than at the top: the model and its runtime are
     // 13MB, and someone who never turns this on should never pay for them.
     const { FaceLandmarker, FilesetResolver } =
-      await import("./vendor/mediapipe/vision_bundle.js");
-    const fileset = await FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm");
-    marker = await FaceLandmarker.createFromOptions(fileset, {
+      await atMost(stage, MODEL_LIMIT_MS, import("./vendor/mediapipe/vision_bundle.js"));
+    stage = "wasm";
+    const fileset = await atMost(stage, MODEL_LIMIT_MS,
+      FilesetResolver.forVisionTasks("./vendor/mediapipe/wasm"));
+    stage = "model";
+    marker = await atMost(stage, MODEL_LIMIT_MS, FaceLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: "./vendor/mediapipe/face_landmarker.task" },
       outputFaceBlendshapes: true,
       runningMode: "VIDEO",
       numFaces: 1,
-    });
+    }));
 
     // 720p, not VGA. On a stand the face is 50-70cm away and small in frame,
     // and at VGA an eyelid gap is a handful of pixels there — which is the
     // measurement running out, not a threshold needing a nudge. Asked for as
     // `ideal` so a camera that cannot manage it still starts.
-    stream = await navigator.mediaDevices.getUserMedia({
+    stage = "camera";
+    const ask = navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+    });
+    // A getUserMedia that answers after we stopped waiting still hands over a
+    // live camera, and nothing is holding it. Left alone it keeps the device
+    // busy, so every later attempt fails for want of the camera it is sitting
+    // on — the attempt we gave up on becomes the reason the next one cannot
+    // work. Nothing can cancel the request, so the answer gets thrown away.
+    ask.then(
+      (late) => { if (gaveUpOnCamera) late.getTracks().forEach((t) => t.stop()); },
+      () => {}
+    );
+    stream = await atMost(stage, CAM_LIMIT_MS, ask).catch((err) => {
+      gaveUpOnCamera = true;
+      throw err;
     });
 
     // Checked here, before the preview element is touched. That element is
@@ -2456,6 +2516,9 @@ async function openCamera(token) {
     // is not a failure — the newer load is the one that matters.
     await el.camPreview.play().catch(() => {});
   } catch (err) {
+    // Which stage, and how long it sat there. Both go in the start log.
+    err.stage = err.stage ?? stage;
+    err.waited = Date.now() - began;
     // Put back everything that did work, so the next attempt starts clean
     // rather than finding half of one already in place.
     discard();
@@ -2480,7 +2543,7 @@ async function openCamera(token) {
   // Written here, not in beginWatching: startGesture hands every caller the
   // same in-flight promise, so logging per caller wrote one start down twice.
   // This runs once per camera that actually opened.
-  noteStart(`camera on (attempt ${attempt})`);
+  noteStart(`camera on (attempt ${attempt}, ${Date.now() - began}ms)`);
   el.holdField.hidden = false;
   el.swapField.hidden = false;
   el.modeField.hidden = false;
@@ -2856,38 +2919,70 @@ let faceFrames = 0; // only so the cost of anything else can be measured
 let lastSeenTime = -1; // the video's own clock, which stops when it does
 let lastAdvanceAt = 0;
 let reviving = false;
+// How many times play() has been tried on this stall without the picture
+// moving again. A live track whose clock will not restart is not going to be
+// talked round, so after a few goes it is treated as an ended one.
+const REVIVE_TRIES = 3;
+let reviveTries = 0;
+
+/**
+ * Hand the camera back to the one start path, from wherever it was lost.
+ *
+ * `stopGesture` puts `gestureWanted` back to false, and `beginWatching` sets
+ * it true again — in that order, because the retry watchdog reads it.
+ */
+function restartCamera(why) {
+  noteStart(`restarting: ${why}`);
+  stopGesture();
+  beginWatching();
+}
 
 async function reviveCamera() {
   // Not while the camera is still being started: the two would be setting
   // srcObject and calling play() over each other.
   if (reviving || !gestureTimer) return;
   reviving = true;
-  setProgress("Restarting the camera…");
   try {
-    // A paused element is the common case and the cheap one. Try that before
-    // asking for the camera again, which can prompt and always costs a second.
-    if (el.camPreview.paused) await el.camPreview.play().catch(() => {});
-
     const track = camStream?.getVideoTracks?.()[0];
-    if (!camStream || !track || track.readyState === "ended") {
-      camStream?.getTracks().forEach((t) => t.stop());
-      camStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
-      });
-      el.camPreview.srcObject = camStream;
-      await el.camPreview.play();
+    const ended = !camStream || !track || track.readyState === "ended";
+
+    if (ended || reviveTries >= REVIVE_TRIES) {
+      /**
+       * This used to ask for the camera itself, and that was the bug.
+       *
+       * It was a second `getUserMedia` with no time limit, no attempt token
+       * and nothing anywhere to retry it — sitting in the exact path that
+       * runs when you come back from another app, because Android ends the
+       * track when the app goes away. When it hung, because the app you had
+       * just left had not let the camera go yet, `reviving` stayed true for
+       * ever (its `finally` never runs) and every later stall returned at the
+       * guard above.
+       *
+       * And it hid behind `gestureTimer`. The frame loop was still installed,
+       * so the loop span on a frozen picture while `startGesture` returned
+       * "already running", the retry watchdog stood down, and coming back to
+       * the app did nothing — all three of them told that the gesture was
+       * running. No camera was ever acquired, so no camera indicator ever
+       * appeared; and it came back without a restart when the hung request
+       * finally answered, which reads as "sometimes the second trip back
+       * works".
+       *
+       * Asking for a camera is one path now, with one time limit and one
+       * retry behind it.
+       */
+      reviveTries = 0;
+      restartCamera(ended ? "the stream ended" : "the picture would not restart");
+      return;
     }
+
+    // A paused element is the common case and the cheap one: the stream is
+    // still live, it just is not playing. No camera is asked for here.
+    reviveTries++;
+    setProgress("Restarting the camera…");
+    await el.camPreview.play().catch(() => {});
     lastSeenTime = -1;
     lastAdvanceAt = performance.now();
     setProgress("");
-  } catch (err) {
-    setProgress("The camera stopped.", "problem", {
-      label: "Restart",
-      run: () => {
-        stopGesture();
-        startGesture().catch((e) => setProgress(`Camera: ${e.message}`, "problem"));
-      },
-    });
   } finally {
     reviving = false;
   }
@@ -2923,6 +3018,7 @@ function onGestureFrame() {
   if (video.currentTime !== lastSeenTime) {
     lastSeenTime = video.currentTime;
     lastAdvanceAt = now;
+    reviveTries = 0; // the picture is moving; whatever that was, it is over
   }
   if (!lastAdvanceAt) lastAdvanceAt = now;
 
@@ -5222,6 +5318,8 @@ function watchGesture() {
   clearInterval(retryTimer);
   retryTimer = setInterval(() => {
     if (!gestureWanted || gestureTimer || starting) return;
+    // Off screen there is no point asking: see startGesture.
+    if (document.visibilityState !== "visible") return;
     // After the quick ones it slows down rather than stopping. Giving up for
     // good meant that twenty seconds of bad luck — a camera another app had
     // not let go of, a model fetch on a dead network — cost the gesture the
@@ -5337,7 +5435,10 @@ async function beginWatching() {
     const none = err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError";
     const over = denied || none;
     const permission = await cameraPermission();
-    noteStart(`camera FAILED ${err?.name ?? "?"} permission=${permission} attempt=${attempt}`);
+    noteStart(
+      `camera FAILED ${err?.name ?? "?"} at ${err?.stage ?? "?"} ` +
+      `after ${err?.waited ?? 0}ms permission=${permission} attempt=${attempt}`
+    );
     if (over) gestureWanted = false;
     el.allowBtn.hidden = false;
     setCardMessage(

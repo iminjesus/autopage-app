@@ -74,8 +74,14 @@ await p.waitForFunction(() => window.__autopage.running, { timeout: 60000 })
 // has been restarted, which is the one action that destroys the evidence.
 // So the start is recorded and survives the restart.
 const log = await p.evaluate(() => document.getElementById("diag").textContent);
-check(/camera FAILED NotAllowedError permission=granted/.test(log),
-  `the failure is written down with its reason: ${JSON.stringify((log.match(/camera FAILED[^\n]*/) ?? [""])[0])}`);
+// The stage is part of this now. "The camera did not start" is what the
+// player can already see; which of the four stages it stopped at, and how
+// long it sat there, is what says what to fix — and it has to come off their
+// own phone rather than out of a theory. Three rounds of the recurring
+// camera bug were spent reasoning about which await was hanging because the
+// log could not say.
+check(/camera FAILED NotAllowedError at camera after \d+ms permission=granted/.test(log),
+  `the failure is written down with its reason, stage and wait: ${JSON.stringify((log.match(/camera FAILED[^\n]*/) ?? [""])[0])}`);
 check(/camera on/.test(log), "and so is the recovery");
 check(log.includes("2026-"), "each line says which build it was");
 

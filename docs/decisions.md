@@ -1242,3 +1242,88 @@ found a real cause, fixed it, and wrote a test that passed. What none of them
 asked is the question that would have ended it two rounds earlier: *given that
 only a reload fixes this, which piece of state does a reload clear?* The
 symptom named the shape of the answer every time.
+
+## The fourth time: the same defect, in the path that recovers
+
+The third round shipped, and the phone said no.
+
+> "After the update it still doesn't recognise the camera. Going to another app
+> and coming back doesn't work. Then going away and coming back again, it
+> works. I never closed it. When it works a camera indicator shows top-right
+> for about a second. When it doesn't, no camera indicator at all."
+
+Two details in that paid for the whole investigation.
+
+**No camera indicator when it fails.** Android shows one whenever a page holds
+the camera. No indicator means nothing ever acquired it — so the attempt was
+not being refused, it was stopping before it ever asked.
+
+**It recovered without closing the app.** The third round's fix was working:
+something did eventually write the stuck attempt off. So the remaining fault
+was not in the cold-start path that had just been fixed. It was somewhere that
+path could not see.
+
+It was `reviveCamera`. Android ends the camera track when the app goes away, so
+on the way back the frame loop saw an ended track and called it — and it asked
+for a camera *itself*:
+
+```js
+camStream = await navigator.mediaDevices.getUserMedia({ … });
+```
+
+A second `getUserMedia`, in a second place, with no time limit, no attempt
+token, and nothing anywhere that would retry it. Exactly the defect that had
+just been fixed thirty lines up, in the one path that runs when you come back
+from another app. When it hung — because the app you had just left had not let
+go of the camera yet — `reviving` stayed true for ever, because its `finally`
+never runs, and the guard at the top turned every later stall into a no-op.
+
+And it hid, which is why three rounds missed it. `gestureTimer` was still
+installed. The frame loop was still spinning, on a frozen picture, thirty times
+a second. So `startGesture` returned "already running", the retry watchdog
+stood down, and the come-back-to-the-app handler stood down — all three read
+the same live timer and all three concluded the gesture was fine. The app was
+not failing to start the camera. It believed it already had.
+
+That accounts for every word of the report: no indicator because nothing was
+acquired; no recovery from switching apps because the live timer vetoed all
+three recovery paths; and recovery on some later trip because the hung request
+finally answered and installed itself.
+
+Asking for a camera is one path now. An ended stream hands over to
+`stopGesture` plus `beginWatching` — the audited path, with the attempt token,
+the time limit and the watchdog behind it — and `reviveCamera` keeps only the
+cheap case it was really for: an element that is merely paused, where the
+stream is still live and nothing needs to be asked of the device. After three
+goes at a picture that will not restart, that is an ended stream too.
+
+Three more things came out of it:
+
+- **A budget per stage, not one for the attempt.** Sixty seconds for the whole
+  thing was wrong in both directions. The model stage may genuinely be a 13MB
+  download the first time; the camera stage never legitimately takes ten
+  seconds — it answers at once or it hangs for ever. They have separate limits
+  now, which is why the phone recovers in ten seconds rather than sixty.
+- **A given-up request still holds the camera.** Nothing can cancel
+  `getUserMedia`. When one answers after the deadline it hands over a live
+  camera that nobody is holding, and that camera is then why the *next*
+  attempt cannot have one. One hang became a run of them. The answer is thrown
+  away now, explicitly.
+- **Nothing is asked of a camera while the app is off screen.** Android will
+  not give one to a page that is not visible, and the attempt it refuses — or
+  worse, never answers — is in the way of the real attempt when the page
+  comes back.
+
+The start log now names the stage and the time: `camera FAILED TimeoutError at
+camera after 10002ms`. That is the point. Three rounds of this were spent
+reasoning about which await was hanging from a symptom; the fourth was spent
+reading the code because the log could not say. It can say now.
+
+The lesson is sharper than last time, and it is not about cameras. The third
+round's entry asks the right question — given that only a reload fixes this,
+which state does a reload clear? — and got the right answer for the path it
+was looking at. What it did not ask is whether anything *else* in the file did
+the same dangerous thing. One audited path and one unaudited copy of it is not
+a fixed bug; it is a fixed bug and a loaded one. The grep that would have
+found this is `getUserMedia`, and it returns two hits.
+
