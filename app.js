@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-05l nod-travels";
+const BUILD = "2026-12-05m three-ways";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2169,6 +2169,25 @@ let lastWinkReport = ""; // kept so the evidence is still there to read later
 let prevPoints = null;
 let headMotion = 0;
 let headYaw = 0;
+// Three ways of seeing a nod, measured side by side because reasoning about
+// which one works has now been wrong twice. The calibration picks whichever
+// actually separates on the head in front of the camera.
+//
+//   travel — how far down the frame the eyes are. First-order for a nod, but
+//            the head pivots at the base of the skull, three centimetres
+//            below the eyes, so twenty degrees moves them about a
+//            centimetre — and leaning the body moves them further, which is
+//            why this read smaller for a big nod than for playing.
+//   tilt   — the nose's distance off the line between the eyes. Orientation
+//            only, so swaying cannot touch it, but nodding merely
+//            foreshortens it: a cosine, a few per cent.
+//   face   — the forehead's distance from the eyes against the chin's. The
+//            head pivots between them, so a nod swings the forehead towards
+//            the camera and the chin away, and at half a metre perspective
+//            makes one grow while the other shrinks. Orientation only, and
+//            first-order.
+const NOD_WAYS = ["travel", "tilt", "face"];
+const headNod = { travel: 0, tilt: 0, face: 0 };
 let headPitch = 0;
 const yawHistory = [];
 let yawSwing = 0;
@@ -2766,6 +2785,21 @@ function updateHeadPose(landmarks) {
   while (yawHistory.length > Math.round(GESTURE_FPS * 0.15)) yawHistory.shift();
   yawSwing = Math.max(...yawHistory) - Math.min(...yawHistory);
 
+  const foreheadPt = landmarks[10];
+  const chinPt = landmarks[152];
+  const midX = (eyeA.x + eyeB.x) / 2;
+  const midY = (eyeA.y + eyeB.y) / 2;
+
+  headNod.travel = midY / interEye;
+  const ex = eyeB.x - eyeA.x;
+  const ey = eyeB.y - eyeA.y;
+  headNod.tilt =
+    ((nose.x - eyeA.x) * ey - (nose.y - eyeA.y) * ex) / (interEye * interEye);
+  headNod.face =
+    foreheadPt && chinPt
+      ? dist({ x: midX, y: midY }, foreheadPt) / (dist({ x: midX, y: midY }, chinPt) || 1e-6)
+      : 0;
+
   // How far down the frame the eyes are, in inter-eye widths.
   //
   // This started as the nose's distance off the line between the eyes, which
@@ -2784,7 +2818,7 @@ function updateHeadPose(landmarks) {
   // the camera and far from it, and taken from the midpoint between them so
   // that rolling the head — which swings one eye down and the other up —
   // does not register as a nod.
-  headPitch = (eyeA.y + eyeB.y) / 2 / interEye;
+  headPitch = headNod.travel;
 
   const points = [nose, eyeA, eyeB];
   headMotion = prevPoints
@@ -3109,7 +3143,8 @@ const BASE_TAU = 0.04; // how fast "where the head rests" follows the head
  * against.
  */
 const HEAD_CAL_KEY = "autopage.headCal";
-let headCal = null; // {nod, shake} once measured; null means the gesture is off
+let headCal = null; // {way, nod, shake} once measured; null means it is off
+const nodWay = () => headCal?.way ?? "travel";
 const nodLimit = () => headCal?.nod ?? NOD_T;
 const shakeLimit = () => headCal?.shake ?? SHAKE_T;
 
@@ -3145,6 +3180,8 @@ function crossings(track, dev, T, now) {
 }
 
 function readHead(now) {
+  // Whichever measure the calibration found works on this head.
+  headPitch = headNod[nodWay()] ?? headNod.travel;
   if (pitchBase === null || yawBase === null) {
     pitchBase = headPitch;
     yawBase = headYaw;
@@ -3228,7 +3265,15 @@ let headTraining = null;
 
 function startHeadCalibration() {
   if (headTraining) return stopHeadCalibration();
-  headTraining = { index: 0, until: 0, pitch: { rest: [], nod: [], shake: [] }, yaw: { rest: [], nod: [], shake: [] } };
+  headTraining = {
+    index: 0,
+    until: 0,
+    // One list per candidate measure per phase, so the choice is made on
+    // numbers from this head rather than from geometry on a napkin.
+    ways: Object.fromEntries(NOD_WAYS.map((w) => [w, { rest: [], nod: [], shake: [] }])),
+    base: null,
+    yaw: { rest: [], nod: [], shake: [] },
+  };
   showMenu(null);
   el.camPreview.hidden = false;
   el.cancelCalibBtn.hidden = false;
@@ -3253,11 +3298,23 @@ function nextHeadPhase() {
 
 function sampleHeadCalibration(dp, dy, now) {
   const phase = HEAD_PHASES[headTraining.index];
-  headTraining.pitch[phase.key].push(Math.abs(dp));
-  headTraining.yaw[phase.key].push(Math.abs(dy));
-  const left = Math.max(0, headTraining.until - nowSeconds());
+  const t = headTraining;
+
+  // Each candidate against its own slowly-following rest value, the same way
+  // the live gesture reads them.
+  t.base ??= { ...headNod };
+  for (const way of NOD_WAYS) {
+    const off = headNod[way] - t.base[way];
+    t.ways[way][phase.key].push(Math.abs(off));
+    if (Math.abs(off) < 0.02) t.base[way] += off * BASE_TAU;
+  }
+  t.yaw[phase.key].push(Math.abs(dy));
+
+  const left = Math.max(0, t.until - nowSeconds());
   setCardMessage(`${phase.prompt}  ${left.toFixed(0)}s`);
-  headSaid = `measuring  nod ${Math.abs(dp).toFixed(2)}  shake ${Math.abs(dy).toFixed(2)}`;
+  headSaid = "measuring  " +
+    NOD_WAYS.map((w) => `${w} ${Math.abs(headNod[w] - t.base[w]).toFixed(2)}`).join("  ") +
+    `  shake ${Math.abs(dy).toFixed(2)}`;
   if (left > 0) return;
   headTraining.index += 1;
   if (headTraining.index < HEAD_PHASES.length) return nextHeadPhase();
@@ -3265,50 +3322,61 @@ function sampleHeadCalibration(dp, dy, now) {
 }
 
 function finishHeadCalibration() {
-  const { pitch, yaw } = headTraining;
+  const { ways, yaw } = headTraining;
   headTraining = null;
   el.camPreview.hidden = true;
   el.cancelCalibBtn.hidden = true;
 
-  // Keeping time is the thing a nod has to clear, which is why the first
+  // Playing is the thing a gesture has to clear, which is why the first
   // phase is "play as you would" and not "hold still".
   //
   // The ninetieth rather than the ninety-fifth: over six seconds the top
   // twentieth is a third of a second, which is one glance away from the
   // music, and a floor set by that is a floor nothing can clear.
-  const restNod = Math.max(percentile(pitch.rest, 0.9), 0.01);
-  const restShake = Math.max(percentile(yaw.rest, 0.9), 0.01);
-  const didNod = topMean(pitch.nod, 0.1);
+  const floor = (list) => Math.max(percentile(list, 0.9), 0.005);
+  const NEEDS = 1.8;
+
+  // Whichever way of seeing a nod separates best on this head. Reasoning
+  // about which one would has been wrong twice; the numbers decide.
+  const tried = NOD_WAYS.map((way) => {
+    const rest = floor(ways[way].rest);
+    const did = topMean(ways[way].nod, 0.1);
+    return { way, rest, did, ratio: did / rest };
+  }).sort((a, b) => b.ratio - a.ratio);
+  const best = tried[0];
+
+  const restShake = floor(yaw.rest);
   const didShake = topMean(yaw.shake, 0.1);
 
-  // A nod no bigger than the head moves anyway cannot be told from it, and no
-  // threshold rescues that. Saying so beats storing a number that will fire
-  // on its own all morning.
-  const clear = (did, rest) => did > rest * 1.8;
-  if (!clear(didNod, restNod) || !clear(didShake, restShake)) {
+  // A gesture no bigger than the head moves anyway cannot be told from it,
+  // and no threshold rescues that. Saying so — with the numbers, since they
+  // are the only way to tell "nod harder" from "the app cannot see it" —
+  // beats storing something that fires on its own all morning.
+  const sheet = tried
+    .map((t) => `${t.way} ${t.did.toFixed(2)}/${t.rest.toFixed(2)} = ${t.ratio.toFixed(1)}x`)
+    .join("   ");
+  if (best.ratio <= NEEDS || didShake <= restShake * NEEDS) {
     setCardMessage(
-      `Not saved — a nod reached ${didNod.toFixed(2)} against ${restNod.toFixed(2)} of playing, ` +
-        `a shake ${didShake.toFixed(2)} against ${restShake.toFixed(2)}.\n` +
-        "Make them bigger and try again."
+      `Not saved. Nod: ${sheet}\n` +
+        `Shake: ${didShake.toFixed(2)}/${restShake.toFixed(2)} = ${(didShake / restShake).toFixed(1)}x\n` +
+        `Each needs ${NEEDS}x. Try again, or send these numbers on.`
     );
     showTempo();
     return;
   }
 
-  // Between the two, the way the tilt's limit is: a fraction of what was
-  // performed, floored by what the head does anyway.
-  // Between the two, and nearer the floor than the ceiling: a gesture has to
-  // clear what the head does anyway, but nobody should have to repeat the
+  // Between the two, and nearer the floor than the ceiling: it has to clear
+  // what the head does anyway, but nobody should have to repeat the
   // demonstration to be understood.
   headCal = {
-    nod: Math.max(restNod * 1.4, didNod * 0.45),
+    way: best.way,
+    nod: Math.max(best.rest * 1.4, best.did * 0.45),
     shake: Math.max(restShake * 1.4, didShake * 0.45),
   };
   remember(HEAD_CAL_KEY, JSON.stringify(headCal));
-  showTempo();
   setCardMessage(
-    `Saved. Nod over ${headCal.nod.toFixed(2)}, shake over ${headCal.shake.toFixed(2)} — ` +
-      `playing reaches ${restNod.toFixed(2)} and ${restShake.toFixed(2)}.`
+    `Saved. A nod read by ${best.way}, over ${headCal.nod.toFixed(2)} ` +
+      `where playing reaches ${best.rest.toFixed(2)}.\n${sheet}`
   );
   showWatch();
   showTempo();
@@ -3317,7 +3385,9 @@ function finishHeadCalibration() {
 function loadHeadCalibration() {
   try {
     const saved = JSON.parse(remembered(HEAD_CAL_KEY) ?? "null");
-    if (saved && saved.nod > 0 && saved.shake > 0) headCal = saved;
+    if (saved && saved.nod > 0 && saved.shake > 0) {
+      headCal = { ...saved, way: NOD_WAYS.includes(saved.way) ? saved.way : "travel" };
+    }
   } catch {
     // A half-written setting is no calibration, which is the default anyway.
   }
