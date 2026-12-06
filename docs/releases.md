@@ -27,6 +27,20 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-06x undim sooner` — ready to hand out
+
+- commit `758645b`
+- cache `autopage-v137`
+- **56 of 57 tests pass.** The one that does not is `qr-check`, which wants
+  numpy and is the build container's problem rather than the app's.
+- tag it with:
+  `git tag -a v2026-12-06x 758645b -m "ready to hand out" && git push origin v2026-12-06x`
+
+Everything in the release below, plus the two things that had to be right
+before this went to anybody: the update path, which is how any other mistake
+gets fixed, and the score no longer sitting faded for a second after it was
+readable.
+
 ### `2026-12-06w update budget` — the first one given to other people
 
 - commit `bb5a2bddb789b821b8fca9e3876fe9c44bb3c84a`
