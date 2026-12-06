@@ -2852,3 +2852,58 @@ it has already changed once. The version on the next line was the same
 mistake. An observer asks for whatever is there.
 
 52 passed, 4 failed — `ink`, `qr-check`, `update-button`, `upgrade`.
+
+## Sending the markings instead of the paper
+
+Save hands over a PDF with the writing drawn into it. That is right for
+anybody who does not have this app — it opens anywhere, it prints, nothing
+can go wrong with it — and it is **final**. The writing has become part of
+the page: indistinguishable from the printed notes, impossible to erase, and
+impossible to turn off to see the score clean.
+
+Between a teacher and a pupil that is the wrong thing to send. What is wanted
+is the other person's markings *on your own copy*: live ink, in a colour that
+says who wrote it, that can be rubbed out — with your own bookmarks, pins,
+tempo and practice history untouched.
+
+So the strokes travel and the paper does not. They were already the right
+shape for it: points in page fractions, no pixels. Two markings across two
+pages of the test fixture came to **253 bytes**.
+
+### The file says which score it is for
+
+A score is identified here by the hash of its bytes, so the same piece from
+three sources is one entry. That is right, and it means markings only land
+correctly on the very same file — so the id travels with them, and the name
+does too, because the app has to be able to say
+
+> Those markings are for Hark the Herald.pdf, not this score.
+
+"Nothing happened" is the worst possible answer, and the usual cause is
+simply having the wrong score open. Every other way of being wrong — not
+JSON, not markings, empty, made by a newer version — gets its own sentence.
+
+The shape is what a server would need to route this later, so the same object
+can be posted instead of saved without changing anything.
+
+### Theirs is added to yours, and comes off in one piece
+
+Imported strokes carry who wrote them. That is what lets the two hands be
+told apart on the page, and what lets a set of markings be taken off again in
+one go — without it, accepting a teacher's corrections would be a decision
+undoable only stroke by stroke with an eraser, and only until the next
+reload.
+
+### `pushInkHistory` was recording one page
+
+The comment said one undo would take the whole import back off. It would not.
+`pushInkHistory` recorded the page on screen and nothing else — which is
+exactly right for every stroke ever drawn by hand, because you cannot write
+on two pages at once, and wrong for an import that lands on four. One undo
+took one page back and left the rest, with nothing on screen saying so.
+
+The test found it by the leftovers: two markings sent, three removed. An
+action is now one entry however many pages it touches, and the test checks
+the pages nobody was looking at.
+
+53 passed, 4 failed — `ink`, `qr-check`, `update-button`, `upgrade`.

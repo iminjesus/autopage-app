@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06q takes store";
+const BUILD = "2026-12-06r marks swap";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -81,6 +81,8 @@ for (const id of [
   "toast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
   "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
+  "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
+  "marksFileInput", "dropMarksBtn",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
   "watch", "calibStatus",
   "holdField", "holdInput", "holdLabel", "swapField", "swapInput",
@@ -235,10 +237,216 @@ function inkPoint(ev) {
   return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height];
 }
 
-function pushInkHistory() {
+// ============================================================
+// Sending markings to somebody who has the same score
+//
+// The Save button hands over a PDF with the writing drawn into it, and that
+// is right for anybody who does not have this app: it opens anywhere, it
+// prints, and nothing can go wrong with it. It is also final. The writing
+// has become part of the page, indistinguishable from the printed notes —
+// it cannot be erased, cannot be told apart from the music, and cannot be
+// turned off to see the score clean.
+//
+// Between a teacher and a pupil that is the wrong thing to send. What they
+// want is the other person's markings *on their own copy*: live ink, in a
+// colour that says who wrote it, that can be rubbed out — with their own
+// bookmarks, pins, tempo and practice history untouched.
+//
+// So the strokes travel, not the paper. They are already the right shape
+// for it: a list of points in page fractions, a few kilobytes, no pixels.
+//
+// Why a score's id travels with them: a score here is identified by the
+// hash of its bytes, so the same piece from three sources is one entry.
+// That is right, and it means markings only land correctly on the very same
+// file. The id says whether they do, and the name is so the app can say
+// which score it wanted rather than quietly doing nothing.
+// ============================================================
+
+const MARKS_FORMAT = 1;
+
+/**
+ * Who wrote these.
+ *
+ * Carried on every imported stroke so the two hands can be told apart on the
+ * page, and so a set of markings can be taken off again in one go. Without
+ * it, accepting a teacher's corrections would be a decision that could only
+ * be undone stroke by stroke with an eraser.
+ */
+const MARKS_FROM = "autopage.marksFrom";
+
+/**
+ * A filename everything can handle.
+ *
+ * The same rules as the marked PDF's name, and for the same reason: this
+ * travels through a share sheet into whatever app is picked, and on Android
+ * that means a content provider that is not equally forgiving about
+ * punctuation. Letters, digits, spaces, hyphens and underscores.
+ */
+const plainName = (name) =>
+  (name ?? "score")
+    .replace(/\.pdf$/i, "")
+    .replace(/[^\p{L}\p{N} _-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim() || "score";
+
+function marksFile(from) {
+  const pages = {};
+  for (const [page, strokes] of marks) {
+    if (strokes.length) pages[page] = strokes;
+  }
+  return {
+    volti: MARKS_FORMAT,
+    kind: "marks",
+    // Everything a server would need to route this later is already here, so
+    // the same object can be posted instead of saved without changing shape.
+    score: { id: state.scoreId, name: state.name ?? "", pages: state.pageCount },
+    from: String(from ?? "").trim().slice(0, 40),
+    at: Date.now(),
+    pages,
+  };
+}
+
+/** The strokes somebody else sent, if this file is for this score. */
+function readMarksFile(text) {
+  let got = null;
+  try {
+    got = JSON.parse(text);
+  } catch {
+    return { ok: false, why: "That is not a markings file." };
+  }
+  if (got?.kind !== "marks" || !got?.pages) {
+    return { ok: false, why: "That is not a markings file." };
+  }
+  if (Number(got.volti) > MARKS_FORMAT) {
+    return { ok: false, why: "That file was made by a newer version of this app." };
+  }
+  if (got.score?.id && state.scoreId && got.score.id !== state.scoreId) {
+    // Named, because "nothing happened" is the worst possible answer and
+    // the usual cause is simply having the wrong score open.
+    const wanted = got.score.name || "another score";
+    return { ok: false, why: `Those markings are for ${wanted}, not this score.` };
+  }
+  let count = 0;
+  const pages = new Map();
+  for (const [page, strokes] of Object.entries(got.pages)) {
+    const n = Number(page);
+    if (!Number.isInteger(n) || n < 1 || !Array.isArray(strokes)) continue;
+    const clean = strokes.filter(
+      (st) => st && typeof st.c === "string" && Array.isArray(st.p) && st.p.length >= 2
+    );
+    if (clean.length) {
+      pages.set(n, clean);
+      count += clean.length;
+    }
+  }
+  if (!count) return { ok: false, why: "There are no markings in that file." };
+  return { ok: true, from: String(got.from ?? "").slice(0, 40), at: got.at, pages, count };
+}
+
+/**
+ * Put somebody else's strokes on the page, as strokes.
+ *
+ * Added to what is already there rather than replacing it: markings arriving
+ * from a teacher are a second opinion on the pupil's own work, and throwing
+ * that work away to accept them would be a trade nobody agreed to.
+ */
+function mergeMarks({ from, pages }) {
+  // Every page it is about to touch, so one undo really does take the whole
+  // import back off — the claim this comment used to make while recording
+  // only the page that happened to be on screen.
+  pushInkHistory([...pages.keys()]);
+  for (const [page, strokes] of pages) {
+    const have = marks.get(page) ?? [];
+    marks.set(page, [...have, ...strokes.map((st) => ({ ...st, s: from || "them" }))]);
+  }
+  saveMarksSoon();
+  redrawInk();
+  render();
+}
+
+/** Take one person's markings back off, without touching your own. */
+function removeMarksFrom(who) {
+  let gone = 0;
+  for (const [page, strokes] of marks) {
+    const keep = strokes.filter((st) => (st.s ?? "") !== who);
+    gone += strokes.length - keep.length;
+    marks.set(page, keep);
+  }
+  if (gone) {
+    saveMarksSoon();
+    redrawInk();
+    render();
+  }
+  return gone;
+}
+
+/** Everybody whose markings are on this score, other than the player. */
+function marksAuthors() {
+  const who = new Set();
+  for (const [, strokes] of marks) for (const st of strokes) if (st.s) who.add(st.s);
+  return [...who];
+}
+
+function showMarksSwap(said = "") {
+  const open = Boolean(state.scoreId);
+  if (el.marksGroup) el.marksGroup.hidden = !open;
+  if (el.marksRow) el.marksRow.hidden = !open;
+  if (el.marksNote) {
+    el.marksNote.hidden = !said;
+    el.marksNote.textContent = said;
+  }
+  const theirs = open ? marksAuthors() : [];
+  if (el.marksTheirsRow) el.marksTheirsRow.hidden = !theirs.length;
+  if (el.dropMarksBtn && theirs.length) {
+    el.dropMarksBtn.textContent = `Remove ${theirs.join(" and ")}\u2019s markings`;
+    el.dropMarksBtn.dataset.who = theirs[0];
+  }
+}
+
+async function sendMarks() {
+  if (!state.scoreId) return;
+  const file = marksFile(remembered(MARKS_FROM) ?? "");
+  const count = Object.values(file.pages).reduce((n2, st) => n2 + st.length, 0);
+  if (!count) return showMarksSwap("Nothing written on this score yet.");
+  const name = `${plainName(state.name)} markings.json`;
+  const out = await handOver(
+    new TextEncoder().encode(JSON.stringify(file)),
+    name,
+    { type: "application/json", what: "Markings", ext: ".json" }
+  );
+  showMarksSwap(
+    out.how === "cancelled"
+      ? ""
+      : `${count} marking${count === 1 ? "" : "s"} ${out.how === "shared" ? "sent" : "saved"} as ${name}.`
+  );
+}
+
+async function receiveMarks(file) {
+  if (!file) return;
+  const got = readMarksFile(await file.text());
+  if (!got.ok) return showMarksSwap(got.why);
+  mergeMarks(got);
+  const who = got.from || "their";
+  showMarksSwap(`${got.count} marking${got.count === 1 ? "" : "s"} from ${who} added. Undo takes them back off.`);
+}
+
+/**
+ * One entry per action, and an action may touch more than one page.
+ *
+ * It used to record the current page only, which is every stroke ever drawn
+ * by hand — you cannot write on two pages at once. Importing somebody's
+ * markings can land on four, and one undo then took one page back and left
+ * the rest, with nothing on screen saying which. The test that caught it was
+ * looking at the leftovers: three strokes removed where two were sent.
+ *
+ * @param pages  Which pages this action is about to change.
+ */
+function pushInkHistory(pages = [state.page]) {
   inkHistory.push({
-    page: state.page,
-    strokes: strokesOn(state.page).map((s) => ({ ...s, p: s.p.slice() })),
+    pages: [...new Set(pages)].map((page) => ({
+      page,
+      strokes: strokesOn(page).map((s) => ({ ...s, p: s.p.slice() })),
+    })),
   });
   while (inkHistory.length > INK_HISTORY) inkHistory.shift();
 }
@@ -370,11 +578,13 @@ function inkUp() {
 
 function undoInk() {
   const back = inkHistory.pop();
-  if (!back) return;
-  marks.set(back.page, back.strokes);
+  if (!back?.pages?.length) return;
+  for (const { page, strokes } of back.pages) marks.set(page, strokes);
   // Undo lands on the page the mark was made on, even if a turn happened in
-  // between. Silently editing a page nobody is looking at is worse than moving.
-  if (back.page !== state.page) turnTo(back.page);
+  // between. Silently editing a page nobody is looking at is worse than
+  // moving. For an import that spanned pages, the first one it touched.
+  const land = back.pages[0].page;
+  if (land !== state.page) turnTo(land);
   else redrawInk();
   saveMarksSoon();
 }
@@ -498,7 +708,11 @@ async function markedCopy() {
  * that on Safari. So it is attempted and the anchor catches the refusal —
  * the same shape as the sign-in window elsewhere in here.
  */
-async function handOver(bytes, name, { canPrompt = true } = {}) {
+async function handOver(
+  bytes,
+  name,
+  { canPrompt = true, type = "application/pdf", what = "PDF", ext = ".pdf" } = {}
+) {
   // Neither a save dialog nor a share sheet will open unless the browser
   // still counts the tap as happening, and after a burn that has gone to
   // disk and back it does not. Asking anyway produces a refusal and no
@@ -510,7 +724,7 @@ async function handOver(bytes, name, { canPrompt = true } = {}) {
     try {
       const handle = await window.showSaveFilePicker({
         suggestedName: name,
-        types: [{ description: "PDF", accept: { "application/pdf": [".pdf"] } }],
+        types: [{ description: what, accept: { [type]: [ext] } }],
       });
       const writable = await handle.createWritable();
       await writable.write(bytes);
@@ -522,7 +736,7 @@ async function handOver(bytes, name, { canPrompt = true } = {}) {
     }
   }
 
-  const file = new File([bytes], name, { type: "application/pdf" });
+  const file = new File([bytes], name, { type });
   if (navigator.canShare?.({ files: [file] })) {
     try {
       // Called with nothing awaited before it, on purpose — see saveMarked.
@@ -5749,6 +5963,9 @@ function render() {
   // Nothing to write on until a score is open.
   if (el.writeTab) el.writeTab.disabled = !state.doc;
   showSaveMarked();
+  // Without the message: anything the swap had to say belonged to the tap
+  // that caused it, and a render happens for every page turn.
+  showMarksSwap();
   renderDiag();
 }
 
@@ -6032,6 +6249,22 @@ on("keyReset", "click", () => setKeyShift(0));
 // and the band is already the thing on screen saying it happened.
 on("keyBand", "click", () => setKeyShift(0));
 on("thumbsOn", "change", () => setThumbs(el.thumbsOn.checked));
+
+// --- Markings, to and from somebody with the same score ---
+on("sendMarksBtn", "click", () => { sendMarks().catch((err) => showMarksSwap(err.message)); });
+on("marksFileInput", "change", (e) => {
+  const file = e.target.files?.[0];
+  // Cleared straight away, so choosing the same file twice is two imports
+  // rather than one and then silence.
+  e.target.value = "";
+  receiveMarks(file).catch((err) => showMarksSwap(err.message));
+});
+on("dropMarksBtn", "click", () => {
+  const who = el.dropMarksBtn?.dataset.who;
+  if (!who) return;
+  const gone = removeMarksFrom(who);
+  showMarksSwap(gone ? `${gone} of ${who}\u2019s markings removed.` : "");
+});
 
 
 // --- Installing ---
@@ -7290,6 +7523,15 @@ window.__autopage = {
   // Reached only from the revive path; the suite drives it directly so the
   // "put it back in the page" guard is held to account.
   freshPreview,
+  // Markings sent between two people with the same score. The share sheet
+  // cannot be driven from a test, so the file is built and read here and the
+  // handing-over is handOver's own business, tested with the PDF.
+  marksFile,
+  readMarksFile,
+  mergeMarks,
+  removeMarksFrom,
+  marksAuthors,
+  get marks() { return marks; },
   // Takes and the pins they hang off. No recording yet — this is the shape
   // the recordings will arrive into, and the shape is the part that can lose
   // somebody's scores if it is wrong.

@@ -173,6 +173,24 @@
           </label>
           <p class="field-hint" id="thumbsNote" hidden>Up to the next white note, down a semitone.</p>
 
+          <!-- Markings, to and from somebody who has the same score.
+               Not the Save button in the pen bar: that one hands over a PDF
+               with the writing drawn into it, which is right for anybody
+               without this app and is final. This sends the strokes, so they
+               arrive as ink that can be rubbed out. -->
+          <div class="panel-group" id="marksGroup" hidden>Markings</div>
+          <div class="panel-row" id="marksRow" hidden>
+            <button type="button" id="sendMarksBtn" class="btn btn-secondary">Send mine</button>
+            <label class="btn btn-secondary file-swap">
+              Receive
+              <input type="file" id="marksFileInput" accept="application/json,.json" hidden />
+            </label>
+          </div>
+          <p class="field-hint" id="marksNote" hidden></p>
+          <div class="panel-row" id="marksTheirsRow" hidden>
+            <button type="button" id="dropMarksBtn" class="btn btn-secondary btn-block"></button>
+          </div>
+
           <div class="trainer-status" id="setupStatus">No score open.</div>
         </div>
       </div>
