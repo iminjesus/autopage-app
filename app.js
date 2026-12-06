@@ -26,12 +26,13 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06m no drive";
+const BUILD = "2026-12-06n practice loop";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
 import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
+import * as practice from "./practice.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
@@ -68,6 +69,11 @@ for (const id of [
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
   "tempoNote",
+  "loopBarsNow", "loopBarsUp", "loopBarsDown",
+  "loopFromNow", "loopFromUp", "loopFromDown",
+  "loopToNow", "loopToUp", "loopToDown",
+  "loopRepsNow", "loopRepsUp", "loopRepsDown",
+  "loopPlay", "loopLive", "loopNote", "loopLog",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -1001,6 +1007,23 @@ function closeLinkCard() {
 
 const BPM_OF = (id) => `autopage-bpm:${id}`;
 const BEATS_OF = (id) => `autopage-beats:${id}`;
+// The plan belongs to the song: four bars at 60 is a particular passage of a
+// particular piece, and carrying it to the next score would be nonsense.
+const LOOP_OF = (id) => `autopage-loop:${id}`;
+/**
+ * And the sessions belong to the song too.
+ *
+ * This is the one thing in the app that is worth more the longer it is kept.
+ * A plan can be set again in ten seconds; a year of "which passages you
+ * worked on, how many times, and what tempo you got them to" cannot be got
+ * back, and it is the only record of having got better at something.
+ *
+ * Newest first, and capped: a practice log is read from the end, and an
+ * unbounded list in localStorage is a quota failure waiting for the one
+ * person who practises every day — which is exactly the person this is for.
+ */
+const SESSIONS_OF = (id) => `autopage-practice:${id}`;
+const SESSIONS_KEEP = 200;
 const DEFAULT_BPM = 120;
 const DEFAULT_BEATS = 4;
 
@@ -1034,6 +1057,16 @@ function showTempo() {
   // Lit while it is ticking, because the menu it lives in is shut most of the
   // time and a click with no visible source is a mystery.
   if (el.tempoTab) el.tempoTab.setAttribute("aria-pressed", String(metronome.ticking()));
+  // The click going off ends the loop, whoever turned it off.
+  //
+  // Stop on the transport above, or the floating stop button, used to silence
+  // the click and leave the loop "running" — counting nothing, because no
+  // beats were arriving, with the panel still offering to stop it and the
+  // session never written down. One state, reachable by the most obvious
+  // button on the panel, that nothing could get out of. This is the single
+  // place every transport change passes through, which is why the check is
+  // here rather than on each button.
+  if (!metronome.ticking() && practice.status().running) stopLoop();
   showTransport();
 }
 
@@ -1046,6 +1079,162 @@ function setBar(n) {
   metronome.setBar(n);
   if (state.scoreId) remember(BEATS_OF(state.scoreId), String(metronome.bar()));
 }
+
+// ============================================================
+// The practice loop
+//
+// practice.js does the arithmetic and knows nothing about the page, the panel
+// or the score. This is the part that does: it shows the plan, keeps it with
+// the song, puts the view back at the top of each go, and writes the session
+// down when it ends.
+// ============================================================
+
+/** The page the loop began on, so each go can start where the passage does. */
+let loopPage = 0;
+
+function loopPlan() {
+  if (!state.scoreId) return;
+  remember(LOOP_OF(state.scoreId), JSON.stringify(practice.current()));
+}
+
+function readSessions(id) {
+  try {
+    const got = JSON.parse(remembered(SESSIONS_OF(id)) ?? "[]");
+    return Array.isArray(got) ? got : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSession(session) {
+  if (!session || !state.scoreId) return;
+  const all = [session, ...readSessions(state.scoreId)].slice(0, SESSIONS_KEEP);
+  remember(SESSIONS_OF(state.scoreId), JSON.stringify(all));
+  showLoopLog();
+}
+
+/**
+ * The plan, in the panel. Separate from the running readout below, because
+ * one of them changes four times a minute and the other does not.
+ */
+function showLoop() {
+  const plan = practice.current();
+  const st = practice.status();
+  if (el.loopBarsNow) el.loopBarsNow.textContent = String(plan.bars);
+  if (el.loopFromNow) el.loopFromNow.textContent = String(plan.fromBpm);
+  if (el.loopToNow) el.loopToNow.textContent = String(plan.toBpm);
+  if (el.loopRepsNow) el.loopRepsNow.textContent = String(plan.repsPerStep);
+  if (el.loopPlay) {
+    el.loopPlay.textContent = st.running ? "Stop the loop" : "Start the loop";
+    el.loopPlay.classList.toggle("btn-primary", !st.running);
+    el.loopPlay.classList.toggle("btn-secondary", st.running);
+  }
+
+  if (el.loopLive) {
+    el.loopLive.hidden = !st.running;
+    if (st.running) {
+      const barNow = Math.floor(st.beats / Math.max(1, metronome.bar())) + 1;
+      // Which go, what tempo, and how far through the passage — in that
+      // order, because that is the order somebody glances for them.
+      el.loopLive.textContent =
+        `Go ${st.reps + 1}  ·  ${st.bpm} BPM  ·  bar ${Math.min(barNow, plan.bars)}/${plan.bars}`;
+    }
+  }
+
+  if (el.loopNote) {
+    const steps = Math.max(1, Math.ceil((plan.toBpm - plan.fromBpm) / plan.step) + 1);
+    const goes = steps * plan.repsPerStep;
+    el.loopNote.textContent = st.finished
+      ? `Done — ${plan.toBpm} BPM reached.`
+      : `${plan.bars} bars, ${plan.fromBpm} to ${plan.toBpm} BPM in steps of ` +
+        `${plan.step}: ${goes} goes. Kept with this score.`;
+  }
+}
+
+/** What was done before, which is the whole reason this feature exists. */
+function showLoopLog() {
+  if (!el.loopLog) return;
+  const all = state.scoreId ? readSessions(state.scoreId) : [];
+  if (!all.length) {
+    el.loopLog.hidden = true;
+    el.loopLog.textContent = "";
+    return;
+  }
+  const best = all.reduce((a, b) => (b.reached > a.reached ? b : a), all[0]);
+  const lines = all.slice(0, 3).map((x) => {
+    const when = new Date(x.at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    return `${when} — ${x.reps} goes, up to ${x.reached} BPM${x.finished ? " (finished)" : ""}`;
+  });
+  el.loopLog.hidden = false;
+  el.loopLog.textContent = `Best so far: ${best.reached} BPM\n${lines.join("\n")}`;
+}
+
+function startLoop() {
+  /**
+   * The order matters, and it caught me out at once.
+   *
+   * `showTempo` now ends a loop whose click has stopped, which is right — but
+   * it runs on every transport change, including the `setTempo` below. Set
+   * the tempo after marking the loop running and before starting the click,
+   * and the guard sees "running, not ticking" and kills the loop in the same
+   * tick it began. The panel read "Go 1" for ever and no session was ever
+   * written; a screenshot found it, the arithmetic tests could not.
+   *
+   * So: the tempo first, while no loop is running and the guard cannot fire,
+   * then begin, then the click — which also means the very first beat is at
+   * the plan's starting tempo rather than at whatever the last song left.
+   */
+  setTempo(practice.current().fromBpm);
+  practice.begin();
+  loopPage = state.page;
+  // Inside the tap, because this is what opens the audio device.
+  if (!metronome.ticking()) metronome.start();
+  showLoop();
+}
+
+function stopLoop() {
+  // The click is stopped first: whatever happens to the record, the sound
+  // stopping is what the person who pressed the button asked for.
+  metronome.stop();
+  writeSession(practice.end());
+  showLoop();
+}
+
+function toggleLoop() {
+  practice.status().running ? stopLoop() : startLoop();
+}
+
+/**
+ * Each beat of the click, counted.
+ *
+ * The tempo comes back from practice.js rather than being read off it, and it
+ * is put through `setTempo` so a ramp's steps are kept with the song like any
+ * other tempo change — stopping halfway through a session and coming back
+ * later should not start again from the bottom.
+ */
+metronome.onEachBeat(() => {
+  const st = practice.status();
+  if (!st.running) return;
+  const was = st.bpm;
+  const now = practice.beat(metronome.bar());
+  if (now !== was) setTempo(now);
+  // The ramp finished and practice.js has switched itself off.
+  if (!practice.status().running) return stopLoop();
+  // Redrawn here rather than only from practice.js's own change callback,
+  // which fires once a go. "bar 2 of 4" is the part of the readout somebody
+  // glances at mid-passage, and once a go it was simply wrong — it showed
+  // bar 1 for the whole of every repeat.
+  showLoop();
+});
+
+// Back to where the passage starts. A loop over a page break otherwise leaves
+// the player on the wrong page after every go, which is the chore this is
+// supposed to be removing rather than adding.
+practice.watchReps(() => {
+  if (state.page !== loopPage) turnTo(loopPage);
+});
+
+practice.watch(() => showLoop());
 let transposeBy = 0;
 let chordsByPage = new Map();
 let firstChord = null;
@@ -1684,6 +1873,22 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   tempoArmed = false;
   metronome.setTempo(Number(remembered(BPM_OF(id))) || DEFAULT_BPM);
   metronome.setBar(Number(remembered(BEATS_OF(id))) || DEFAULT_BEATS);
+  // A loop belonging to the song that was open must not be left running over
+  // the one being opened: four bars at 60 means a passage, and the passage
+  // just changed. Whatever was done is written down rather than discarded.
+  if (practice.status().running) {
+    metronome.stop();
+    writeSession(practice.end());
+  }
+  let storedPlan = null;
+  try {
+    storedPlan = JSON.parse(remembered(LOOP_OF(id)) ?? "null");
+  } catch {
+    storedPlan = null; // a plan that will not parse is a plan to set again
+  }
+  practice.reset(storedPlan ?? undefined);
+  showLoop();
+  showLoopLog();
   showTempo();
   pageCache.clear();
   pending.clear();
@@ -6436,6 +6641,20 @@ holdToRepeat("bpmUp", (by) => setTempo(metronome.tempo() + by));
 holdToRepeat("bpmDown", (by) => setTempo(metronome.tempo() - by));
 on("beatsUp", "click", () => setBar(metronome.bar() + 1));
 on("beatsDown", "click", () => setBar(metronome.bar() - 1));
+
+// The practice plan. Held-down repeat on the tempos, because 60 to 100 is ten
+// presses at the step the + button takes, and single presses on the counts,
+// which only ever move by one or two.
+const planBy = (patch) => { practice.setPlan(patch); loopPlan(); };
+on("loopBarsUp", "click", () => planBy({ bars: practice.current().bars + 1 }));
+on("loopBarsDown", "click", () => planBy({ bars: practice.current().bars - 1 }));
+holdToRepeat("loopFromUp", (by) => planBy({ fromBpm: practice.current().fromBpm + by }));
+holdToRepeat("loopFromDown", (by) => planBy({ fromBpm: practice.current().fromBpm - by }));
+holdToRepeat("loopToUp", (by) => planBy({ toBpm: practice.current().toBpm + by }));
+holdToRepeat("loopToDown", (by) => planBy({ toBpm: practice.current().toBpm - by }));
+on("loopRepsUp", "click", () => planBy({ repsPerStep: practice.current().repsPerStep + 1 }));
+on("loopRepsDown", "click", () => planBy({ repsPerStep: practice.current().repsPerStep - 1 }));
+on("loopPlay", "click", toggleLoop);
 on("tapTempo", "click", () => {
   const got = metronome.tap();
   if (got !== null && state.scoreId) remember(BPM_OF(state.scoreId), String(got));
@@ -6720,6 +6939,28 @@ window.__autopage = {
   // Reached only from the revive path; the suite drives it directly so the
   // "put it back in the page" guard is held to account.
   freshPreview,
+  /**
+   * The practice loop, driven a beat at a time.
+   *
+   * A real ramp of 60 to 100 at four goes a step is about fifteen minutes of
+   * wall clock. Waiting that out would be a test nobody runs, and sampling it
+   * at the end would miss the only thing worth checking — that every tempo in
+   * between got exactly the goes it was promised. So the beat is a function
+   * here, and the audio scheduler's own timing is tempo.js's business.
+   */
+  loopPlan: () => practice.current(),
+  setLoopPlan: (patch) => { practice.setPlan(patch); loopPlan(); },
+  loopStatus: () => practice.status(),
+  loopBeat: () => {
+    const was = practice.status().bpm;
+    const now = practice.beat(metronome.bar());
+    if (now !== was) setTempo(now);
+    if (!practice.status().running) stopLoop();
+  },
+  startLoop,
+  stopLoop,
+  loopSessions: () => (state.scoreId ? readSessions(state.scoreId) : []),
+  get ticking() { return metronome.ticking(); },
   handOver,
   lookForNewVersion,
   readScoreBytes: async (id) => (await dbDo("readonly", (store) => store.get(id)))?.bytes,

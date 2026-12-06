@@ -37,10 +37,24 @@ let beat = 0;
 let playing = false;
 let taps = [];
 let onChange = () => {};
+let onBeat = () => {};
 
 /** Told when the tempo or the transport changes, so the panel can follow. */
 export function onTempo(fn) {
   onChange = fn;
+}
+
+/**
+ * Told about each beat as it is scheduled, for the practice loop to count.
+ *
+ * A separate slot from `onTempo` on purpose: that one is taken, by the panel,
+ * and this module hands out single slots rather than keeping a list. Sharing
+ * the one would have meant whichever registered second silently replaced the
+ * other — the panel stopping following the tempo, or the loop never counting,
+ * with nothing anywhere saying why.
+ */
+export function onEachBeat(fn) {
+  onBeat = fn ?? (() => {});
 }
 
 export const tempo = () => bpm;
@@ -81,10 +95,25 @@ function click(at, down) {
 }
 
 function pump() {
-  while (nextAt < ctx.currentTime + SCHEDULE_AHEAD) {
-    click(nextAt, beat === 0);
+  // `playing` is in the condition, not just checked before the loop: the
+  // listener below is allowed to stop the click — the practice loop does
+  // exactly that when its ramp reaches the target tempo — and without the
+  // guard this would carry on scheduling clicks for a transport that has
+  // already been switched off.
+  while (playing && nextAt < ctx.currentTime + SCHEDULE_AHEAD) {
+    const down = beat === 0;
+    click(nextAt, down);
     nextAt += 60 / bpm;
     beat = (beat + 1) % beats;
+    // After the click is scheduled and the clock has moved on, so a listener
+    // that changes the tempo changes the *next* interval rather than the one
+    // just scheduled. That is what somebody stepping a ramp up means by it.
+    try {
+      onBeat(down);
+    } catch (err) {
+      // A broken listener must not stop the click. Somebody is playing.
+      console.warn("beat listener:", err?.message);
+    }
   }
 }
 

@@ -241,6 +241,13 @@
       <div class="sheet" id="sheetTempo" hidden>
         <div class="panel-body">
           <div class="tempo-now"><b id="bpmNow">120</b> BPM</div>
+          <!-- Up here, under the number it belongs to, and not down with the
+               plan it came from: the plan is set once and then scrolled past,
+               while this is read mid-passage by somebody whose eyes are on
+               the music. At the bottom of the sheet it was below the fold on
+               a phone, which is the same as not existing.
+               role=status so it is announced, not only shown. -->
+          <p class="loop-live" id="loopLive" role="status" hidden></p>
           <div class="tempo-row">
             <button type="button" id="bpmDown" aria-label="Slower">−</button>
             <button type="button" id="tempoPlay" class="btn btn-primary">Start</button>
@@ -256,6 +263,47 @@
             <button type="button" id="beatsUp" aria-label="More beats to a bar">+</button>
           </div>
           <p class="field-hint" id="tempoNote">Kept with this score.</p>
+
+          <!-- The practice loop.
+               In here rather than behind a tab of its own, because it is the
+               click with a plan attached: the same audio device, the same
+               tempo, and the place somebody already is when they decide to
+               work on a passage rather than play through. -->
+          <div class="panel-group">Practice loop</div>
+          <p class="panel-desc">
+            Play a passage over and over while the tempo climbs on its own.
+          </p>
+
+          <div class="keyrow">
+            <span class="keyrow-label">Bars</span>
+            <button type="button" id="loopBarsDown" aria-label="Fewer bars">−</button>
+            <span id="loopBarsNow">4</span>
+            <button type="button" id="loopBarsUp" aria-label="More bars">+</button>
+          </div>
+          <div class="keyrow">
+            <span class="keyrow-label">From</span>
+            <button type="button" id="loopFromDown" aria-label="Start slower">−</button>
+            <span id="loopFromNow">60</span>
+            <button type="button" id="loopFromUp" aria-label="Start faster">+</button>
+          </div>
+          <div class="keyrow">
+            <span class="keyrow-label">Up to</span>
+            <button type="button" id="loopToDown" aria-label="Lower the target tempo">−</button>
+            <span id="loopToNow">100</span>
+            <button type="button" id="loopToUp" aria-label="Raise the target tempo">+</button>
+          </div>
+          <div class="keyrow">
+            <span class="keyrow-label">Goes per step</span>
+            <button type="button" id="loopRepsDown" aria-label="Fewer goes at each tempo">−</button>
+            <span id="loopRepsNow">4</span>
+            <button type="button" id="loopRepsUp" aria-label="More goes at each tempo">+</button>
+          </div>
+
+          <button type="button" id="loopPlay" class="btn btn-primary btn-block">
+            Start the loop
+          </button>
+          <p class="field-hint" id="loopNote"></p>
+          <p class="field-hint loop-log" id="loopLog" hidden></p>
         </div>
       </div>
 

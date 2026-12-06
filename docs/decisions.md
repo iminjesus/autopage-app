@@ -2581,3 +2581,100 @@ this removal honest. Its comment says so.
 Two failures are pre-existing and unrelated, identical on the commit before
 this one: `ink` ("full opacity when nothing is rendering") and `upgrade` ("the
 score is on the screen after the update"). `qr-check` still needs numpy.
+
+## The practice loop
+
+The first feature in here that is not about surviving a Sunday. It is for the
+other six days: the app has been a performance tool, opened once a week, and
+a practice tool is opened every day.
+
+Two chores, both done by hand today, both of which break the practice while
+they are being done. Counting twenty goes at bars 33–40 is attention that was
+meant to be on the passage. Worse is the tempo ramp — slowly until clean, then
+a little faster — because it means stopping to change a number every forty
+seconds for an hour, and every stop is where the hands forget what they had
+just begun to learn.
+
+So a plan is set once (how many bars, from what tempo to what, how many goes
+per step) and nothing is touched again until it ends.
+
+### Where it was put, and what it was kept away from
+
+`practice.js` is new and has no DOM and no audio. It counts beats the
+metronome tells it about and decides what the tempo should be. That is so the
+arithmetic can be tested without a browser, and so a mistake in it cannot
+reach the score, the camera or the page turning — which, after twenty-four
+rounds on the camera, is the only way to add a feature to this app.
+
+`tempo.js` gained one thing: a second callback slot, `onEachBeat`. A separate
+slot from `onTempo` deliberately, because that one is taken by the panel and
+this module hands out single slots rather than keeping a list — sharing it
+would have meant whichever registered second silently replaced the other.
+Its `pump` loop also now checks `playing` in the condition rather than only
+before, since a listener is allowed to stop the clock and one does.
+
+The panel went inside the existing tempo sheet rather than behind a fifth tab:
+it is the click with a plan attached, the same audio device and the same
+tempo, and a new tab would have meant touching the dock.
+
+### Three bugs, found three different ways
+
+**The arithmetic test found the first.** A plan that reaches its target tempo
+clears `running` from inside `beat()` — and `end()` asked "is it running"
+before deciding whether there was a session worth keeping. So the completed
+session, the only one anybody would want, was thrown away. Keyed on
+`startedAt` now.
+
+**Reading the code found the second.** The transport's own Stop silenced the
+click and left the loop running: counting nothing, because no beats were
+arriving, with the panel still offering to stop it and the session never
+written. One press, from the most obvious button on the panel, into a state
+nothing could get out of. The guard went in `showTempo`, which every transport
+change already passes through.
+
+**A screenshot found the third, which the fix for the second caused.**
+`startLoop` set the tempo before starting the click, so the new guard saw
+"running, not ticking" and killed the loop in the tick it began. The panel
+read `Go 1` for ever. No arithmetic test could have seen it — it is an
+interaction between two callbacks and a transport — and it took one look at
+the running panel.
+
+The same screenshot showed the live readout sitting below the fold on a phone,
+under a plan that is set once and scrolled past. The one line read mid-passage
+was the one line you had to scroll for. It is under the big BPM number now.
+
+### What it is for, beyond the practising
+
+Each session is written down: which passage, how many goes, what tempo it
+actually reached. A plan can be set again in ten seconds; a year of sessions
+cannot be got back. That record is the only thing in this app that is worth
+more the longer it is kept — and it is the honest basis for ever charging for
+any of this, which features on their own are not.
+
+### Not in this one
+
+The loop counts and turns back to the page the passage started on. It does not
+yet let you draw a bracket round bars 33–40 on the score, because positions in
+this app are pinned by hand rather than known, and marking a range touches the
+score surface. The engine first.
+
+### The suite was hiding a crash
+
+Checking that the practice loop broke nothing meant running everything and
+comparing — and the comparison turned up a flaw in how the suite has been
+read all along. "All green" was a grep over the output for `FAIL`, and **a
+grep cannot see a test that dies before it prints one**. `update-button` has
+been crashing on a navigation timeout through several runs reported here as
+clean: its traceback says `TimeoutError` and never says `FAIL`.
+
+`tools/run-all.sh` judges by exit code now. Every test already ends with
+`process.exit(bad ? 1 : 0)`, and a crash exits non-zero by itself, so the
+information was always there and was being thrown away by the reader.
+
+The honest baseline, on the commit before the practice loop: **49 passed, 4
+failed** — `ink`, `qr-check` (numpy), `update-button`, `upgrade`. With the
+practice loop: **50 passed, the same 4 failed**. The extra pass is the new
+test; nothing moved.
+
+A suite that reports a crash as a pass is worse than no suite, because it is
+believed.

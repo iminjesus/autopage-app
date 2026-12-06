@@ -1460,3 +1460,21 @@ a.btn-block {
 .field-sub {
   margin-left: 26px;
 }
+
+/* The practice loop's live readout.
+   Bigger than a hint and quieter than a heading: it is read at a glance from
+   a music stand, mid-passage, by somebody whose attention is on the score. */
+.loop-live {
+  margin: 0.5rem 0 0;
+  font-variant-numeric: tabular-nums; /* the numbers must not shuffle sideways */
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+/* What was done last time, which is the point of the whole feature and so is
+   worth more than a hint's grey — but it is history, not a control. */
+.loop-log {
+  white-space: pre-line;
+  opacity: 0.85;
+}
