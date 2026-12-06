@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06s people";
+const BUILD = "2026-12-06t plain words";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -83,6 +83,7 @@ for (const id of [
   "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
   "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
   "marksFileInput", "dropMarksBtn", "marksTo", "marksGetRow",
+  "marksSaved", "marksPdfRow", "marksPdfBtn", "marksPdfNote", "marksSendNote", "tellBtn",
   "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
   "watch", "calibStatus",
@@ -493,9 +494,20 @@ function showPeople() {
 
 function showMarksSwap(said = "") {
   const open = Boolean(state.scoreId);
-  if (el.marksGroup) el.marksGroup.hidden = !open;
-  if (el.marksRow) el.marksRow.hidden = !open;
-  if (el.marksGetRow) el.marksGetRow.hidden = !open;
+  // A PDF copy is only worth offering once there is something on the page
+  // that the printed score does not already say — the same test the pen
+  // bar's button uses, so the two never disagree about whether there is
+  // anything to hand over.
+  const worthPdf = open && Boolean(state.doc) && (anyMarks() || transposeBy !== 0);
+  for (const [node, on] of [
+    [el.marksGroup, open],
+    [el.marksSaved, open],
+    [el.marksPdfRow, worthPdf],
+    [el.marksPdfNote, worthPdf],
+    [el.marksRow, open],
+    [el.marksSendNote, open],
+    [el.marksGetRow, open],
+  ]) if (node) node.hidden = !on;
   if (el.marksNote) {
     el.marksNote.hidden = !said;
     el.marksNote.textContent = said;
@@ -959,7 +971,9 @@ function showSaveMarked() {
   btn.textContent = saveMarkedLabel();
 }
 
-const saveMarkedLabel = () => "save";
+// What it makes, not what somebody hoped it did. The writing is saved as it
+// is drawn; this button has only ever produced a copy to give away.
+const saveMarkedLabel = () => "PDF";
 
 /**
  * Write the markings into a copy and hand it to the device.
@@ -1038,6 +1052,25 @@ function reportSaved({ how, why }, name, size) {
     return setProgress(`Saving ${name}…${aside}`);
   }
   setProgress(`${how === "shared" ? "Sent" : "Saved"} ${name}`);
+}
+
+/**
+ * Said once, the first time the pen is picked up.
+ *
+ * "Why do I press download to save?" — because nothing here was ever saving
+ * and nothing anywhere said so. The writing goes to storage as it is drawn;
+ * the only button that looked like saving made a copy to give away.
+ *
+ * Once, and then never again: an app that explains itself every time is
+ * worse than one that explained itself badly the first time.
+ */
+const PEN_TOLD = "autopage.penTold";
+
+function sayWritingIsKept() {
+  if (remembered(PEN_TOLD)) return;
+  remember(PEN_TOLD, "yes");
+  setProgress("Your writing is saved as you go — there is nothing to press.");
+  setTimeout(() => setProgress(""), 6000);
 }
 
 function setInking(on) {
@@ -6335,7 +6368,7 @@ on("offlineBtn", "click", async () => {
     el.offlineBtn.textContent = `Saving… ${done}/${total}`;
   });
   el.offlineBtn.disabled = false;
-  el.offlineBtn.textContent = "Save for offline (13 MB)";
+  el.offlineBtn.textContent = "Keep offline (13 MB)";
 });
 
 // ============================================================
@@ -6382,6 +6415,7 @@ on("keyBand", "click", () => setKeyShift(0));
 on("thumbsOn", "change", () => setThumbs(el.thumbsOn.checked));
 
 // --- Markings, to and from somebody with the same score ---
+on("marksPdfBtn", "click", saveMarked);
 on("sendMarksBtn", "click", () => { sendMarks().catch((err) => showMarksSwap(err.message)); });
 on("myName", "input", () => {
   remember(MARKS_FROM, el.myName.value.trim());
@@ -6575,6 +6609,33 @@ on("shareBtn", "click", async () => {
       } catch {}
     }
   }
+});
+
+/**
+ * One way to get Volti to somebody else.
+ *
+ * There were two, in different places and in different words: "Share link"
+ * in the install hint and "Card to share" in Setup, which read as two
+ * features and were one wish. The sheet is the way; the card is what a
+ * browser without a sheet gets, rather than a separate idea to find.
+ */
+on("tellBtn", "click", async () => {
+  const url = new URL("./", location.href).href;
+  try {
+    if (typeof navigator.share === "function") {
+      await navigator.share({
+        title: "Volti",
+        text: "Hands-free page turning for PDF sheet music.",
+        url,
+      });
+      return;
+    }
+  } catch (err) {
+    // Cancelling throws as well, and a cancel is an answer. Only a browser
+    // that cannot share at all falls through to the card.
+    if (err?.name === "AbortError") return;
+  }
+  window.open("./share.html", "_blank", "noopener");
 });
 
 on("installDismiss", "click", () => {
@@ -7018,6 +7079,7 @@ function showMenu(name) {
   watchDiag(name === "setup");
   if (name === "write") {
     if (!inking) setInking(true);
+    sayWritingIsKept();
   } else if (inking) {
     setInking(false);
   }

@@ -179,16 +179,33 @@
                without this app and is final. This sends the strokes, so they
                arrive as ink that can be rubbed out. -->
           <div class="panel-group" id="marksGroup" hidden>Markings</div>
-          <div class="panel-row" id="marksRow" hidden>
-            <button type="button" id="sendMarksBtn" class="btn btn-secondary btn-block">Send mine</button>
+          <!-- The sentence that answers the question, where the question
+               gets asked. Nothing here saves your work; your work is already
+               saved. Everything here makes a copy for somebody else, and
+               which one you want depends entirely on who they are. -->
+          <p class="panel-desc" id="marksSaved" hidden>
+            Your writing is saved as you go. These make a copy for someone else.
+          </p>
+          <div class="panel-row" id="marksPdfRow" hidden>
+            <button type="button" id="marksPdfBtn" class="btn btn-secondary btn-block">Anyone — PDF</button>
           </div>
-          <!-- Directly under Send, because tapping one of these sends. Under
-               Receive they read as something to do with receiving, which is
-               what the first screenshot of this panel showed. -->
+          <p class="field-hint" id="marksPdfNote" hidden>
+            The writing is printed into the page. Opens anywhere, prints, and
+            cannot be rubbed out.
+          </p>
+          <div class="panel-row" id="marksRow" hidden>
+            <button type="button" id="sendMarksBtn" class="btn btn-secondary btn-block">Someone with Volti — markings</button>
+          </div>
+          <p class="field-hint" id="marksSendNote" hidden>
+            Lands on their own copy as ink they can rub out, beside their own.
+          </p>
+          <!-- Directly under the send it belongs to. Under Receive they read
+               as something to do with receiving, which is what the first
+               screenshot of this panel showed. -->
           <div class="people people-send" id="marksTo" hidden></div>
           <div class="panel-row" id="marksGetRow" hidden>
             <label class="btn btn-secondary btn-block file-swap">
-              Receive
+              Receive markings
               <input type="file" id="marksFileInput" accept="application/json,.json" hidden />
             </label>
           </div>
@@ -254,7 +271,12 @@
           <span class="ink-sep"></span>
           <!-- Where the marking happens: you have just finished writing on it,
                and saving a copy is the next thing. -->
-          <button type="button" id="saveMarkedBtn" class="ink-tool" aria-label="Save a marked copy" hidden>save</button>
+          <!-- "save" was the wrong word on the one button nobody needed.
+               The writing is saved as it is drawn; this makes a PDF copy to
+               give away. Reported from the stand as "why do I press download
+               to save?" — because it was never saving anything. -->
+          <button type="button" id="saveMarkedBtn" class="ink-tool"
+                  aria-label="Make a PDF copy with the writing in it" hidden>PDF</button>
           <button type="button" id="inkDoneBtn" class="ink-tool ink-done">done</button>
         </div>
       </div>
@@ -422,9 +444,16 @@
           <div class="trainer-status warn" id="screenState" hidden></div>
           <button id="panelInstallBtn" class="btn btn-secondary btn-block" hidden>Add to Home Screen</button>
           <div class="trainer-status" id="panelInstallHow" hidden></div>
-          <button id="offlineBtn" class="btn btn-secondary btn-block" hidden>Save for offline (13 MB)</button>
+          <!-- Not "Save": that word was already doing two other jobs on this
+               screen, and neither of them was saving the player's work. -->
+          <button id="offlineBtn" class="btn btn-secondary btn-block" hidden>Keep offline (13 MB)</button>
           <div class="trainer-status" id="offlineState"></div>
-          <a class="btn btn-secondary btn-block" href="./share.html" target="_blank" rel="noopener">Card to share</a>
+          <!-- One way, not two. "Card to share" and the install hint's
+               "Share link" were the same wish — get Volti to somebody else —
+               wearing different words in different places. The card is the
+               fallback for a browser with no share sheet rather than a
+               separate idea. -->
+          <button type="button" id="tellBtn" class="btn btn-secondary btn-block">Tell someone about Volti</button>
           <button id="reloadBtn" class="btn btn-secondary btn-block">Check for update</button>
 
           <!-- Screenshotting this is how it reaches me, and a screenshot of a
@@ -517,7 +546,12 @@
     <div class="link-row">
       <button type="button" id="linkRemove" class="btn btn-quiet" hidden>Remove</button>
       <button type="button" id="linkCancel" class="btn btn-secondary">Cancel</button>
-      <button type="button" id="linkSave" class="btn btn-primary">Save</button>
+      <!-- "Pin", not "Save". This one really does save something, which is
+           exactly why it is worth renaming: after a screen where "save"
+           meant export and "save" meant fetch 13 MB, the word had stopped
+           carrying any meaning at all. What it does is pin a moment of a
+           recording to this spot. -->
+      <button type="button" id="linkSave" class="btn btn-primary">Pin</button>
     </div>
   </div>
 

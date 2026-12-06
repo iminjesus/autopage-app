@@ -2950,3 +2950,61 @@ they stand.
 54 passed, 3 failed — `ink`, `qr-check`, `upgrade`. `update-button` passed
 this run after several where it crashed on a navigation timeout; nothing was
 done to it, so it is timing-dependent rather than fixed, and worth a look.
+
+## "Why do I press download to save?"
+
+From the stand, and it is the best bug report in this file, because the
+answer is that **nothing there was saving**.
+
+The writing goes to storage as it is drawn. There is nothing to press. But
+the pen bar had a button marked `save`, so of course you press it — and what
+it does is build a PDF copy to give away, which the browser then hands to the
+device, which on a machine with no share sheet is a download. Every step is
+reasonable and the whole is nonsense.
+
+Worse, counting them up: **`save` meant three unrelated things** on the same
+screens, and none of them was "keep my work".
+
+| was | does | now |
+|---|---|---|
+| `save` (pen bar) | makes a PDF copy to give away | `PDF` |
+| `Save for offline (13 MB)` | fetches the model | `Keep offline (13 MB)` |
+| `Save` (link card) | pins a moment of a recording | `Pin` |
+
+The last one really did save something, which is exactly why it had to go
+too: after a screen where "save" meant export and "save" meant fetch 13MB,
+the word had stopped carrying any meaning at all.
+
+### Who the copy is for is the only question
+
+The Markings block now answers it in one line and then offers two things,
+told apart by the person at the other end rather than by file format:
+
+```
+Your writing is saved as you go. These make a copy for someone else.
+  [ Anyone — PDF ]                  printed into the page, opens anywhere
+  [ Someone with Volti — markings ] ink on their copy, they can rub it out
+```
+
+### Said once, where the doubt happens
+
+Picking the pen up for the first time says *"Your writing is saved as you go
+— there is nothing to press."* Once. An app that explains itself every time
+is worse than one that explained itself badly the first time.
+
+### And one way to tell somebody about it
+
+"Share link" in the install hint and "Card to share" in Setup were the same
+wish in different words in different places. One button now; the card is
+what a browser with no share sheet gets, rather than a separate idea to go
+and find.
+
+### The rule is a test now
+
+> no button starts with "save"
+
+Written as an assertion, because this is a thing that creeps back. Naming is
+not decoration here: the one-word label is the entire explanation most
+players will ever read.
+
+54 passed, 3 failed — `ink`, `qr-check`, `upgrade`.

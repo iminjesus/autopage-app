@@ -215,6 +215,60 @@ const note = await A(() => document.getElementById("peopleNote").textContent);
 check(/cannot send mail/.test(note),
   `and the panel says what it does not do: "${note.trim().slice(0, 60)}…"`);
 
+// --- The words, which is what the whole thing was failing on ------------
+//
+// Reported from the stand: "why do I press download to save?" The answer was
+// that nothing there was saving. The writing goes to storage as it is drawn;
+// the one button that looked like saving made a copy to give away, and the
+// word "save" was doing two other unrelated jobs on the same screens.
+const words = await A(() => {
+  const txt = (id) => document.getElementById(id)?.textContent?.trim() ?? "";
+  return {
+    pen: txt("saveMarkedBtn"),
+    offline: txt("offlineBtn"),
+    saved: txt("marksSaved"),
+    pdf: txt("marksPdfBtn"),
+    send: txt("sendMarksBtn"),
+    get: txt("marksFileInput")?.length ? "" : document.querySelector("#marksGetRow label")?.textContent?.trim(),
+    tell: txt("tellBtn"),
+  };
+});
+check(words.pen === "PDF", `the pen bar's button says what it makes: "${words.pen}"`);
+check(!/save/i.test(words.offline), `"save" is not also the word for fetching 13 MB: "${words.offline}"`);
+check(/saved as you go/.test(words.saved),
+  `the panel says the writing is already saved: "${words.saved}"`);
+check(/Anyone/.test(words.pdf) && /Volti/.test(words.send),
+  `and the two copies are told apart by who they are for: "${words.pdf}" / "${words.send}"`);
+check(/Receive markings/.test(words.get ?? ""), `receiving says what it receives: "${words.get}"`);
+check(words.tell.length > 0 && !/Card/.test(words.tell),
+  `one way to tell somebody about the app: "${words.tell}"`);
+
+// Nothing anywhere may call an export "save" again.
+const stray = await A(() => [...document.querySelectorAll("button, label.btn, a.btn")]
+  .map((b) => b.textContent.trim())
+  .filter((t) => /^save/i.test(t)));
+check(stray.length === 0, `no button starts with "save" any more: ${JSON.stringify(stray)}`);
+
+// Said once, at the moment the doubt happens, and then never again.
+//
+// The toast is dismissed between the two openings on purpose: it lasts six
+// seconds, so without clearing it the first message is still on screen and
+// the check reads "it said it again" when nothing said anything. That is the
+// test watching its own leftovers, which has happened in here before.
+const told = await A(() => {
+  const toast = document.getElementById("toast");
+  localStorage.removeItem("autopage.penTold");
+  document.getElementById("writeTab").click();
+  const first = toast.textContent;
+  document.getElementById("writeTab").click(); // closes
+  toast.click(); // read it, dismiss it
+  document.getElementById("writeTab").click(); // opens again
+  return { first, again: toast.textContent, flag: localStorage.getItem("autopage.penTold") };
+});
+check(/saved as you go/.test(told.first), `picking up the pen says it once: "${told.first}"`);
+check(told.flag === "yes" && !/saved as you go/.test(told.again),
+  "and not again — explaining itself every time is worse than explaining it badly once");
+
 console.log("ERRORS:", errs.length ? errs.join(" | ") : "none");
 if (bad) console.log(`${bad} FAILED`);
 await b.close();
