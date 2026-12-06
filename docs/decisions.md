@@ -2379,3 +2379,68 @@ Fixing it also exposed `camera-hang`'s write-off check as dead: the log keeps
 out of the window. It had only ever passed because the broken build generated
 a write-off every two seconds, so one was always among the newest few. The bug
 was holding the test up.
+
+## The leak: every abandoned attempt kept its camera
+
+Last round made the log honest, and the honest log said this:
+
+```
+13:16:54  — app started (online) —
+13:16:55  model built in 290ms
+13:16:59  gave up on a start that outlived its play deadline by 758ms with the app on screen
+13:17:02  gave up on a start that outlived its play deadline by 430ms with the app on screen
+13:17:06  gave up on a start that outlived its play deadline by 1092ms with the app on screen
+13:17:06  camera on (attempt 5, 151ms = model 1 + cam 149, budget 1200)
+13:17:09  the preview has a source and has not attached to it; load() 1
+13:17:09  load() 1 FAILED: AbortError
+13:17:10  no data from the preview: readyState 0, paused true, track live
+```
+
+`play()` is not slow. **It never returns at all** — three attempts written off
+past a three-second deadline, each having opened its camera in about 150ms.
+
+And an attempt parked on `await play()` has not reached its token check, its
+catch, or the `discard()` that gives the camera back. So each of those
+write-offs left **a live front camera that nobody was holding**. By the fourth
+attempt the device had three orphans and nothing left to feed a fifth with:
+`track live`, `readyState 0`, for ever.
+
+Measured rather than reasoned about. `tools/play-hangs.mjs` on the previous
+build: **"4 opened, 4 still live"**, and 5 live by the end of the run.
+
+**And that is what closing the app had been fixing for twenty-two rounds.**
+Not a stuck flag, not a frozen timer, not a backgrounding event — closing the
+app reclaimed the leaked cameras, which is the one thing none of the in-app
+remedies could do. The player said it every single round: 닫았다 열면 됨. It
+was the most informative sentence in the whole bug and I kept reading it as a
+symptom instead of as the answer.
+
+### Three changes
+
+`play()` is bounded by `atMost` like every other await, and a `TimeoutError`
+from it is rethrown rather than recorded — a play that never answers is a
+failure of the attempt, not a detail of it. That alone takes the leak from
+four to zero, because the attempt now reaches its own catch.
+
+Belt and braces, because the next never-settling await will not announce
+itself either: the stream is registered in `inFlight` the moment it exists,
+and `abandonStart` stops it. No await anywhere can strand a camera again.
+
+And a `play()` that times out twice running replaces the element. A camera
+that opens in 3ms and then cannot be played is not a camera fault, and asking
+the device for another one changes nothing — but the frame loop never starts,
+so none of the revive machinery built over the last five rounds ever runs. In
+the suite this is the difference between opening twelve cameras and opening
+three.
+
+### The lesson, which is not a new one
+
+Round twenty-two's rule was "never record what a call returned, only what the
+state became". This round's is its twin: **every await is a place an attempt
+can be stranded, and an attempt stranded mid-flight still owns a device.**
+`atMost` existed and was used on the model and camera stages. `play()` was
+the one await that never got one, because it was thought of as a formality
+rather than as I/O.
+
+Ownership cannot live only in a local variable of an async function that may
+never resume.

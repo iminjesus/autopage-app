@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06j stage clocks";
+const BUILD = "2026-12-06k camera leak";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2533,6 +2533,45 @@ let startDeadline = 0;
 // 1200ms camera budget timing a slow play() read for rounds as a backgrounding
 // bug. A deadline that cannot say what it was timing is a deadline that lies.
 let startStage = "";
+/**
+ * The camera an attempt has in hand but has not installed yet.
+ *
+ * `openCamera` gives its stream back in `discard()`, which runs in its catch
+ * and in its token checks — and none of that runs while the attempt is parked
+ * on an `await` that never settles. A `play()` that never answers does exactly
+ * that, and it is what this phone does:
+ *
+ *   13:16:59  gave up on a start that outlived its play deadline by 758ms
+ *   13:17:02  gave up on a start that outlived its play deadline by 430ms
+ *   13:17:06  gave up on a start that outlived its play deadline by 1092ms
+ *   13:17:06  camera on (attempt 5, 151ms = model 1 + cam 149)
+ *   13:17:10  no data from the preview: readyState 0, paused true, track live
+ *
+ * Three attempts written off, three live front cameras nobody was holding,
+ * and then a fourth stream given to an element that could never be fed —
+ * `track live` and `readyState 0`, for ever, until the app was closed. Which
+ * is what closing the app was fixing all along: it reclaimed the leak.
+ *
+ * Measured, not guessed: tools/play-hangs.mjs on the previous build reports
+ * "4 opened, 4 still live".
+ *
+ * So the stream is registered here the moment it exists, and whoever writes
+ * the attempt off stops it — no matter where that attempt is stuck.
+ */
+let inFlight = null;
+// Consecutive attempts whose play() never answered. A camera that opens in
+// 3ms and then cannot be played is not a camera problem, and asking the
+// device for another one changes nothing — the element is what is broken, and
+// nothing in the revive loop ever runs, because the frame loop never starts.
+// This is the path that needed the app closed.
+let playTimeouts = 0;
+
+function dropInFlight(why) {
+  if (!inFlight) return;
+  inFlight.getTracks().forEach((t) => t.stop());
+  inFlight = null;
+  if (why) noteStart(`gave back a camera an abandoned attempt was holding (${why})`);
+}
 // When the app last went away. An attempt that began before this one spanned
 // a trip to another app — which is the thing that breaks it, and the thing a
 // fixed five-second staleness test cannot tell apart from a slow start.
@@ -2546,6 +2585,9 @@ function abandonStart(why) {
   startToken++;
   starting = null;
   startDeadline = 0;
+  // Before the token bump is announced: the attempt being written off may be
+  // holding a camera and parked where it can never give it back itself.
+  dropInFlight(startStage || "unknown stage");
   startStage = "";
   // The player watched "Restarting the camera…" sit on the screen permanently.
   // Every success clears it; a write-off left it up, so the one state that
@@ -2677,6 +2719,7 @@ async function openCamera(token) {
   // eighteen seconds.
   const discard = () => {
     stream?.getTracks().forEach((t) => t.stop());
+    if (inFlight === stream) inFlight = null;
   };
   const began = Date.now();
   // An attempt beginning is an event. Without it, a log that goes quiet for
@@ -2687,7 +2730,7 @@ async function openCamera(token) {
   // What this attempt waited for, which is not the same as what the build
   // cost: an attempt that reuses a built model waits nothing for it, and an
   // attempt that arrives mid-build waits for the part that is left.
-  const times = { model: 0, camera: 0 };
+  const times = { model: 0, camera: 0, play: 0 };
   let playFailed = "";
   let stage = "model";
   let stageBegan = began;
@@ -2749,6 +2792,8 @@ async function openCamera(token) {
       throw err;
     });
     times.camera = Date.now() - stageBegan;
+    // Registered before the first await that could strand it.
+    inFlight = stream;
 
     // Checked here, before the preview element is touched. That element is
     // shared state like any other — the frame loop reads from it — so an
@@ -2767,10 +2812,26 @@ async function openCamera(token) {
     // swallowed with it, and a preview that never started playing is a
     // gesture that never reads a frame — `frames 0`, in the panel, with
     // nothing anywhere saying why.
-    playFailed = await el.camPreview
-      .play()
+    /**
+     * Bounded, because this is the await that strands attempts.
+     *
+     * `play()` on an element that never attaches to its source does not
+     * reject and does not resolve — it simply never settles. The stage clock
+     * noticed and wrote the start off, which was right, but the attempt went
+     * on sitting here: past its token check, past its catch, past the
+     * `discard()` that gives the camera back. Every one of those write-offs
+     * left a live camera behind, and the device then had nothing left to
+     * feed the next one with.
+     *
+     * A play that never answers is a failure of the attempt, not a detail of
+     * it, so the TimeoutError is rethrown rather than recorded.
+     */
+    playFailed = await atMost("play", PLAY_LIMIT_MS, el.camPreview.play())
       .then(() => "")
-      .catch((err) => (err?.name === "AbortError" ? "" : err?.name || "play failed"));
+      .catch((err) => {
+        if (err?.name === "TimeoutError") throw err;
+        return err?.name === "AbortError" ? "" : err?.name || "play failed";
+      });
 
     /**
      * And then check, rather than believe it.
@@ -2784,10 +2845,12 @@ async function openCamera(token) {
      * The state is cheaper to read than to reason about.
      */
     if (el.camPreview.paused) {
-      playFailed = await el.camPreview
-        .play()
+      playFailed = await atMost("play", PLAY_LIMIT_MS, el.camPreview.play())
         .then(() => (el.camPreview.paused ? "still paused" : ""))
-        .catch((err) => err?.name || "play failed");
+        .catch((err) => {
+          if (err?.name === "TimeoutError") throw err;
+          return err?.name || "play failed";
+        });
     }
   } catch (err) {
     // Which stage, and how long it sat there. Both go in the start log.
@@ -2796,8 +2859,10 @@ async function openCamera(token) {
     err.waited = Date.now() - began;
     // The stage that failed never recorded its own time, so a camera-stage
     // failure read "cam 0" no matter how long it had sat there.
-    times[stage === "model" ? "model" : "camera"] = Date.now() - stageBegan;
-    err.spent = `model ${times.model} cam ${times.camera}`;
+    times[stage in times ? stage : "camera"] = Date.now() - stageBegan;
+    err.spent =
+      `model ${times.model} cam ${times.camera}` +
+      (times.play ? ` play ${times.play}` : "");
     // Put back everything that did work, so the next attempt starts clean
     // rather than finding half of one already in place.
     discard();
@@ -2832,6 +2897,8 @@ async function openCamera(token) {
 
   landmarker = marker;
   camStream = stream;
+  inFlight = null; // installed: it is the app's camera now, not an orphan
+  playTimeouts = 0;
   lastSeenTime = -1;
   sawData = false; // this camera has shown nothing yet
   lastAdvanceAt = performance.now();
@@ -6350,6 +6417,19 @@ async function beginWatching() {
       `after ${err?.waited ?? 0}ms (${err?.spent ?? "?"}) ` +
       `budget=${cameraBudget()} permission=${permission} attempt=${attempt}`
     );
+    // Whose fault it is, decided by which stage failed. A play() that never
+    // answers twice running means the element will not attach to anything,
+    // so hand the next attempt a new one. Without this the retry loop asks
+    // the device for camera after camera, plays each into the same dead
+    // element, and nothing ever recovers short of closing the app.
+    if (err?.stage === "play" && err?.name === "TimeoutError") {
+      if (++playTimeouts >= 2) {
+        playTimeouts = 0;
+        freshPreview("play() never answered twice");
+      }
+    } else if (err?.stage !== "play") {
+      playTimeouts = 0;
+    }
     if (over) {
       gestureWanted = false;
       disarmTouchRetry();
