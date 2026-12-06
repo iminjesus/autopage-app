@@ -142,6 +142,14 @@ await p.waitForFunction(() => window.__autopage.startPending === false || window
   .then(() => check(true, "coming back to the app writes the stuck attempt off"))
   .catch(() => check(false, "coming back to the app writes the stuck attempt off"));
 
+// Snapshotted here, where it happened. Asserted at the end of the test it was
+// measuring nothing: the log keeps 24 lines, and the six-second wait below
+// runs enough further attempts to push the write-off out of the window. It
+// only ever passed because the build was writing off healthy starts every two
+// seconds, so a "gave up" line was always among the newest few. Fixing that
+// bug is what revealed this one.
+const atWriteOff = await A(() => localStorage.getItem("autopage.startLog") ?? "");
+
 await p.waitForFunction(() => document.getElementById("camPreview").readyState >= 2, null, { timeout: 40000 })
   .then(() => check(true, "and the camera actually comes up, with no reload"))
   .catch(() => check(false, "and the camera actually comes up, with no reload"));
@@ -198,8 +206,16 @@ check(await A(() => window.__streams.indexOf(document.getElementById("camPreview
 //
 // Next time it goes wrong at church, the Setup panel has to be able to say
 // why, because nobody is going to be holding a laptop.
-const log = await A(() => localStorage.getItem("autopage.startLog") ?? "");
-check(/gave up/.test(log), `the start log records the write-off:\n    ${log.split("\n")[0] ?? ""}`);
+// Either form will do, because either one says the hung attempt was dealt
+// with: its own stage clock timing out ("camera FAILED TimeoutError at
+// camera"), or the come-back handler writing it off ("gave up on a start").
+// Once the camera stage's deadline stopped being left running over play(),
+// the stage clock started catching these itself and the come-back path had
+// nothing left to write off — so insisting on "gave up" was insisting on a
+// worse log line than the one the app now produces.
+const dealt = atWriteOff.split("\n").find(
+  (l) => /gave up on a start|FAILED TimeoutError at camera/.test(l));
+check(Boolean(dealt), `the start log records the write-off:\n    ${dealt ?? "(none)"}`);
 
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();

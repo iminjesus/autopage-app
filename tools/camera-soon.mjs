@@ -83,7 +83,7 @@ const moved = await A(async () => {
 check(moved, "with the picture moving");
 
 const log = await A(() => localStorage.getItem("autopage.startLog") ?? "");
-check(/outlived its deadline/.test(log), "and the log says the hung ask was written off");
+check(/outlived its \w+ deadline/.test(log), "and the log says the hung ask was written off");
 
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();

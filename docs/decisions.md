@@ -2284,3 +2284,98 @@ not a new reason to think `load()` will help. 13240 → 8569 → 7082.
 Still slower than the 3175ms before `load()` existed. That is the honest
 price of trying a remedy that might fix the player's actual fault before
 giving up on the element, and it is worth paying.
+
+## The app was killing its own cameras, and blaming the background
+
+Twenty-two rounds. The thing that ended it was a line the app wrote about
+itself, which I had read a dozen times without reading it:
+
+```
+12:36:38  — app started (online) —
+12:36:38  trying (attempt 1)
+12:36:39  model built in 264ms
+12:36:41  gave up on a start that outlived its deadline while the app was away
+12:36:41  trying (attempt 3)
+12:36:43  gave up on a start that outlived its deadline while the app was away
+12:36:43  trying (attempt 4)
+12:36:45  gave up on a start that outlived its deadline while the app was away
+12:36:45  trying (attempt 5)
+12:36:45  camera on (attempt 5, 131ms = model 0 + cam 129, budget 1200, perm granted)
+```
+
+The app had just been opened. It was on screen, with somebody standing there
+watching it. It was never away. And the camera was opening in **131
+milliseconds**, every time.
+
+`startDeadline` was a *per-stage* clock, and nothing cleared it when the stage
+ended. With the permission granted the camera stage's budget is 1200ms — so
+after the camera answered in 129ms, that same 1200ms deadline went on timing
+`play()`, the track listeners and the frame-loop install. A slow `play()` is
+this phone's actual fault. So the watchdog fired *exactly when the camera had
+succeeded*: it bumped the token, the attempt dutifully discarded the live
+stream it was holding, and neither a success nor a failure was written down.
+The start simply vanished.
+
+The fault fed itself. The worse `play()` got, the more certainly the app
+destroyed the working camera underneath it — and the only way out was to close
+the app, which is what the player kept having to do, and kept telling me.
+
+### The message was the bug
+
+Every expiry was logged as `while the app was away`, unconditionally, because
+when that line was written the only expiry anyone had seen was a frozen
+background timer. It was never true again afterwards. Five rounds went into
+`visibilitychange`, `pagehide` and wall-clock deadlines — real work, and the
+right work for the fault that message described. It just wasn't this fault.
+
+A deadline that cannot say what it was timing is a deadline that lies. Each
+await now runs inside a stage with its own clock — `camera` 1200ms, `play`
+3000ms, `install` 5000ms — and the write-off names the stage, says how far
+past it went, and only blames the background when `startedAt < wentAway`.
+
+### Three places, one mistake
+
+Writing the test for this turned up the same error twice more, in the revive
+path. The paused branch read:
+
+```js
+const failed = await play().then(() => "").catch(...)
+if (!failed) return;
+```
+
+A `play()` that resolves while leaving the element paused — which is what an
+aborted one does, and what this phone does — was recorded as "worked", and the
+branch returned. For ever. That branch sits *above* the `load()` remedy, so
+last round's fix was unreachable in the likeliest path: `load-paused.mjs` on
+the previous build reports `load() is actually called: 0`. The round whose
+whole point was calling `load()` shipped a build that, in this state, never
+called it once.
+
+And the `play()` after `load()` itself threw its result away with
+`.catch(() => {})` — the third instance. `load()` is specified to leave the
+element paused, so that play is not a tidy-up; it is the half that makes
+`load()` mean anything.
+
+So, as a rule, and this one has now cost four rounds: **never record what a
+call returned, only what the state became.**
+
+### What the tests were worth
+
+`slow-play.mjs`, written first, passed on the broken build — twice. The first
+version measured the wrong budget (a cold start gets 10000ms, not the 1200ms
+in the player's log, so a slow play fitted comfortably). The second version
+reproduced the fault *exactly* — four write-offs, all claiming the background
+— and still scored green, because it asserted that a camera eventually came on
+rather than that a working one was not thrown away. It watched the bug happen
+and said ok.
+
+That is the fifth test in this project to measure nothing. The pattern in all
+five: asserting that the good outcome eventually arrived, when the bug is that
+the app discards good outcomes and retries. Assert on the waste, not on the
+eventual success.
+
+Fixing it also exposed `camera-hang`'s write-off check as dead: the log keeps
+24 lines, and the six-second wait before the assertion pushed the write-off
+out of the window. It had only ever passed because the broken build generated
+a write-off every two seconds, so one was always among the newest few. The bug
+was holding the test up.

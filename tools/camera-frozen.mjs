@@ -114,7 +114,12 @@ const live = await A(() => {
 check(live, "with a live camera on screen, not the wreckage of the one that hung");
 
 const log = await A(() => localStorage.getItem("autopage.startLog") ?? "");
-check(/outlived its deadline while the app was away/.test(log),
+// The stage is named now, and the background is only blamed when it really
+// happened. This test freezes an attempt with no visibility event at all, so
+// the honest ending is "with the app on screen" — and that distinction is the
+// whole of round twenty-two: the old message asserted the background for every
+// expiry there was, including the ones it caused itself in the foreground.
+check(/outlived its \w+ deadline by \d+ms with the app on screen/.test(log),
   `and the log says why it was written off:\n    ${log.split("\n").find((l) => /outlived/.test(l)) ?? "(none)"}`);
 
 console.log("ERRORS:", errs.length ? errs : "none");

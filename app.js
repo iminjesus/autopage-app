@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06i call-load";
+const BUILD = "2026-12-06j stage clocks";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2168,6 +2168,13 @@ const SLOW_RETRY_EVERY = 45;
 // writes it off. Only enough not to race the deadline itself; it used to be
 // a whole retry interval, which was a second and a half of nothing.
 const STALE_SLACK_MS = 400;
+// `play()` is an await like any other and can sit there, so it gets a clock of
+// its own. It used to run under the camera stage's deadline, which with the
+// permission granted is 1200ms — so the watchdog wrote off starts whose camera
+// had already opened in 130ms, and said they had been away. See enter().
+const PLAY_LIMIT_MS = 3000;
+// And so does everything after it: listeners, the frame loop, the first paint.
+const INSTALL_LIMIT_MS = 5000;
 let gestureHold = 0;
 // The longest a direction has been held since this was last cleared. Kept so
 // that "how long does this movement actually read as a gesture?" is a number
@@ -2521,6 +2528,11 @@ let startedAt = 0;
  * that, and anything that runs afterwards can check it.
  */
 let startDeadline = 0;
+// Which stage that deadline is for. The watchdog used to report every expiry
+// as "while the app was away" whatever had actually run out, which is how a
+// 1200ms camera budget timing a slow play() read for rounds as a backgrounding
+// bug. A deadline that cannot say what it was timing is a deadline that lies.
+let startStage = "";
 // When the app last went away. An attempt that began before this one spanned
 // a trip to another app — which is the thing that breaks it, and the thing a
 // fixed five-second staleness test cannot tell apart from a slow start.
@@ -2534,6 +2546,11 @@ function abandonStart(why) {
   startToken++;
   starting = null;
   startDeadline = 0;
+  startStage = "";
+  // The player watched "Restarting the camera…" sit on the screen permanently.
+  // Every success clears it; a write-off left it up, so the one state that
+  // needs the message gone is the one that kept it.
+  setProgress("");
   noteStart(`gave up on a start that ${why}`);
   return true;
 }
@@ -2674,8 +2691,16 @@ async function openCamera(token) {
   let playFailed = "";
   let stage = "model";
   let stageBegan = began;
+  // Every await in this function runs inside a stage, and the stage's clock
+  // covers that await and nothing else. The bug this shape replaces: the
+  // camera stage's deadline stayed set after the camera had answered and went
+  // on timing play() and the install, so a start that had a live camera in
+  // hand was abandoned 1.6s later — and the camera it had opened was stopped
+  // and thrown away. Three times in one of the player's logs, on a cold start,
+  // all three reported as the app having been in the background.
   const enter = (name, budget) => {
     stage = name;
+    startStage = name;
     stageBegan = Date.now();
     startDeadline = stageBegan + budget;
   };
@@ -2734,6 +2759,9 @@ async function openCamera(token) {
     if (token !== startToken) return discard();
 
     el.camPreview.srcObject = stream;
+    // Out of the camera stage. Its clock has done its job and must not go on
+    // timing what follows.
+    enter("play", PLAY_LIMIT_MS);
     // A play() that a newer load supersedes rejects with AbortError, and
     // that one really is not a failure. Every other rejection was being
     // swallowed with it, and a preview that never started playing is a
@@ -2768,7 +2796,7 @@ async function openCamera(token) {
     err.waited = Date.now() - began;
     // The stage that failed never recorded its own time, so a camera-stage
     // failure read "cam 0" no matter how long it had sat there.
-    times[stage === "camera" ? "camera" : "model"] = Date.now() - stageBegan;
+    times[stage === "model" ? "model" : "camera"] = Date.now() - stageBegan;
     err.spent = `model ${times.model} cam ${times.camera}`;
     // Put back everything that did work, so the next attempt starts clean
     // rather than finding half of one already in place.
@@ -2784,6 +2812,8 @@ async function openCamera(token) {
     el.camPreview.srcObject = camStream;
     return;
   }
+
+  enter("install", INSTALL_LIMIT_MS);
 
   // A track that cannot provide data right now will say so when it can
   // again, and that is worth more than any amount of polling.
@@ -3369,9 +3399,19 @@ async function reviveCamera() {
      */
     if (!ended && el.camPreview.paused) {
       setProgress("Restarting the camera…");
+      // Checked, not believed. A play() that resolves while leaving the
+      // element paused is what an aborted one does, and this branch sits
+      // above the load() remedy — so believing it meant looping here for
+      // ever, logging "play() worked" at a preview that was still paused,
+      // and never reaching the thing that might have fixed it.
+      //
+      // Third place in this file to make this mistake: openCamera's
+      // discarded AbortError, the play() after load(), and here. The rule
+      // that comes out of it: never record what a call returned, only what
+      // the state became.
       const failed = await el.camPreview
         .play()
-        .then(() => "")
+        .then(() => (el.camPreview.paused ? "still paused" : ""))
         .catch((err) => err?.name || "play failed");
       noteStart(`the preview was paused; play() ${failed || "worked"}`);
       lastSeenTime = -1;
@@ -3397,22 +3437,55 @@ async function reviveCamera() {
      */
     if (!sawData && el.camPreview.readyState === 0 && loadTries < 2) {
       loadTries++;
+      /**
+       * `load()` leaves the element paused. That is the spec: it aborts,
+       * resets readyState to HAVE_NOTHING and sets `paused`. So the play()
+       * after it is not a tidy-up, it is the half that makes load() mean
+       * anything — and its result was being thrown away with `.catch(() => {})`.
+       *
+       * The player's log, the round this shipped:
+       *
+       *     the preview has a source and has not attached to it; load() 1
+       *     no data from the preview: readyState 0, paused true, track live
+       *
+       * load() called, element paused, and the log recording it as if the
+       * remedy had been applied. This is the same mistake as the discarded
+       * AbortError in openCamera, made again two hundred lines away: a
+       * failure swallowed is a round of this spent finding it twice.
+       */
+      // Written before the attempt, not after it. A load() that never returns
+      // would otherwise leave the log with no sign that it had been tried —
+      // and "nothing tried" and "something is still trying" need opposite
+      // fixes. The outcome follows below, and only when there is bad news.
       noteStart(`the preview has a source and has not attached to it; load() ${loadTries}`);
+      let loadFailed = "";
       try {
         el.camPreview.load();
         el.camPreview.srcObject = camStream;
-        await el.camPreview.play().catch(() => {});
-      } catch {
-        // An element that throws on load() is one the swap below is for.
+        loadFailed = await el.camPreview
+          .play()
+          .then(() => (el.camPreview.paused ? "still paused" : ""))
+          .catch((err) => err?.name || "play failed");
+      } catch (err) {
+        loadFailed = err?.name || "load threw";
       }
-      lastSeenTime = -1;
-      lastAdvanceAt = performance.now();
-      // A short grace, not another full no-data cycle. Whether load() worked
-      // shows within a frame or two, and making each attempt wait two and a
-      // half seconds added five seconds to every case where it does not help
-      // — which the suite caught at once: 3175ms became 13240ms.
-      noDataSince = performance.now() - (NO_DATA_MS - LOAD_GRACE_MS);
-      return;
+      if (loadFailed) noteStart(`load() ${loadTries} FAILED: ${loadFailed}`);
+      // A load that will not play is a load that has not helped, and waiting
+      // the grace to be told so again is a wasted cycle. Spend the second
+      // attempt now, and if that is gone, go on down to the swap.
+      if (!loadFailed || loadTries < 2) {
+        lastSeenTime = -1;
+        lastAdvanceAt = performance.now();
+        // A short grace, not another full no-data cycle. Whether load() worked
+        // shows within a frame or two, and making each attempt wait two and a
+        // half seconds added five seconds to every case where it does not help
+        // — which the suite caught at once: 3175ms became 13240ms.
+        noDataSince = performance.now() - (NO_DATA_MS - LOAD_GRACE_MS);
+        return;
+      }
+      // Out of remedies. Straight on down to the swap in this same pass,
+      // rather than waiting a grace to be told the same thing again.
+      noDataSince = 0;
     }
 
     // An element the browser has stopped feeding is not going to be talked
@@ -6107,7 +6180,16 @@ function watchGesture() {
       // background comes back with most of its budget unspent and every
       // retry path politely waiting on it. The clock says otherwise.
       if (!startDeadline || Date.now() <= startDeadline + STALE_SLACK_MS) return;
-      abandonStart("outlived its deadline while the app was away");
+      // Naming the stage, and only blaming the background when the start
+      // really did span a trip away. The old message said "while the app was
+      // away" for every expiry there was, so a camera-stage clock left running
+      // over a slow play() read as a backgrounding fault for five rounds.
+      const over = Date.now() - startDeadline;
+      const away = startedAt && wentAway && startedAt < wentAway;
+      abandonStart(
+        `outlived its ${startStage || "start"} deadline by ${over}ms` +
+        (away ? " while the app was away" : " with the app on screen")
+      );
       // And then straight on to a new attempt, in this same tick. Returning
       // here cost a further whole interval before anything was asked of the
       // camera again — measured on the player's phone as part of a six
