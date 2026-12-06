@@ -103,7 +103,14 @@ const storedPage = () =>
   p.evaluate(
     () =>
       new Promise((res) => {
-        const r = indexedDB.open("autopage", 1);
+        // No version. An observer asks for whatever is there: naming a
+        // version means asking to *become* it, so pinning 1 here threw
+        // VersionError the moment the app's own store went to 2 — and the
+        // failure arrived as "the turn is not written to storage", which is
+        // a frightening thing to read and had nothing to do with turns.
+        // The comment above already says not to hardcode the layout; the
+        // version is the same mistake one line down.
+        const r = indexedDB.open("autopage");
         r.onsuccess = () => {
           const store = r.result.transaction("scores", "readonly").objectStore("scores");
           const ptr = store.get("last");

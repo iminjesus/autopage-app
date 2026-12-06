@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06p passage names";
+const BUILD = "2026-12-06q takes store";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -785,13 +785,46 @@ const CUE_NEAR = 0.035; // a press this close to a pin is a press on it
 let cues = [];
 let cueEditing = null;
 
+/**
+ * A pin's own name for itself.
+ *
+ * A pin used to be identified by where it was, which was enough while the
+ * only thing it carried was a link. It is not enough once a player's own
+ * recordings hang off it: dragging a pin off the notes would make it a
+ * different pin and the recordings would be orphaned by the very feature
+ * added so the pin could be got out of the way.
+ *
+ * So the position is what the pin *is for* and the id is what it *is*.
+ */
+const newPinId = () =>
+  `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
 function loadCues(id) {
   recording = remembered(REC_OF(id));
   if (!playable(recording)) recording = null;
   cues = [];
   try {
     const saved = JSON.parse(remembered(CUES_OF(id)) ?? "[]");
-    if (Array.isArray(saved)) cues = saved.filter((c) => playable(c?.url));
+    if (!Array.isArray(saved)) return;
+    let gained = false;
+    cues = saved
+      // A pin earns its place by carrying something: a link to a recording,
+      // or the player's own takes. It used to be the link alone, which would
+      // have thrown away every pin that holds only their own playing — the
+      // whole point of what is being built here.
+      .filter((c) => c && Number.isFinite(c.x) && Number.isFinite(c.y) &&
+        (playable(c.url) || (c.takes ?? 0) > 0))
+      .map((c) => {
+        if (!playable(c.url)) delete c.url; // a bad address is not a pin's position
+        if (!c.id) {
+          c.id = newPinId();
+          gained = true;
+        }
+        return c;
+      });
+    // Pins made before ids existed get one now, and it has to stick: an id
+    // handed out fresh on every load would be no id at all.
+    if (gained) saveCues();
   } catch {
     // A half-written setting is no pins, which is where everyone starts.
   }
@@ -1050,6 +1083,94 @@ function dragPin(pin, cue) {
   };
   pin.addEventListener("pointerup", done);
   pin.addEventListener("pointercancel", done);
+}
+
+/**
+ * A player's own recordings of one passage.
+ *
+ * The pin is the passage. There is no name to type and none to get wrong:
+ * the place on the page is the identity, so takes made at bar 33 in November
+ * and bar 33 in December sit on the same pin and can be played one after the
+ * other. That is the whole idea — improvement you can hear in place.
+ *
+ * Each take carries the tempo it was played at, which comes free from the
+ * practice loop, so the comparison is visible before a note is played:
+ *
+ *     12/6   84 BPM
+ *     12/1   68 BPM
+ *     11/24  60 BPM
+ */
+
+/**
+ * How many takes one pin keeps.
+ *
+ * Audio is the first thing in this app that is big. A minute of Opus is
+ * about a quarter of a megabyte, and somebody practising daily would fill a
+ * phone inside a year without ever being asked. Starred takes are kept
+ * whatever happens — the first clean run-through of a hard passage is worth
+ * more than the twenty after it — and the rest fall off the end.
+ */
+const TAKES_PER_PIN = 12;
+
+const newTakeId = () =>
+  `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+/** Oldest first, because that is the order improvement reads in. */
+function takesFor(scoreId, pinId) {
+  return dbDo(
+    "readonly",
+    (store) => store.index("pin").getAll(IDBKeyRange.bound(
+      [scoreId, pinId, -Infinity], [scoreId, pinId, Infinity]
+    )),
+    TAKES_STORE
+  ).catch(() => []);
+}
+
+function putTake(take) {
+  return dbDo("readwrite", (store) => store.put(take), TAKES_STORE);
+}
+
+function dropTake(id) {
+  return dbDo("readwrite", (store) => store.delete(id), TAKES_STORE);
+}
+
+/**
+ * Keep the pin's count on the pin itself.
+ *
+ * Denormalised deliberately: `loadCues` is synchronous and decides whether a
+ * pin with no link still belongs on the page. Making that await a database
+ * read would turn drawing the score into an async cascade, for a number that
+ * changes only when a take is added or removed.
+ */
+async function countTakes(pin) {
+  const all = await takesFor(state.scoreId, pin.id);
+  const was = pin.takes ?? 0;
+  pin.takes = all.length;
+  if (pin.takes !== was) saveCues();
+  return all;
+}
+
+/**
+ * Add a take to a pin, and let the oldest unstarred ones go.
+ *
+ * The pruning happens here rather than on some timer, because this is the
+ * moment the player can be told — and the moment it is fair to: a recording
+ * that disappears while nobody is looking is a recording nobody will trust
+ * the app with again.
+ */
+async function addTake({ pinId, at = Date.now(), bpm = 0, blob = null, note = "" }) {
+  if (!state.scoreId || !pinId) return null;
+  const take = { id: newTakeId(), scoreId: state.scoreId, pinId, at, bpm, blob, note, star: false };
+  await putTake(take);
+
+  const all = await takesFor(state.scoreId, pinId);
+  const spare = all.filter((t) => !t.star);
+  const over = spare.length - TAKES_PER_PIN;
+  for (let i = 0; i < over; i++) await dropTake(spare[i].id);
+
+  const pin = cues.find((c) => c.id === pinId);
+  if (pin) await countTakes(pin);
+  return take;
 }
 
 function cueNear([x, y]) {
@@ -4765,21 +4886,57 @@ const LAST = "last"; // -> the id of the score to reopen
 const MAX_SETS = 4;
 const MAX_LOOSE = 6; // scores opened on their own, belonging to no set
 
+/**
+ * Where a player's own recordings of a passage live.
+ *
+ * Keyed by their own id and found by the pin they belong to, because the pin
+ * is what identifies the passage — not a name anybody typed. Audio, so not in
+ * localStorage, which is a few megabytes shared with the ink, the cues and
+ * the calibration.
+ */
+const TAKES_STORE = "takes";
+const DB_VERSION = 2;
+
+/**
+ * Version 1 created the score store unconditionally.
+ *
+ * That is fine exactly once. On the way from 1 to 2 it throws
+ * ConstraintError, the upgrade transaction aborts, and the database is left
+ * at version 1 — which for somebody with a Sunday's worth of scores in there
+ * means the app cannot open its own storage. Every store is checked for
+ * before it is made, and nothing existing is touched: an upgrade that can
+ * lose a player's scores is not worth any feature.
+ */
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(DB_STORE);
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
+      if (!db.objectStoreNames.contains(TAKES_STORE)) {
+        const takes = db.createObjectStore(TAKES_STORE, { keyPath: "id" });
+        // Found by pin, and in the order they were made, which is the only
+        // order anybody wants: this week against last week.
+        takes.createIndex("pin", ["scoreId", "pinId", "at"]);
+        takes.createIndex("score", "scoreId");
+      }
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-function dbDo(mode, fn) {
+/**
+ * @param store  Which store. Defaulted, because every existing caller means
+ *               the scores and passing it at forty call sites to add one
+ *               feature is how an unrelated one gets broken.
+ */
+function dbDo(mode, fn, store = DB_STORE) {
   return openDb().then(
     (db) =>
       new Promise((resolve, reject) => {
-        const tx = db.transaction(DB_STORE, mode);
-        const req = fn(tx.objectStore(DB_STORE));
+        const tx = db.transaction(store, mode);
+        const req = fn(tx.objectStore(store));
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
       })
@@ -6745,7 +6902,7 @@ on("linkSave", "click", () => {
   }
   const [x, y] = cueEditing.at;
   if (cueEditing.existing) cueEditing.existing.url = url;
-  else cues.push({ p: state.page, x, y, url });
+  else cues.push({ id: newPinId(), p: state.page, x, y, url });
   saveCues();
   closeLinkCard();
   renderCues();
@@ -7133,6 +7290,16 @@ window.__autopage = {
   // Reached only from the revive path; the suite drives it directly so the
   // "put it back in the page" guard is held to account.
   freshPreview,
+  // Takes and the pins they hang off. No recording yet — this is the shape
+  // the recordings will arrive into, and the shape is the part that can lose
+  // somebody's scores if it is wrong.
+  get cues() { return cues; },
+  addTake,
+  takesFor: (pinId) => takesFor(state.scoreId, pinId),
+  dropTake,
+  countTakes,
+  takesPerPin: TAKES_PER_PIN,
+  dbVersion: () => DB_VERSION,
   /**
    * The practice loop, driven a beat at a time.
    *

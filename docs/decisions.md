@@ -2783,3 +2783,72 @@ moves from a name to a pin.
 
 51 passed, 4 failed — `ink`, `qr-check`, `update-button`, `upgrade`, as
 before.
+
+## Somewhere for a player's own recordings to go
+
+The idea came from the stand, and it is better than the name field it
+replaces: **the pin's position on the score is the identity of the passage**.
+A pin at bar 33 *is* that passage. Nothing to type and nothing to get wrong,
+and takes made there in November and in December hang off the same pin and
+play one after the other — improvement heard in place, with the tempo of each
+take already known from the practice loop.
+
+This is the shape they arrive into. No recording yet: the shape is the part
+that can lose somebody's Sunday, so it was built and tested on its own.
+
+### A pin needs an identity that is not its position
+
+A pin was known by where it was, which was enough while it carried only a
+link. It stops being enough the moment recordings hang off it: dragging a pin
+off the notes would make it a different pin, and the feature added last round
+so a pin could be got out of the way would orphan everything on it.
+
+So the position is what a pin is *for*, and an id is what it *is*. Pins made
+before ids get one when they are loaded, and it is written down — an id
+invented fresh on every load is no id at all.
+
+The loader also used to require a playable address, which would have deleted
+every pin that holds only the player's own playing. A pin earns its place by
+carrying *something*: a link, or takes.
+
+### The upgrade that could have cost a Sunday
+
+Version 1 created its object store unconditionally. That is fine exactly once.
+On the way to version 2 it throws `ConstraintError`, the upgrade transaction
+aborts, and the database is left at version 1 — for somebody with a set
+loaded, an app that cannot open its own storage, at the stand.
+
+Proven rather than asserted: with the guard removed, the test reports
+
+```
+FAIL the database is upgraded: version 1
+FAIL with both stores: scores
+FAIL ... An object store with the specified name already exists.
+```
+
+The test seeds a real version 1 database with a score in it, lets the app
+open it, and checks the score is still there afterwards. It keeps `app.js`
+out of that first load, because a `deleteDatabase` is blocked while anything
+holds a connection, so the seed would otherwise be writing into the thing it
+is supposed to be creating.
+
+### A cap, and the one thing it must not throw away
+
+Audio is the first big thing this app will hold. Twelve takes per pin, and
+**a starred take is never the one thrown away** — the first clean run-through
+of a hard passage is worth more than the twenty after it.
+
+### The suite caught a regression in itself
+
+`offline` broke, and the app was fine: the test opened the database with
+`indexedDB.open("autopage", 1)`. Naming a version means asking to *become*
+it, so pinning 1 threw `VersionError` the moment the store went to 2 — and
+it surfaced as **"the turn is written to storage before anything else
+happens"** failing, which reads as page turns not being saved and had nothing
+to do with turns.
+
+The comment directly above that line says not to hardcode the layout because
+it has already changed once. The version on the next line was the same
+mistake. An observer asks for whatever is there.
+
+52 passed, 4 failed — `ink`, `qr-check`, `update-button`, `upgrade`.
