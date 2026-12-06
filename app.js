@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06g just-press-play";
+const BUILD = "2026-12-06h wait-for-unmute";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2785,6 +2785,21 @@ async function openCamera(token) {
     return;
   }
 
+  // A track that cannot provide data right now will say so when it can
+  // again, and that is worth more than any amount of polling.
+  stream.getVideoTracks().forEach((t) => {
+    t.addEventListener("unmute", () => {
+      if (camStream !== stream) return; // a later camera owns the screen now
+      mutedSince = 0;
+      noDataSince = 0;
+      lastSeenTime = -1;
+      lastAdvanceAt = performance.now();
+      setCardMessage("");
+      noteStart("the camera track un-muted; the other app let go");
+      el.camPreview.play().catch(() => {});
+    });
+  });
+
   landmarker = marker;
   camStream = stream;
   lastSeenTime = -1;
@@ -3213,6 +3228,9 @@ let faceFrames = 0; // only so the cost of anything else can be measured
 // How long a preview may sit there holding a live track and no picture.
 const NO_DATA_MS = 2500;
 let noDataSince = 0;
+// Since when the track has been muted, or zero. A muted track is waited on,
+// never replaced: replacing it is what made this unrecoverable.
+let mutedSince = 0;
 /**
  * Whether this camera has ever put a picture on the screen.
  *
@@ -3313,6 +3331,13 @@ async function reviveCamera() {
   try {
     const track = camStream?.getVideoTracks?.()[0];
     const ended = !camStream || !track || track.readyState === "ended";
+
+    // Muted is not broken. Whatever else is wrong, taking this stream away
+    // loses the `unmute` that is the only thing that can end it.
+    if (!ended && track.muted) {
+      noteStart("still muted; waiting rather than taking another camera");
+      return;
+    }
 
     /**
      * Paused is paused, whatever else is true.
@@ -3457,10 +3482,47 @@ function onGestureFrame() {
    * camera opened is not going to on its own.
    */
   if (video.readyState < 2) {
+    /**
+     * A track can be live and still handing over nothing.
+     *
+     * `MediaStreamTrack.muted` means exactly that: the source cannot
+     * provide data at the moment. On Android it is what another app holding
+     * the camera looks like from in here — a live track, a playing element,
+     * `readyState 0`, and frames that never come.
+     *
+     * Nothing in this file had ever read that flag, so every round of this
+     * treated it as a broken stream and threw it away. That was worse than
+     * doing nothing: a muted track un-mutes by itself the moment the camera
+     * is free, and tearing it down every two and a half seconds to ask for
+     * another one — which is muted too, because the other app still has it
+     * — is a loop that cannot end. Attempts eight through fifteen, in the
+     * player's log, in eleven seconds.
+     *
+     * So it is left alone and waited for. The `unmute` event is attached
+     * where the stream is taken.
+     */
+    const t = camStream?.getVideoTracks?.()[0];
+    if (t?.muted) {
+      if (!mutedSince) {
+        mutedSince = now;
+        noteStart("the camera track is muted — another app is probably using it");
+        setCardMessage("Another app is using the camera. It will come back on its own.");
+      }
+      noDataSince = 0;
+      return;
+    }
+    if (mutedSince) {
+      mutedSince = 0;
+      setCardMessage("");
+    }
+
     if (!noDataSince) noDataSince = now;
     else if (now - noDataSince > NO_DATA_MS) {
       noDataSince = 0;
-      noteStart(`no data from the preview: readyState ${video.readyState}, paused ${video.paused}`);
+      noteStart(
+        `no data from the preview: readyState ${video.readyState}, ` +
+        `paused ${video.paused}, track ${t ? (t.muted ? "muted" : t.readyState) : "none"}`
+      );
       reviveCamera();
     }
     return;
@@ -4910,9 +4972,11 @@ function renderDiag() {
   // a track was live; whether the <video> is actually playing anything is a
   // different question and turned out to be the one that mattered.
   const v = el.camPreview;
+  const tr = camStream?.getVideoTracks?.()[0];
   const vid = v
     ? `video rs${v.readyState} t${v.currentTime.toFixed(1)}${v.paused ? " PAUSED" : ""}` +
-      `${v.srcObject ? "" : " NO STREAM"}`
+      `${v.srcObject ? "" : " NO STREAM"}` +
+      `   track ${tr ? `${tr.readyState}${tr.muted ? " MUTED" : ""}${tr.enabled ? "" : " OFF"}` : "none"}`
     : "video missing";
 
   el.diag.innerHTML = [

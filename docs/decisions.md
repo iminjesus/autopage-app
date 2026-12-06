@@ -2190,3 +2190,53 @@ with a passing test, and it made this case worse. The test passed because it
 poisoned the element in a way that also made `play()` useless, so removing
 `play()` cost nothing in the test and everything on the phone. A test built
 from the same wrong model as the fix will agree with it.
+
+## muted
+
+Round nine, and the one fact nobody had looked at. `grep track.muted` over
+the whole of app.js returned nothing.
+
+```
+no data from the preview: readyState 0, paused false
+new preview element: a new stream did not wake the old element
+camera off: the preview never produced a picture
+...attempts 8 through 15, eleven seconds, two new elements...
+```
+
+A fresh element, a fresh stream, `play()` working, `readyState 0`. The
+element was fine. The camera was fine. The **track was muted**.
+
+`MediaStreamTrack.muted` means the source cannot provide data at the moment.
+On Android it is what another app holding the camera looks like from inside
+the page: live track, playing element, no frames, and nothing wrong anywhere
+a check was being made.
+
+And the teardown loop was not merely failing to help — it was preventing the
+cure. A muted track un-mutes by itself the moment the camera is released.
+Throwing it away every two and a half seconds to ask for another, which is
+muted too because the other app still has it, is a loop with no exit. Eight
+cameras in eleven seconds, chasing a state that only needed waiting.
+
+A muted track is waited on now, never replaced, with `unmute` bringing it
+straight back, and the score says "Another app is using the camera. It will
+come back on its own" rather than nothing. One camera taken and still one
+six seconds later, against eight in eleven.
+
+### What the previous three rounds were worth
+
+Each found a real defect — a silent `return` in the frame loop, a paused
+element reported as a successful start, an element a new stream could not
+wake. None of them was this fault, and two of them, replacing the stream and
+replacing the element, actively made this one unrecoverable.
+
+What they did do was corner it. `frames 0` ruled out the camera. `paused
+true` ruled out the element being broken. `paused false` with a live track
+and a fresh element ruled out everything except the track itself. Three
+rounds of instrumentation, each eliminating a layer, which is the only
+reason the ninth had one place left to look.
+
+The lesson, and it is the same one in a harder form than before: **check the
+state the platform exposes before inferring one of your own.** Nine rounds
+of reasoning about hangs, deadlines, baselines, elements and streams, and
+the platform had a boolean the whole time that says "this track cannot give
+you frames right now".
