@@ -2240,3 +2240,47 @@ state the platform exposes before inferring one of your own.** Nine rounds
 of reasoning about hangs, deadlines, baselines, elements and streams, and
 the platform had a boolean the whole time that says "this track cannot give
 you frames right now".
+
+## A source it will not attach to
+
+Round ten, and the state with nothing ambiguous left in it:
+
+```
+no data from the preview: readyState 0, paused false, track live
+```
+
+Live track, not muted. Element playing, not paused. Fresh element, fresh
+stream. `readyState 0` is HAVE_NOTHING: a media element holding a perfectly
+good source that has never gone and attached to it.
+
+`load()` is the documented way to make one select its resource again, and
+`grep` found no call to it anywhere in this app. The two rounds before
+concluded instead that the element was beyond help and replaced it — both
+wrong, both expensive. It is tried first now, twice at most, with the stream
+re-set and played after it.
+
+A smaller thing found while looking, and entirely mine: `replaceWith` on an
+element with no parent does nothing at all. If the old preview had already
+been removed, `el.camPreview` would have ended up pointing at a detached
+`<video>`, which never decodes, permanently — this same bug produced by the
+fix for it. The swap appends when there is no parent, and the panel shows
+`DETACHED` and `STREAM MISMATCH` so neither can hide again.
+
+### The suite caught the cost, twice
+
+Adding `load()` made the two paths where it does *not* help five seconds
+slower: 3175ms became 13240ms, 2618ms became 7689ms. Those are the real
+cases — another app holding the camera, and an element that is genuinely
+dead — so this was a regression in exactly the situations the player hits.
+
+Twice over, the cause was pacing rather than the remedy. Each attempt was
+waiting a full two-and-a-half-second no-data cycle to learn whether it had
+worked, when a `load()` that attaches shows within a frame or two: a 700ms
+grace instead. And `loadTries` was being reset on every camera, so each
+restart paid for two more attempts at something already shown not to work;
+it resets per *element* now, because a new stream into the same element is
+not a new reason to think `load()` will help. 13240 → 8569 → 7082.
+
+Still slower than the 3175ms before `load()` existed. That is the honest
+price of trying a remedy that might fix the player's actual fault before
+giving up on the element, and it is worth paying.

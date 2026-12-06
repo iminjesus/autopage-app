@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06h wait-for-unmute";
+const BUILD = "2026-12-06i call-load";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -3248,6 +3248,10 @@ let sawData = false;
 // How many cameras in a row have been handed to this element and produced
 // nothing. One is bad luck; two says the element is the problem.
 let blindRestarts = 0;
+// How many times load() has been tried on the current camera, and how long
+// it is given to show whether it worked.
+let loadTries = 0;
+const LOAD_GRACE_MS = 700;
 
 /**
  * A new `<video>`, because a new stream was not enough.
@@ -3286,9 +3290,19 @@ function freshPreview(why) {
     // Already gone, which is the state we were heading for anyway.
   }
   old.srcObject = null;
-  old.replaceWith(next);
+  // `replaceWith` on an element with no parent does nothing at all, and
+  // would leave `el.camPreview` pointing at something detached — which
+  // never decodes, for ever, which is this bug wearing yet another face.
+  if (old.parentNode) old.replaceWith(next);
+  else (el.watch ?? document.body).appendChild(next);
   el.camPreview = next;
-  noteStart(`new preview element: ${why}`);
+  // A new element deserves its own go at load(); a new *stream* into the
+  // old one does not, which is why this is reset here and not in
+  // openCamera. Resetting per camera meant every restart cycle paid for two
+  // more attempts at something already shown not to work — 3175ms became
+  // 8569ms, which the suite caught.
+  loadTries = 0;
+  noteStart(`new preview element${next.isConnected ? "" : " (NOT IN THE PAGE)"}: ${why}`);
 }
 let lastFaceAt = 0;   // a real face, or zero for never
 let cameraOnAt = 0;   // when this camera started, so "never" still has a clock
@@ -3366,6 +3380,39 @@ async function reviveCamera() {
       setProgress("");
       if (!failed) return;
       // It would not play. Fall through and take the element apart.
+    }
+
+    /**
+     * `load()`, which this app had never once called.
+     *
+     * A live unmuted track, an element that is playing, and `readyState 0`:
+     * a media element that has a perfectly good source and has simply not
+     * attached itself to it. `load()` is the documented way to make one go
+     * back and select its resource again, and it is the obvious thing to
+     * try before concluding the element is beyond help — which is what the
+     * last two rounds concluded, in both cases wrongly.
+     *
+     * Twice, then stop: if re-selecting the source has not worked by then
+     * it is not going to, and the element really does need replacing.
+     */
+    if (!sawData && el.camPreview.readyState === 0 && loadTries < 2) {
+      loadTries++;
+      noteStart(`the preview has a source and has not attached to it; load() ${loadTries}`);
+      try {
+        el.camPreview.load();
+        el.camPreview.srcObject = camStream;
+        await el.camPreview.play().catch(() => {});
+      } catch {
+        // An element that throws on load() is one the swap below is for.
+      }
+      lastSeenTime = -1;
+      lastAdvanceAt = performance.now();
+      // A short grace, not another full no-data cycle. Whether load() worked
+      // shows within a frame or two, and making each attempt wait two and a
+      // half seconds added five seconds to every case where it does not help
+      // — which the suite caught at once: 3175ms became 13240ms.
+      noDataSince = performance.now() - (NO_DATA_MS - LOAD_GRACE_MS);
+      return;
     }
 
     // An element the browser has stopped feeding is not going to be talked
@@ -3460,6 +3507,7 @@ function onGestureFrame() {
     if (video.readyState >= 2 && video.currentTime > 0) {
       sawData = true;
       blindRestarts = 0; // this element works; start counting again from here
+      loadTries = 0;
     }
   }
   if (!lastAdvanceAt) lastAdvanceAt = now;
@@ -4976,7 +5024,9 @@ function renderDiag() {
   const vid = v
     ? `video rs${v.readyState} t${v.currentTime.toFixed(1)}${v.paused ? " PAUSED" : ""}` +
       `${v.srcObject ? "" : " NO STREAM"}` +
-      `   track ${tr ? `${tr.readyState}${tr.muted ? " MUTED" : ""}${tr.enabled ? "" : " OFF"}` : "none"}`
+      `${v.isConnected ? "" : " DETACHED"}` +
+      `   track ${tr ? `${tr.readyState}${tr.muted ? " MUTED" : ""}${tr.enabled ? "" : " OFF"}` : "none"}` +
+      `${v.srcObject && camStream && v.srcObject !== camStream ? "   STREAM MISMATCH" : ""}`
     : "video missing";
 
   el.diag.innerHTML = [
@@ -6955,6 +7005,9 @@ window.__autopage = {
   get copyReady() { return readyCopy?.key === copyKey(); },
   // Still exercised by the suite, still not on any path the app takes.
   driveUpload,
+  // Reached only from the revive path; the suite drives it directly so the
+  // "put it back in the page" guard is held to account.
+  freshPreview,
   // No button opens this now; the suite still drives the flow behind it.
   openFromDrive,
   warmGoogle,
