@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06n practice loop";
+const BUILD = "2026-12-06o movable pins";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -84,6 +84,7 @@ for (const id of [
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
   "watch", "calibStatus",
   "holdField", "holdInput", "holdLabel", "swapField", "swapInput",
+  "pinsField", "pinsInput", "pinsNote",
   "modeField", "modeTilt", "modeWink", "gestureHelp", "setupStatus",
 ]) el[id] = document.getElementById(id);
 
@@ -801,6 +802,56 @@ function saveCues() {
 }
 
 /**
+ * Whether the recording pins are on the score at all.
+ *
+ * A pin is a blue disc sitting on top of the music, and where it has to sit
+ * is where the recording gets to — which on a dense page is on top of the
+ * notes. From the stand: a play button over the middle of the chorus.
+ *
+ * So they can be put away. Not per score: somebody who does not want discs
+ * on their music does not want them on any of it, and having to turn them
+ * off once per song is the same complaint again.
+ */
+const PINS_KEY = "autopage.cuePins";
+/**
+ * Read at startup, not here.
+ *
+ * `remembered` is a `const` arrow four thousand lines further down, so
+ * calling it while this line is being evaluated is a temporal dead zone —
+ * `ReferenceError`, thrown during module evaluation, which does not break
+ * the pins but the whole of app.js: no score, no camera, no page turning.
+ * The first run of the new test could not even find `window.__autopage`.
+ *
+ * Shown until something says otherwise, because a player who has never
+ * touched this setting pinned those recordings on purpose.
+ */
+let pinsShown = true;
+
+/** What was chosen last time. Called from the startup sequence, by which
+ *  point everything it needs exists. */
+function loadPins() {
+  pinsShown = remembered(PINS_KEY) !== "off";
+  showPins();
+}
+
+function setPins(on) {
+  pinsShown = Boolean(on);
+  remember(PINS_KEY, pinsShown ? null : "off");
+  showPins();
+}
+
+function showPins() {
+  if (el.cueLayer) el.cueLayer.hidden = !pinsShown;
+  if (el.pinsInput) el.pinsInput.checked = pinsShown;
+  if (el.pinsNote) {
+    // Said only when they are off, because that is the state somebody comes
+    // back to the panel confused about: a recording they pinned, and no way
+    // to play it, and nothing anywhere saying why.
+    el.pinsNote.hidden = pinsShown;
+  }
+}
+
+/**
  * A time somebody read off a player, in whatever shape they wrote it down.
  *
  * This exists so that pinning the second place in a song is four keystrokes
@@ -922,13 +973,83 @@ function renderCues() {
     pin.style.left = `${cue.x * 100}%`;
     pin.style.top = `${cue.y * 100}%`;
     pin.textContent = "\u25B6";
-    pin.setAttribute("aria-label", "Play a recording from here");
+    pin.setAttribute("aria-label", "Play a recording from here — drag to move it");
+    dragPin(pin, cue);
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
+      // A drag that ends on the pin fires a click too. Opening a recording
+      // because somebody moved it off the notes would be the feature
+      // fighting itself.
+      if (pin.dataset.dragged === "yes") {
+        delete pin.dataset.dragged;
+        return;
+      }
       window.open(cue.url, "_blank", "noopener");
     });
     el.cueLayer.append(pin);
   }
+}
+
+/**
+ * Drag a pin to somewhere it is not in the way.
+ *
+ * The position is a fraction of the page rather than pixels, like everything
+ * else pinned here, so it stays where it was put when the score is re-laid
+ * out at a different size — which is the whole reason cues are stored that
+ * way and would be thrown away by dragging in pixels.
+ *
+ * A threshold before it counts as a drag: a finger on a 34px disc moves a
+ * pixel or two on the way to a tap, and a pin that slides whenever it is
+ * played would be worse than one that is in the way.
+ */
+const DRAG_SLOP = 4;
+
+function dragPin(pin, cue) {
+  let from = null;
+
+  pin.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    const box = el.cueLayer.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    from = { x: e.clientX, y: e.clientY, box, moved: false };
+    pin.setPointerCapture(e.pointerId);
+    // The page must not scroll under a finger that is moving a pin.
+    e.preventDefault();
+  });
+
+  pin.addEventListener("pointermove", (e) => {
+    if (!from) return;
+    if (!from.moved &&
+        Math.abs(e.clientX - from.x) < DRAG_SLOP &&
+        Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
+    from.moved = true;
+    pin.classList.add("is-dragging");
+    const x = Math.min(1, Math.max(0, (e.clientX - from.box.left) / from.box.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - from.box.top) / from.box.height));
+    cue.x = x;
+    cue.y = y;
+    pin.style.left = `${x * 100}%`;
+    pin.style.top = `${y * 100}%`;
+  });
+
+  const done = (e) => {
+    if (!from) return;
+    const moved = from.moved;
+    from = null;
+    pin.classList.remove("is-dragging");
+    try {
+      pin.releasePointerCapture(e.pointerId);
+    } catch {
+      // Already released, which is the state we were after anyway.
+    }
+    if (!moved) return;
+    // Marked for the click that follows this, and saved: a pin that goes
+    // back where it was the next time the score is opened has not been moved.
+    pin.dataset.dragged = "yes";
+    saveCues();
+  };
+  pin.addEventListener("pointerup", done);
+  pin.addEventListener("pointercancel", done);
 }
 
 function cueNear([x, y]) {
@@ -6246,6 +6367,8 @@ function onModeChange() {
       : "Not calibrated for this gesture.";
 }
 
+on("pinsInput", "change", () => setPins(el.pinsInput.checked));
+
 on("swapInput", "change", () => {
   swapEyes = el.swapInput.checked;
   try {
@@ -6784,6 +6907,9 @@ metronome.onTempo(showTempo);
 showTempo();
 countVisit();
 renderRecent();
+// Before the first score is drawn, so a page never flashes pins that the
+// player has turned off.
+loadPins();
 loadCalibration();
 loadHold();
 showCalibrationState();

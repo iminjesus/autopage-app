@@ -170,6 +170,18 @@ body.inking .cue-layer {
   line-height: 1;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   cursor: pointer;
+  /* The browser must not take the gesture for a scroll: a pin being dragged
+     off the notes would otherwise scroll the score out from under it. */
+  touch-action: none;
+}
+
+/* Picked up. Bigger and brighter so it is visible from under a fingertip,
+   which is the one moment it is completely covered. */
+.cue.is-dragging {
+  background: rgba(79, 124, 255, 0.98);
+  transform: scale(1.25);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  cursor: grabbing;
 }
 
 /* Putting a recording against a place on the score. Centred and over

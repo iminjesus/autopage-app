@@ -342,6 +342,20 @@
           <div class="diag" id="gestureAsym"></div>
 
           <div class="panel-group">This device</div>
+
+          <!-- Kept per device rather than per score: somebody who does not
+               want blue discs on their music does not want them on any of
+               it, and turning them off once per song is the same complaint
+               over again. -->
+          <label class="field field-check" id="pinsField">
+            <input type="checkbox" id="pinsInput" checked />
+            <span>Show recording pins on the score</span>
+          </label>
+          <p class="field-hint" id="pinsNote" hidden>
+            Pins are hidden. Recordings are still saved — turn this back on to
+            play them. Drag a pin to move it off the notes.
+          </p>
+
           <div class="trainer-status warn" id="screenState" hidden></div>
           <button id="panelInstallBtn" class="btn btn-secondary btn-block" hidden>Add to Home Screen</button>
           <div class="trainer-status" id="panelInstallHow" hidden></div>

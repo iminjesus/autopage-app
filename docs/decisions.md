@@ -2678,3 +2678,61 @@ test; nothing moved.
 
 A suite that reports a crash as a pass is worse than no suite, because it is
 believed.
+
+## The play button on top of the chorus
+
+A photograph from the stand: a blue disc with a play triangle, sitting in the
+middle of the page, over the notes of the chorus.
+
+It is a cue pin, and it is where it is for a good reason — it marks the place
+in the score that a recording gets to, so on a dense page that place is on top
+of the music. The feature is right and its position is unavoidable. What was
+missing was any way to do something about it.
+
+Two answers, because they are different wants. **Move it**: the pin belongs
+near that bar, just not on it, so now it drags. **Put them away**: somebody
+who does not want discs on their music does not want them on any of it, so
+there is a switch, kept per device rather than per score — turning them off
+once per song is the same complaint over again.
+
+### The things a drag has to not do
+
+Open the recording. A drag that ends on the pin fires a click as well, and a
+tab opening mid-service is the feature fighting the player. The pin marks
+itself as dragged and the click handler stands down once.
+
+Scroll the score. `touch-action: none`, or the page slides out from under the
+finger that is moving the pin.
+
+Lose the position. Cues are stored as a fraction of the page, not in pixels,
+so they survive the score being laid out at another size — dragging in pixels
+would have thrown that away at the first rotation.
+
+Move when it was tapped. Four pixels of slop, because a finger on a 34px disc
+travels a pixel or two on its way to a tap, and a pin that slides whenever it
+is played would be worse than one that is in the way.
+
+### And hidden is not deleted
+
+The switch hides the pins and says so in the panel. Without that line, a
+player who turned them off months ago finds a score with a recording on it,
+no way to play it, and nothing anywhere explaining why.
+
+### The bug underneath
+
+The first run of the new test could not find `window.__autopage` at all —
+app.js was throwing during module evaluation, so there was no score, no
+camera and no page turning. `pinsShown` was being initialised near the top of
+the file from `remembered`, which is a `const` arrow four thousand lines
+below: a temporal dead zone.
+
+It was fine where `remembered` used to live. Removing Google Drive moved it,
+and nothing complained, because nothing had needed it that early before. The
+reading now happens in the startup sequence, where everything it needs
+exists.
+
+A reminder that the order of a 7,000-line module is load-bearing, and that a
+`const` arrow is not a function declaration however much it looks like one.
+
+51 passed, 4 failed — `ink`, `qr-check`, `update-button`, `upgrade`, the same
+four as the commit before, with the same messages.
