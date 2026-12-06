@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06t plain words";
+const BUILD = "2026-12-06u one tap";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -82,7 +82,7 @@ for (const id of [
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
   "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
   "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
-  "marksFileInput", "dropMarksBtn", "marksTo", "marksGetRow",
+  "dropMarksBtn", "marksTo", "marksToLabel",
   "marksSaved", "marksPdfRow", "marksPdfBtn", "marksPdfNote", "marksSendNote", "tellBtn",
   "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
@@ -474,6 +474,7 @@ function showPeople() {
     }));
   }
 
+  if (el.marksToLabel) el.marksToLabel.hidden = !people.length || !state.scoreId;
   if (el.marksTo) {
     el.marksTo.hidden = !people.length || !state.scoreId;
     el.marksTo.replaceChildren(...people.map((who) => {
@@ -499,14 +500,18 @@ function showMarksSwap(said = "") {
   // bar's button uses, so the two never disagree about whether there is
   // anything to hand over.
   const worthPdf = open && Boolean(state.doc) && (anyMarks() || transposeBy !== 0);
+  // A name is the button once there is a name. The general one stays only
+  // until then, so the feature is reachable before anybody is added and
+  // stops being a second way to do what the names already do after.
+  const anyone = readPeople().length > 0;
   for (const [node, on] of [
     [el.marksGroup, open],
     [el.marksSaved, open],
+    [el.marksToLabel, open && anyone],
+    [el.marksRow, open && !anyone],
+    [el.marksSendNote, open && !anyone],
     [el.marksPdfRow, worthPdf],
     [el.marksPdfNote, worthPdf],
-    [el.marksRow, open],
-    [el.marksSendNote, open],
-    [el.marksGetRow, open],
   ]) if (node) node.hidden = !on;
   if (el.marksNote) {
     el.marksNote.hidden = !said;
@@ -566,10 +571,19 @@ async function sendMarks(to = null) {
 async function receiveMarks(file) {
   if (!file) return;
   const got = readMarksFile(await file.text());
-  if (!got.ok) return showMarksSwap(got.why);
+  if (!got.ok) {
+    // Over everything, because markings now arrive through Open and the
+    // player may never have had the Markings panel in front of them. A
+    // refusal nobody sees is the same as nothing happening.
+    setProgress(got.why, "problem");
+    return showMarksSwap(got.why);
+  }
   mergeMarks(got);
-  const who = got.from || "their";
-  showMarksSwap(`${got.count} marking${got.count === 1 ? "" : "s"} from ${who} added. Undo takes them back off.`);
+  const who = got.from || "someone";
+  const said = `${got.count} marking${got.count === 1 ? "" : "s"} from ${who} added. Undo takes them back off.`;
+  setProgress(said);
+  setTimeout(() => setProgress(""), 8000);
+  showMarksSwap(said);
 }
 
 /**
@@ -6146,11 +6160,30 @@ function render() {
  * the thing that will fill it.
  */
 async function loadFiles(files) {
-  const picked = [...(files ?? [])].filter(
-    (f) => !f.type || f.type === "application/pdf" || /\.pdf$/i.test(f.name)
+  const all = [...(files ?? [])];
+
+  /**
+   * Markings come in the same door as scores.
+   *
+   * There used to be a "Receive markings" button for this, and it was
+   * reported as simply not understandable — which it is, because receiving
+   * is not something this app does. Somebody sends you a file; it arrives
+   * in whatever app they sent it with; you open it. The app's job is to
+   * know what it has been handed, not to make you say.
+   *
+   * So the concept is gone rather than renamed. Open takes either.
+   */
+  const sent = all.filter(
+    (f) => f.type === "application/json" || /\.json$/i.test(f.name)
+  );
+  for (const f of sent) await receiveMarks(f);
+
+  const picked = all.filter(
+    (f) => !sent.includes(f) &&
+      (!f.type || f.type === "application/pdf" || /\.pdf$/i.test(f.name))
   );
   if (!picked.length) {
-    if (files?.length) showError(`Not a PDF: ${files[0].name}`);
+    if (all.length && !sent.length) showError(`Not a PDF: ${all[0].name}`);
     return;
   }
   showError("");
@@ -6430,13 +6463,6 @@ on("addPersonBtn", "click", () => {
     el.personName.value = "";
     el.personMail.value = "";
   }
-});
-on("marksFileInput", "change", (e) => {
-  const file = e.target.files?.[0];
-  // Cleared straight away, so choosing the same file twice is two imports
-  // rather than one and then silence.
-  e.target.value = "";
-  receiveMarks(file).catch((err) => showMarksSwap(err.message));
 });
 on("dropMarksBtn", "click", () => {
   const who = el.dropMarksBtn?.dataset.who;

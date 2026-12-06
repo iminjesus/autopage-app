@@ -1555,3 +1555,21 @@ a.btn-block {
 .people-send .person {
   border-color: rgba(79, 124, 255, 0.5);
 }
+
+/* Where a name is the send button it has to look like one.
+   These were pills the size of a label, sitting under a button that did the
+   same job — so they read as decoration on it rather than as the thing to
+   press. They are the thing to press: one tap, with a person's name on it,
+   is the whole of sending somebody your markings. */
+.people-send .person {
+  border-color: rgba(79, 124, 255, 0.5);
+  background: rgba(79, 124, 255, 0.14);
+  padding: 0;
+}
+
+.people-send .person-send {
+  padding: 11px 18px;
+  font-size: 15px;
+  font-weight: 600;
+  max-width: none;
+}

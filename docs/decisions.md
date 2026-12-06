@@ -3008,3 +3008,65 @@ not decoration here: the one-word label is the entire explanation most
 players will ever read.
 
 54 passed, 3 failed — `ink`, `qr-check`, `upgrade`.
+
+## A name is the button, and "Receive" was never a thing
+
+Two reports, one after the other, and the second is the sharper of the two:
+
+> 아직도 receive marking 이런건 뭔지 도무지 이해가 안됨
+
+It is not understandable, and renaming it would not have helped, because
+**receiving is not something this app does**. Somebody sends you a file. It
+arrives in whatever they sent it with. You open it. Being handed a file and
+being asked what kind of file it is are two different things, and only one of
+them is the player's job.
+
+So the concept is gone, not relabelled. `Open` takes either — a PDF is a
+score, a markings file lands on the score already open — and the app works
+out which. The result is said over everything, because Open is pressed from
+anywhere and the Markings panel may never have been in front of them:
+
+> 1 marking from 김선생님 added. Undo takes them back off.
+
+### And sending is one tap, with a person's name on it
+
+> 필기되어 있는 상태에서 등록된 선생님한테 보내는버튼만 누르면 되게
+
+The names were pills under a button that did the same job, so they read as
+decoration on it rather than as the thing to press. They are the thing to
+press. Write, tap 김선생님, done — no file format to choose first, which is
+not a decision to put in front of somebody at a music stand.
+
+The general send button now shows only until there is somebody to send to:
+before that the feature would be invisible, after it it is a second way to do
+what the names already do.
+
+### What this is for, which is worth writing down
+
+The goal behind all of it, in the player's words: a teacher and a pupil
+looking at one file, and the convenience of that being the reason neither
+leaves.
+
+Being honest about where this gets: **exchanging files is not looking at one
+file.** Two copies that drift. One shared thing between two devices is a
+server, and this is a stepping stone to it rather than the destination.
+
+And sharing alone is not lock-in. Markings can be redrawn; any PDF app can
+pass a marked-up page over a messaging app. What cannot be redrawn is what
+accumulates — a year of lesson markings across forty pieces, and the pupil's
+practice history coming back the other way. A teacher who can open a lesson
+already knowing *you practised bars 33–40 nine times and got to 68 BPM* has
+something no sheet-music app offers, and that is both the lock-in and the
+honest basis for charging.
+
+Which also says who to build for: the teacher brings twenty pupils, the
+pupils use what the teacher uses. Everything built so far is one player's
+screen.
+
+The right next step is therefore not more of this, but finding out whether
+the loop is real: give the file exchange to one teacher and a few pupils for
+a few weeks. If they never bother, a server would not have saved it. If they
+do it constantly and complain about the friction, the size of that complaint
+is the size of the thing worth building.
+
+54 passed, 3 failed — `ink`, `qr-check`, `upgrade`.

@@ -229,17 +229,21 @@ const words = await A(() => {
     saved: txt("marksSaved"),
     pdf: txt("marksPdfBtn"),
     send: txt("sendMarksBtn"),
-    get: txt("marksFileInput")?.length ? "" : document.querySelector("#marksGetRow label")?.textContent?.trim(),
     tell: txt("tellBtn"),
+    // Receiving is gone as a concept: markings come through Open, like a
+    // score, because being handed a file and being asked which kind of
+    // file it is are two different things and only one of them is the
+    // player's job.
+    noReceive: !document.getElementById("marksFileInput"),
   };
 });
 check(words.pen === "PDF", `the pen bar's button says what it makes: "${words.pen}"`);
 check(!/save/i.test(words.offline), `"save" is not also the word for fetching 13 MB: "${words.offline}"`);
 check(/saved as you go/.test(words.saved),
   `the panel says the writing is already saved: "${words.saved}"`);
-check(/Anyone/.test(words.pdf) && /Volti/.test(words.send),
-  `and the two copies are told apart by who they are for: "${words.pdf}" / "${words.send}"`);
-check(/Receive markings/.test(words.get ?? ""), `receiving says what it receives: "${words.get}"`);
+check(/for anyone/i.test(words.pdf),
+  `the PDF says who it is for: "${words.pdf}"`);
+check(words.noReceive, "and there is no Receive button, because receiving is not a thing you do");
 check(words.tell.length > 0 && !/Card/.test(words.tell),
   `one way to tell somebody about the app: "${words.tell}"`);
 
@@ -268,6 +272,56 @@ const told = await A(() => {
 check(/saved as you go/.test(told.first), `picking up the pen says it once: "${told.first}"`);
 check(told.flag === "yes" && !/saved as you go/.test(told.again),
   "and not again — explaining itself every time is worse than explaining it badly once");
+
+// --- Markings arrive through Open, like everything else -----------------
+//
+// "Receive markings" was reported as simply not understandable, and it is:
+// receiving is not something this app does. Somebody sends you a file, it
+// lands in whatever app they sent it with, and you open it. Knowing what it
+// has been handed is the app's job, not the player's.
+//
+// So the real test is that the ordinary Open — the one scores come through
+// — takes a markings file and does the right thing with it.
+import { writeFileSync } from "node:fs";
+const tmp = "/tmp/claude-0/-home-user-metronome-app/0ae8d09b-7fe2-57d4-90b4-7fab83c150d1/scratchpad";
+const theirs = await A(() => {
+  const a = window.__autopage;
+  a.removeMarksFrom("Teacher");
+  a.marks.set(1, [{ c: "#2f6feb", w: 0.0032, p: [0.1, 0.1, 0.15, 0.12] }]);
+  a.marks.set(2, []);
+  return {
+    ...a.marksFile("Mrs Kim"),
+    pages: { 2: [{ c: "#d4303a", w: 0.004, p: [0.4, 0.4, 0.5, 0.45] }] },
+  };
+});
+writeFileSync(`${tmp}/their-markings.json`, JSON.stringify(theirs));
+
+await p.setInputFiles("#swapFileInput", `${tmp}/their-markings.json`);
+await p.waitForFunction(() => (window.__autopage.marks.get(2) ?? []).length > 0, { timeout: 15000 })
+  .then(() => check(true, "a markings file opened the ordinary way lands on the score"))
+  .catch(() => check(false, "a markings file opened the ordinary way lands on the score"));
+
+check(await A(() => window.__autopage.marks.get(1).length) === 1,
+  "without disturbing the score that is already open, or the player's own writing");
+check(await A(() => window.__autopage.marksAuthors().includes("Mrs Kim")),
+  "and it knows whose they are");
+
+// Said over everything, because Open can be pressed from anywhere and the
+// Markings panel may never have been in front of them.
+const toast = await A(() => document.getElementById("toast").textContent);
+check(/Mrs Kim/.test(toast), `and says so where it can be seen: "${toast}"`);
+
+// A markings file for a different score must say so there too, rather than
+// looking like a score that failed to open.
+writeFileSync(`${tmp}/wrong-markings.json`, JSON.stringify({
+  ...theirs, score: { ...theirs.score, id: "somebody-elses", name: "Hark the Herald.pdf" },
+}));
+await p.setInputFiles("#swapFileInput", `${tmp}/wrong-markings.json`);
+await p.waitForFunction(
+  () => /Hark the Herald/.test(document.getElementById("toast").textContent),
+  null, { timeout: 15000 })
+  .then(() => check(true, "and markings for another score say which, over everything"))
+  .catch(() => check(false, "and markings for another score say which, over everything"));
 
 console.log("ERRORS:", errs.length ? errs.join(" | ") : "none");
 if (bad) console.log(`${bad} FAILED`);

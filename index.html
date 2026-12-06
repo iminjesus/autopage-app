@@ -58,7 +58,7 @@
         <div class="start-row">
           <label class="file-btn">
             Open PDF
-            <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple hidden />
+            <input type="file" id="fileInput" accept="application/pdf,.pdf,application/json,.json" multiple hidden />
           </label>
           <button class="file-btn file-btn-quiet" id="startCalibrateBtn">Calibrate</button>
         </div>
@@ -151,7 +151,7 @@
           <div class="panel-row">
             <label class="btn btn-primary btn-block file-swap">
               Open PDF
-              <input type="file" id="swapFileInput" accept="application/pdf,.pdf" multiple hidden />
+              <input type="file" id="swapFileInput" accept="application/pdf,.pdf,application/json,.json" multiple hidden />
             </label>
           </div>
 
@@ -186,29 +186,31 @@
           <p class="panel-desc" id="marksSaved" hidden>
             Your writing is saved as you go. These make a copy for someone else.
           </p>
-          <div class="panel-row" id="marksPdfRow" hidden>
-            <button type="button" id="marksPdfBtn" class="btn btn-secondary btn-block">Anyone — PDF</button>
-          </div>
-          <p class="field-hint" id="marksPdfNote" hidden>
-            The writing is printed into the page. Opens anywhere, prints, and
-            cannot be rubbed out.
-          </p>
+          <!-- A name is the button. "Send my markings to [김선생님]" is the
+               whole thought, and it was previously spread over a labelled
+               button, a row of chips underneath it, and a decision about
+               file formats that nobody at a music stand should be asked to
+               make. One tap. -->
+          <p class="panel-desc" id="marksToLabel" hidden>Send my markings to</p>
+          <div class="people people-send" id="marksTo" hidden></div>
+
+          <!-- Only until there is somebody to send to. Before that the
+               feature would be invisible; after it, it is a second way to
+               do what the names already do. -->
           <div class="panel-row" id="marksRow" hidden>
-            <button type="button" id="sendMarksBtn" class="btn btn-secondary btn-block">Someone with Volti — markings</button>
+            <button type="button" id="sendMarksBtn" class="btn btn-secondary btn-block">Send my markings</button>
           </div>
           <p class="field-hint" id="marksSendNote" hidden>
-            Lands on their own copy as ink they can rub out, beside their own.
+            Add people in Setup to send with one tap.
           </p>
-          <!-- Directly under the send it belongs to. Under Receive they read
-               as something to do with receiving, which is what the first
-               screenshot of this panel showed. -->
-          <div class="people people-send" id="marksTo" hidden></div>
-          <div class="panel-row" id="marksGetRow" hidden>
-            <label class="btn btn-secondary btn-block file-swap">
-              Receive markings
-              <input type="file" id="marksFileInput" accept="application/json,.json" hidden />
-            </label>
+
+          <div class="panel-row" id="marksPdfRow" hidden>
+            <button type="button" id="marksPdfBtn" class="btn btn-secondary btn-block">PDF copy, for anyone</button>
           </div>
+          <p class="field-hint" id="marksPdfNote" hidden>
+            For somebody without Volti. The writing is printed into the page:
+            it opens anywhere and cannot be rubbed out.
+          </p>
           <p class="field-hint" id="marksNote" hidden></p>
           <div class="panel-row" id="marksTheirsRow" hidden>
             <button type="button" id="dropMarksBtn" class="btn btn-secondary btn-block"></button>
