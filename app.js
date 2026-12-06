@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06k camera leak";
+const BUILD = "2026-12-06l dont await play";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2168,12 +2168,10 @@ const SLOW_RETRY_EVERY = 45;
 // writes it off. Only enough not to race the deadline itself; it used to be
 // a whole retry interval, which was a second and a half of nothing.
 const STALE_SLACK_MS = 400;
-// `play()` is an await like any other and can sit there, so it gets a clock of
-// its own. It used to run under the camera stage's deadline, which with the
+// Everything after the camera answers: attaching it, the listeners, the frame
+// loop. It used to run under the camera stage's own deadline, which with the
 // permission granted is 1200ms — so the watchdog wrote off starts whose camera
 // had already opened in 130ms, and said they had been away. See enter().
-const PLAY_LIMIT_MS = 3000;
-// And so does everything after it: listeners, the frame loop, the first paint.
 const INSTALL_LIMIT_MS = 5000;
 let gestureHold = 0;
 // The longest a direction has been held since this was last cleared. Kept so
@@ -2564,7 +2562,56 @@ let inFlight = null;
 // device for another one changes nothing — the element is what is broken, and
 // nothing in the revive loop ever runs, because the frame loop never starts.
 // This is the path that needed the app closed.
-let playTimeouts = 0;
+
+/**
+ * What the element did, rather than what `play()` claimed.
+ *
+ * `play()`'s promise is not a witness that can be trusted here. It resolves
+ * when playback begins, so on an element that never receives data it simply
+ * never settles — not resolved, not rejected, for ever. That is what this
+ * phone does, on a brand new element as readily as an old one:
+ *
+ *   camera FAILED TimeoutError at play after 3311ms (model 309 cam 0 play 3001)
+ *   new preview element: play() never answered twice
+ *   camera FAILED TimeoutError at play after 3111ms (model 1 cam 107 play 3002)
+ *
+ * So the question "is the camera on" is asked of the element — does it have a
+ * picture — and `play()` is fired and forgotten. And when there is no picture,
+ * these are the events that did arrive, which is the measurement that says
+ * *where* the attachment stops: no `loadedmetadata` is a stream that never
+ * reached the element, `loadedmetadata` without `loadeddata` is an element
+ * that got the stream and was never given a frame to decode.
+ */
+const PREVIEW_EVENTS = [
+  "loadstart", "loadedmetadata", "loadeddata", "canplay", "playing",
+  "waiting", "stalled", "suspend", "emptied", "error",
+];
+
+// The watcher for the preview now installed, so the no-data report can say
+// what the element actually did rather than only that it did nothing.
+let previewWatch = null;
+
+function watchFresh(video) {
+  previewWatch?.stop();
+  previewWatch = watchPreview(video);
+}
+
+function watchPreview(video) {
+  const saw = [];
+  const note = (e) => { if (!saw.includes(e.type)) saw.push(e.type); };
+  PREVIEW_EVENTS.forEach((t) => video.addEventListener(t, note));
+  return {
+    stop() { PREVIEW_EVENTS.forEach((t) => video.removeEventListener(t, note)); },
+    report() {
+      return (
+        `saw ${saw.join("+") || "nothing"} rs${video.readyState} ` +
+        `ns${video.networkState} ${video.videoWidth}x${video.videoHeight}` +
+        `${video.isConnected ? "" : " DETACHED"}`
+      );
+    },
+  };
+}
+
 
 function dropInFlight(why) {
   if (!inFlight) return;
@@ -2806,52 +2853,37 @@ async function openCamera(token) {
     el.camPreview.srcObject = stream;
     // Out of the camera stage. Its clock has done its job and must not go on
     // timing what follows.
-    enter("play", PLAY_LIMIT_MS);
+    enter("install", INSTALL_LIMIT_MS);
     // A play() that a newer load supersedes rejects with AbortError, and
     // that one really is not a failure. Every other rejection was being
     // swallowed with it, and a preview that never started playing is a
     // gesture that never reads a frame — `frames 0`, in the panel, with
     // nothing anywhere saying why.
     /**
-     * Bounded, because this is the await that strands attempts.
+     * Fired, and nothing waits on it. Not even with a timeout.
      *
-     * `play()` on an element that never attaches to its source does not
-     * reject and does not resolve — it simply never settles. The stage clock
-     * noticed and wrote the start off, which was right, but the attempt went
-     * on sitting here: past its token check, past its catch, past the
-     * `discard()` that gives the camera back. Every one of those write-offs
-     * left a live camera behind, and the device then had nothing left to
-     * feed the next one with.
+     * `play()` on an element that never attaches neither resolves nor
+     * rejects. Awaiting it stranded the attempt past its own token check and
+     * its own `discard()`, leaking a live camera every time — which is what
+     * closing the app had been fixing for twenty-two rounds.
      *
-     * A play that never answers is a failure of the attempt, not a detail of
-     * it, so the TimeoutError is rethrown rather than recorded.
+     * Bounding it with `atMost` fixed the leak and introduced a worse bug:
+     * failing the attempt meant the camera was never installed, so the frame
+     * loop never started, so *none* of the revive machinery ran — no muted
+     * check, no `load()`, no new element. Six rounds of remedies, unreachable.
+     * The suite said so in one run: sixteen failures across six tests.
+     *
+     * The frame loop is what diagnoses a preview, and it needs the camera
+     * installed to run at all. So the camera is installed, and a rejection is
+     * recorded because a real NotAllowedError from the autoplay rules is a
+     * genuine answer worth seeing — but nothing is gated on a promise that
+     * may never settle.
      */
-    playFailed = await atMost("play", PLAY_LIMIT_MS, el.camPreview.play())
-      .then(() => "")
-      .catch((err) => {
-        if (err?.name === "TimeoutError") throw err;
-        return err?.name === "AbortError" ? "" : err?.name || "play failed";
-      });
-
-    /**
-     * And then check, rather than believe it.
-     *
-     * An AbortError here means a newer load superseded this play, which is
-     * usually harmless — so it was being discarded. But if the element is
-     * still paused afterwards, nothing superseded anything and it simply
-     * is not playing: `readyState 0, paused true`, a gesture that never
-     * reads a frame, and a "camera on" line with no complaint in it.
-     *
-     * The state is cheaper to read than to reason about.
-     */
-    if (el.camPreview.paused) {
-      playFailed = await atMost("play", PLAY_LIMIT_MS, el.camPreview.play())
-        .then(() => (el.camPreview.paused ? "still paused" : ""))
-        .catch((err) => {
-          if (err?.name === "TimeoutError") throw err;
-          return err?.name || "play failed";
-        });
-    }
+    el.camPreview.play().catch((err) => {
+      if (err?.name === "AbortError") return; // superseded by a newer load
+      playFailed = err?.name || "play failed";
+      noteStart(`play() rejected: ${playFailed}`);
+    });
   } catch (err) {
     // Which stage, and how long it sat there. Both go in the start log.
     gaveUpOnCamera = true; // whatever failed, nobody is waiting for that camera
@@ -2878,8 +2910,6 @@ async function openCamera(token) {
     return;
   }
 
-  enter("install", INSTALL_LIMIT_MS);
-
   // A track that cannot provide data right now will say so when it can
   // again, and that is worth more than any amount of polling.
   stream.getVideoTracks().forEach((t) => {
@@ -2898,7 +2928,8 @@ async function openCamera(token) {
   landmarker = marker;
   camStream = stream;
   inFlight = null; // installed: it is the app's camera now, not an orphan
-  playTimeouts = 0;
+  // From here on, what this element does is on the record.
+  watchFresh(el.camPreview);
   lastSeenTime = -1;
   sawData = false; // this camera has shown nothing yet
   lastAdvanceAt = performance.now();
@@ -3393,6 +3424,7 @@ function freshPreview(why) {
   if (old.parentNode) old.replaceWith(next);
   else (el.watch ?? document.body).appendChild(next);
   el.camPreview = next;
+  watchFresh(next);
   // A new element deserves its own go at load(); a new *stream* into the
   // old one does not, which is why this is reset here and not in
   // openCamera. Resetting per camera meant every restart cycle paid for two
@@ -3709,7 +3741,13 @@ function onGestureFrame() {
       noDataSince = 0;
       noteStart(
         `no data from the preview: readyState ${video.readyState}, ` +
-        `paused ${video.paused}, track ${t ? (t.muted ? "muted" : t.readyState) : "none"}`
+        `paused ${video.paused}, track ${t ? (t.muted ? "muted" : t.readyState) : "none"}` +
+        // What the element got to, which is the thing that says *where* the
+        // attachment stops. No `loadedmetadata` at all is a stream that never
+        // reached the element; `loadedmetadata` without `loadeddata` is an
+        // element that was handed the stream and never given a frame to
+        // decode — two different faults that look identical from `frames 0`.
+        `${previewWatch ? ` [${previewWatch.report()}]` : ""}`
       );
       reviveCamera();
     }
@@ -6365,6 +6403,27 @@ function armTouchRetry() {
 
 let attempt = 0;
 
+/**
+ * Failures already dealt with, so one start is not reported once per caller.
+ *
+ * `startGesture` hands every caller the same in-flight promise — that is the
+ * point of it — so two overlapping calls to `beginWatching` both await the
+ * same attempt and both land in the catch below. In the player's log:
+ *
+ *   camera FAILED TimeoutError at play after 3311ms ... attempt=2
+ *   camera FAILED TimeoutError at play after 3311ms ... attempt=2
+ *   new preview element: play() never answered twice
+ *
+ * The same failure twice, to the millisecond. The success path had this fixed
+ * long ago, with a comment about it; the failure path never did. It cost more
+ * than a duplicate line: the consecutive-play-timeout counter of the day was
+ * incremented twice per failure, so "twice" was reached after one real
+ * timeout and the element was replaced for no reason — and the Allow button
+ * was hidden and shown once per caller, which is the flicker that was
+ * reported from the stand.
+ */
+const reportedFailures = new WeakSet();
+
 async function beginWatching() {
   attempt += 1;
   // Wanting it is what calling this means, and it has to be true before the
@@ -6389,6 +6448,17 @@ async function beginWatching() {
     showCalibrationState();
     showOfflineState();
   } catch (err) {
+    // One report per failure, not one per caller. Everything below this line
+    // changes state — a counter, the element, what is on screen — so running
+    // it twice for one attempt does real damage.
+    if (err && typeof err === "object") {
+      if (reportedFailures.has(err)) {
+        showGestureState();
+        render();
+        return;
+      }
+      reportedFailures.add(err);
+    }
     // NotAllowedError is two different answers wearing the same name.
     //
     // One is the person saying no, and asking again every few seconds would
@@ -6415,26 +6485,27 @@ async function beginWatching() {
     noteStart(
       `camera FAILED ${err?.name ?? "?"} at ${err?.stage ?? "?"} ` +
       `after ${err?.waited ?? 0}ms (${err?.spent ?? "?"}) ` +
-      `budget=${cameraBudget()} permission=${permission} attempt=${attempt}`
+      `budget=${cameraBudget()} permission=${permission} attempt=${attempt}` +
+      `${err?.saw ? ` [${err.saw}]` : ""}`
     );
-    // Whose fault it is, decided by which stage failed. A play() that never
-    // answers twice running means the element will not attach to anything,
-    // so hand the next attempt a new one. Without this the retry loop asks
-    // the device for camera after camera, plays each into the same dead
-    // element, and nothing ever recovers short of closing the app.
-    if (err?.stage === "play" && err?.name === "TimeoutError") {
-      if (++playTimeouts >= 2) {
-        playTimeouts = 0;
-        freshPreview("play() never answered twice");
-      }
-    } else if (err?.stage !== "play") {
-      playTimeouts = 0;
-    }
     if (over) {
       gestureWanted = false;
       disarmTouchRetry();
     }
-    el.allowBtn.hidden = false;
+    /**
+     * Only when tapping it could do something.
+     *
+     * It used to be shown for every failure there is. With an attempt failing
+     * every three seconds, `beginWatching` hid it at the top and the catch
+     * showed it again at the bottom, over and over: "allow camera 가 자꾸
+     * 화면에서 깜박 깜박 나옴". And it was a lie as well as a flicker —
+     * tapping Allow does nothing whatever for a preview that will not
+     * attach to its source, which is what every one of those failures was.
+     *
+     * So: only when the permission is actually the thing in the way.
+     */
+    const askable = over || permission !== "granted" || named;
+    el.allowBtn.hidden = !askable;
     setCardMessage(
       over
         ? `No camera — ${err.message}.\nTap the sides of the score to turn pages.`

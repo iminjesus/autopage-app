@@ -138,8 +138,15 @@ check(!/[Ss]tarting the camera/.test(shown), `no stale progress message: "${show
 // and the element has pictures in it. faceFrames is no use here — a fake
 // camera has no face in it — so this is the element's own readyState.
 check(await A(() => window.__autopage.running), "the frame loop is running");
-const rs = await A(() => document.getElementById("camPreview")?.readyState ?? -1);
-check(rs >= 2, `and the preview has data: readyState ${rs}`);
+// Waited for, not sampled. The start no longer blocks on the element having a
+// picture — awaiting play() was what stranded attempts and leaked cameras —
+// so the picture arrives shortly after the camera is installed rather than
+// before it is declared on.
+await p.waitForFunction(
+  () => document.getElementById("camPreview").readyState >= 2,
+  null, { timeout: 15000 })
+  .then(() => check(true, "and the preview gets a picture"))
+  .catch(() => check(false, "and the preview gets a picture"));
 
 // Nor is a start still sitting in flight behind all that.
 check(!(await A(() => window.__autopage.startPending)),

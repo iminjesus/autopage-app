@@ -36,3 +36,77 @@ export const CAMERA_ARGS = [
   "--use-fake-device-for-media-stream",
   "--use-fake-ui-for-media-stream",
 ];
+
+/**
+ * The app, served by whoever is testing it.
+ *
+ * Every test in here loads http://localhost:8123, and that used to be a
+ * separate `python3 -m http.server` somebody had to remember to start. It
+ * died between runs all session, and a suite that fails because nothing is
+ * listening teaches you nothing about the app. Worse, a stale server serves
+ * the *old* app.js, so a fix can appear not to work when it does.
+ *
+ * So the harness serves it. Importing this module starts a static server on
+ * 8123 if nothing is already there, rooted at the repository, and closes it
+ * when the test process exits. A server already listening is left alone, so
+ * running the suite against something else still works.
+ */
+import { createServer } from "node:http";
+import { createReadStream, statSync } from "node:fs";
+import { extname, normalize } from "node:path";
+
+const ROOT = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+const PORT = 8123;
+
+const TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".pdf": "application/pdf",
+  ".task": "application/octet-stream",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
+  ".ico": "image/x-icon",
+};
+
+export const serving = await new Promise((done) => {
+  const server = createServer((req, res) => {
+    // Path only, and never out of the repository: `..` in a URL is a request
+    // for somebody else's files.
+    let rel = decodeURIComponent(new URL(req.url, "http://x").pathname);
+    if (rel.endsWith("/")) rel += "index.html";
+    const path = join(ROOT, normalize(rel));
+    if (!path.startsWith(ROOT + "/")) {
+      res.writeHead(403).end("no");
+      return;
+    }
+    try {
+      const size = statSync(path).size;
+      res.writeHead(200, {
+        "content-type": TYPES[extname(path)] ?? "application/octet-stream",
+        "content-length": size,
+        // The service worker is the thing under test in some of these; a
+        // cached copy of it would make those tests meaningless.
+        "cache-control": "no-store",
+      });
+      createReadStream(path).pipe(res);
+    } catch {
+      res.writeHead(404).end("not here");
+    }
+  });
+  server.once("error", (err) => {
+    // Already listening: somebody else is serving the app, which is fine.
+    if (err.code === "EADDRINUSE") return done("someone else");
+    throw err;
+  });
+  server.listen(PORT, "127.0.0.1", () => {
+    // Not holding the process open: the tests decide when they are done.
+    server.unref();
+    process.once("exit", () => server.close());
+    done("ours");
+  });
+});

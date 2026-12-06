@@ -2444,3 +2444,83 @@ rather than as I/O.
 
 Ownership cannot live only in a local variable of an async function that may
 never resume.
+
+## Do not await play() at all, and the blinking button
+
+Three faults this round, one of them visible from the music stand.
+
+### The blinking Allow button
+
+> allow camera 가 자꾸 화면에서 깜박 깜박 나옴
+
+`beginWatching` hides the Allow Camera button at the top of every attempt and
+the failure path showed it again at the bottom — for every failure there is.
+With an attempt failing every three seconds, that is a strobe next to the
+score. It was also a lie: tapping Allow does nothing whatever for a preview
+that will not attach to its source, and the permission was granted on every
+line of the log. It now appears only when the permission is actually the thing
+in the way.
+
+### One failure, reported once per caller
+
+```
+camera FAILED TimeoutError at play after 3311ms ... attempt=2
+camera FAILED TimeoutError at play after 3311ms ... attempt=2
+new preview element: play() never answered twice
+```
+
+The same failure twice, to the millisecond. `startGesture` hands every caller
+the same in-flight promise — that is its whole purpose — so two overlapping
+`beginWatching` calls both land in the catch and both run everything in it.
+The success path had this fixed long ago, with a comment about it. The failure
+path never did, and the catch mutates state: a counter was incremented twice,
+so "never answered twice" was reached after *one* real timeout and the element
+was thrown away for nothing; and the Allow button was hidden and shown once
+per caller.
+
+### play() is not a witness, and must not be awaited
+
+Last round bounded `play()` with `atMost` to stop attempts being stranded and
+leaking cameras. That fixed the leak and caused something worse. Failing the
+attempt meant the camera was never **installed** — so the frame loop never
+started, so **none** of the revive machinery ran. No muted check, no `load()`,
+no new element. Six rounds of remedies, unreachable.
+
+The suite said so in one run: **sixteen failures across six tests**, and said
+exactly which ones — `wont-attach` reporting `load() is actually called: 0`,
+`muted-track` taking eight cameras instead of waiting for an unmuting one.
+That is the clearest return this project's tests have given, and it came from
+tests written in earlier rounds for faults that are long fixed.
+
+So `play()` is fired and nothing is gated on it, not even with a timeout. A
+rejection is still recorded, because a real `NotAllowedError` from the
+autoplay rules is a genuine answer. But the question "is there a picture" is
+asked of the element, by the frame loop, over time — which is the only thing
+that can answer it, and the only thing that keeps asking.
+
+The leak stays fixed by the `inFlight` registry rather than by the bound.
+
+### What the next log will settle
+
+The no-data line now carries what the element actually did:
+
+```
+no data from the preview: readyState 0, paused true, track live
+  [saw loadstart+loadedmetadata rs0 ns2 1280x720]
+```
+
+No `loadedmetadata` at all means the stream never reached the element.
+`loadedmetadata` without `loadeddata` means the element was handed the stream
+and never given a frame to decode — which would point at the preview being
+2×2 at `opacity: 0.01` behind `z-index: -1`, and at Samsung Internet declining
+to decode into something it considers invisible. Those are two different
+faults that look identical from `frames 0`, and five rounds have gone into
+guessing between them instead of measuring.
+
+### The harness serves the app now
+
+`tools/browser.mjs` starts the static server itself on import. It used to be a
+separate process somebody had to remember to start; it died between runs all
+session, and a suite that fails because nothing is listening teaches nothing
+about the app. Worse, a stale server serves the *old* `app.js`, so a fix can
+appear not to work when it does.

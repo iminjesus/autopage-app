@@ -68,18 +68,33 @@ await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-
 await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
 
 // Let it write off a few attempts on the play deadline, as the log shows.
-// Either wording will do: the play stage's own clock rejecting it
-// ("camera FAILED TimeoutError at play"), or the watchdog writing the whole
-// start off ("outlived its play deadline"). Once play() was bounded by
-// atMost the stage clock got there first, which is the better of the two —
-// it names the stage, records the time, and runs the attempt's own cleanup.
+// Nothing waits on play() at all now, which is the point. Bounding it with
+// atMost fixed the leak and broke something worse: failing the attempt meant
+// the camera was never installed, so the frame loop never started, so none of
+// the revive machinery ran — sixteen failures across six tests in one run.
+//
+// So the camera must come on despite play() never answering, and the frame
+// loop must be the thing that then notices there is no picture. That is what
+// the frame loop is for, and it is the only part of the app that can watch an
+// element over time.
 await p.waitForFunction(
-  () => (localStorage.getItem("autopage.startLog") ?? "").split("\n")
-    .filter((l) => /TimeoutError at play|outlived its play deadline/.test(l))
-    .length >= 3,
+  () => /camera on/.test(localStorage.getItem("autopage.startLog") ?? ""),
   null, { timeout: 40000 })
-  .then(() => check(true, "a play() that never answers is written off by its own clock"))
-  .catch(() => check(false, "a play() that never answers is written off by its own clock"));
+  .then(() => check(true, "the camera is installed even though play() never answers"))
+  .catch(() => check(false, "the camera is installed even though play() never answers"));
+
+await p.waitForFunction(() => window.__autopage.running, null, { timeout: 20000 })
+  .then(() => check(true, "and the frame loop runs, so the preview can be diagnosed at all"))
+  .catch(() => check(false, "and the frame loop runs, so the preview can be diagnosed at all"));
+
+// And the picture arrives, which is the whole claim: play()'s promise was
+// never the thing worth waiting for. The element plays and decodes while
+// that promise sits unsettled for ever.
+await p.waitForFunction(
+  () => document.getElementById("camPreview").readyState >= 2,
+  null, { timeout: 20000 })
+  .then(() => check(true, "and the preview gets a picture anyway — play()'s promise was never the witness"))
+  .catch(() => check(false, "and the preview gets a picture anyway — play()'s promise was never the witness"));
 
 const live = () => A(() => window.__streams.filter(
   (s) => s.getVideoTracks().some((t) => t.readyState === "live")).length);
@@ -102,16 +117,16 @@ await p.waitForFunction(
 check((await live()) === 1, `with exactly one camera running at the end: ${await live()} live`);
 
 const log = await A(() => localStorage.getItem("autopage.startLog") ?? "");
-// A hung play must read as a hung play, not as a success with no frames.
-check(/at play after \d+ms/.test(log) || /outlived its play deadline/.test(log),
-  "and the log names play as the stage that failed");
 
-// And the element must be the thing that gets replaced, because the element
-// is what is broken: a camera that opens in 3ms and then will not play is not
-// a camera fault, and asking the device for another one changes nothing. This
-// is the loop that needed the app closed to escape.
-check(/new preview element/.test(log),
-  "a play() that never answers twice gets a new element, not another camera");
+// What this test does NOT assert, deliberately: that the no-picture path is
+// diagnosed and the element replaced. Chromium's fake camera feeds this
+// element perfectly well — only play()'s promise is broken here — so there is
+// no missing picture to notice, and an assertion about one would either pass
+// vacuously or fail for the wrong reason. load-paused and wont-attach own
+// that scenario. Leaving it out is the point: four tests in this project have
+// scored green on faults they reproduced but never asserted.
+check(!/camera FAILED/.test(log),
+  "and no attempt is failed over a promise that was never going to settle");
 
 if (bad) console.log("--- start log ---\n" + log + "\n--- end ---");
 console.log("ERRORS:", errs.length ? errs.join(" | ") : "none");

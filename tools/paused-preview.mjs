@@ -65,10 +65,18 @@ await p.waitForFunction(
 check((await A(() => window.__plays)) > 1,
   `and played rather than written off: ${await A(() => window.__plays)} attempts`);
 
-// --- And the start itself does not call a paused element a success -------
+// --- And the log admits the preview never played -------------------------
+//
+// This used to be asserted on the "camera on" line, which carried a PLAY
+// note taken from the awaited play(). Nothing awaits play() any more: doing
+// so stranded attempts on a promise that never settles and leaked a live
+// camera every time. The admission now comes from the frame loop, which is
+// the only thing that can see whether the element is actually producing
+// pictures — and it is a better witness, because it keeps watching.
 const log = await A(() => localStorage.getItem("autopage.startLog") ?? "");
-check(/PLAY still paused|PLAY /.test(log),
-  `the start line admits the preview never played:\n    ${log.split("\n").find((l) => /PLAY/.test(l)) ?? "(none)"}`);
+const said = log.split("\n").find((l) => /preview was paused|PLAY /.test(l));
+check(Boolean(said),
+  `the log admits the preview never played:\n    ${said ?? "(none)"}`);
 
 // --- Once it will play, everything comes back ----------------------------
 await A(() => {
