@@ -2524,3 +2524,60 @@ separate process somebody had to remember to start; it died between runs all
 session, and a suite that fails because nothing is listening teaches nothing
 about the app. Worse, a stale server serves the *old* `app.js`, so a fix can
 appear not to work when it does.
+
+## Google Drive is gone
+
+The Drive button went two rounds ago, for a good reason: the system file
+picker already lists Drive among its sources and takes several songs at once,
+so a second button beside Open PDF offered a worse version of something the
+device does better, in the space on the start screen where the scores are.
+
+The code behind it stayed, unreachable, and that is its own kind of cost. 515
+lines, an OAuth client and API key, two of Google's scripts fetched at
+runtime, a privacy section promising things about `drive.file`, and a test
+suite exercising a flow no button opens. `noAccess` and `pickSaveFolder` were
+reachable from nothing but the test hook — the save-a-marked-copy-to-Drive
+path had already been orphaned, and the tests were the only thing keeping it
+alive.
+
+Gone: sign-in, the picker, the folder walk, the downloads, the uploads, the
+refusal handling, `drive-set.mjs`, and the Drive blocks of `export-pdf.mjs`.
+
+### Four things stayed
+
+`remembered`, `remember`, `todayName` and `thumbLater` were only *sitting* in
+the Drive section — the first two are used by the cue and recording code, and
+a careless cut would have taken them. The removal script asserted each one was
+inside the chunk and that `handOver`, `storeThumb` and `setProgress` were not,
+because a 17,000-character delete is not something to eyeball.
+
+The lazy `bytes()` in `adoptSet` stayed too. It was for Drive, which had not
+downloaded anything when it called in; it is the better shape regardless,
+since a set of six is otherwise six files' worth of memory at once.
+
+### The toast was called driveToast
+
+It is the app's only toast and has been for a long time — `setProgress` writes
+every message through it, which is why the Allow-button round touched it. A
+name that says Drive on the one element every progress message goes through is
+a trap for whoever reads this next. Renamed in the markup, the stylesheet, the
+app and seven tests.
+
+### The privacy page said things that are no longer true
+
+It had a section on `drive.file`, what the token does, and where to withdraw
+access. A privacy policy that overstates what an app reaches is still wrong,
+so it now says there is no sign-in and nothing is contacted but the host —
+keeping only a line telling anyone who granted the old version access where to
+take it back.
+
+### What the suite said
+
+The one check worth naming is in `export-pdf.mjs`: *saving goes to the device,
+and nowhere else* — written when Drive existed, asserting no request to Google
+at all. It outlived the feature it was written against and is now what keeps
+this removal honest. Its comment says so.
+
+Two failures are pre-existing and unrelated, identical on the commit before
+this one: `ink` ("full opacity when nothing is rendering") and `upgrade` ("the
+score is on the screen after the update"). `qr-check` still needs numpy.

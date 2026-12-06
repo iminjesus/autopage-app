@@ -25,7 +25,7 @@ let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
 
 const toast = () => p.evaluate(() => {
-  const t = document.getElementById("driveToast");
+  const t = document.getElementById("toast");
   return t && !t.hidden ? t.textContent : "";
 });
 const running = () => p.evaluate(() => {

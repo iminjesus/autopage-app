@@ -126,7 +126,7 @@ check(loads <= 4, `load() is not tried indefinitely: ${loads} across the restart
 
 // Nothing left claiming to be busy.
 const shown = await A(() =>
-  document.getElementById("driveToast")?.textContent?.trim() ?? "");
+  document.getElementById("toast")?.textContent?.trim() ?? "");
 check(!/Restarting the camera/.test(shown), `no stale progress message: "${shown}"`);
 
 const log = await A(() => localStorage.getItem("autopage.startLog") ?? "");

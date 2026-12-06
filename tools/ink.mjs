@@ -407,7 +407,7 @@ for (const w of [360, 390, 834]) {
   // about the copy sat on top of the button that had just been pressed to
   // make it.
   const clear = await p.evaluate(() => {
-    const t = document.getElementById("driveToast");
+    const t = document.getElementById("toast");
     const wasHidden = t.hidden;
     const wasText = t.textContent;
     t.hidden = false;

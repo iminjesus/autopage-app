@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06l dont await play";
+const BUILD = "2026-12-06m no drive";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -34,26 +34,6 @@ import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
-
-/**
- * Google, for opening a Sunday out of a shared Drive folder.
- *
- * Both of these are public by design: they ship in this file, which is served
- * to every browser that opens the app, and anyone can read them. What protects
- * them is not secrecy but the authorised-origin list on the OAuth client and
- * the HTTP-referrer restriction on the API key. There is no client *secret*
- * here, and there must never be one — this is a browser-only client, and a
- * secret in a static file is a secret given away.
- *
- * The consent screen still says "AutoPage", because that name lives in the
- * Google Cloud console and not in this file — changing it here would change
- * nothing. The only scope asked for is drive.file, which is non-sensitive and
- * so needs no Google review.
- */
-const GOOGLE_CLIENT_ID =
-  "239071426944-oilkavqvffm07q1tal7hncfuuhtv2g9f.apps.googleusercontent.com";
-const GOOGLE_API_KEY = "AIzaSyBtVu_Eqc0GtO2B9kbtOwLlN8I4YpW1ZPY";
-const GOOGLE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
 // --- Tuning constants ---
 const MAX_CACHED_PAGES = 6;
@@ -92,7 +72,7 @@ for (const id of [
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
-  "driveToast",
+  "toast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
   "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
@@ -497,89 +477,6 @@ async function markedCopy() {
 }
 
 /**
- * Where a marked copy is allowed to land.
- *
- * drive.file is per-file access: the app can reach what it created and what
- * somebody chose for it in the picker, and nothing else. Knowing a folder's
- * id is not the same as being allowed to write to it — a song picked out of
- * Search or Recent hands over a parent the app has never been given, and
- * creating a file in it comes back 404. Choosing the folder in the picker is
- * what grants the access, so that is the fallback: try where the song came
- * from, and if Drive says no, ask once and remember the answer.
- */
-const DRIVE_SAVE_KEY = "autopage.driveSaveFolder";
-
-/**
- * Why Drive said no, which decides what to do about it.
- *
- * Two different problems look alike from here and have nothing to do with
- * each other:
- *
- *   "unknown"  — the app has never been given that folder. drive.file is
- *                per-file, so a song picked out of Search or Recent hands
- *                over a parent id the app cannot write to. Choosing the
- *                folder in the picker is what grants it, so the picker is
- *                the answer.
- *   "readonly" — the person signed in only has view access to the folder.
- *                No scope, no picker and no app can fix that: whoever owns
- *                the folder has to give them edit access, or the copy goes
- *                somewhere they can write.
- *
- * Telling somebody to pick the folder again when the real answer is "ask
- * whoever shared it to let you add files" is a loop they cannot get out of.
- */
-function whyRefused(err) {
-  const text = err?.message ?? "";
-  if (/insufficientFilePermissions|insufficientPermissions|forbidden/i.test(text)) return "readonly";
-  if (/\(404\)/.test(text) || /notFound/i.test(text)) return "unknown";
-  if (/\(403\)/.test(text)) return "readonly";
-  return null;
-}
-
-const noAccess = (err) => whyRefused(err) !== null;
-
-async function pickSaveFolder(token) {
-  const docs = await drivePicker(token, remembered(DRIVE_SAVE_KEY) || null, {
-    choosingFolder: true,
-  });
-  const folder = (docs ?? []).find(isFolder);
-  if (folder?.id) remember(DRIVE_SAVE_KEY, folder.id);
-  return folder?.id ?? null;
-}
-
-/** Put a new file in a folder on Drive. Never over anything already there. */
-async function driveUpload(bytes, name, parentId, token) {
-  const meta = { name, mimeType: "application/pdf" };
-  if (parentId) meta.parents = [parentId];
-
-  const body = new FormData();
-  body.append(
-    "metadata",
-    new Blob([JSON.stringify(meta)], { type: "application/json" })
-  );
-  body.append("file", new Blob([bytes], { type: "application/pdf" }));
-
-  const res = await fetch(
-    "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name",
-    { method: "POST", headers: { Authorization: `Bearer ${token}` }, body }
-  );
-  if (!res.ok) {
-    // Google's own reason, which is the difference between "the app cannot
-    // see that folder" and "you are not allowed to add things to it".
-    const body = await res.text().catch(() => "");
-    let reason = "";
-    try {
-      const err = JSON.parse(body)?.error;
-      reason = err?.errors?.[0]?.reason || err?.message || "";
-    } catch {
-      reason = body.slice(0, 120);
-    }
-    throw new Error(`Drive would not take it (${res.status})${reason ? `: ${reason}` : ""}`);
-  }
-  return res.json();
-}
-
-/**
  * Hand the finished file to the device.
  *
  * Two routes, because which one works depends on where this is running.
@@ -716,11 +613,12 @@ const saveMarkedLabel = () => "save";
 /**
  * Write the markings into a copy and hand it to the device.
  *
- * Drive is deliberately not in this path yet. Putting a copy back in a shared
- * folder needs two separate things to line up — the app being granted that
+ * It goes to the device and no further. Putting a copy back in a shared
+ * folder needed two separate things to line up — the app being granted that
  * folder, and the person signed in being allowed to add to it, which on a
  * folder shared read-only they are not — and neither is settled by code
- * alone. The upload, the folder picker and the refusal handling are all
+ * alone. That code existed and is gone with the rest of Drive; the share
+ * sheet is what reaches anyone else now. The upload, the folder picker and
  * still here and still tested; nothing calls them until that is worked out.
  */
 async function saveMarked() {
@@ -5248,14 +5146,13 @@ function showError(message) {
  * saying anything is indistinguishable from a bar that is stuck.
  */
 /**
- * Say it in both places, because only one of them is ever on screen.
- *
- * The first screen is gone the moment a score is open, and the Setup panel is
- * where the Drive button is reached from after that. A message that lands in
- * whichever one is hidden reads as nothing having happened at all.
+ * Over whatever is on screen, because there is no one place that is always
+ * there: the first screen goes the moment a score is open, and the Setup panel
+ * is only up when somebody put it up. A message that lands in whichever one is
+ * hidden reads as nothing having happened at all.
  */
 function setProgress(message, kind = "busy", action = null) {
-  const box = el.driveToast;
+  const box = el.toast;
   if (!box) return;
   box.replaceChildren();
   box.hidden = !message;
@@ -5278,12 +5175,6 @@ function setProgress(message, kind = "busy", action = null) {
     });
     box.append(go);
   }
-}
-
-/** A Drive problem, where it can actually be read. */
-function driveProblem(message) {
-  setProgress(message, "problem");
-  console.warn("drive:", message);
 }
 
 /**
@@ -5348,17 +5239,19 @@ async function loadFiles(files) {
 /**
  * Take a pile of scores and make them a set.
  *
- * Where they came from is the only thing that differs between picking files off
- * the device and pulling a Sunday out of a shared Drive folder, so everything
- * after "here are some names and some bytes" happens once, here. Each item
- * carries a `bytes()` rather than its bytes, because the Drive path has not
- * downloaded anything yet when it calls this and should not download a song
- * nobody can see yet.
+ * Everything after "here are some names and some bytes" happens once, here,
+ * whatever picked them.
+ *
+ * Each item carries a `bytes()` rather than its bytes. That was for Drive,
+ * which had not downloaded anything yet when it called this and should not
+ * download a song nobody can see yet; it is kept because it is the better
+ * shape anyway — a set of six is six files' worth of memory otherwise, and
+ * the system picker can hand over just as many.
  */
 /**
  * @param defer  Leave the grouping to the caller and just return what was
- *               stored. The Drive path needs this: whether these songs are a
- *               Sunday depends on what arrives next, not on this pass.
+ *               stored, for a caller that cannot know yet whether these songs
+ *               are a Sunday.
  */
 async function adoptSet(items, setName, { defer = false } = {}) {
   if (!items.length) return null;
@@ -5417,228 +5310,18 @@ async function adoptSet(items, setName, { defer = false } = {}) {
 }
 
 // ============================================================
-// Google Drive — a Sunday out of a shared folder
+// Odds and ends that outlived Google Drive
 //
-// Churches already keep the week's songs in a dated folder that somebody
-// shares with the team. That folder *is* the set, so the job here is only to
-// get it onto the device. Once it is, nothing about playing from it touches
-// the network again: the scores go into the same store as a score opened off
-// the device, so a wifi that dies during the service costs nothing.
+// Opening a Sunday out of a shared Drive folder lived here: sign-in, the
+// picker, the downloads, and saving a marked copy back. All of it is gone. The
+// system file picker already lists Drive and takes several songs at once, so
+// the app was carrying an OAuth client, two of Google's scripts, a privacy
+// section and some four hundred lines in order to offer a worse version of
+// something the device does better.
 //
-// The scope asked for is drive.file and only drive.file. It is non-sensitive —
-// no Google review, no security assessment — and it is the honest one: this
-// app has no business reading a drive, only the songs somebody handed it.
+// These four stayed because they were never about Drive. They were only
+// sitting in its section.
 // ============================================================
-
-// Both values ship in this file and are meant to. See the note at the top.
-const GOOGLE_APP_ID = GOOGLE_CLIENT_ID.split("-")[0];
-const GSI_SRC = "https://accounts.google.com/gsi/client";
-const GAPI_SRC = "https://apis.google.com/js/api.js";
-const DRIVE_API = "https://www.googleapis.com/drive/v3/files";
-
-/**
- * The token lives in memory and nowhere else.
- *
- * Not in localStorage, not in the score store: a page reload is a cheap place
- * to ask again, and a token on disk is a token that outlives the person who
- * meant to grant it. An hour is what Google issues; fifty minutes is when this
- * stops trusting it, so a download never dies halfway through a set.
- */
-let driveToken = null;
-let driveTokenUntil = 0;
-const TOKEN_GOOD_FOR_MS = 50 * 60 * 1000;
-
-const scriptsLoaded = new Map();
-
-/**
- * Load Google's scripts only when somebody asks for Drive.
- *
- * Never at startup. The whole app is built to open a score with no network at
- * all, and two scripts from a third party in the critical path would quietly
- * undo that — on a dead wifi they do not fail, they hang.
- */
-function loadScript(src) {
-  if (!scriptsLoaded.has(src)) {
-    scriptsLoaded.set(
-      src,
-      new Promise((resolve, reject) => {
-        const tag = document.createElement("script");
-        tag.src = src;
-        tag.async = true;
-        tag.onload = resolve;
-        tag.onerror = () => {
-          scriptsLoaded.delete(src); // so a later try is allowed to work
-          reject(new Error("could not reach Google"));
-        };
-        document.head.append(tag);
-      })
-    );
-  }
-  return scriptsLoaded.get(src);
-}
-
-let googleIsReady = false;
-
-async function googleReady() {
-  await Promise.all([loadScript(GSI_SRC), loadScript(GAPI_SRC)]);
-  if (!window.google?.picker) {
-    await new Promise((resolve, reject) =>
-      window.gapi.load("picker", { callback: resolve, onerror: reject })
-    );
-  }
-  googleIsReady = true;
-}
-
-/**
- * Start fetching Google's scripts on the way down of the tap, not after it.
- *
- * A sign-in window may only be opened while the browser still considers the
- * tap to be happening, and Safari stops considering it after an await that
- * goes to the network. Tap, fetch two scripts, open a window was therefore
- * "the button does nothing" for anybody who had not used Drive yet on that
- * page — the one group for whom it has to work the first time.
- *
- * Still nothing at startup: this runs on a press of the Drive button and
- * nowhere else, so a device with no network is never waiting on Google.
- */
-function warmGoogle() {
-  if (googleIsReady || !navigator.onLine) return;
-  googleReady().catch(() => {});
-}
-
-/** Sign in, or reuse the sign-in from a few minutes ago. */
-function driveSignIn() {
-  if (driveToken && Date.now() < driveTokenUntil) return Promise.resolve(driveToken);
-  return new Promise((resolve, reject) => {
-    const client = window.google.accounts.oauth2.initTokenClient({
-      client_id: GOOGLE_CLIENT_ID,
-      scope: GOOGLE_SCOPE,
-      callback: (res) => {
-        if (!res?.access_token) return reject(new Error(res?.error ?? "no access"));
-        driveToken = res.access_token;
-        driveTokenUntil = Date.now() + TOKEN_GOOD_FOR_MS;
-        resolve(driveToken);
-      },
-      error_callback: (err) => reject(new Error(signInProblem(err?.type))),
-    });
-    client.requestAccessToken();
-  });
-}
-
-/** Google's error types, in words somebody can act on. */
-function signInProblem(type) {
-  if (type === "popup_closed") return "sign-in was closed";
-  if (type === "popup_failed_to_open") {
-    return "the browser blocked the sign-in window — tap Google Drive again";
-  }
-  return type ?? "sign-in did not finish";
-}
-
-const isFolder = (doc) => doc.mimeType === "application/vnd.google-apps.folder";
-const isPdf = (doc) => doc.mimeType === "application/pdf" || /\.pdf$/i.test(doc.name ?? "");
-
-/**
- * The one line of instruction there is room for, in the only place a player
- * is looking while the picker is up.
- */
-function pickerTitle(choosingFolder, gathered) {
-  if (choosingFolder) return "Pick the Sunday's folder";
-  if (gathered) return `${gathered} added — pick the next, or close when done`;
-  return "Pick a song — the picker reopens for the next";
-}
-
-/**
- * One pass of the picker, opened wherever we were told to open it.
- *
- * Folders are selectable, and that is deliberate even though drive.file will
- * not hand over what is inside one. Making them unselectable instead meant a
- * tap on a folder did nothing at all on a phone — the picker only enters an
- * unselectable folder on a double tap, which nobody discovers. A choice that
- * does nothing is worse than a dead end, because a dead end at least says so.
- *
- * What a picked folder means here is "go in there", and the caller obliges by
- * opening the picker again inside it. The thing drive.file refuses is listing
- * a folder's contents; showing them to the player in Google's own picker is
- * not that, and never needed permission in the first place.
- */
-function drivePicker(token, openAt, { choosingFolder = true, gathered = 0 } = {}) {
-  return new Promise((resolve) => {
-    const view = new window.google.picker.DocsView(window.google.picker.ViewId.DOCS)
-      .setMimeTypes("application/pdf")
-      .setIncludeFolders(true)
-      // Selectable while a folder is what is being looked for, and not once
-      // we are inside one. The picker appears to refuse multi-select while a
-      // folder could be part of the selection, which left the one view that
-      // exists to choose several songs in able to choose exactly one.
-      .setSelectFolderEnabled(choosingFolder);
-
-    // A list rather than a grid of thumbnails.
-    //
-    // The grid is what a phone gets by default, and it is the view that will
-    // only ever hold one thing selected. A list is the shape the picker's own
-    // toggle offers next to it, and the shape every multi-select on a phone
-    // takes — a row per item with somewhere for a tick to go. Guarded because
-    // it is a newer part of the picker than the rest of this.
-    const mode = window.google.picker.DocsViewMode?.LIST;
-    if (mode && typeof view.setMode === "function") view.setMode(mode);
-
-    if (openAt) view.setParent(openAt);
-
-    // Features before views, which is the order Google's own sample uses.
-    // Builder calls ought not to care, and this one may well not — but
-    // multi-select is refusing to appear on a phone and the documented order
-    // is a cheaper thing to match than it is to rule out.
-    new window.google.picker.PickerBuilder()
-      .enableFeature(window.google.picker.Feature.MULTISELECT_ENABLED)
-      .setDeveloperKey(GOOGLE_API_KEY)
-      .setOAuthToken(token)
-      .setAppId(GOOGLE_APP_ID)
-      .addView(view)
-      .setTitle(pickerTitle(choosingFolder, gathered))
-      .setCallback((data) => {
-        const { Action } = window.google.picker;
-        if (data.action === Action.PICKED) resolve(data.docs ?? []);
-        else if (data.action === Action.CANCEL) resolve([]);
-      })
-      .build()
-      .setVisible(true);
-  });
-}
-
-const DRIVE_ROOT_KEY = "autopage-drive-root";
-
-/**
- * What a folder is called, and what it sits inside.
- *
- * One request, and worth it twice over. The name is the point of a set —
- * these churches name the folder for the Sunday it belongs to, often a date
- * still in the future, which beats anything the app could invent. And the
- * folder it sits inside is where *next* Sunday will appear, which is what
- * saves hunting for it every week.
- *
- * drive.file may refuse both — it granted the files, not their parent. Then
- * the day names the set, the picker opens where it always did, and nothing is
- * lost but convenience.
- */
-async function driveFolderInfo(id, token, fields = "name,parents") {
-  if (!id) return null;
-  try {
-    const res = await fetch(
-      `${DRIVE_API}/${encodeURIComponent(id)}?fields=${fields}&supportsAllDrives=true`,
-      { headers: { Authorization: `Bearer ${token}` } }
-    );
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
-
-/** The one folder these songs all came out of, if they came out of one. */
-function sharedParent(docs) {
-  const parents = new Set(docs.map((d) => d.parentId).filter(Boolean));
-  return parents.size === 1 ? [...parents][0] : null; // two places is not a Sunday
-}
 
 const remembered = (key) => {
   try {
@@ -5656,206 +5339,18 @@ const remember = (key, value) => {
   }
 };
 
-/**
- * Where to open the picker: inside the folder the Sundays live in.
- *
- * Checked before it is used rather than trusted, because a folder that has
- * been moved, renamed away or unshared would otherwise open the picker on an
- * empty view with no way to tell why. If it is no longer reachable it is
- * forgotten and the picker opens where it always did.
- */
-async function drivePickerRoot(token) {
-  const saved = remembered(DRIVE_ROOT_KEY);
-  if (!saved) return null;
-  const still = await driveFolderInfo(saved, token, "id");
-  if (still?.id) return saved;
-  remember(DRIVE_ROOT_KEY, null);
-  return null;
-}
-
-async function driveDownload(fileId, token) {
-  const res = await fetch(
-    `${DRIVE_API}/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-  if (!res.ok) throw new Error(`Drive refused that file (${res.status})`);
-  return res.arrayBuffer();
-}
-
-/**
- * Pick songs, going into folders on the way if that is what they chose.
- *
- * A folder is not an answer, it is a direction. Choosing one reopens the
- * picker inside it, which is what "go into the folder and select the songs"
- * means when the folder cannot be read any other way. The hop count is only
- * there so that a strange answer cannot spin forever.
- */
-/**
- * Collect the Sunday's songs, reopening the picker after each one.
- *
- * Google's picker will not multi-select on a phone. Not with the feature
- * enabled, not with folders kept out of the selection, not in list view, and
- * not in the order its own sample uses — tapping a second song moves the
- * selection to it. Every switch the API offers has been tried.
- *
- * So the picker is reopened instead. Two taps a song, in the same folder,
- * which is as close to ticking a list as this can be made; closing it is what
- * says you are finished. The player keeps tapping songs, which is the thing
- * they were trying to do.
- */
-async function pickSongs(token, startAt = null, browse = false) {
-  let openAt = startAt ?? (await drivePickerRoot(token));
-  // "Add more" comes back inside a folder, where songs are what is wanted.
-  // "Browse folders" comes back to the same place wanting to go deeper.
-  let inside = Boolean(startAt) && !browse;
-
-  const collected = [];
-  const seen = new Set();
-
-  // Generous, because it bounds a loop the player drives, not a retry.
-  for (let hop = 0; hop < 60; hop++) {
-    const docs = await drivePicker(token, openAt, {
-      choosingFolder: !inside,
-      gathered: collected.length,
-    });
-
-    if (!docs.length) {
-      if (collected.length) return collected; // closing it is how you finish
-
-      // Closed inside a folder, having taken nothing. That can mean the songs
-      // are a level further down and folders were not selectable there, so
-      // offer the way back rather than treating it as "never mind".
-      if (inside && openAt) {
-        setProgress("Nothing picked.", "done", {
-          label: "Browse folders",
-          run: () => openFromDrive({ openAt, browse: true }),
-        });
-      }
-      return [];
-    }
-
-    const songs = docs.filter((d) => !isFolder(d) && isPdf(d));
-    if (songs.length) {
-      for (const song of songs) {
-        if (seen.has(song.id)) continue; // tapped twice is still one song
-        seen.add(song.id);
-        collected.push(song);
-      }
-      openAt = openAt ?? sharedParent(songs);
-      inside = true;
-      continue; // straight back in for the next one
-    }
-
-    const folders = docs.filter(isFolder);
-    if (folders.length !== 1) return collected.length ? collected : docs;
-
-    setProgress(`Opening ${folders[0].name}…`);
-    openAt = folders[0].id;
-    inside = true;
-  }
-  return collected;
-}
-
-/**
- * @param addTo    A set to add to, rather than starting a new one.
- * @param openAt   The folder to open the picker in, skipping the hunt.
- * @param soFar    Songs already collected on this trip through the picker.
- * @param browse   Open that folder wanting to go deeper, not to pick songs.
- */
-async function openFromDrive({ addTo = null, openAt = null, soFar = [], browse = false } = {}) {
-  if (!GOOGLE_API_KEY) {
-    driveProblem("Google Drive is not configured in this build.");
-    return;
-  }
-  showError("");
-  try {
-    if (!googleIsReady) setProgress("Connecting to Google…");
-    await googleReady();
-
-    // Try the sign-in window even if the scripts were only just fetched.
-    // Chrome opens it; Safari may refuse, because it stops counting the tap as
-    // live once an await has gone to the network. Refusing to try would cost
-    // everybody a second tap to spare Safari one, so it is attempted and the
-    // refusal is what gets explained — by which time the scripts are cached
-    // and the second tap goes straight through.
-    const token = await driveSignIn();
-
-    setProgress("");
-    const docs = await pickSongs(token, openAt, browse);
-    if (!docs.length) return; // cancelled, which is not a failure
-
-    const songs = docs.filter((d) => !isFolder(d) && isPdf(d));
-
-    // The same song can be picked twice; one entry is enough.
-    const seen = new Set();
-    const unique = songs.filter((s) => !seen.has(s.id) && seen.add(s.id));
-
-    if (!unique.length) {
-      driveProblem(
-        docs.some(isFolder)
-          ? "Choose one folder at a time, or select the songs inside it."
-          : "Nothing in that selection was a PDF."
-      );
-      return;
-    }
-
-    // The folder they came out of names the set when Google will say what it
-    // is called; otherwise the day does. The same answer says where next
-    // Sunday's folder will turn up, so the picker can start there next time.
-    setProgress("Naming the set…");
-    const from = sharedParent(unique);
-    const info = await driveFolderInfo(from, token);
-    if (info?.parents?.[0]) remember(DRIVE_ROOT_KEY, info.parents[0]);
-    const named = info?.name ?? todayName();
-
-    const justStored = await adoptSet(
-      unique.map((song) => ({
-        name: song.name,
-        bytes: () => driveDownload(song.id, token),
-        from: { drive: song.id, parent: from ?? null },
-      })),
-      named,
-      { defer: true }
-    );
-
-    // Whether these songs are a Sunday depends on what arrives next.
-    //
-    // Google's picker decides for itself whether it will let somebody select
-    // more than one thing at a time, and on a phone it often will not. So the
-    // set is made once there are two songs to make it out of — one song is a
-    // score, and turning every single pick into a Sunday of its own filled the
-    // list with Sundays nobody meant.
-    const collected = [...soFar, ...justStored.filter((id) => !soFar.includes(id))];
-    let setId = addTo;
-    if (collected.length > 1) {
-      if (setId) await addToSet(setId, justStored);
-      else setId = await rememberSet(named, collected);
-    }
-    await renderRecent(); // once, with the grouping already decided
-
-    // Offer the next one rather than assuming that was all of them.
-    if (from) {
-      const count = collected.length === 1 ? "1 song" : `${collected.length} songs`;
-      setProgress(`${named} — ${count}`, "done", {
-        label: "Add more",
-        run: () => openFromDrive({ addTo: setId, openAt: from, soFar: collected }),
-      });
-    }
-  } catch (err) {
-    console.warn("drive:", err);
-    driveProblem(
-      navigator.onLine
-        ? `Could not open from Drive — ${err.message}`
-        : "Opening from Drive needs a network. Scores already on the device still work."
-    );
-  }
-}
-
-/** The day, as a set is named: "Nov 23" — whatever order this locale puts it in. */
+/** What to call a set nobody named: the date, the way this device writes it. */
 function todayName() {
   return new Date().toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
+/**
+ * A thumbnail for a song that is not the one being opened.
+ *
+ * Rendering every member of a set before showing the first page is a wait
+ * nobody asked for, so the rest get theirs afterwards — and a failure there
+ * costs a picture rather than the set.
+ */
 async function thumbLater(id, bytes) {
   try {
     const doc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
@@ -5985,22 +5480,8 @@ async function loadSample() {
 }
 
 on("sampleBtn", "click", loadSample);
-/**
- * The Google Drive buttons are gone.
- *
- * Android's own picker already lists Drive among its sources, and it can
- * take several files at once — so a second button beside Open PDF offered a
- * worse version of something the system does better, and took up the space
- * on the start screen where the scores are.
- *
- * What is behind them is still here: the picker, the folder walk, the set
- * grouping, and the "Add more" and "Browse folders" cards that continue a
- * part-finished set. None of it is reachable from the screen any more, so
- * nothing asks Google for anything unless a card from an older flow does.
- * It is tested through the hook rather than through a button that no longer
- * exists.
- */
-on("driveToast", "click", () => setProgress("")); // read it, dismiss it
+// The toast, dismissed by reading it. Nothing else to it.
+on("toast", "click", () => setProgress(""));
 on("keyUp", "click", () => setKeyShift(transposeBy + 1));
 on("keyDown", "click", () => setKeyShift(transposeBy - 1));
 on("keyReset", "click", () => setKeyShift(0));
@@ -7236,16 +6717,9 @@ window.__autopage = {
   markedCopy,
   saveMarked,
   get copyReady() { return readyCopy?.key === copyKey(); },
-  // Still exercised by the suite, still not on any path the app takes.
-  driveUpload,
   // Reached only from the revive path; the suite drives it directly so the
   // "put it back in the page" guard is held to account.
   freshPreview,
-  // No button opens this now; the suite still drives the flow behind it.
-  openFromDrive,
-  warmGoogle,
-  noAccess,
-  whyRefused,
   handOver,
   lookForNewVersion,
   readScoreBytes: async (id) => (await dbDo("readonly", (store) => store.get(id)))?.bytes,

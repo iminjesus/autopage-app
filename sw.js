@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v125";
+const CACHE = "autopage-v126";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -232,9 +232,12 @@ async function respond(request) {
  * moment it could talk to Google: a signed-in Drive download is a 200 with
  * `ok` true, so it would have been copied into the shell cache — somebody
  * else's private score sitting in a cache that outlives the sign-in, and a
- * cache that grows by a megabyte per song. Sign-in scripts and API calls want
- * the network every time and want nothing remembered, which is exactly what
- * leaving them alone gives them.
+ * cache that grows by a megabyte per song.
+ *
+ * Drive is gone from the app now, so that particular leak cannot happen. The
+ * restriction stays: a cache keyed on "whatever the page fetched" is a
+ * standing invitation to the next version of that bug, and this app has no
+ * business storing anybody else's bytes.
  */
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;

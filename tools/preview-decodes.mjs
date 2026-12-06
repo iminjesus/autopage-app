@@ -80,7 +80,7 @@ await A(() => { window.__autopage.beginWatching(); });
 await p.waitForFunction(() => window.__autopage.running, null, { timeout: 40000 });
 await p.waitForTimeout(400);
 const toast = await A(() => {
-  const t = document.getElementById("driveToast");
+  const t = document.getElementById("toast");
   return t && !t.hidden ? t.textContent.trim() : "";
 });
 check(!toast, `nothing is left on screen once the camera is up: ${JSON.stringify(toast)}`);

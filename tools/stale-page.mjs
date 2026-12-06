@@ -36,7 +36,7 @@ cpSync(app, dir, {
 
 // Whatever the newest additions to the page are. Deleting the most recently
 // added ones is what an old page actually looks like.
-const CUT = ["keyRow", "keyBand", "driveToast"];
+const CUT = ["keyRow", "keyBand", "toast"];
 let html = readFileSync(join(dir, "index.html"), "utf8");
 for (const id of CUT) {
   const before = html;

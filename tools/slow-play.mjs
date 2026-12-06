@@ -131,7 +131,7 @@ check(slowed === 1, `the first camera is kept rather than retried: ${slowed} pla
 // Not stuck on a progress message either: the player watched "Restarting the
 // camera…" sit there permanently, which is what a write-off used to leave.
 const shown = await A(() =>
-  document.getElementById("driveToast")?.textContent?.trim() ?? "");
+  document.getElementById("toast")?.textContent?.trim() ?? "");
 check(!/[Ss]tarting the camera/.test(shown), `no stale progress message: "${shown}"`);
 
 // The camera is not "on" because a line said so: the frame loop is running

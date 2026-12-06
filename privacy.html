@@ -71,27 +71,19 @@
       Clearing your browser's site data for this site removes all of it.</li>
   </ul>
 
-  <h2>Google Drive, if you use it</h2>
+  <h2>No sign-in, and no Google</h2>
   <p>
-    Opening scores from Google Drive is optional. Nothing below happens unless
-    you press that button and sign in.
+    The app has no accounts and signs in to nothing. It used to be able to open
+    scores out of a shared Google Drive folder; that is gone, along with the
+    permission it asked for. Your device's own file picker already lists Drive
+    among the places it can open from, and when you use it the app is handed a
+    file — it never talks to Google, and has no idea where the file came from.
   </p>
-  <ul>
-    <li>The app asks Google for one permission, <code>drive.file</code>. That
-      covers <strong>only the files you yourself select</strong> in Google's
-      own file picker. The app cannot see, search or list the rest of your
-      Drive, and never asks to.</li>
-    <li>The files you pick are downloaded from Google straight to your device
-      and stored like any other score. They do not pass through any server
-      belonging to this app, because there is none.</li>
-    <li>The sign-in token is held in memory for as long as the page is open and
-      is <strong>never written to the device</strong>. Reloading the page
-      discards it.</li>
-    <li>You can withdraw this at any time at
-      <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</li>
-    <li>Nothing obtained from Google Drive is used for advertising, sold, or
-      given to anyone, and it is not used to train any model.</li>
-  </ul>
+  <p>
+    If you granted the old version access to <code>drive.file</code>, you can
+    withdraw it at
+    <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
+  </p>
 
   <h2>What is not collected</h2>
   <ul>
@@ -109,9 +101,7 @@
     involves the host seeing the request for it; GitHub's handling of that is
     covered by
     <a href="https://docs.github.com/site-policy/privacy-policies/github-privacy-statement">GitHub's privacy statement</a>.
-    Google sees the sign-in and the file downloads if you use Google Drive,
-    under
-    <a href="https://policies.google.com/privacy">Google's privacy policy</a>.
+    Nothing else is contacted at all.
   </p>
 
   <h2>Children</h2>

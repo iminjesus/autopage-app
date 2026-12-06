@@ -254,44 +254,6 @@ check(grew < 0.6,
 check(chartNow.words.includes("Ab"),
   "the printed chords are covered rather than removed, so the text layer still has them");
 
-// --- What is sent to Drive -------------------------------------------------
-//
-// The upload itself cannot be exercised against somebody's real Drive from a
-// test, but the request can: the wrong verb, the wrong endpoint or a missing
-// parent is the difference between a copy landing beside the original and
-// landing loose in My Drive — or replacing something.
-const sent = await p.evaluate(async () => {
-  const real = window.fetch;
-  let seen = null;
-  window.fetch = async (url, opts = {}) => {
-    const href = String(url);
-    if (!href.includes("googleapis.com/upload")) return real(url, opts);
-    const parts = [];
-    for (const [k, v] of opts.body.entries()) {
-      parts.push({ name: k, type: v.type, text: v.type.includes("json") ? await v.text() : null, size: v.size });
-    }
-    seen = { href, method: opts.method, auth: Boolean(opts.headers?.Authorization), parts };
-    return { ok: true, json: async () => ({ id: "fake", name: "fake" }) };
-  };
-  try {
-    await window.__autopage.driveUpload(new Uint8Array([1, 2, 3]), "Song (marked).pdf", "FOLDER123", "tok");
-  } finally {
-    window.fetch = real;
-  }
-  return seen;
-});
-
-check(sent?.method === "POST", `it is a create, not an overwrite (${sent?.method})`);
-check(sent?.href.includes("uploadType=multipart") && !/\/files\/[^?]/.test(sent?.href ?? ""),
-  `posted to the create endpoint, with no file id in the path: ${sent?.href?.slice(40, 110)}`);
-check(sent?.auth === true, "signed in");
-const meta = JSON.parse(sent?.parts?.find((x) => x.name === "metadata")?.text ?? "{}");
-check(meta.name === "Song (marked).pdf", `named as the copy (${meta.name})`);
-check(JSON.stringify(meta.parents) === JSON.stringify(["FOLDER123"]),
-  `into the folder the original came out of (${JSON.stringify(meta.parents)})`);
-check(meta.mimeType === "application/pdf", "as a PDF");
-check((sent?.parts ?? []).some((x) => x.name === "file" && x.size === 3), "with the bytes attached");
-
 // --- A file other programs will open ---------------------------------------
 //
 // This is where a real bug got out. The copy was checked by parsing it with
@@ -336,9 +298,11 @@ check(words.includes("Menuet in G"), "and the music's own text is still readable
 
 // --- Saving goes to the device, and nowhere else ---------------------------
 //
-// Drive is out of this path for now, and "out" has to mean no request to
+// Drive is gone from the app entirely, and "gone" has to mean no request to
 // Google at all — not a sign-in window appearing on a stand mid-rehearsal
-// because something was left wired up.
+// because something was left wired up. This check outlived the feature it was
+// written against, which is the point of it: it is now what keeps the removal
+// honest.
 await open(plain);
 await p.evaluate(() => window.__autopage.setInking(true));
 await draw([[0.25, 0.3], [0.6, 0.34]]);
@@ -380,7 +344,7 @@ const saved = await p.evaluate(async () => {
     navigator.share = share;
     if (picker) window.showSaveFilePicker = picker;
   }
-  return { google, shared, said: document.getElementById("driveToast")?.textContent ?? "" };
+  return { google, shared, said: document.getElementById("toast")?.textContent ?? "" };
 });
 
 check(saved.google.length === 0,
@@ -409,7 +373,7 @@ const explained = await p.evaluate(async () => {
   HTMLAnchorElement.prototype.click = function () {};
   try {
     await window.__autopage.saveMarked();
-    return document.getElementById("driveToast").textContent;
+    return document.getElementById("toast").textContent;
   } finally {
     navigator.canShare = canShare;
     navigator.share = share;
@@ -549,60 +513,6 @@ const spent = await p.evaluate(async () => {
 });
 check(spent.how === "downloaded" && spent.asked === 0,
   `with the tap spent, no sheet is asked for (${JSON.stringify(spent)})`);
-
-// --- When Drive will not have it -------------------------------------------
-//
-// drive.file is per-file access. Knowing the id of the folder a song came out
-// of is not the same as being allowed to write to it: a song picked from
-// Search or Recent hands over a parent the app was never given, and Drive
-// answers 404. That has to send the user to the picker — choosing the folder
-// is what grants the access — while a server having a bad minute must not,
-// or a blip silently moves where somebody's files are kept.
-// Drive's real answers, as Drive actually words them.
-const CASES = {
-  "app has not been given the folder": {
-    status: 404,
-    body: { error: { code: 404, message: "File not found: FOLDER.", errors: [{ reason: "notFound" }] } },
-    want: "unknown",
-  },
-  "signed in as somebody who can only view it": {
-    status: 403,
-    body: {
-      error: {
-        code: 403,
-        message: "The user does not have sufficient permissions for this file.",
-        errors: [{ reason: "insufficientFilePermissions" }],
-      },
-    },
-    want: "readonly",
-  },
-  "drive having a bad minute": {
-    status: 500,
-    body: { error: { code: 500, message: "Internal Error", errors: [{ reason: "internalError" }] } },
-    want: null,
-  },
-};
-const refusals = await p.evaluate(async (cases) => {
-  const real = window.fetch;
-  const out = {};
-  for (const [label, c] of Object.entries(cases)) {
-    window.fetch = async () => ({ ok: false, status: c.status, text: async () => JSON.stringify(c.body) });
-    try {
-      await window.__autopage.driveUpload(new Uint8Array([1]), "x.pdf", "F", "t");
-      out[label] = { why: "did not throw" };
-    } catch (err) {
-      out[label] = { why: window.__autopage.whyRefused(err), message: err.message.slice(0, 70) };
-    }
-  }
-  window.fetch = real;
-  return out;
-}, CASES);
-
-for (const [label, c] of Object.entries(CASES)) {
-  const got = refusals[label];
-  check(got?.why === c.want,
-    `${label} -> ${JSON.stringify(got?.why)} (wanted ${JSON.stringify(c.want)}): ${got?.message}`);
-}
 
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
