@@ -233,13 +233,36 @@ const turns = async () => {
   return { from, to, drawn };
 };
 /** The score has to be on the screen, not pushed off the bottom of it. */
+/**
+ * The clip, not the canvas.
+ *
+ * This measured `#scoreCanvas` and had been failing ever since the margin
+ * trim landed — on a claim that was never true of that element. The window
+ * is fitted to the *ink*, so the paper comes out deliberately larger than
+ * the window and `#pageClip` hides the overhang. Asserting that the paper
+ * fits is asserting against the feature.
+ *
+ * Measured on a plain load, nothing to do with upgrading: the canvas hangs
+ * 59px below an iPad in portrait and 104px in landscape, and the clip fits
+ * in both. What the player sees is the clip.
+ *
+ * Still worth checking, because a stale stylesheet after an update is a real
+ * way to break this: the clip has to fit, to be a real size rather than
+ * collapsed, and the paper behind it has to be at least as big as the hole
+ * it is seen through.
+ */
 const onScreen = () => p.evaluate(() => {
-  const c = document.getElementById("scoreCanvas");
-  if (!c) return { ok: false, why: "no canvas" };
-  const r = c.getBoundingClientRect();
+  const clip = document.getElementById("pageClip");
+  const canvas = document.getElementById("scoreCanvas");
+  if (!clip || !canvas) return { ok: false, why: "no page on the screen at all" };
+  const r = clip.getBoundingClientRect();
+  const c = canvas.getBoundingClientRect();
+  const vh = window.innerHeight;
   return {
-    ok: r.top >= -1 && r.bottom <= window.innerHeight + 1 && r.height > 100,
-    why: `top ${Math.round(r.top)}, bottom ${Math.round(r.bottom)} of ${window.innerHeight}`,
+    ok: r.top >= -1 && r.bottom <= vh + 1 &&
+        r.height > vh * 0.4 && c.height >= r.height - 1,
+    why: `clip ${Math.round(r.top)}..${Math.round(r.bottom)} of ${vh}` +
+      `, paper ${Math.round(c.height)} behind ${Math.round(r.height)}`,
   };
 });
 

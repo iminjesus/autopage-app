@@ -3125,3 +3125,50 @@ from Y. Open it in Volti."* — because a `.json` arriving in a chat is
 otherwise an unexplained attachment.
 
 54 passed, 3 failed — `ink`, `qr-check`, `upgrade`.
+
+## Mending the escape hatch, before handing this to anybody
+
+Two tests have been red for a while, and they are the two that guard the
+update path — which is the mechanism by which any *other* mistake gets
+fixed. A bad release with a broken update path is a bad release that cannot
+be taken back. So they come first, before distributing to anyone.
+
+### The press could take forty-six seconds
+
+`update-button` was not flaky. The handler's waits were independent, and
+each is defensible alone: fifteen seconds for the check, eight for a worker
+to appear, twenty for it to install, three for it to take over. Added up,
+**forty-six seconds** of a button reading "Updating…", which nobody waits
+through — and the timer that re-enables the button fires at twenty-five, so
+in the worst case it declared itself ready while the reload was still on its
+way.
+
+One budget of twenty seconds now, shared: each step gets what is left of it.
+The reload happens whether or not the new worker arrived in time, because
+the page comes back either way and can be asked again.
+
+The test measures instead of waiting. A timeout crash reads as "the update
+button is broken" when the truth was "the update button is slow", and those
+want opposite fixes:
+
+```
+ok   the press reloads within the budget it promises: 4.6s
+```
+
+### The other one was asserting against a feature
+
+`upgrade` measured `#scoreCanvas` and required it to fit the screen. The
+window is fitted to the **ink**, not the paper, so the paper is deliberately
+larger than the window and `#pageClip` hides the overhang. Measured on a
+plain load, nothing to do with upgrading: the canvas hangs 59px below an
+iPad in portrait and 104px in landscape, and the clip fits in both.
+
+I read that measurement as a serious layout bug on the player's main device
+and said so before checking which box the player actually sees. It was the
+test that was wrong, and it had been wrong since the margin trim landed.
+
+It measures the clip now, with the checks that make it mean something: on
+screen, not collapsed, and with paper behind it at least as large as the
+hole — a stale stylesheet after an update being the real way this breaks.
+
+55 passed, 2 failed — `ink`, and `qr-check` which wants numpy.

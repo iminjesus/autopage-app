@@ -78,10 +78,23 @@ patchBuild = "test-build-2";
 await p.evaluate(() => window.__autopage.showMenu("setup"));
 check(await p.locator("#reloadBtn").isVisible(), "the update button is there to press");
 
+// Measured, not merely waited for.
+//
+// This used to wait thirty seconds and crash when the press took longer,
+// which it could: the handler's waits were independent and added up to
+// forty-six seconds in the worst case. A timeout is a terrible way to be
+// told that — it reads as "the update button is broken" when the truth is
+// "the update button is slow", and the two want opposite fixes.
+//
+// So the wait is generous and the *budget* is the assertion.
+const pressed = Date.now();
 await Promise.all([
-  p.waitForNavigation({ waitUntil: "load", timeout: 30000 }),
+  p.waitForNavigation({ waitUntil: "load", timeout: 60000 }),
   p.click("#reloadBtn"),
 ]);
+const took = Date.now() - pressed;
+check(took < 25000,
+  `the press reloads within the budget it promises: ${(took / 1000).toFixed(1)}s`);
 await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
 const after = await buildOf();
 check(after === "test-build-2", `after pressing it, the running build is ${after} (was ${before})`);

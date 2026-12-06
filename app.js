@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06v really send";
+const BUILD = "2026-12-06w update budget";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -7206,10 +7206,30 @@ on("copyDiagBtn", "click", async () => {
   setTimeout(() => { el.copyDiagBtn.textContent = "Copy diagnostics"; }, 2500);
 });
 
+/**
+ * How long the whole press may take, start to reload.
+ *
+ * The waits inside used to be independent, and each of them is defensible on
+ * its own: fifteen seconds for the check, eight for a worker to appear,
+ * twenty for it to install, three for it to take over. Added up that is
+ * **forty-six seconds** of a button saying "Updating…", which nobody waits
+ * through — and the timer that re-enables the button fired at twenty-five,
+ * so in the worst case it announced itself ready while the reload was still
+ * coming.
+ *
+ * One budget, shared. Every step gets what is left of it and no more, and
+ * the reload happens whether or not the new worker made it in time: the
+ * page comes back either way, and on the old version it can be pressed
+ * again.
+ */
+const UPDATE_BUDGET_MS = 20000;
+
 on("reloadBtn", "click", async () => {
   el.reloadBtn.disabled = true;
   el.reloadBtn.textContent = "Checking…";
   updating = true;
+  const until = Date.now() + UPDATE_BUDGET_MS;
+  const left = (most) => Math.max(0, Math.min(most, until - Date.now()));
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
@@ -7235,7 +7255,7 @@ on("reloadBtn", "click", async () => {
       // Bounded, because it does not always come back. Left unbounded this is
       // how the button ends up disabled and saying "Checking…" for ever, with
       // no update and no way to ask for one again short of quitting the app.
-      await Promise.race([reg.update(), pause(15000)]);
+      await Promise.race([reg.update(), pause(left(15000))]);
 
       // update() resolves when the check is done, and a worker that is only
       // just beginning to install may not have appeared on the registration
@@ -7250,17 +7270,17 @@ on("reloadBtn", "click", async () => {
       // page that would never run it. Measured: waiting long enough is the
       // whole difference between the press working and doing nothing.
       let pending = reg.installing ?? reg.waiting;
-      for (let i = 0; !pending && i < 80; i++) {
+      while (!pending && left(8000) > 0) {
         await pause(100);
         pending = reg.installing ?? reg.waiting;
       }
 
       if (pending) {
         el.reloadBtn.textContent = "Updating…";
-        await workerReady(pending, 20000);
+        await workerReady(pending, left(20000));
         // It calls skipWaiting, so it should claim the page within moments.
         // Reload once it has, or give up waiting and reload anyway.
-        await Promise.race([tookOver, pause(3000)]);
+        await Promise.race([tookOver, pause(left(3000))]);
       }
     }
   } catch (err) {
