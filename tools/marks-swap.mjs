@@ -323,6 +323,67 @@ await p.waitForFunction(
   .then(() => check(true, "and markings for another score say which, over everything"))
   .catch(() => check(false, "and markings for another score say which, over everything"));
 
+// --- Tapping a name must not open a Save dialog -------------------------
+//
+// Reported: "send my marking 하면 저장하는 화면이 나와". Quite right, and
+// nothing was being sent. handOver tried showSaveFilePicker first, which is
+// the right order for a marked PDF — usually wanted in a folder — and the
+// wrong one for markings, which are wanted by a *person*, and a save picker
+// cannot reach one.
+await A(() => {
+  const w = window;
+  w.__picker = 0; w.__shared = null; w.__downloaded = null;
+  w.showSaveFilePicker = async () => { w.__picker++; throw Object.assign(new Error("no"), { name: "AbortError" }); };
+  w.__realShare = navigator.share;
+  navigator.share = async (data) => { w.__shared = { files: (data.files ?? []).map((f) => f.name), text: data.text }; };
+  navigator.canShare = () => true;
+  const click = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    if (this.download) { w.__downloaded = this.download; return; }
+    return click.call(this);
+  };
+});
+
+await p.click("#scoreTab");
+await A(() => { window.__autopage.marks.set(1, [{ c: "#d4303a", w: 0.0032, p: [0.2, 0.3, 0.4, 0.35] }]); });
+await p.locator("#marksTo .person-send").first().click();
+await p.waitForFunction(() => window.__shared || window.__downloaded, null, { timeout: 15000 }).catch(() => {});
+
+const went = await A(() => ({ picker: window.__picker, shared: window.__shared, downloaded: window.__downloaded }));
+check(went.picker === 0, `no Save dialog: the picker was asked ${went.picker} times`);
+check(went.shared?.files?.[0]?.endsWith(".json"),
+  `the share sheet gets the markings: ${JSON.stringify(went.shared?.files)}`);
+check(/Open it in Volti/.test(went.shared?.text ?? ""),
+  `and tells whoever receives it what to do: "${went.shared?.text}"`);
+
+// --- And with no share sheet, a file must actually appear ---------------
+//
+// handOver returns "downloaded" as an instruction to the caller, and this
+// caller never carried it out: on a browser with no sheet, tapping a name
+// said the markings were saved and produced no file whatsoever.
+await A(() => {
+  window.__shared = null; window.__downloaded = null;
+  navigator.canShare = () => false;
+});
+await p.locator("#marksTo .person-send").first().click();
+await p.waitForFunction(() => window.__downloaded, null, { timeout: 15000 }).catch(() => {});
+check(String(await A(() => window.__downloaded)).endsWith("markings.json"),
+  `with no sheet the file still lands: ${await A(() => window.__downloaded)}`);
+
+// …and the one thing a browser cannot do — attach a file to a mailto — is
+// offered as the step it can do, with everything else already filled in.
+const mail = await A(() => {
+  const btn = [...document.querySelectorAll("#toast button")].find((b) => /Email/.test(b.textContent));
+  if (!btn) return null;
+  let href = null;
+  const was = Object.getOwnPropertyDescriptor(window.location, "href");
+  btn.click();
+  href = window.__mailto ?? null;
+  return { label: btn.textContent, href, was: Boolean(was) };
+});
+check(/Email Teacher/.test(mail?.label ?? ""),
+  `and an email to them is one more tap: "${mail?.label}"`);
+
 console.log("ERRORS:", errs.length ? errs.join(" | ") : "none");
 if (bad) console.log(`${bad} FAILED`);
 await b.close();

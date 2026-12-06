@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06u one tap";
+const BUILD = "2026-12-06v really send";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -538,34 +538,73 @@ async function sendMarks(to = null) {
   const count = Object.values(file.pages).reduce((n2, st) => n2 + st.length, 0);
   if (!count) return showMarksSwap("Nothing written on this score yet.");
 
-  let copied = "";
+  // Before the sheet, not after: the sheet takes the tap with it, and a
+  // clipboard write afterwards would be racing a dialog for the one gesture
+  // the browser allows.
+  let copied = false;
   if (to?.mail) {
-    copied = await navigator.clipboard
-      ?.writeText(to.mail)
-      .then(() => "copied")
-      .catch(() => "") ?? "";
+    copied = await navigator.clipboard?.writeText(to.mail).then(() => true).catch(() => false) ?? false;
   }
 
+  const me = remembered(MARKS_FROM) || "Volti";
   const name = `${plainName(state.name)} markings.json`;
-  const out = await handOver(
-    new TextEncoder().encode(JSON.stringify(file)),
-    name,
-    { type: "application/json", what: "Markings", ext: ".json" }
-  );
+  const bytes = new TextEncoder().encode(JSON.stringify(file));
+  const out = await handOver(bytes, name, {
+    type: "application/json",
+    what: "Markings",
+    ext: ".json",
+    // A set of markings is wanted by a person, not by a folder.
+    prefer: "share",
+    text: `Markings for "${state.name}" from ${me}. Open it in Volti.`,
+  });
   if (out.how === "cancelled") return showMarksSwap("");
 
-  const what = `${count} marking${count === 1 ? "" : "s"} ${out.how === "shared" ? "sent" : `saved as ${name}`}`;
-  // Said, not implied. The app did not mail anything and must not look as
-  // though it did — and if the clipboard refused, the address is spelled out
-  // so it can still be typed.
-  const how = to
-    ? copied
-      ? ` — ${to.name}\u2019s address is on the clipboard, paste it in.`
-      : to.mail
-        ? ` — send it to ${to.mail}.`
-        : ` — for ${to.name}.`
-    : ".";
-  showMarksSwap(`${what}${how}`);
+  const marks2 = `${count} marking${count === 1 ? "" : "s"}`;
+  if (out.how === "shared") {
+    const said = to
+      ? `${marks2} sent${copied ? ` — ${to.name}\u2019s address is on the clipboard, paste it in.` : `, for ${to.name}.`}`
+      : `${marks2} sent.`;
+    setProgress(said);
+    setTimeout(() => setProgress(""), 8000);
+    return showMarksSwap(said);
+  }
+
+  /**
+   * No share sheet, so the file has to land somewhere by itself.
+   *
+   * This used to report a handing-over that never happened: `handOver`
+   * returns "downloaded" as an instruction to the caller, and this caller
+   * never carried it out. On a browser with no sheet, tapping a name said
+   * the markings had been saved and produced no file at all.
+   */
+  downloadTo(bytes, name, "application/json");
+  const said = `${marks2} saved as ${name}.`;
+  setProgress(
+    to?.mail ? `${said} Attach it to an email to ${to.name}.` : said,
+    "busy",
+    // A browser cannot attach a file to a mailto, so the mail is opened
+    // with everything it *can* carry — who, what, and where to open it —
+    // and the attaching is the one step left.
+    to?.mail
+      ? {
+          label: `Email ${to.name}`,
+          run: () => {
+            const body = [
+              `Markings for "${state.name}" from ${me}.`,
+              "",
+              `Attach the file: ${name}`,
+              "",
+              `Open it in Volti: ${new URL("./", location.href).href}`,
+            ].join("\n");
+            location.href =
+              `mailto:${encodeURIComponent(to.mail)}` +
+              `?subject=${encodeURIComponent(`${state.name} — markings`)}` +
+              `&body=${encodeURIComponent(body)}`;
+          },
+        }
+      : null
+  );
+  showMarksSwap(said);
 }
 
 async function receiveMarks(file) {
@@ -864,11 +903,39 @@ async function markedCopy() {
  * that on Safari. So it is attempted and the anchor catches the refusal —
  * the same shape as the sign-in window elsewhere in here.
  */
+/**
+ * @param prefer  "save" (the default) puts the file where the player chooses;
+ *                "share" goes for the share sheet first.
+ *
+ * The order is not a detail. A marked PDF is usually wanted in a folder, so
+ * the save picker first is right for it. A set of markings is wanted *by a
+ * person*, and the save picker cannot reach one — so tapping a teacher's
+ * name opened a Save dialog, which is what was reported: "send my markings
+ * 하면 저장하는 화면이 나와". Quite right. Nothing was being sent.
+ */
 async function handOver(
   bytes,
   name,
-  { canPrompt = true, type = "application/pdf", what = "PDF", ext = ".pdf" } = {}
+  { canPrompt = true, type = "application/pdf", what = "PDF", ext = ".pdf",
+    prefer = "save", text = "" } = {}
 ) {
+  const sheet = async () => {
+    const file = new File([bytes], name, { type });
+    if (!navigator.canShare?.({ files: [file] })) return null;
+    try {
+      await navigator.share({ files: [file], title: name, ...(text ? { text } : {}) });
+      return { how: "shared" };
+    } catch (err) {
+      if (err?.name === "AbortError") return { how: "cancelled" };
+      return { how: "downloaded", why: `share ${err?.name ?? "?"}` };
+    }
+  };
+
+  if (prefer === "share" && canPrompt) {
+    const out = await sheet();
+    if (out) return out;
+    return { how: "downloaded", why: "no sheet" };
+  }
   // Neither a save dialog nor a share sheet will open unless the browser
   // still counts the tap as happening, and after a burn that has gone to
   // disk and back it does not. Asking anyway produces a refusal and no
@@ -892,31 +959,18 @@ async function handOver(
     }
   }
 
-  const file = new File([bytes], name, { type });
-  if (navigator.canShare?.({ files: [file] })) {
-    try {
-      // Called with nothing awaited before it, on purpose — see saveMarked.
-      await navigator.share({ files: [file], title: name });
-      return { how: "shared" };
-    } catch (err) {
-      // Cancelling is an answer, not a failure, and must not then shove a
-      // download at somebody who has just said no.
-      if (err?.name === "AbortError") return { how: "cancelled" };
-      // Anything else and the sheet is simply not going to open — twice in
-      // a row on the phone this was reported from, with the copy already
-      // burned and nothing awaited before the call, so the activation rule
-      // is not the whole story. Whatever the reason, a file the player can
-      // find beats a message explaining why there isn't one, and the reason
-      // goes in the notebook so the next look starts from a fact.
-      return { how: "downloaded", why: `share ${err?.name ?? "?"}` };
-    }
-  }
-
-  return { how: "downloaded", why: "no sheet" };
+  // Called with nothing awaited before it, on purpose — see saveMarked.
+  // Cancelling is an answer, not a failure, and must not then shove a
+  // download at somebody who has just said no. Any other refusal and the
+  // sheet is simply not going to open — twice in a row on the phone this
+  // was reported from, with the copy already burned and nothing awaited
+  // before the call, so the activation rule is not the whole story. A file
+  // the player can find beats a message explaining why there isn't one.
+  return (await sheet()) ?? { how: "downloaded", why: "no sheet" };
 }
 
-function downloadTo(bytes, name) {
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+function downloadTo(bytes, name, type = "application/pdf") {
+  const url = URL.createObjectURL(new Blob([bytes], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

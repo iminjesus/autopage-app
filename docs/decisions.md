@@ -3070,3 +3070,58 @@ do it constantly and complain about the friction, the size of that complaint
 is the size of the thing worth building.
 
 54 passed, 3 failed — `ink`, `qr-check`, `upgrade`.
+
+## Send was opening a Save dialog, and sometimes saving nothing
+
+> send my marking 하면 저장하는 화면이 나와
+
+Quite right, and worse than it looked: nothing was being sent.
+
+`handOver` tried `showSaveFilePicker` first. That is the right order for a
+marked PDF, which is usually wanted in a folder. It is the wrong order for a
+set of markings, which is wanted **by a person** — and a save picker cannot
+reach one. So tapping a teacher's name offered to put a file somewhere on
+your own disk and called it sending.
+
+It takes a `prefer` now. Markings go for the sheet; the PDF keeps the
+picker.
+
+### And with no sheet, no file at all
+
+`handOver` returns `"downloaded"` as an *instruction to the caller* —
+`saveMarked` reads it and calls `downloadTo`. `sendMarks` never did. On any
+browser without a share sheet, tapping a name reported that the markings had
+been saved and produced nothing whatever.
+
+Three assertions, all three failing on the shipped build:
+
+```
+FAIL no Save dialog: the picker was asked 1 times
+FAIL the share sheet gets the markings: undefined
+FAIL with no sheet the file still lands: null
+```
+
+### What a browser cannot do, said plainly
+
+It cannot attach a file to a `mailto:`. So when there is no sheet the file
+is downloaded and the toast offers **Email 김선생님**, which opens the mail
+app with everything a `mailto:` *can* carry already filled in — who it is
+to, what it is, which file to attach, and where to open it:
+
+```
+Markings for "King Of Kings.pdf" from Jayden.
+
+Attach the file: King Of Kings markings.json
+
+Open it in Volti: https://iminjesus.github.io/
+```
+
+One step left to do by hand, and it is named rather than left to be guessed
+at. The sheet route on a phone has no such step: the file is attached by the
+operating system and the address is on the clipboard.
+
+The shared file also carries a line for whoever opens it — *"Markings for X
+from Y. Open it in Volti."* — because a `.json` arriving in a chat is
+otherwise an unexplained attachment.
+
+54 passed, 3 failed — `ink`, `qr-check`, `upgrade`.
