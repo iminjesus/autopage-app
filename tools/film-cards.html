@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8" />
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --text:#e8eaed; --muted:#9aa0ac; --accent:#4f7cff; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: grid; place-items: center; text-align: center; padding: 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .card { display: none; }
+  .card.on { display: block; }
+  h1 { font-size: 62px; line-height: 1.12; letter-spacing: -0.02em; font-weight: 700; }
+  h2 { font-size: 50px; line-height: 1.15; letter-spacing: -0.015em; font-weight: 650; }
+  .sub { margin-top: 26px; font-size: 27px; line-height: 1.4; color: var(--muted); font-weight: 400; }
+  .mark { margin-top: 54px; font-size: 34px; font-weight: 700; letter-spacing: 0.02em; color: var(--accent); }
+  .url { margin-top: 18px; font-size: 22px; color: var(--muted); }
+  .three { margin-top: 38px; font-size: 29px; line-height: 1.85; color: var(--text); font-weight: 500; }
+  .three span { color: var(--accent); }
+  .n { font-size: 23px; color: var(--accent); letter-spacing: .16em; text-transform: uppercase; margin-bottom: 22px; font-weight: 700; }
+</style></head><body>
+  <div class="card" id="c1">
+    <h1>Both hands<br />stay on the<br />instrument.</h1>
+    <div class="mark">VOLTI</div>
+  </div>
+  <div class="card" id="c2">
+    <div class="n">One</div>
+    <h2>Hands-free<br />page turning</h2>
+    <p class="sub">Tilt your head. The page turns.<br />Nothing to touch, no pedal to buy.</p>
+  </div>
+  <div class="card" id="c3">
+    <div class="n">Two</div>
+    <h2>Practise with<br />the tempo climbing</h2>
+    <p class="sub">Loop a passage. Set 60, aim for 100.<br />It steps up on its own while you play.</p>
+  </div>
+  <div class="card" id="c4">
+    <div class="n">Three</div>
+    <h2>Write on it.<br />Send it.</h2>
+    <p class="sub">Your teacher's markings land on your copy<br />as ink you can rub out.</p>
+  </div>
+  <div class="card" id="c5">
+    <h2>Turning, practice<br />and markings</h2>
+    <p class="three">
+      in <span>one</span> place,<br />on the tablet you already own.
+    </p>
+    <div class="mark">VOLTI</div>
+    <div class="url">iminjesus.github.io/autopage-app/</div>
+  </div>
+<script>
+  const n = new URL(location.href).searchParams.get("card") || "1";
+  document.getElementById("c" + n)?.classList.add("on");
+</script>
+</body></html>

@@ -3269,3 +3269,59 @@ honest claim is narrower and still worth sixty seconds: **both hands stay on
 the instrument.**
 
 56 passed, 1 failed — `qr-check`, which wants numpy.
+
+## An email that told its reader to attach something
+
+From a real inbox, the day after it shipped:
+
+```
+Markings for "King of Kings_Lead in D.pdf" from jayden.
+
+Attach the file: King of Kings_Lead in D markings.json
+
+Open it in Volti: https://iminjesus.github.io/autopage-app/
+```
+
+No attachment.
+
+"Attach the file" was an instruction for the **sender**, written into a
+message only the **recipient** ever reads. It never reached anybody who
+could act on it, so nothing was attached — and what arrived at the other end
+was a request to attach something, attached to nothing.
+
+The body is written for its reader now. The sender is told in the app, by
+the toast the mailto button sits on: *it is in your downloads: attach it
+before you send.*
+
+The text also moved out into `marksMail()` so a test can read the words that
+are actually sent. The first version of that test assembled the message
+itself and asserted about its own string — a check about what the test
+remembered rather than about the app, which is the seventh time that shape
+has appeared in here.
+
+### And the link is not "open in Volti"
+
+> Open it in Volti: https://iminjesus.github.io/autopage-app/
+
+That is the app's address. Tapping it opens Volti **empty**. In an inbox it
+reads exactly like "open the markings", which it is not — so the message now
+says what to actually do: *open Volti, press Open, and choose that file.*
+
+### What does make Volti appear on an attachment
+
+`file_handlers` in the manifest, plus a launch queue consumer that does
+something when the launch arrives. One without the other is a menu entry
+that opens an empty app, which is how somebody decides the file is broken.
+
+Installed to the home screen, on Chromium and Android. Safari has no launch
+queue, so on an iPad the file is opened the way it always was. Nothing is
+lost there and nothing depends on it.
+
+`share_target` — Volti appearing in the share sheet — was declared in the
+same pass and then taken back out. It needs the worker to handle a POST, and
+that is not built. **A feature claimed in a manifest and not implemented is
+worse than one that is absent**: the share sheet would offer it and the
+share would go nowhere. There is a test that the manifest claims nothing
+that has not been built.
+
+59 passed, 1 failed — `qr-check`, which wants numpy.

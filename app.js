@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06y first look";
+const BUILD = "2026-12-06z open in volti";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -284,6 +284,33 @@ const MARKS_FROM = "autopage.marksFrom";
  * that means a content provider that is not equally forgiving about
  * punctuation. Letters, digits, spaces, hyphens and underscores.
  */
+/**
+ * What the email says, written for the person who receives it.
+ *
+ * It carried "Attach the file: <name>" — an instruction meant for the
+ * sender, sitting in a message only the recipient ever reads. From a real
+ * inbox the day after it shipped: a message telling its reader to attach
+ * something, with nothing attached, because the line never reached anybody
+ * who could act on it.
+ *
+ * The sender is told in the app, by the toast this is the button on. Here
+ * there is only what the other end needs.
+ *
+ * Out here as a function so a test can read the words that are actually
+ * sent. Rebuilt inside the test instead, the check was about what the test
+ * remembered and not about the app at all.
+ */
+const marksMail = (from, file) => [
+  `${from} has sent you markings for "${state.name}".`,
+  "",
+  `They are in the attached file, ${file}.`,
+  "",
+  "Open Volti, press Open, and choose that file — the markings land on your",
+  "own copy of the score as ink you can rub out.",
+  "",
+  new URL("./", location.href).href,
+].join("\n");
+
 const plainName = (name) =>
   (name ?? "score")
     .replace(/\.pdf$/i, "")
@@ -580,7 +607,12 @@ async function sendMarks(to = null) {
   downloadTo(bytes, name, "application/json");
   const said = `${marks2} saved as ${name}.`;
   setProgress(
-    to?.mail ? `${said} Attach it to an email to ${to.name}.` : said,
+    // The one instruction the sender must not miss, where only the sender
+    // can see it. It used to be in the email as well, which is how an email
+    // went out telling its *recipient* to attach a file — see below.
+    to?.mail
+      ? `${said} It is in your downloads: attach it before you send.`
+      : said,
     "busy",
     // A browser cannot attach a file to a mailto, so the mail is opened
     // with everything it *can* carry — who, what, and where to open it —
@@ -589,17 +621,10 @@ async function sendMarks(to = null) {
       ? {
           label: `Email ${to.name}`,
           run: () => {
-            const body = [
-              `Markings for "${state.name}" from ${me}.`,
-              "",
-              `Attach the file: ${name}`,
-              "",
-              `Open it in Volti: ${new URL("./", location.href).href}`,
-            ].join("\n");
             location.href =
               `mailto:${encodeURIComponent(to.mail)}` +
               `?subject=${encodeURIComponent(`${state.name} — markings`)}` +
-              `&body=${encodeURIComponent(body)}`;
+              `&body=${encodeURIComponent(marksMail(me, name))}`;
           },
         }
       : null
@@ -6780,6 +6805,34 @@ const aboutToPick = () => {
 // and the one in the score menu — and only the first was wired, which is to
 // say the one in the menu, the one actually used to change scores mid-
 // rehearsal, kept the camera running right through the picker.
+/**
+ * Opened from somewhere else — a mail attachment, a file manager.
+ *
+ * `file_handlers` in the manifest is what puts "Volti" in the list when an
+ * attachment is tapped, and this is the half that does something about it.
+ * One without the other is a menu entry that opens an empty app, which is
+ * how a player ends up believing the file did not work.
+ *
+ * Installed to the home screen, on a browser that has it: Chromium and
+ * Android. Safari has no launch queue, so on an iPad the file is opened the
+ * way it always was, with Open. Nothing is lost there, and nothing here
+ * depends on it existing.
+ *
+ * `loadFiles` already knows a score from a set of markings, so both arrive
+ * by the same door as they do from the picker.
+ */
+if ("launchQueue" in window && "files" in LaunchParams.prototype) {
+  window.launchQueue.setConsumer(async (launch) => {
+    if (!launch?.files?.length) return;
+    try {
+      const files = await Promise.all(launch.files.map((handle) => handle.getFile()));
+      await loadFiles(files);
+    } catch (err) {
+      showError(`Could not open what was handed over — ${err.message}`);
+    }
+  });
+}
+
 on("fileInput", "click", aboutToPick);
 on("swapFileInput", "click", aboutToPick);
 
@@ -7871,6 +7924,8 @@ window.__autopage = {
   mergeMarks,
   removeMarksFrom,
   marksAuthors,
+  loadFiles,
+  marksMail,
   addPerson,
   readPeople,
   writePeople,
