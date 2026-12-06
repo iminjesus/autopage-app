@@ -135,9 +135,22 @@ check(JSON.stringify(boxes.score) === JSON.stringify(boxes.ink),
 // screen, and centred on it, is the window onto the page.
 check(boxes.clip[1] >= 0 && boxes.clip[1] + boxes.clip[3] <= boxes.view[1] + 1,
   `with the page still centred on the screen, not pushed off it: top ${boxes.clip[1]}, bottom ${boxes.clip[1] + boxes.clip[3]} of ${boxes.view[1]}`);
-check(await p.evaluate(() =>
-  Number(getComputedStyle(document.getElementById("scoreCanvas")).opacity) === 1),
-  "and at full opacity when nothing is rendering");
+// Waited for and timed, not sampled.
+//
+// `busy` fades the score to 40% and this took the reading at one instant,
+// so it failed whenever that instant fell inside the fade — which it did,
+// because the dim was being held until long after the music was readable:
+// adoptSet kept it on through the thumbnails and the recent list, work that
+// happens behind a score already on the screen.
+//
+// What matters is that it does not *stay* dimmed. So: wait, with a bound,
+// and say how long it took. A sampled assertion tells you it was dim; this
+// tells you for how long, which is the thing that was wrong.
+const litAt = Date.now();
+const lit = await p.waitForFunction(
+  () => Number(getComputedStyle(document.getElementById("scoreCanvas")).opacity) === 1,
+  null, { timeout: 4000 }).then(() => true).catch(() => false);
+check(lit, `the score comes up to full opacity (${Date.now() - litAt}ms after it was readable)`);
 
 // --- Writing ---------------------------------------------------------------
 await pen();

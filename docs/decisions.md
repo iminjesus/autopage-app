@@ -3172,3 +3172,45 @@ screen, not collapsed, and with paper behind it at least as large as the
 hole — a stale stylesheet after an update being the real way this breaks.
 
 55 passed, 2 failed — `ink`, and `qr-check` which wants numpy.
+
+## The score sat dimmed after it was readable
+
+`busy` fades the score to 40% while there is nothing to look at yet, which
+is right. `adoptSet` held it until the whole function returned — and that
+includes drawing thumbnails for the other songs in the set and redrawing the
+recent list, work which happens *behind* a score that is already on the
+screen.
+
+So the music was finished, readable, and faded. Opening two songs at once:
+
+| | from readable to full opacity |
+|---|---|
+| before | 955ms |
+| after | 389ms |
+
+A Sunday is six songs, and the thumbnails are per song, so the gap it was
+holding open grows with the set.
+
+`busy` means "there is nothing to look at yet", not "the app is still doing
+chores". It ends when the page is drawn; the chores carry on behind it.
+
+### The test was sampling, which is why it only ever said "dim"
+
+It read the opacity at one instant and required 1. So it failed whenever
+that instant landed inside the fade, and the failure — *"and at full opacity
+when nothing is rendering"* — reported that the score was dim without
+reporting the thing that was actually wrong, which was **for how long**.
+
+It waits, with a bound, and prints the time:
+
+```
+ok   the score comes up to full opacity (28ms after it was readable)
+```
+
+Third time in two days that the fix was to measure instead of to sample or
+to crash: `update-button` timed out where it should have timed the press,
+`upgrade` asserted a box was on screen that is meant to hang off it, and
+this one caught the fade in the act and called it a state.
+
+56 passed, 1 failed — `qr-check`, which wants numpy and is the container's
+problem rather than the app's.

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06w update budget";
+const BUILD = "2026-12-06x undim sooner";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -6297,6 +6297,22 @@ async function adoptSet(items, setName, { defer = false } = {}) {
     const first = ids[0];
     const rec = await dbDo("readonly", (store) => store.get(first.id)).catch(() => null);
     await openScore(first.bytes, first.name, rec?.page ?? 1, first.id);
+
+    /**
+     * The music is up. Stop dimming it.
+     *
+     * `busy` fades the score to 40% and used to be held until this whole
+     * function was done — which includes drawing thumbnails for the other
+     * songs and redrawing the recent list, work that happens *behind* a
+     * score already on the screen. Measured: the page was readable and at
+     * 40% opacity for the better part of two seconds after it had finished
+     * rendering.
+     *
+     * It means "there is nothing to look at yet", not "the app is still
+     * doing chores". The `finally` below is left as the catch-all for the
+     * paths that never get here.
+     */
+    setBusy(false);
 
     // The ones not opened have no picture yet, and the chooser is about to
     // show them. Draw them in the background rather than making anyone wait.
