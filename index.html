@@ -180,8 +180,14 @@
                arrive as ink that can be rubbed out. -->
           <div class="panel-group" id="marksGroup" hidden>Markings</div>
           <div class="panel-row" id="marksRow" hidden>
-            <button type="button" id="sendMarksBtn" class="btn btn-secondary">Send mine</button>
-            <label class="btn btn-secondary file-swap">
+            <button type="button" id="sendMarksBtn" class="btn btn-secondary btn-block">Send mine</button>
+          </div>
+          <!-- Directly under Send, because tapping one of these sends. Under
+               Receive they read as something to do with receiving, which is
+               what the first screenshot of this panel showed. -->
+          <div class="people people-send" id="marksTo" hidden></div>
+          <div class="panel-row" id="marksGetRow" hidden>
+            <label class="btn btn-secondary btn-block file-swap">
               Receive
               <input type="file" id="marksFileInput" accept="application/json,.json" hidden />
             </label>
@@ -380,6 +386,30 @@
                want blue discs on their music does not want them on any of
                it, and turning them off once per song is the same complaint
                over again. -->
+          <!-- Your name goes on the markings you send, so the other end can
+               tell your hand from theirs. Asked once, here, rather than on
+               every send. -->
+          <label class="field" for="myName">
+            <span>Your name</span>
+            <input type="text" id="myName" maxlength="40" autocomplete="name"
+                   placeholder="on the markings you send" />
+          </label>
+
+          <!-- People you swap markings with. Kept on this device and sent
+               nowhere: the app has no server and no account, and this is a
+               list so you do not have to find an address every time. -->
+          <div class="panel-group">People</div>
+          <div class="people" id="peopleList"></div>
+          <div class="panel-row">
+            <input type="text" id="personName" maxlength="40" placeholder="name" autocomplete="off" />
+            <input type="email" id="personMail" maxlength="80" placeholder="email" autocomplete="off" />
+            <button type="button" id="addPersonBtn" class="btn btn-secondary">Add</button>
+          </div>
+          <p class="field-hint" id="peopleNote">
+            Tapping a name copies their address and opens the share sheet — the
+            app cannot send mail itself.
+          </p>
+
           <label class="field field-check" id="pinsField">
             <input type="checkbox" id="pinsInput" checked />
             <span>Show recording pins on the score</span>

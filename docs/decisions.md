@@ -2907,3 +2907,46 @@ action is now one entry however many pages it touches, and the test checks
 the pages nobody was looking at.
 
 53 passed, 4 failed — `ink`, `qr-check`, `update-button`, `upgrade`.
+
+## Who it is from, and who it is for
+
+The markings file had a `from` and nothing ever filled it, so everything
+arrived as "their markings". The app had never asked whose hand it was.
+Asked once now, in Setup, rather than on every send.
+
+And a list of people, kept on this device and sent nowhere, so an address
+does not have to be found again every time.
+
+### What the panel admits
+
+> Tapping a name copies their address and opens the share sheet — the app
+> cannot send mail itself.
+
+A browser cannot send mail, and this app has no server. The honest shapes
+were: a list plus the system share sheet, with the address on the clipboard
+and one paste left to do; or a link in a `mailto:` body, which works until
+the markings are more than a page's worth and the body length gives out; or
+a server, which is the same infrastructure as sync and backup and is a
+decision about the product rather than about this feature.
+
+The first, then — with the limit written on the panel. A button that looks
+like it sends and does not is worse than one that says what it leaves to you.
+
+The address is copied **before** the sheet opens, not after: the sheet takes
+the tap with it, and a clipboard write afterwards would be racing a dialog
+for the one gesture the browser allows. If the clipboard refuses, the
+address is spelled out so it can be typed.
+
+### Two things the screenshots fixed
+
+The people chips were under **Receive**, where they read as something to do
+with receiving. They send, so they belong under Send.
+
+And adding a name that was already there moved it to the end of the list.
+The second entry is a corrected address, not a second person, and nobody
+fixing a typo asked for their teacher to move to the bottom. Replaced where
+they stand.
+
+54 passed, 3 failed — `ink`, `qr-check`, `upgrade`. `update-button` passed
+this run after several where it crashed on a navigation timeout; nothing was
+done to it, so it is timing-dependent rather than fixed, and worth a look.

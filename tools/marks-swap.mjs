@@ -151,6 +151,70 @@ const round = await A((file) => {
 check(round.ok && round.count === 2 && round.from === "Teacher",
   `and survives the trip through a file: ${round.count} markings from ${round.from}`);
 
+// --- Who it is from, and who it is for ----------------------------------
+//
+// The file has a "from" and nothing filled it: markings arrived as "their
+// markings" because the app never asked whose hand it was. Asked once, in
+// Setup, rather than on every send.
+await p.click("#setupToggle");
+await p.fill("#myName", "  Mrs Kim  ");
+const mine = await A(() => window.__autopage.marksFile(
+  localStorage.getItem("autopage.marksFrom") ?? ""));
+check(mine.from === "Mrs Kim", `what is sent says whose hand it is: "${mine.from}"`);
+
+// A list, so an address is not hunted for every time. On this device only —
+// the app has no server and sends this nowhere.
+const added = await A(() => {
+  const a = window.__autopage;
+  return {
+    blank: a.addPerson("", "x@y.com"),
+    bad: a.addPerson("Nobody", "not an address"),
+    ok: a.addPerson("Teacher", "teacher@example.com"),
+    noMail: a.addPerson("Mum", ""),
+    stored: JSON.parse(localStorage.getItem("autopage.people") ?? "[]"),
+  };
+});
+check(added.blank.length > 5 && added.bad.length > 5,
+  `a person needs a name, and a bad address is refused: "${added.bad}"`);
+check(added.ok === "" && added.noMail === "",
+  "a name alone is enough — not everybody is reached by email");
+check(added.stored.map((x) => x.name).join(",") === "Teacher,Mum",
+  `and they are kept: ${added.stored.map((x) => x.name).join(", ")}`);
+
+// Adding the same name again replaces rather than duplicates: the second
+// entry is a corrected address, not a second person.
+const again = await A(() => {
+  const a = window.__autopage;
+  a.addPerson("Teacher", "newmail@example.com");
+  return JSON.parse(localStorage.getItem("autopage.people"));
+});
+check(again.length === 2 && again.find((x) => x.name === "Teacher").mail === "newmail@example.com",
+  `the same name again corrects the address rather than making a second: ${again.length} people`);
+
+// The chips are where the sending happens, and only while a score is open.
+await p.click("#scoreTab");
+const chips = await A(() => [...document.querySelectorAll("#marksTo .person-send")].map((b) => b.textContent));
+check(JSON.stringify(chips) === JSON.stringify(["Teacher", "Mum"]),
+  `the people are offered where the markings are: ${JSON.stringify(chips)}`);
+
+// And removing one takes it off both lists.
+const afterDrop = await A(() => {
+  const a = window.__autopage;
+  a.writePeople(a.readPeople().filter((x) => x.name !== "Mum"));
+  return {
+    setup: document.querySelectorAll("#peopleList .person").length,
+    send: [...document.querySelectorAll("#marksTo .person-send")].map((b) => b.textContent),
+  };
+});
+check(afterDrop.setup === 1 && JSON.stringify(afterDrop.send) === JSON.stringify(["Teacher"]),
+  `removing somebody takes them off both lists: ${JSON.stringify(afterDrop.send)}`);
+
+// The honest part: the app did not mail anything, and must not look as
+// though it did.
+const note = await A(() => document.getElementById("peopleNote").textContent);
+check(/cannot send mail/.test(note),
+  `and the panel says what it does not do: "${note.trim().slice(0, 60)}…"`);
+
 console.log("ERRORS:", errs.length ? errs.join(" | ") : "none");
 if (bad) console.log(`${bad} FAILED`);
 await b.close();

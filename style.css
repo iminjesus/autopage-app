@@ -1499,3 +1499,59 @@ a.btn-block {
   white-space: pre-line;
   opacity: 0.85;
 }
+
+/* People you swap markings with: chips, because they are tapped far more
+   often than they are edited, and a list of rows would push everything else
+   on the panel off a phone. */
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.people:empty {
+  display: none;
+}
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 13px;
+}
+
+/* The chip itself sends; the × removes. Two targets in one chip, so the
+   remove is deliberately the smaller and quieter of them. */
+.person-send {
+  all: unset;
+  cursor: pointer;
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-drop {
+  all: unset;
+  cursor: pointer;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.person-drop:hover,
+.person-drop:focus-visible {
+  color: var(--text);
+}
+
+/* Where the sending happens there is nothing to remove, only to pick. */
+.people-send .person {
+  border-color: rgba(79, 124, 255, 0.5);
+}

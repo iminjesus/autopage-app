@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06r marks swap";
+const BUILD = "2026-12-06s people";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -82,7 +82,8 @@ for (const id of [
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
   "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
   "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
-  "marksFileInput", "dropMarksBtn",
+  "marksFileInput", "dropMarksBtn", "marksTo", "marksGetRow",
+  "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
   "watch", "calibStatus",
   "holdField", "holdInput", "holdLabel", "swapField", "swapInput",
@@ -387,10 +388,114 @@ function marksAuthors() {
   return [...who];
 }
 
+/**
+ * People you swap markings with.
+ *
+ * On this device and nowhere else. The app has no server and no account, so
+ * this is not an address book in any shared sense — it is a list kept so an
+ * address does not have to be found again every time, and so the share sheet
+ * is one tap closer.
+ *
+ * Which is the honest limit of it: a browser cannot send mail. Tapping a name
+ * copies the address and opens the sheet; the sending is the mail app's, and
+ * the paste is the player's. Saying that plainly in the panel is better than
+ * a button that looks like it sends and does not.
+ */
+const PEOPLE_KEY = "autopage.people";
+const MAX_PEOPLE = 12;
+
+function readPeople() {
+  try {
+    const got = JSON.parse(remembered(PEOPLE_KEY) ?? "[]");
+    return Array.isArray(got) ? got.filter((x) => x?.name) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePeople(list) {
+  remember(PEOPLE_KEY, list.length ? JSON.stringify(list.slice(0, MAX_PEOPLE)) : null);
+  showPeople();
+}
+
+function addPerson(name, mail) {
+  const person = {
+    name: String(name ?? "").trim().slice(0, 40),
+    mail: String(mail ?? "").trim().slice(0, 80),
+  };
+  if (!person.name) return "A name, so you can tell them apart.";
+  // Loose on purpose. An address this app never sends to does not need
+  // validating to the letter, and a rule that rejects somebody's real
+  // address is worse than one that lets a typo through.
+  if (person.mail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(person.mail)) {
+    return "That does not look like an email address.";
+  }
+  const people = readPeople();
+  const already = people.findIndex((x) => x.name === person.name);
+  if (already >= 0) {
+    // Replaced where they stand. Adding a name that is already there is a
+    // corrected address, not a second person — and somebody fixing a typo
+    // did not ask for their teacher to move to the end of the list.
+    people[already] = person;
+    writePeople(people);
+    return "";
+  }
+  if (people.length >= MAX_PEOPLE) return `That is as many people as this keeps (${MAX_PEOPLE}).`;
+  writePeople([...people, person]);
+  return "";
+}
+
+function showPeople() {
+  const people = readPeople();
+  if (el.myName && document.activeElement !== el.myName) {
+    el.myName.value = remembered(MARKS_FROM) ?? "";
+  }
+
+  if (el.peopleList) {
+    el.peopleList.replaceChildren(...people.map((who) => {
+      const chip = document.createElement("span");
+      chip.className = "person";
+      const label = document.createElement("button");
+      label.type = "button";
+      label.className = "person-send";
+      label.textContent = who.mail ? `${who.name} · ${who.mail}` : who.name;
+      label.disabled = true; // in Setup this is the list, not the sending
+      const drop = document.createElement("button");
+      drop.type = "button";
+      drop.className = "person-drop";
+      drop.textContent = "\u00d7";
+      drop.setAttribute("aria-label", `Remove ${who.name}`);
+      drop.addEventListener("click", () => {
+        writePeople(readPeople().filter((x) => x.name !== who.name));
+      });
+      chip.append(label, drop);
+      return chip;
+    }));
+  }
+
+  if (el.marksTo) {
+    el.marksTo.hidden = !people.length || !state.scoreId;
+    el.marksTo.replaceChildren(...people.map((who) => {
+      const chip = document.createElement("span");
+      chip.className = "person";
+      const go = document.createElement("button");
+      go.type = "button";
+      go.className = "person-send";
+      go.textContent = who.name;
+      go.addEventListener("click", () => {
+        sendMarks(who).catch((err) => showMarksSwap(err.message));
+      });
+      chip.append(go);
+      return chip;
+    }));
+  }
+}
+
 function showMarksSwap(said = "") {
   const open = Boolean(state.scoreId);
   if (el.marksGroup) el.marksGroup.hidden = !open;
   if (el.marksRow) el.marksRow.hidden = !open;
+  if (el.marksGetRow) el.marksGetRow.hidden = !open;
   if (el.marksNote) {
     el.marksNote.hidden = !said;
     el.marksNote.textContent = said;
@@ -403,22 +508,47 @@ function showMarksSwap(said = "") {
   }
 }
 
-async function sendMarks() {
+/**
+ * @param to  Somebody from the list, or nothing for "just give me the file".
+ *
+ * Their address goes to the clipboard before the sheet opens, not after: the
+ * sheet takes the tap with it, and a clipboard write afterwards would be
+ * racing a dialog for the one gesture the browser allows.
+ */
+async function sendMarks(to = null) {
   if (!state.scoreId) return;
   const file = marksFile(remembered(MARKS_FROM) ?? "");
   const count = Object.values(file.pages).reduce((n2, st) => n2 + st.length, 0);
   if (!count) return showMarksSwap("Nothing written on this score yet.");
+
+  let copied = "";
+  if (to?.mail) {
+    copied = await navigator.clipboard
+      ?.writeText(to.mail)
+      .then(() => "copied")
+      .catch(() => "") ?? "";
+  }
+
   const name = `${plainName(state.name)} markings.json`;
   const out = await handOver(
     new TextEncoder().encode(JSON.stringify(file)),
     name,
     { type: "application/json", what: "Markings", ext: ".json" }
   );
-  showMarksSwap(
-    out.how === "cancelled"
-      ? ""
-      : `${count} marking${count === 1 ? "" : "s"} ${out.how === "shared" ? "sent" : "saved"} as ${name}.`
-  );
+  if (out.how === "cancelled") return showMarksSwap("");
+
+  const what = `${count} marking${count === 1 ? "" : "s"} ${out.how === "shared" ? "sent" : `saved as ${name}`}`;
+  // Said, not implied. The app did not mail anything and must not look as
+  // though it did — and if the clipboard refused, the address is spelled out
+  // so it can still be typed.
+  const how = to
+    ? copied
+      ? ` — ${to.name}\u2019s address is on the clipboard, paste it in.`
+      : to.mail
+        ? ` — send it to ${to.mail}.`
+        : ` — for ${to.name}.`
+    : ".";
+  showMarksSwap(`${what}${how}`);
 }
 
 async function receiveMarks(file) {
@@ -5966,6 +6096,7 @@ function render() {
   // Without the message: anything the swap had to say belonged to the tap
   // that caused it, and a render happens for every page turn.
   showMarksSwap();
+  showPeople();
   renderDiag();
 }
 
@@ -6252,6 +6383,20 @@ on("thumbsOn", "change", () => setThumbs(el.thumbsOn.checked));
 
 // --- Markings, to and from somebody with the same score ---
 on("sendMarksBtn", "click", () => { sendMarks().catch((err) => showMarksSwap(err.message)); });
+on("myName", "input", () => {
+  remember(MARKS_FROM, el.myName.value.trim());
+});
+on("addPersonBtn", "click", () => {
+  const why = addPerson(el.personName.value, el.personMail.value);
+  if (el.peopleNote) {
+    el.peopleNote.textContent = why ||
+      "Tapping a name copies their address and opens the share sheet — the app cannot send mail itself.";
+  }
+  if (!why) {
+    el.personName.value = "";
+    el.personMail.value = "";
+  }
+});
 on("marksFileInput", "change", (e) => {
   const file = e.target.files?.[0];
   // Cleared straight away, so choosing the same file twice is two imports
@@ -7368,6 +7513,7 @@ renderRecent();
 // Before the first score is drawn, so a page never flashes pins that the
 // player has turned off.
 loadPins();
+showPeople();
 loadCalibration();
 loadHold();
 showCalibrationState();
@@ -7531,6 +7677,9 @@ window.__autopage = {
   mergeMarks,
   removeMarksFrom,
   marksAuthors,
+  addPerson,
+  readPeople,
+  writePeople,
   get marks() { return marks; },
   // Takes and the pins they hang off. No recording yet — this is the shape
   // the recordings will arrive into, and the shape is the part that can lose
