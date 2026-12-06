@@ -3214,3 +3214,58 @@ this one caught the fade in the act and called it a state.
 
 56 passed, 1 failed — `qr-check`, which wants numpy and is the container's
 problem rather than the app's.
+
+## What a stranger sees
+
+Before handing this to friends, the first screen was looked at the way
+somebody meeting it would, which had not been done.
+
+**It never said which gesture.** "Turn pages with a gesture. No pedal." —
+nod? wink? wave? The one real unknown on the screen, and a line removes it.
+It names the gesture actually chosen, so somebody who switched to winking is
+not told to tilt.
+
+**Calibrate stood beside Open PDF at the same size**, which makes it read as
+required setup — so it is what a stranger presses, with no score open and
+nothing to calibrate against. It is a quiet link underneath now.
+
+**And "Not calibrated yet — optional" was shown to somebody who had just
+arrived.** An unfinished state, reported before they could know what it was
+about. It is worth saying to a player who *has* calibrated, because it
+answers "do I have to do this every time?"; it is worth nothing to a
+stranger, so they do not get it.
+
+The screen is one button and three quiet links now.
+
+### The refused-camera path needed nothing
+
+Also looked at, because some friends will land there — by blocking the
+prompt, ignoring it, or having no camera:
+
+> No camera — Requested device not found. Tap the sides of the score to turn
+> pages. [Allow camera]
+
+The score opens, the app says how to use it anyway, and offers the way back.
+Nothing to do.
+
+## A film, and footage for it
+
+`docs/promo.md` is a sixty-second script. `tools/promo.mjs` records the
+screen half of it — 29 seconds: the first screen, a score, three pages
+turning with nothing visible causing them, the practice loop climbing 60 to
+84, a teacher's markings landing beside the player's own.
+
+Recorded by a script on purpose. The panel moves every few days, and footage
+re-recorded by hand after each change is footage that quietly goes out of
+date and starts advertising a version nobody has.
+
+The turns in it come from a keypress, which leaves nothing on screen — no
+ripple, no cursor, no control lighting up. The real turn needs a face and the
+film supplies one; these frames are what is cut *under* that shot.
+
+What the film must not claim is "never touch your tablet again". The camera
+is asked for, can be refused, and on a bad day is lost and found again. The
+honest claim is narrower and still worth sixty seconds: **both hands stay on
+the instrument.**
+
+56 passed, 1 failed — `qr-check`, which wants numpy.

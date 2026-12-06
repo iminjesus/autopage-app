@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06x undim sooner";
+const BUILD = "2026-12-06y first look";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -74,7 +74,7 @@ for (const id of [
   "loopToNow", "loopToUp", "loopToDown",
   "loopRepsNow", "loopRepsUp", "loopRepsDown",
   "loopPlay", "loopLive", "loopNote", "loopLog", "loopName", "loopNames",
-  "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
+  "lede", "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
@@ -3146,11 +3146,27 @@ function showCalibrationState() {
   // opening the settings — so the honest answer to "do I have to do this every
   // time?" was yes as far as anyone could tell. Put beside the button it
   // answers itself.
-  el.startCalibrateState.textContent = calibration
+  // And on the first screen — but only once there is something to say.
+  //
+  // "Not calibrated yet — optional" was told to somebody who had just
+  // arrived and done nothing: an unfinished state, reported before they had
+  // any way to know what it was about. It is worth saying to a player who
+  // has calibrated, because it answers "do I have to do this every time?".
+  // It is worth nothing to a stranger.
+  const said = calibration
     ? `Calibrated ${calibration.savedAt ?? "earlier"} — kept on this device`
     : staleCalibration
     ? "Old calibration discarded"
-    : "Not calibrated yet — optional";
+    : "";
+  el.startCalibrateState.textContent = said;
+  el.startCalibrateState.hidden = !said;
+
+  // The promise on the first screen names the gesture it is promising.
+  if (el.lede) {
+    el.lede.innerHTML =
+      `${gestureMode === "wink" ? "Wink" : "Tilt your head"} to turn the page. No pedal.` +
+      "<br />The camera stays on this device.";
+  }
 }
 
 /**

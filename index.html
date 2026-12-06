@@ -53,15 +53,27 @@
 
       <div class="score-empty" id="scoreEmpty">
         <h1 class="title">Volti</h1>
-        <p class="lede">Turn pages with a gesture. No pedal.<br />The camera stays on this device.</p>
+        <!-- Which gesture, in the sentence that promises one.
+             "Turn pages with a gesture" leaves a first-timer not knowing
+             whether they are meant to nod, wink or wave — the one real
+             unknown on this screen, and a line removes it. Filled by the app
+             so it names the gesture actually chosen. -->
+        <p class="lede" id="lede">Tilt your head to turn the page. No pedal.<br />The camera stays on this device.</p>
 
         <div class="start-row">
           <label class="file-btn">
             Open PDF
             <input type="file" id="fileInput" accept="application/pdf,.pdf,application/json,.json" multiple hidden />
           </label>
-          <button class="file-btn file-btn-quiet" id="startCalibrateBtn">Calibrate</button>
         </div>
+
+        <!-- Below Open PDF and quieter than it, because calibrating before
+             there is a score to calibrate against is not a thing anybody
+             wants to do first. It sat beside Open PDF at the same size and
+             reads as required setup, which is what a stranger presses. -->
+        <p class="start-note">
+          <button class="linkish" id="startCalibrateBtn">Calibrate the gesture</button>
+        </p>
 
 
         <!-- The last few scores, as first pages. Filled by the app. -->
