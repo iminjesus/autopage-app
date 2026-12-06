@@ -41,7 +41,23 @@ export const MAX_STEP = 20;
  * speed" in about fifteen minutes — which is a practice session, not a
  * demonstration of a feature.
  */
+/** Long enough for "chorus, second time" and short enough to read at a glance. */
+export const MAX_NAME = 40;
+
 export const DEFAULTS = {
+  /**
+   * Which passage this is.
+   *
+   * Without it a session says "four bars" and not *which* four bars, and two
+   * passages of the same piece are indistinguishable in the record. That is
+   * not only a gap: it made the panel lie. Loop an easy run at 140 and then
+   * start the hard passage at 60, and "Best so far: 140 BPM" was still on
+   * screen — a number with nothing to do with the thing being practised.
+   *
+   * The name is also the selector. Type one that has been used before and
+   * its history comes back; there is no list to manage.
+   */
+  name: "",
   bars: 4,
   fromBpm: 60,
   toBpm: 100,
@@ -105,6 +121,9 @@ export function watchReps(fn) {
 export function setPlan(patch) {
   const next = { ...plan, ...patch };
   plan = {
+    // Trimmed, because " bridge" and "bridge" are the same passage and
+    // nobody would ever find the one with the space.
+    name: String(next.name ?? "").trim().slice(0, MAX_NAME),
     bars: clamp(next.bars, MIN_BARS, MAX_BARS),
     fromBpm: clamp(next.fromBpm, 30, 240),
     toBpm: clamp(next.toBpm, 30, 240),
@@ -161,6 +180,7 @@ export function end() {
     ? {
         at: startedAt,
         ms: Date.now() - startedAt,
+        name: plan.name,
         bars: plan.bars,
         reps,
         fromBpm: plan.fromBpm,
@@ -213,15 +233,23 @@ export function beat(beatsPerBar) {
   return bpm;
 }
 
-/** For tests and for a panel that is being rebuilt from stored settings. */
+/**
+ * For tests and for a panel being rebuilt from stored settings.
+ *
+ * The stored plan goes through `setPlan` rather than straight into `plan`,
+ * so it gets the same trimming and clamping as anything typed. Assigning it
+ * directly meant a plan read back from storage skipped every rule the setter
+ * enforces — a name with spaces round it came back with the spaces, and a
+ * hand-edited `bars: 999` would have been taken at its word.
+ */
 export function reset(to = DEFAULTS) {
-  plan = { ...DEFAULTS, ...to };
+  plan = { ...DEFAULTS };
   running = false;
   finished = false;
   beats = 0;
   reps = 0;
   repsAtTempo = 0;
-  bpm = plan.fromBpm;
   reached = 0;
   startedAt = 0;
+  setPlan(to ?? DEFAULTS);
 }

@@ -2736,3 +2736,50 @@ A reminder that the order of a 7,000-line module is load-bearing, and that a
 
 51 passed, 4 failed — `ink`, `qr-check`, `update-button`, `upgrade`, the same
 four as the commit before, with the same messages.
+
+## A passage has a name, so "best so far" can mean something
+
+The practice log was keyed on the score, and that did not make it coarse so
+much as untrue. Loop an easy run at 132, then start the hard passage at 60,
+and the panel went on saying **"Best so far: 132 BPM"** — a number belonging
+to different music, offered as this passage's result.
+
+A session said "four bars" and not *which* four. One text field fixes the
+record and the display together, and it doubles as the selector: type a name
+used before and that passage's history comes back, with no list to manage.
+The names already used are offered back, so one passage is not typed three
+slightly different ways and counted as three.
+
+Sessions written before the name existed group under "Unnamed passage" —
+kept, and not quietly folded into whatever is being worked on now.
+
+### `reset()` was skipping every rule the setter enforces
+
+Found while adding the name: `reset()` assigned the stored plan straight into
+`plan`, so a plan read back from storage never went through `setPlan`. A name
+came back with the spaces still round it, and a hand-edited `bars: 999` would
+have been taken at its word. It goes through the setter now, like anything
+typed.
+
+### A hint hidden behind a button
+
+`.field-hint` carries `margin-top: -6px` to tuck it against the field it
+explains. After a full-width button that pulls it up under the button's own
+rounded edge, and "4 bars, 60 to 100 BPM…" was half-covered by the blue of
+Start. A screenshot found it; `.btn-block + .field-hint` gets normal spacing.
+
+### This is already superseded, and that is fine
+
+The better idea came from the stand while this was on hold: **the pin's
+position on the score is the passage's identity**. A pin at bar 33 is that
+passage, with no typing at all, and recordings made there stack on it — so
+progress is compared in place. The app already pins things to a point on a
+page and already has a "near this pin" test.
+
+So the typing becomes optional rather than required. What survives is the
+part that mattered: the log is grouped by passage instead of by score, and
+the number on the panel is about the thing being practised. The grouping key
+moves from a name to a pin.
+
+51 passed, 4 failed — `ink`, `qr-check`, `update-button`, `upgrade`, as
+before.

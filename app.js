@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06o movable pins";
+const BUILD = "2026-12-06p passage names";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -73,7 +73,7 @@ for (const id of [
   "loopFromNow", "loopFromUp", "loopFromDown",
   "loopToNow", "loopToUp", "loopToDown",
   "loopRepsNow", "loopRepsUp", "loopRepsDown",
-  "loopPlay", "loopLive", "loopNote", "loopLog",
+  "loopPlay", "loopLive", "loopNote", "loopLog", "loopName", "loopNames",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -1241,6 +1241,12 @@ function writeSession(session) {
 function showLoop() {
   const plan = practice.current();
   const st = practice.status();
+  // Not while it is being typed in: a field that rewrites itself under the
+  // cursor is unusable, and the trimming would eat a space the moment it
+  // was typed.
+  if (el.loopName && document.activeElement !== el.loopName && el.loopName.value !== plan.name) {
+    el.loopName.value = plan.name;
+  }
   if (el.loopBarsNow) el.loopBarsNow.textContent = String(plan.bars);
   if (el.loopFromNow) el.loopFromNow.textContent = String(plan.fromBpm);
   if (el.loopToNow) el.loopToNow.textContent = String(plan.toBpm);
@@ -1272,22 +1278,76 @@ function showLoop() {
   }
 }
 
-/** What was done before, which is the whole reason this feature exists. */
+const UNNAMED = "Unnamed passage";
+const passageOf = (x) => (x.name || "").trim() || UNNAMED;
+const dayOf = (at) =>
+  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+/**
+ * What was done before, by passage.
+ *
+ * It used to be by score, and that made it wrong rather than merely coarse.
+ * Loop an easy run at 140, then start the hard passage at 60, and the panel
+ * went on saying "Best so far: 140 BPM" — a number belonging to a different
+ * piece of music, offered as this one's result. One name field fixes the
+ * display and the record together.
+ *
+ * Sessions written before the name existed group under "Unnamed passage"
+ * rather than being hidden or silently folded into whatever is being worked
+ * on now.
+ */
 function showLoopLog() {
   if (!el.loopLog) return;
   const all = state.scoreId ? readSessions(state.scoreId) : [];
   if (!all.length) {
     el.loopLog.hidden = true;
     el.loopLog.textContent = "";
+    if (el.loopNames) el.loopNames.replaceChildren();
     return;
   }
-  const best = all.reduce((a, b) => (b.reached > a.reached ? b : a), all[0]);
-  const lines = all.slice(0, 3).map((x) => {
-    const when = new Date(x.at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
-    return `${when} — ${x.reps} goes, up to ${x.reached} BPM${x.finished ? " (finished)" : ""}`;
-  });
-  el.loopLog.hidden = false;
-  el.loopLog.textContent = `Best so far: ${best.reached} BPM\n${lines.join("\n")}`;
+
+  const byName = new Map();
+  for (const x of all) {
+    const key = passageOf(x);
+    const got = byName.get(key) ?? { name: key, best: 0, goes: 0, last: 0 };
+    got.best = Math.max(got.best, x.reached ?? 0);
+    got.goes += x.reps ?? 0;
+    got.last = Math.max(got.last, x.at ?? 0);
+    byName.set(key, got);
+  }
+
+  // The names already used on this score, so the same passage is not typed
+  // three slightly different ways and counted as three.
+  if (el.loopNames) {
+    el.loopNames.replaceChildren(
+      ...[...byName.keys()].filter((k) => k !== UNNAMED).map((k) => {
+        const o = document.createElement("option");
+        o.value = k;
+        return o;
+      })
+    );
+  }
+
+  const here = passageOf({ name: practice.current().name });
+  const mine = byName.get(here);
+  const others = [...byName.values()]
+    .filter((g) => g.name !== here)
+    .sort((a, b) => b.last - a.last)
+    .slice(0, 3);
+
+  const lines = [];
+  if (mine) {
+    // The one number that decides where today starts.
+    lines.push(`${mine.name}: best ${mine.best} BPM, ${mine.goes} goes, last ${dayOf(mine.last)}`);
+  } else if (practice.current().name) {
+    lines.push(`${here}: nothing yet.`);
+  }
+  for (const g of others) {
+    lines.push(`${g.name}: best ${g.best} BPM, last ${dayOf(g.last)}`);
+  }
+
+  el.loopLog.hidden = !lines.length;
+  el.loopLog.textContent = lines.join("\n");
 }
 
 function startLoop() {
@@ -6778,6 +6838,14 @@ holdToRepeat("loopToDown", (by) => planBy({ toBpm: practice.current().toBpm - by
 on("loopRepsUp", "click", () => planBy({ repsPerStep: practice.current().repsPerStep + 1 }));
 on("loopRepsDown", "click", () => planBy({ repsPerStep: practice.current().repsPerStep - 1 }));
 on("loopPlay", "click", toggleLoop);
+// On every keystroke, so the history below follows what is being typed —
+// that is what makes the field a selector rather than only a label. The plan
+// is saved as it goes, like every other control here.
+on("loopName", "input", () => {
+  practice.setPlan({ name: el.loopName.value });
+  loopPlan();
+  showLoopLog();
+});
 on("tapTempo", "click", () => {
   const got = metronome.tap();
   if (got !== null && state.scoreId) remember(BPM_OF(state.scoreId), String(got));

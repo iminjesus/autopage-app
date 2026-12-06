@@ -990,6 +990,15 @@ a.btn-block {
   line-height: 1.45;
 }
 
+/* Except under a full-width button.
+   The -6px above is there to tuck a hint against the field it explains,
+   which is right after an input and wrong after a button: it pulled the
+   text up under the button's own rounded edge, and the practice loop's
+   "4 bars, 60 to 100 BPM…" was half-hidden behind the blue of Start. */
+.btn-block + .field-hint {
+  margin-top: 10px;
+}
+
 .panel-desc-quiet {
   font-size: 12px;
   opacity: 0.75;

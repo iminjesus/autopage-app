@@ -274,6 +274,21 @@
             Play a passage over and over while the tempo climbs on its own.
           </p>
 
+          <!-- Which passage. First, because it decides what the history
+               below means: without it a record says "four bars" and not
+               *which* four, and the best tempo shown was whichever passage
+               of this piece happened to be fastest.
+               The datalist makes the field a selector as well as a label —
+               type a name used before and its history comes back, with no
+               list to manage. -->
+          <label class="field" for="loopName">
+            <span>Passage</span>
+            <input type="text" id="loopName" list="loopNames" maxlength="40"
+                   placeholder="bars 33-40, bridge, left hand…"
+                   autocomplete="off" autocapitalize="none" />
+          </label>
+          <datalist id="loopNames"></datalist>
+
           <div class="keyrow">
             <span class="keyrow-label">Bars</span>
             <button type="button" id="loopBarsDown" aria-label="Fewer bars">−</button>
