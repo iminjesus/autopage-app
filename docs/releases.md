@@ -29,10 +29,10 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-08f which pen is in hand` — with the release below
 
-- commit `PENDING`
+- commit `edf7de3b15e9c983c511f29fd4370bf5b9f9ffef`
 - cache `autopage-v147`
 - tag it with:
-  `git tag -a v2026-12-08f PENDING -m "which pen is in hand" && git push origin v2026-12-08f`
+  `git tag -a v2026-12-08f edf7de3 -m "which pen is in hand" && git push origin v2026-12-08f`
 
 The selected drawing tool was marked with a 16% white tint on a near-black
 bar, which nobody could see — reported as not being able to tell whether
