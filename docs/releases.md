@@ -27,7 +27,26 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
-### `2026-12-08d a short link` — the worker is live
+### `2026-12-08e the link is live` — the address is actually in the build
+
+- commit `PENDING`
+- cache `autopage-v146`
+- tag it with:
+  `git tag -a v2026-12-08e PENDING -m "the link is live" && git push origin v2026-12-08e`
+
+The release below shipped with `SHARE_HOST` empty, so every link was still
+the long self-contained one — correct behaviour, and not what anybody
+wanted. It was merged from a snapshot of the branch taken before the
+worker existed, and three commits (KV instead of R2, the namespace id, the
+address itself) stayed behind on the branch.
+
+Nothing was broken by it; the app did exactly what an unconfigured host
+means. But a release whose point is the short link, shipped without the
+host, is a release that does nothing, and the build string did not move
+either — so the next merge would have reached no device at all until this
+bump.
+
+### `2026-12-08d a short link` — shipped with no host configured
 
 - commit `f7e7c7bdd2334279e83395fc86840232bd26c5c3`
 - cache `autopage-v145`

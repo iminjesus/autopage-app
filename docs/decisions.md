@@ -3761,3 +3761,40 @@ an override is how that test reaches its stub.
 The worker itself is still unexercised: this container cannot reach
 Cloudflare at all, so the client half is proved against a stub and the rest
 waits for a phone.
+
+## 2026-12-08e — the release that did nothing, and why
+
+A phone screenshot: the email still carried a thousand characters of
+base64, on the build whose whole point was that it would not.
+
+The app was right. `main` had `SHARE_HOST = ""`, and an unconfigured host
+means the self-contained link — the same path a dead worker or a phone with
+no signal takes, and the one thing that makes a server safe to add at all.
+It did exactly what it was built to do.
+
+The mistake was mine and it was procedural. I opened a pull request and
+then kept pushing to the branch — the KV switch, the namespace id, the
+address itself — while telling the user to merge. They merged the snapshot
+that existed when they looked, which predated all three. Three commits
+stayed on the branch and the release shipped with the feature switched off.
+
+**A pull request is a thing somebody acts on, not a workspace.** Once it is
+open and the person has been asked to merge it, more commits on that branch
+are a race against them.
+
+### And it would have gone out twice
+
+Both `main` and the branch said `2026-12-08d` / `autopage-v145`. Merging
+the three missing commits would have changed the files on the server and
+reached no device at all, because the worker only installs a new shell when
+`sw.js` itself changes. `tools/release.mjs` exists for exactly this and
+caught it:
+
+```
+the cache name moves  (autopage-v145 -> autopage-v146)
+and so does the build (2026-12-08d -> 2026-12-08e the link is live)
+```
+
+Worth noticing that the second mistake was invisible from the first. The
+feature was off, and the fix for the feature being off would itself have
+been undeliverable.
