@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-07b ask the phone";
+const BUILD = "2026-12-08a share into volti";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -374,6 +374,125 @@ function readMarksFile(text) {
 }
 
 /**
+ * The markings, as a link.
+ *
+ * This exists because of one complaint, and the complaint is right: you add
+ * your teacher's address once, you tap their name, and the phone still asks
+ * you who to send it to. The reason is that a browser can do exactly one of
+ * two things, never both — the share sheet carries a file but has no field
+ * for a recipient, and `mailto:` fills in the recipient but cannot attach
+ * anything. So the address was copied to the clipboard and you pasted it,
+ * every single time.
+ *
+ * The way out is to stop sending a file. A set of markings is a few hundred
+ * points; gzipped and base64'd it fits in a URL, and a URL goes in the body
+ * of a mail that already knows who it is addressed to. One tap, no typing,
+ * nothing to attach.
+ *
+ * Two things fall out of it for free. The recipient taps a link rather than
+ * an attachment, which is the only thing an Android phone will reliably open
+ * in an installed web app — tapping a `.txt` does not offer Volti at all,
+ * measured on the device. And everything after `#` is never sent to a
+ * server, by the oldest rule in HTTP, so the markings reach the other person
+ * without passing through GitHub or anybody else.
+ *
+ * The limit is the URL. Past `LINK_LIMIT` the mail app, or something between
+ * here and the inbox, will truncate it and the markings arrive broken, which
+ * is worse than arriving as a file. So the length is measured and the file
+ * route is still there underneath for a heavily written-on score.
+ */
+const LINK_KEY = "m";
+const LINK_LIMIT = 6000;
+
+const b64url = (bytes) => {
+  let s = "";
+  // In chunks: String.fromCharCode(...bytes) on a long array overflows the
+  // call stack, and a score with a lot of ink on it is a long array.
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+};
+
+const unB64url = (text) => {
+  const padded = text.replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(padded + "=".repeat((4 - (padded.length % 4)) % 4));
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+};
+
+async function squash(bytes) {
+  // Safari got CompressionStream late and some browsers still have not. The
+  // uncompressed form is three times the size and will usually still fit, so
+  // the feature degrades to "works for smaller sets of markings" rather than
+  // to nothing at all. The letter says which it is, so the other end never
+  // has to guess.
+  if (typeof CompressionStream !== "function") return `p${b64url(bytes)}`;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+    const out = new Uint8Array(await new Response(stream).arrayBuffer());
+    return `z${b64url(out)}`;
+  } catch (err) {
+    return `p${b64url(bytes)}`;
+  }
+}
+
+async function unsquash(payload) {
+  const how = payload.slice(0, 1);
+  const bytes = unB64url(payload.slice(1));
+  if (how === "p") return new TextDecoder().decode(bytes);
+  if (how !== "z") throw new Error("unknown form");
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new TextDecoder().decode(await new Response(stream).arrayBuffer());
+}
+
+/** The app's own address with a set of markings folded into the fragment. */
+async function marksLink(file) {
+  const payload = await squash(new TextEncoder().encode(JSON.stringify(file)));
+  const home = new URL("./index.html", location.href);
+  home.search = "";
+  home.hash = `${LINK_KEY}=${payload}`;
+  return home.href;
+}
+
+/**
+ * What a link like that says, written for the person who gets the mail.
+ *
+ * An earlier version of this message told its reader to attach a file — an
+ * instruction for the sender, in a message only the recipient ever reads.
+ * Every line here is addressed to the person opening it.
+ */
+/**
+ * The mail, addressed, with the markings inside the link in its body.
+ *
+ * Its own function because its length is the thing that decides whether the
+ * link route can be used at all, and a decision made on a string built
+ * somewhere else is a decision no test can check.
+ */
+function marksMailto(to, me, link) {
+  return (
+    `mailto:${encodeURIComponent(to.mail)}` +
+    `?subject=${encodeURIComponent(`${state.name || "Volti"} \u2014 markings`)}` +
+    `&body=${encodeURIComponent(marksLinkMail(me, link))}`
+  );
+}
+
+function marksLinkMail(from, link) {
+  const who = String(from ?? "").trim() || "somebody";
+  return [
+    `${who} has sent you markings on "${state.name ?? "a score"}".`,
+    "",
+    "Tap this to open them in Volti:",
+    link,
+    "",
+    "They land on your own copy as ink you can rub out. Your own writing is",
+    "left alone.",
+  ].join("\n");
+}
+
+
+/**
  * Put somebody else's strokes on the page, as strokes.
  *
  * Added to what is already there rather than replacing it: markings arriving
@@ -568,6 +687,35 @@ async function sendMarks(to = null) {
   const count = Object.values(file.pages).reduce((n2, st) => n2 + st.length, 0);
   if (!count) return showMarksSwap("Nothing written on this score yet.");
 
+  const me = remembered(MARKS_FROM) || "Volti";
+  const marksSaid = `${count} marking${count === 1 ? "" : "s"}`;
+
+  /**
+   * An address we already know: one tap, and the mail is addressed.
+   *
+   * This is the whole point of keeping the address. It used to be copied to
+   * the clipboard so it could be pasted into the share sheet's recipient
+   * field by hand, every time, which was reported as exactly as annoying as
+   * it sounds. A `mailto:` fills the recipient in; it cannot attach a file;
+   * so the markings travel in the link instead of beside it.
+   */
+  let tooBig = 0;
+  if (to?.mail) {
+    const link = await marksLink(file);
+    const href = marksMailto(to, me, link);
+    if (href.length <= LINK_LIMIT) {
+      noteStart(`markings mailed to a known address — link ${link.length}, mail ${href.length}`);
+      location.href = href;
+      const said = `${marksSaid} addressed to ${to.name}. Nothing to attach \u2014 send it.`;
+      setProgress(said);
+      setTimeout(() => setProgress(""), 8000);
+      return showMarksSwap(said);
+    }
+    // Too much ink to survive a URL. Truncated markings arriving silently
+    // would be worse than a file, so the file route takes over and says so.
+    tooBig = href.length;
+  }
+
   // Before the sheet, not after: the sheet takes the tap with it, and a
   // clipboard write afterwards would be racing a dialog for the one gesture
   // the browser allows.
@@ -575,8 +723,9 @@ async function sendMarks(to = null) {
   if (to?.mail) {
     copied = await navigator.clipboard?.writeText(to.mail).then(() => true).catch(() => false) ?? false;
   }
-
-  const me = remembered(MARKS_FROM) || "Volti";
+  if (tooBig) {
+    noteStart(`markings too big for a link (${tooBig} chars) — sending the file`);
+  }
   /**
    * `.txt`, not `.json`.
    *
@@ -614,7 +763,7 @@ async function sendMarks(to = null) {
     })}` : ""}`
   );
 
-  const marks2 = `${count} marking${count === 1 ? "" : "s"}`;
+  const marks2 = marksSaid;
   if (out.how === "shared") {
     const said = to
       ? `${marks2} sent${copied ? ` — ${to.name}\u2019s address is on the clipboard, paste it in.` : `, for ${to.name}.`}`
@@ -6886,10 +7035,15 @@ const aboutToPick = () => {
  * One without the other is a menu entry that opens an empty app, which is
  * how a player ends up believing the file did not work.
  *
- * Installed to the home screen, on a browser that has it: Chromium and
- * Android. Safari has no launch queue, so on an iPad the file is opened the
- * way it always was, with Open. Nothing is lost there, and nothing here
- * depends on it existing.
+ * Desktop Chromium only. This was measured, not assumed: on the phone the
+ * attachment was tapped and the app list did not contain Volti. The File
+ * Handling API has never shipped on Android, and Safari has no launch queue
+ * at all, so on a phone or an iPad this block does nothing and the file is
+ * opened the way it always was — with Open, or by sharing into the app.
+ *
+ * Which is why `takeShared` below exists. Keep both: this one is how a
+ * teacher at a desk opens an attachment in one tap, and that one is how a
+ * phone does it in two.
  *
  * `loadFiles` already knows a score from a set of markings, so both arrive
  * by the same door as they do from the picker.
@@ -6905,6 +7059,139 @@ if ("launchQueue" in window && "files" in LaunchParams.prototype) {
     }
   });
 }
+
+/**
+ * Shared into Volti from another app — which is how a phone does it.
+ *
+ * On Android an attachment cannot be opened into a web app. It can be
+ * *shared* into one: the manifest's `share_target` puts Volti in the share
+ * sheet, the sheet POSTs the file, and the service worker parks it in a
+ * cache and sends us here to collect it. All of that is between the phone
+ * and the worker; there is no server anywhere in it.
+ *
+ * Collected on every startup rather than only when the address says
+ * `?shared=1`, because a query string is the easiest thing in the world to
+ * lose — a reload, a restored tab, a manifest whose start_url wins — and a
+ * parcel nobody collects is a file the player watched disappear.
+ *
+ * Each entry is deleted as it is read, before anything is done with it. If
+ * the markings turn out to be unreadable the player is told once; leaving
+ * the file parked would tell them again at every launch for ever.
+ */
+/**
+ * Markings that arrived as a link rather than a file.
+ *
+ * The other half of `marksLink`. Everything after `#` never left the
+ * sender's phone for any server, so this is the first and only place it is
+ * read.
+ *
+ * Taken off the address before the strokes are merged: a reload that still
+ * carried the fragment would merge the same markings a second time, and two
+ * copies of a teacher's ink on top of each other is not something one undo
+ * takes back off.
+ */
+async function takeSharedLink() {
+  const hash = location.hash.replace(/^#/, "");
+  if (!hash.startsWith(`${LINK_KEY}=`)) return false;
+
+  let text = null;
+  try {
+    text = await unsquash(hash.slice(LINK_KEY.length + 1));
+  } catch (err) {
+    text = null;
+  }
+  try {
+    history.replaceState(null, "", location.pathname);
+  } catch (err) {
+    // Not worth failing an import over.
+  }
+  if (text === null) {
+    // Nearly always one thing: a mail client that wrapped the link across
+    // two lines. Say that, because it is fixable from the sender's end.
+    const why = "Those markings could not be read. The link may have been broken across lines in the mail \u2014 ask for it again.";
+    setProgress(why, "problem");
+    showMarksSwap(why);
+    return true;
+  }
+  await receiveMarks(new Blob([text], { type: "text/plain" }));
+  return true;
+}
+
+/**
+ * A link tapped while Volti is already open.
+ *
+ * Found by a test that navigated to the link and watched nothing happen. A
+ * URL that differs from the current one only after the `#` is a
+ * same-document navigation: the page does not reload, no script runs again,
+ * and the startup chain above never fires. So the first set of markings
+ * somebody sends you lands and the second does nothing at all — which gets
+ * reported as "it worked once", and is unfixable from the sender's end.
+ *
+ * The score is already open by the time anybody can tap a link in here, so
+ * there is nothing to wait for.
+ */
+window.addEventListener("hashchange", () => {
+  takeSharedLink().catch((err) => showMarksSwap(`Could not open that link — ${err.message}`));
+});
+
+const SHARED_CACHE = "autopage-shared";
+
+async function takeShared() {
+  if (!("caches" in window)) return;
+  let cache;
+  try {
+    cache = await caches.open(SHARED_CACHE);
+  } catch (err) {
+    return;
+  }
+  const keys = await cache.keys();
+  if (!keys.length) return;
+
+  const files = [];
+  for (const key of keys) {
+    const res = await cache.match(key);
+    await cache.delete(key);
+    if (!res) continue;
+    const blob = await res.blob();
+    // The name is the last path segment, which is where the worker put it.
+    // It is what tells a set of markings from a score, so a lost name is a
+    // PDF that fails to open rather than markings that fail to land.
+    let name = "shared";
+    try {
+      name = decodeURIComponent(key.url.split("/").pop() || "") || "shared";
+    } catch (err) {
+      // A name that will not decode is still a file.
+    }
+    files.push(
+      new File([blob], name, {
+        type: res.headers.get("content-type") || blob.type || "",
+      })
+    );
+  }
+  if (!files.length) return;
+
+  // The address said how we got here; it should not survive a reload and
+  // claim it a second time.
+  try {
+    if (new URL(location.href).searchParams.has("shared")) {
+      history.replaceState(null, "", location.pathname);
+    }
+  } catch (err) {
+    // Not worth failing an import over.
+  }
+
+  try {
+    await loadFiles(files);
+  } catch (err) {
+    showError(`Could not open what was shared — ${err.message}`);
+  }
+}
+
+// Called from the startup chain below, once the last score is back, and not
+// here. Markings are addressed to one score by the hash of its bytes, so
+// collecting the parcel before the score is open gets the player told their
+// teacher's markings are for a different file. The parcel is not going
+// anywhere; the restore is worth waiting for.
 
 on("fileInput", "click", aboutToPick);
 on("swapFileInput", "click", aboutToPick);
@@ -7855,6 +8142,12 @@ restoreLastScore().then(async (restored) => {
         "play. Turn off Auto-Lock in Settings → Display & Brightness."
     );
   }
+
+  // Last, and with the score already open: anything shared into Volti from
+  // another app. A PDF replaces what was restored, which is what sharing a
+  // PDF means; markings land on the score they were addressed to.
+  await takeSharedLink();
+  await takeShared();
 });
 /**
  * Say so, when the page and the script disagree.
@@ -7998,6 +8291,19 @@ window.__autopage = {
   removeMarksFrom,
   marksAuthors,
   loadFiles,
+  // Share Target, which is the only route an Android phone has: a POST the
+  // worker unpacks and this collects. Driving a real share sheet from a test
+  // is impossible, so the test POSTs to the action the manifest declares.
+  takeShared,
+  // Markings as a link, which is the only route that can fill in a recipient
+  // the player already registered. The round trip is the thing that has to
+  // hold: a link that encodes and will not decode loses somebody's lesson.
+  marksLink,
+  marksLinkMail,
+  marksMailto,
+  takeSharedLink,
+  unsquash,
+  LINK_LIMIT,
   marksMail,
   addPerson,
   readPeople,

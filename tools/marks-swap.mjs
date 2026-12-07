@@ -357,20 +357,82 @@ await A(() => {
 await p.click("#scoreTab");
 await A(() => { window.__autopage.marks.set(1, [{ c: "#d4303a", w: 0.0032, p: [0.2, 0.3, 0.4, 0.35] }]); });
 await p.locator("#marksTo .person-send").first().click();
-await p.waitForFunction(() => window.__shared || window.__downloaded, null, { timeout: 15000 }).catch(() => {});
+await p.waitForFunction(
+  () => /markings (mailed|shared|downloaded)/.test(localStorage.getItem("autopage.startLog") ?? ""),
+  null, { timeout: 15000 }).catch(() => {});
+
+const lastLog = () => A(() =>
+  (localStorage.getItem("autopage.startLog") ?? "").split("\n").find((l) => /markings /.test(l)) ?? "");
 
 const went = await A(() => ({ picker: window.__picker, shared: window.__shared, downloaded: window.__downloaded }));
 check(went.picker === 0, `no Save dialog: the picker was asked ${went.picker} times`);
+
+// --- An address we know, and markings that fit: no file at all ----------
+//
+// This check used to assert that the share sheet got a .txt, and it was
+// right to at the time. Then: "이메일을 저장해놨는데 선생님을 클릭했을때
+// 다시 메일주소를 써야되는게 너무 귀찮아" — and that was not a bug, it was
+// the only thing a browser can do with an attachment. The sheet has no
+// recipient field; `mailto:` has one and cannot attach. So for a registered
+// address the markings go *inside the link* instead, and there is nothing to
+// attach, nothing to paste, and nothing to download. marks-link.mjs checks
+// the link itself; this checks that tapping a name takes that route.
+check(!went.shared && !went.downloaded,
+  `nothing is handed over, because there is no file: shared ${JSON.stringify(went.shared)}, downloaded ${JSON.stringify(went.downloaded)}`);
+check(/markings mailed to a known address/.test(await lastLog()),
+  `the mail is addressed instead: ${JSON.stringify((await lastLog()).slice(0, 110))}`);
+
+// --- Too much ink for a URL: the file route is still underneath ---------
+//
+// Markings that arrive *partly* there are worse than markings that arrive as
+// an attachment, so past the limit the old route takes over. Grown until the
+// real decision flips rather than guessed at with a magic number, because a
+// number here would go stale the moment the limit or the compression moves.
+const grew = await A(async () => {
+  const a = window.__autopage;
+  const to = { name: "grow", mail: "t@example.com" };
+  const stroke = (i) => ({
+    c: "#d4303a", w: 0.0032,
+    p: Array.from({ length: 48 }, (_, k) => 0.05 + ((i * 7 + k * 13) % 90) / 100),
+  });
+  let n = 0;
+  for (let round = 0; round < 60; round++) {
+    for (const page of [1, 2, 3, 4]) {
+      a.marks.set(page, (a.marks.get(page) ?? []).concat(
+        Array.from({ length: 40 }, (_, i) => stroke(n + i))
+      ));
+    }
+    n += 40;
+    const href = a.marksMailto(to, "jayden", await a.marksLink(a.marksFile("Teacher")));
+    if (href.length > a.LINK_LIMIT) return { n, href: href.length, limit: a.LINK_LIMIT };
+  }
+  return { n, href: -1, limit: a.LINK_LIMIT };
+});
+check(grew.href > 0,
+  `enough ink that no URL will hold it: ${grew.n} strokes a page, ${grew.href} > ${grew.limit} chars`);
+
+await A(() => { window.__shared = null; window.__downloaded = null; localStorage.removeItem("autopage.startLog"); });
+await p.locator("#marksTo .person-send").first().click();
+await p.waitForFunction(() => window.__shared || window.__downloaded, null, { timeout: 20000 }).catch(() => {});
+
+const big = await A(() => ({ shared: window.__shared, downloaded: window.__downloaded }));
 // Plain text, because the Web Share file allowlist does not include
 // application/json: canShare answers false, the sheet never opens, and the
 // player gets a download and no way to send it. Reported from a phone as
 // "send someone 누르면 왜 파일 다운로드가 나오는거야".
-check(went.shared?.files?.[0]?.endsWith(".txt"),
-  `the share sheet gets the markings as something it will take: ${JSON.stringify(went.shared?.files)}`);
-check(went.shared?.type === "text/plain" || !("type" in (went.shared ?? {})),
+check(big.shared?.files?.[0]?.endsWith(".txt"),
+  `the share sheet gets the markings as something it will take: ${JSON.stringify(big.shared?.files)}`);
+check(big.shared?.type === "text/plain" || !("type" in (big.shared ?? {})),
   "with a type the sheet accepts");
-check(/Open it in Volti/.test(went.shared?.text ?? ""),
-  `and tells whoever receives it what to do: "${went.shared?.text}"`);
+check(/Open it in Volti/.test(big.shared?.text ?? ""),
+  `and tells whoever receives it what to do: "${big.shared?.text}"`);
+// Why it could not be a link is written down, or the next report of "it
+// used to open my mail app" has nothing to go on.
+// The whole log, not the newest line: the reason is written before the
+// handing-over it caused, so it is the *second* entry down.
+const bigLog = await A(() => localStorage.getItem("autopage.startLog") ?? "");
+check(/too big for a link/.test(bigLog),
+  `and says why the link was not used: ${JSON.stringify((bigLog.split("\n").find((l) => /too big/.test(l)) ?? bigLog.split("\n")[0] ?? "").slice(0, 110))}`);
 
 // --- And with no share sheet, a file must actually appear ---------------
 //
@@ -382,7 +444,7 @@ await A(() => {
   navigator.canShare = () => false;
 });
 await p.locator("#marksTo .person-send").first().click();
-await p.waitForFunction(() => window.__downloaded, null, { timeout: 15000 }).catch(() => {});
+await p.waitForFunction(() => window.__downloaded, null, { timeout: 20000 }).catch(() => {});
 check(String(await A(() => window.__downloaded)).endsWith("markings.txt"),
   `with no sheet the file still lands: ${await A(() => window.__downloaded)}`);
 
@@ -390,7 +452,7 @@ check(String(await A(() => window.__downloaded)).endsWith("markings.txt"),
 // looks the same whether the sheet was refused, cancelled or never there.
 const why = await A(() => localStorage.getItem("autopage.startLog") ?? "");
 check(/markings downloaded/.test(why),
-  `the fallback says what happened: ${JSON.stringify((why.split("\n").find((l) => /markings /.test(l)) ?? "").slice(0, 110))}`);
+  `the fallback says what happened: ${JSON.stringify((why.split("\n").find((l) => /markings downloaded/.test(l)) ?? "").slice(0, 110))}`);
 
 // …and the one thing a browser cannot do — attach a file to a mailto — is
 // offered as the step it can do, with everything else already filled in.
