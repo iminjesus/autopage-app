@@ -109,7 +109,7 @@ const landed = await A(() => {
     authors: a.marksAuthors(),
     tagged: (a.marks.get(1) ?? []).every((st) => st.s === "Teacher"),
     hash: location.hash,
-    said: document.getElementById("progress")?.textContent ?? "",
+    said: document.getElementById("toast")?.textContent ?? "",
   };
 });
 check(landed.pages.join(",") === "10,10,10,10",

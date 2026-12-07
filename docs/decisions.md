@@ -3638,3 +3638,94 @@ because neither route can do what the other does, and the difference is one
 a player can feel. If a short link ever becomes possible — which means a
 server, which means a decision about where a pupil's lesson is allowed to
 sit — the file route should go back to being the quiet fallback it was.
+
+## 2026-12-08d — a server, and the smallest one that answers the question
+
+Decided: Cloudflare, thirty days, short voice memos after this. The account
+question answered itself — there is already one, used for other things.
+
+### What it is
+
+Eighty lines in `worker/`. `POST /m` takes bytes and gives back a ten-
+character id; `GET /m/{id}` gives them back for thirty days. No accounts, no
+database, no sessions, no record of who. That is the whole server.
+
+```
+link   2,711 characters  ->     69
+mail   ~3,050            ->    411
+```
+
+One line in an email, which is what was asked for three rounds ago and was
+not possible without this.
+
+### The part that made it acceptable
+
+The bytes are locked on the phone with a key the phone invents, and the key
+travels in the fragment of the link — after the `#`, which no server ever
+receives. The host keeps a few kilobytes of noise belonging to nobody it can
+name.
+
+This is not a claim, it is a check. `short-link.mjs` runs a stub host and
+then searches **what the host actually received** for the score's name, for
+the name of whoever wrote the markings, for the key, and for anything at all
+from after a `#`. An encryption step that quietly does nothing would pass a
+test that only asserted the round trip works; this one would not.
+
+### Nothing may depend on it
+
+`SHARE_HOST` empty, no signal, or a host answering 503 — all three produce
+the old self-contained link, and the test drives all three and then opens
+the fallback link to prove it still lands. A server added to an app that has
+to survive a Sunday is only safe as an improvement on something that already
+works without it.
+
+### The privacy page went first, because it said it would
+
+It read: *if this ever changes — in particular if the app gains a server —
+this page will say so and the date above will change before the change
+ships.* So:
+
+- **"It has no server of its own"** is gone. It was true and is not.
+- A section on what travels, what is locked, thirty days, and the two ways
+  to send nothing at all.
+- **Children**, rewritten. "The app collects nothing from anybody, of any
+  age, so there is nothing held about a child either" cannot be said now.
+  What can: nobody is asked for a name, an age or an account; the one thing
+  that leaves a device is locked pen strokes attached to no name; and a
+  parent who wants nothing uploaded can use *Send as a file*.
+
+A promise about a privacy page is worth exactly as much as what happens the
+first time it costs something.
+
+### Two tests that were measuring nothing
+
+Both found by accident, which is the only way this kind is ever found.
+
+`getElementById("progress")` — there is no such element. Messages go to
+`#toast`. So every check of the shape "and nobody was told it failed" was
+asserting about an empty string and could not have failed. Two tests.
+
+And `short-link` passed alone and failed in the suite. The successful round
+trip merges markings, merging saves them, and the last section's expected
+count depended on whether that save had landed yet. A test timing itself
+rather than measuring anything. It now empties storage explicitly and has
+run green twice in a row.
+
+### Noted while counting what the app has become
+
+> 하다보니 완전히 레슨용이 돼버렸어 ㅎㅎ … 기능이 많아졌어
+
+Twenty-seven buttons and seven switches, in five groups: playing,
+transposing, practising, lessons, housekeeping. Three findings worth
+keeping:
+
+- The weight is not the features. 80% of the 2.8 MB shell is pdf.js and
+  pdf-lib; `app.js` is 12%. And 59 of 68 controls start hidden, so a music
+  stand still shows a score and nothing else.
+- **The `takes` store is dead.** Storage, a per-pin cap and a pruning pass,
+  and nothing in the app calls `addTake` — only tests do. Short voice memos
+  fill it; deciding against them means deleting it.
+- Once the short link is proven on a phone, **three ways to hand markings
+  over collapse to two.** `Send as a file` exists because the link was ugly;
+  at 69 characters it is not. It should move behind the others as the
+  no-network fallback, not disappear — that is the Sunday rule again.

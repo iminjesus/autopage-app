@@ -1,0 +1,12 @@
+name = "volti-marks"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# The bucket the blobs sit in. Create it once with:
+#   npx wrangler r2 bucket create volti-marks
+[[r2_buckets]]
+binding = "MARKS"
+bucket_name = "volti-marks"
+
+# Nothing else. No secrets, no variables, no KV, no database — there is
+# nothing here that needs to know who anybody is.

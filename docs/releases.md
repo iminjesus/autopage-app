@@ -27,6 +27,27 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-08d a short link` — needs the worker deployed
+
+- commit `f7e7c7bdd2334279e83395fc86840232bd26c5c3`
+- cache `autopage-v145`
+- **63 of 64 tests pass.** `qr-check` wants numpy, which the build container
+  does not have.
+- tag it with:
+  `git tag -a v2026-12-08d f7e7c7b -m "a short link" && git push origin v2026-12-08d`
+
+The link goes from 2,711 characters to **69**, and the whole addressed email
+from about 3,050 to 411. One line.
+
+It needs `worker/` deployed and its URL put in `SHARE_HOST` in `app.js`.
+**Until then this release behaves exactly like the one below** — the long
+self-contained link — so it is safe to ship ahead of the worker. The same
+fallback covers a phone with no signal and an outage.
+
+The markings are encrypted on the device; the key rides in the fragment and
+reaches no server. `privacy.html` was rewritten for this before the code
+shipped, as that page promised it would be.
+
 ### `2026-12-08c a way with no link` — ready to hand out
 
 - commit `2b5963e5ca1dccc00e36876199b6d6bc31137e2d`

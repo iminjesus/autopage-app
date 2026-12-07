@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-08c a way with no link";
+const BUILD = "2026-12-08d a short link";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -405,6 +405,34 @@ function readMarksFile(text) {
 const LINK_KEY = "m";
 const LINK_LIMIT = 6000;
 
+/**
+ * Where a short link's bytes are kept, or "" for nowhere.
+ *
+ * A self-contained link carries the markings in itself and is about 2,700
+ * characters — ten lines of base64 filling the screen of whoever opens the
+ * mail, reported twice as looking terrible, with a screenshot. Two
+ * kilobytes of handwriting cannot be written in twenty characters by
+ * anybody, so the only way to a short link is for something to hold the
+ * bytes and hand back a number. That something is `worker/`, about eighty
+ * lines on Cloudflare.
+ *
+ * It holds ciphertext. The key is made here, never sent anywhere, and
+ * travels in the fragment of the link — the part after `#`, which by the
+ * oldest rule in HTTP no server ever receives. So the host keeps a few
+ * kilobytes of noise belonging to nobody it can name, for thirty days.
+ *
+ * Empty until the worker is deployed, and empty is not a broken state: the
+ * self-contained link is still built and still works. The same is true of a
+ * phone with no signal, or an outage. The short link is an improvement on a
+ * thing that already works, which is the only safe way to add a server to
+ * an app that has to survive a Sunday.
+ */
+const SHARE_HOST = "";
+const SHARE_HOST_KEY = "autopage.shareHost";
+const SHARE_KEY = "g";
+const SHARE_TIMEOUT_MS = 8000;
+const SHARE_DAYS = 30;
+
 const b64url = (bytes) => {
   let s = "";
   // In chunks: String.fromCharCode(...bytes) on a long array overflows the
@@ -461,6 +489,101 @@ async function unsquash(payload) {
   return JSON.stringify(wire.unpack(out, MARKS_FORMAT));
 }
 
+/**
+ * Locked here, opened there, and the host in between holds noise.
+ *
+ * AES-GCM with a key this device invents and keeps out of every request.
+ * The nonce rides at the front of the blob because it is not a secret and
+ * has to arrive with it; the key rides in the fragment of the link, which
+ * is the one part of a URL that is never transmitted.
+ *
+ * A key is 128 bits — 22 characters of base64 — because the link is the
+ * thing being kept short and 128 bits is not the weak part of anything.
+ */
+async function lock(bytes) {
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 128 }, true, [
+    "encrypt",
+    "decrypt",
+  ]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, bytes)
+  );
+  const blob = new Uint8Array(iv.length + sealed.length);
+  blob.set(iv, 0);
+  blob.set(sealed, iv.length);
+  return { blob, key: b64url(new Uint8Array(await crypto.subtle.exportKey("raw", key))) };
+}
+
+async function unlock(blob, keyText) {
+  const key = await crypto.subtle.importKey(
+    "raw", unB64url(keyText), { name: "AES-GCM" }, false, ["decrypt"]
+  );
+  return new Uint8Array(
+    await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: blob.subarray(0, 12) }, key, blob.subarray(12)
+    )
+  );
+}
+
+/**
+ * Hand the locked bytes to the host and take back a number.
+ *
+ * Returns null for every kind of failure — no host configured, no signal,
+ * a refusal, a slow answer — because every one of them has the same right
+ * answer: build the long link instead. A sender who is offline gets an ugly
+ * email, not an error.
+ */
+/**
+ * The deployed host, or one put there by hand.
+ *
+ * The override exists for two honest reasons and no others. A test cannot
+ * reach the real worker — this container has no route to it — so the round
+ * trip is driven against a stub on another port, and a round trip nobody
+ * can drive is a round trip that loses somebody's lesson quietly. And the
+ * worker's address is not known until it is deployed, so this is how it can
+ * be tried before it is baked into the line above.
+ */
+function shareHost() {
+  try {
+    return localStorage.getItem(SHARE_HOST_KEY) || SHARE_HOST;
+  } catch (err) {
+    return SHARE_HOST;
+  }
+}
+
+async function putAway(blob) {
+  const host = shareHost();
+  if (!host) return null;
+  const giveUp = AbortSignal.timeout
+    ? AbortSignal.timeout(SHARE_TIMEOUT_MS)
+    : undefined;
+  try {
+    const res = await fetch(`${host}/m`, {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: blob,
+      signal: giveUp,
+    });
+    if (!res.ok) return null;
+    const got = await res.json();
+    return typeof got?.id === "string" && got.id ? got.id : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+async function fetchAway(id) {
+  const res = await fetch(`${shareHost() || "."}/m/${encodeURIComponent(id)}`);
+  if (res.status === 404) {
+    const e = new Error(`those markings are no longer there \u2014 a link lasts ${SHARE_DAYS} days`);
+    e.gone = true;
+    throw e;
+  }
+  if (!res.ok) throw new Error(`the markings could not be fetched (${res.status})`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
 /** The app's own address with a set of markings folded into the fragment. */
 async function marksLink(file) {
   /**
@@ -485,6 +608,22 @@ async function marksLink(file) {
   }
   const home = new URL("./index.html", location.href);
   home.search = "";
+
+  // Short if the host will take it, self-contained if anything at all goes
+  // wrong. Never both, and never neither.
+  try {
+    const { blob, key } = await lock(unB64url(payload.slice(1)));
+    const id = await putAway(blob);
+    if (id) {
+      // The form marker travels too, so the other end knows how to unpack
+      // what it fetches without the host having to say.
+      home.hash = `${SHARE_KEY}=${id}.${payload.slice(0, 1)}${key}`;
+      return home.href;
+    }
+  } catch (err) {
+    // Fall through to the long link, which needs nothing from anybody.
+  }
+
   home.hash = `${LINK_KEY}=${payload}`;
   return home.href;
 }
@@ -7149,13 +7288,34 @@ if ("launchQueue" in window && "files" in LaunchParams.prototype) {
  */
 async function takeSharedLink() {
   const hash = location.hash.replace(/^#/, "");
-  if (!hash.startsWith(`${LINK_KEY}=`)) return false;
+  const short = hash.startsWith(`${SHARE_KEY}=`);
+  const long = hash.startsWith(`${LINK_KEY}=`);
+  if (!short && !long) return false;
 
   let text = null;
+  let why = "";
   try {
-    text = await unsquash(hash.slice(LINK_KEY.length + 1));
+    if (long) {
+      text = await unsquash(hash.slice(LINK_KEY.length + 1));
+    } else {
+      // `g=<id>.<form><key>` — the id is the host's, the form and the key
+      // are ours, and the host never sees the part after the dot because
+      // this whole string lives after the `#`.
+      const rest = hash.slice(SHARE_KEY.length + 1);
+      const dot = rest.indexOf(".");
+      if (dot < 1 || rest.length - dot < 4) throw new Error("that link is incomplete");
+      const blob = await fetchAway(rest.slice(0, dot));
+      const form = rest.slice(dot + 1, dot + 2);
+      const opened = await unlock(blob, rest.slice(dot + 2));
+      // Back into the same reader every other route uses, rather than a
+      // second path that could come to disagree with it.
+      text = await unsquash(form + b64url(opened));
+    }
   } catch (err) {
     text = null;
+    why = err?.gone
+      ? err.message
+      : "Those markings could not be read. The link may have been broken across lines in the mail \u2014 ask for it again.";
   }
   try {
     history.replaceState(null, "", location.pathname);
@@ -7163,11 +7323,9 @@ async function takeSharedLink() {
     // Not worth failing an import over.
   }
   if (text === null) {
-    // Nearly always one thing: a mail client that wrapped the link across
-    // two lines. Say that, because it is fixable from the sender's end.
-    const why = "Those markings could not be read. The link may have been broken across lines in the mail \u2014 ask for it again.";
-    setProgress(why, "problem");
-    showMarksSwap(why);
+    const said = why.charAt(0).toUpperCase() + why.slice(1);
+    setProgress(said, "problem");
+    showMarksSwap(said);
     return true;
   }
   await receiveMarks(new Blob([text], { type: "text/plain" }));
@@ -8358,6 +8516,13 @@ window.__autopage = {
   marksLink,
   marksLinkMail,
   marksMailto,
+  // The short-link half: lock here, unlock there, and a host in between
+  // that holds noise. Driven in a test against a stubbed host, because the
+  // round trip is the thing that loses a lesson when it is wrong.
+  lock,
+  unlock,
+  SHARE_KEY,
+  shareHost,
   takeSharedLink,
   unsquash,
   LINK_LIMIT,
