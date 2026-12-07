@@ -29,12 +29,12 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-08d a short link` — needs the worker deployed
 
-- commit `PENDING`
+- commit `f7e7c7bdd2334279e83395fc86840232bd26c5c3`
 - cache `autopage-v145`
 - **63 of 64 tests pass.** `qr-check` wants numpy, which the build container
   does not have.
 - tag it with:
-  `git tag -a v2026-12-08d PENDING -m "a short link" && git push origin v2026-12-08d`
+  `git tag -a v2026-12-08d f7e7c7b -m "a short link" && git push origin v2026-12-08d`
 
 The link goes from 2,711 characters to **69**, and the whole addressed email
 from about 3,050 to 411. One line.
