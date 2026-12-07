@@ -6,7 +6,12 @@ compatibility_date = "2026-01-01"
 #
 #   npx wrangler kv namespace create MARKS
 #
-# and paste the id it prints over the placeholder below.
+# The id below is the one that command printed. It is an identifier, not a
+# credential: it names a namespace and does nothing without the account's
+# own authentication, which is why wrangler expects it in this file and why
+# it is committed. Note the binding is MARKS in capitals, because that is
+# what the worker reads as `env.MARKS` — wrangler suggests whatever case you
+# typed in the create command, and a lower-case one here would bind nothing.
 #
 # KV rather than R2 because the blobs are two kilobytes, KV expires them by
 # itself (no lifecycle rule to configure and remember), and R2 has to be
@@ -14,7 +19,7 @@ compatibility_date = "2026-01-01"
 # into minutes rather than seconds, R2 is the answer again.
 [[kv_namespaces]]
 binding = "MARKS"
-id = "PASTE_THE_ID_FROM_WRANGLER_HERE"
+id = "518a25495f72454cbdf52c3006c68994"
 
 # Nothing else. No secrets, no variables, no database — there is nothing
 # here that needs to know who anybody is.
