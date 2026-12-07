@@ -29,12 +29,12 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-08c a way with no link` — ready to hand out
 
-- commit `PENDING`
+- commit `2b5963e5ca1dccc00e36876199b6d6bc31137e2d`
 - cache `autopage-v144`
 - **62 of 63 tests pass.** `qr-check` wants numpy, which the build container
   does not have.
 - tag it with:
-  `git tag -a v2026-12-08c PENDING -m "a way with no link" && git push origin v2026-12-08c`
+  `git tag -a v2026-12-08c 2b5963e -m "a way with no link" && git push origin v2026-12-08c`
 
 The link is a tenth of what it was and still fills a phone screen, because
 two kilobytes of markings cannot be written in twenty characters by anybody.
