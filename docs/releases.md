@@ -29,12 +29,12 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-08a share into volti` — the address stops being typed
 
-- commit `PENDING` (filled in below once this is committed)
+- commit `e617f2dd3f0fcd2e99da762dbecfa9d7a0bb9a58`
 - cache `autopage-v142`
 - **61 of 62 tests pass.** The one that does not is `qr-check`, which wants
   numpy and is the build container's problem rather than the app's.
 - tag it with:
-  `git tag -a v2026-12-08a PENDING -m "the address stops being typed" && git push origin v2026-12-08a`
+  `git tag -a v2026-12-08a e617f2d -m "the address stops being typed" && git push origin v2026-12-08a`
 
 Tapping a registered name now opens an email **already addressed**, with the
 markings carried inside the link in its body. Nothing to attach, nothing to
