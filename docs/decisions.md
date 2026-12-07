@@ -3364,3 +3364,46 @@ It answers by type now, the way a browser does. Put `application/json` back
 and two checks fail; verified before shipping.
 
 59 passed, 1 failed — `qr-check`, which wants numpy.
+
+## Ask the phone, and stop claiming to send mail
+
+Two things from the stand, and the second one is about damage I did.
+
+### The address cannot be filled in, and the panel should say so
+
+Tapping a teacher's name does not send them anything. A browser cannot put a
+recipient on an email that has a file attached: the share sheet attaches the
+file and leaves the To box empty, `mailto:` fills the To box and cannot
+attach. One of the two is always by hand.
+
+"Send my markings to [김선생님]" reads as though it goes to them. It is said
+plainly under the names now — *opens the share sheet with their address
+copied; the app cannot address an email itself.* A label that overpromises is
+how somebody sends an empty message and does not find out for a day, which
+is exactly what happened.
+
+### Fixing the sending may have broken the receiving
+
+`.json` was refused by the share sheet, so the markings now travel as
+`.txt` — and `.txt` is a type every app claims and that Gmail is happy to
+unfold as a preview rather than hand to anything. Which means "Open in
+Volti" is *less* likely to appear than before. Fixing one end at the expense
+of the other, without noticing.
+
+The honest position is that nobody here knows which types this phone will
+share: headless Linux Chromium has no Web Share API at all, so every answer
+from this machine is a guess, and guesses have cost whole rounds already.
+
+So the device is asked, in the panel, where Copy diagnostics will carry it:
+
+```
+share: txt✓ json✗ csv✓ pdf✓ bin✗ volti✓
+```
+
+The last of those is the interesting one — a `.volti` extension carrying
+`text/plain`. If a phone will share it, that is both shareable and
+distinctive enough that no mail client will swallow it as a text preview,
+which is the combination the exchange actually needs. One reading settles
+it; another round of reasoning from here would not.
+
+59 passed, 1 failed — `qr-check`, which wants numpy.

@@ -205,6 +205,16 @@
                make. One tap. -->
           <p class="panel-desc" id="marksToLabel" hidden>Send my markings to</p>
           <div class="people people-send" id="marksTo" hidden></div>
+          <!-- Said where the tapping happens, not only in Setup. "Send my
+               markings to [김선생님]" reads as though it goes to them, and
+               it does not: a browser cannot put an address on an email that
+               has a file attached to it. One of the two is always by hand,
+               and pretending otherwise is how somebody sends an empty
+               message and does not find out for a day. -->
+          <p class="field-hint" id="marksToNote" hidden>
+            Opens the share sheet with their address copied — paste it into
+            the To box. The app cannot address an email itself.
+          </p>
 
           <!-- Only until there is somebody to send to. Before that the
                feature would be invisible; after it, it is a second way to

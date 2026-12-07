@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-07a shareable";
+const BUILD = "2026-12-07b ask the phone";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -84,6 +84,7 @@ for (const id of [
   "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
   "dropMarksBtn", "marksTo", "marksToLabel",
   "marksSaved", "marksPdfRow", "marksPdfBtn", "marksPdfNote", "marksSendNote", "tellBtn",
+  "marksToNote",
   "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
   "watch", "calibStatus",
@@ -501,7 +502,9 @@ function showPeople() {
     }));
   }
 
-  if (el.marksToLabel) el.marksToLabel.hidden = !people.length || !state.scoreId;
+  const offering = Boolean(people.length) && Boolean(state.scoreId);
+  if (el.marksToLabel) el.marksToLabel.hidden = !offering;
+  if (el.marksToNote) el.marksToNote.hidden = !offering;
   if (el.marksTo) {
     el.marksTo.hidden = !people.length || !state.scoreId;
     el.marksTo.replaceChildren(...people.map((who) => {
@@ -1032,6 +1035,46 @@ function downloadTo(bytes, name, type = "application/pdf") {
 }
 
 const anyMarks = () => [...marks.values()].some((s) => s.length);
+
+/**
+ * Which kinds of file this device will let the app hand over.
+ *
+ * Web Share takes an allowlist of types, and it is not the same everywhere —
+ * sending the markings as `application/json` was refused on the player's
+ * phone, which is why tapping a teacher's name opened a download instead of
+ * the share sheet. It could not be reproduced here: headless Linux Chromium
+ * has no Web Share API at all, so every answer about it from this machine is
+ * a guess.
+ *
+ * The device is the only thing that knows, so it is asked, and the answer
+ * goes where Copy diagnostics will carry it. Choosing between `.txt` and
+ * something more distinctive then stops being an argument and becomes a
+ * reading.
+ */
+const SHARE_TRIES = [
+  ["txt", "text/plain"],
+  ["json", "application/json"],
+  ["csv", "text/csv"],
+  ["pdf", "application/pdf"],
+  ["bin", "application/octet-stream"],
+  ["volti", "text/plain"],
+];
+
+function shareReport() {
+  if (typeof navigator.canShare !== "function") {
+    return `share: canShare ${typeof navigator.canShare}, share ${typeof navigator.share}`;
+  }
+  const said = SHARE_TRIES.map(([ext, type]) => {
+    let ok = false;
+    try {
+      ok = navigator.canShare({ files: [new File(["x"], `x.${ext}`, { type })] });
+    } catch {
+      ok = false;
+    }
+    return `${ext}${ok ? "\u2713" : "\u2717"}`;
+  }).join(" ");
+  return `share: ${said}`;
+}
 
 /**
  * The copy, burned before it is asked for.
@@ -6178,6 +6221,7 @@ function renderDiag() {
     // in the status line above the controls, where it was the longest thing in
     // the panel by far and the first thing anyone read.
     lastWinkReport ? escape(lastWinkReport) : "",
+    shareReport(),
     startLog() ? `starts (newest first):\n${escape(startLog())}` : "",
   ]
     .filter(Boolean)
