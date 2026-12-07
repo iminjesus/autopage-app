@@ -27,6 +27,36 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-08a share into volti` — the address stops being typed
+
+- commit `PENDING` (filled in below once this is committed)
+- cache `autopage-v142`
+- **61 of 62 tests pass.** The one that does not is `qr-check`, which wants
+  numpy and is the build container's problem rather than the app's.
+- tag it with:
+  `git tag -a v2026-12-08a PENDING -m "the address stops being typed" && git push origin v2026-12-08a`
+
+Tapping a registered name now opens an email **already addressed**, with the
+markings carried inside the link in its body. Nothing to attach, nothing to
+paste. The recipient taps the link and the markings land on their own copy.
+
+Everything after `#` is never sent to any server, so this needs no backend
+and a pupil's lesson does not pass through GitHub on its way to their
+teacher. A lesson's worth of ink — 17kB of JSON — compresses to about 1600
+characters of link. Past 6000 characters of mail the old file route takes
+over, because markings that arrive *partly* there are worse than markings
+that arrive as an attachment.
+
+Also: a `share_target`, so an attachment somebody mails you can be shared
+into Volti on Android, where tapping it never offered Volti and never could
+— the File Handling API has never shipped there. And a `hashchange` listener,
+without which a link tapped while Volti was already open did nothing at all.
+
+Known, and written down rather than discovered later: this suite has never
+run the service worker. Worker `fetch` hangs in the build container, so
+`install` never completes. `shared-in.mjs` says so in its own output and
+checks the seam between manifest and worker instead.
+
 ### `2026-12-06x undim sooner` — ready to hand out
 
 - commit `758645b`

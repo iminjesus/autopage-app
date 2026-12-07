@@ -3407,3 +3407,99 @@ which is the combination the exchange actually needs. One reading settles
 it; another round of reasoning from here would not.
 
 59 passed, 1 failed — `qr-check`, which wants numpy.
+
+## 2026-12-08 — the address, the attachment, and which one has to go
+
+Two readings came back from the phone, and between them they closed the
+question the last round left open.
+
+### The share sheet was never the problem
+
+```
+share: txt✓ json✓ csv✓ pdf✓ bin✓ volti✓
+```
+
+Everything ✓, `json` included — so "the sheet refuses `application/json`"
+was wrong, and that was not why tapping a name opened a download. The same
+log also carried `markings shared`, so the sheet does open now. Why it did
+not before is unknown and stays unknown: the build that failed had no line
+recording a reason, and inventing one would be the fourth guess in a row.
+What changed is that the next failure will say which it was.
+
+A phone that answers ✓ to `application/octet-stream` is not a strict phone,
+so these readings say little about anybody else's device. They were enough
+for the one question asked.
+
+### Tapping the attachment does not offer Volti, and no extension fixes that
+
+Measured: the markings were mailed, the attachment was tapped, and the app
+list did not contain Volti. The cause is not the extension — the File
+Handling API (`file_handlers` + `launchQueue`) has never shipped on Android,
+and Safari has no launch queue at all. It is desktop Chromium only.
+
+So `.txt` → `.volti` would have been another round spent on a mechanism that
+cannot work on the device it was for. The manifest comment claiming "Chromium
+and Android" was simply wrong, and had been wrong since it was written; it is
+now the measurement instead.
+
+Android's route runs the other way — not *open with*, but *share to*. A
+`share_target` POST, answered by the service worker itself, parked in a
+cache, collected by the page. No server, which is the standing constraint.
+
+### The thing actually complained about: typing the address every time
+
+> 이메일을 저장해놨는데 선생님을 클릭했을때 다시 메일주소를 써야되는게 너무 귀찮아
+
+Right, and it was not a bug. A browser carries a file or it addresses a
+mail, never both: the share sheet has no recipient field, `mailto:` cannot
+attach. The address was going to the clipboard to be pasted in by hand, every
+single time, and the registered address bought nothing.
+
+So stop sending a file. A lesson's worth of markings — 17kB of JSON, 40
+strokes over four pages — gzips and base64s down to **1643 characters**,
+which fits in a URL, which fits in the body of a mail that already knows who
+it is for. One tap, nothing to attach, nothing to type.
+
+Three things fall out of it:
+
+- The recipient taps a **link**, which is the one thing an Android phone will
+  reliably open in an installed web app.
+- Everything after `#` is never sent to any server, so a pupil's lesson
+  reaches their teacher without passing through GitHub.
+- Past `LINK_LIMIT` (6000 characters of mail) the file route is still there,
+  because markings that arrive *partly* there are worse than markings that
+  arrive as an attachment.
+
+### A link tapped while the app is already open did nothing
+
+Found by the test, not by reasoning. A URL differing from the current one
+only after the `#` is a same-document navigation: nothing reloads, no script
+runs again, the startup chain never fires. The first set of markings somebody
+sent you would land and the second would do nothing at all — reported as "it
+worked once", and unfixable from the sender's end. A `hashchange` listener.
+
+The same mistake was in the test itself, which navigated straight to the link
+from the app and watched nothing happen. It was right to.
+
+### The suite has never once run the service worker
+
+Worth writing down because it was believed otherwise. In this container a
+worker installs, `caches.open` and `cache.put` answer in a millisecond, and
+**every `fetch` from inside the worker hangs** — with and without
+`--no-sandbox`, with and without a proxy, on this branch and on the commit
+before it. So `install` never completes and there is no active worker, which
+is true of every run of this suite that has ever been called green.
+
+It works on the phone; the 13MB model sitting in a cache through a Sunday is
+the proof. But `shared-in.mjs` cannot drive the POST half, and it says so in
+its own output rather than quietly passing:
+
+```
+note  the service worker's own POST handling is not exercised here —
+note  worker fetch hangs in this container. See the header.
+```
+
+What it checks instead is the seam: that the manifest asks for the share
+under the exact field name and address sw.js reads — two files with no
+running code to notice when they drift — and that the app collects what it
+finds parked. Green means neither end has moved, not that the share works.

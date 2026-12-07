@@ -39,10 +39,16 @@ check(Boolean(manifest.file_handlers?.length), "the manifest says Volti can open
 check(".pdf" in Object.fromEntries(Object.values(handles).flat().map((e) => [e, 1])) &&
       ".json" in Object.fromEntries(Object.values(handles).flat().map((e) => [e, 1])),
   `scores and markings both: ${JSON.stringify(Object.values(handles).flat())}`);
-// Declaring a thing and not implementing it is worse than not declaring it:
-// the share sheet would offer Volti and the POST would go nowhere.
-check(!("share_target" in manifest),
-  "and nothing is claimed that has not been built");
+// This used to assert that share_target was absent, because it had been
+// declared and not built — a share sheet offering Volti and a POST going
+// nowhere. It is built now (see shared-in.mjs, which drives the POST), so
+// the claim is the right way round: the phone needs it, because tapping the
+// attachment on Android does not offer Volti at all. Measured on the device.
+check(manifest.share_target?.method === "POST" &&
+      manifest.share_target?.enctype === "multipart/form-data",
+  `the share sheet can hand Volti a file: ${manifest.share_target?.method}`);
+check(manifest.share_target?.params?.files?.[0]?.name === "files",
+  "under the field name the worker reads");
 
 await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");

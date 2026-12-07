@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v141";
+const CACHE = "autopage-v142";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -8,6 +8,17 @@ const CACHE = "autopage-v141";
 // room" back to "needs a network" because a stylesheet changed would be the
 // worst possible way to lose it. The activate sweep below leaves this alone.
 const MODEL_CACHE = "autopage-model";
+
+// Files another app shared into Volti, waiting for the page to collect them.
+//
+// Android has no file handlers — see the note in app.js — so an attachment
+// arrives through the share sheet instead, as a POST. A POST cannot be
+// handed to a page directly, so the body is unpacked here, parked in this
+// cache, and the page is sent to read it. The sweep below must leave it
+// alone: it is a parcel in transit, and activating an update at the wrong
+// moment would drop it on the floor.
+const SHARED_CACHE = "autopage-shared";
+const SHARED_IN = "./shared-in/";
 const MODEL = /\/vendor\/mediapipe\//;
 
 const ASSETS = [
@@ -111,7 +122,9 @@ self.addEventListener("activate", (e) => {
       .keys()
       .then((keys) =>
         Promise.all(
-          keys.filter((k) => k !== CACHE && k !== MODEL_CACHE).map((k) => caches.delete(k))
+          keys
+            .filter((k) => k !== CACHE && k !== MODEL_CACHE && k !== SHARED_CACHE)
+            .map((k) => caches.delete(k))
         )
       )
       .then(() => self.clients.claim())
@@ -240,8 +253,56 @@ async function respond(request) {
  * standing invitation to the next version of that bug, and this app has no
  * business storing anybody else's bytes.
  */
+/**
+ * Something was shared into Volti.
+ *
+ * The share sheet sends a multipart POST to the manifest's `share_target`
+ * action. There is no server to receive it and there does not need to be:
+ * the body is read here, the files are parked in SHARED_CACHE, and the
+ * answer is a redirect to the app, which collects them on startup.
+ *
+ * The parking happens before the redirect is returned, so the page cannot
+ * arrive and find an empty cache — the order is the whole mechanism.
+ *
+ * A body that will not parse is not an error worth showing. The app opens
+ * empty, exactly as it does from the home screen.
+ */
+async function takeShare(request) {
+  try {
+    const form = await request.formData();
+    const files = form.getAll("files").filter((f) => f && f.name && f.size);
+    if (files.length) {
+      const cache = await caches.open(SHARED_CACHE);
+      const at = Date.now();
+      for (const [i, file] of files.entries()) {
+        // The name travels in the URL because that is the only part of a
+        // cached entry the page is guaranteed to get back, and the name is
+        // how the app tells markings from a score.
+        const where = new URL(
+          `${SHARED_IN}${at}-${i}/${encodeURIComponent(file.name)}`,
+          self.location
+        ).href;
+        await cache.put(
+          new Request(where),
+          new Response(file, {
+            headers: { "content-type": file.type || "application/octet-stream" },
+          })
+        );
+      }
+    }
+  } catch (err) {
+    // Nothing to hand over.
+  }
+  return Response.redirect(new URL("./index.html?shared=1", self.location).href, 303);
+}
+
 self.addEventListener("fetch", (e) => {
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (e.request.method === "POST" && url.pathname.endsWith("/shared")) {
+    e.respondWith(takeShare(e.request));
+    return;
+  }
   if (e.request.method !== "GET") return;
-  if (new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(respond(e.request));
 });
