@@ -36,13 +36,15 @@
 </head>
 <body>
   <h1>Volti — Privacy</h1>
-  <p class="updated">Last updated 23 November 2026</p>
+  <p class="updated">Last updated 7 December 2026</p>
 
   <p class="lead">
-    Volti turns the pages of your sheet music when you tilt your head. It
-    runs entirely in your browser. <strong>It has no server of its own</strong>,
-    so there is nowhere for your camera, your music or anything about you to be
-    sent, and no account to make.
+    Volti turns the pages of your sheet music when you tilt your head. It runs
+    in your browser, with no account to make. <strong>Your camera and your
+    music never leave your device.</strong> One thing does, and only when you
+    ask for it: sending your markings to somebody puts them in a small store
+    for thirty days — locked, with the key kept on your phone, so the store
+    cannot read them. That is described below.
   </p>
 
   <h2>The camera</h2>
@@ -85,6 +87,37 @@
     <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.
   </p>
 
+  <h2>Sending markings to someone</h2>
+  <p>
+    When you tap a teacher or pupil's name, what travels is your pen strokes —
+    a few kilobytes of coordinates. Not the music, not a recording, not the
+    page itself.
+  </p>
+  <p>
+    They are <strong>locked on your device before they are sent</strong>, with
+    a key your phone invents at that moment. The key is put in the part of the
+    link after the <code>#</code>, which browsers never send to any server. So
+    the store holds a few kilobytes it has no way to read, and the only copy of
+    the key is in the link, in your message, between you and the person you
+    sent it to.
+  </p>
+  <ul>
+    <li><strong>Kept for thirty days</strong>, then deleted. A link older than
+      that stops working and says so.</li>
+    <li>Once the other person opens it, the markings are on their device and
+      the store no longer matters. Deleting it there changes nothing here.</li>
+    <li>No name, no email address and no account is stored with it. Which
+      markings are yours is not something the store knows.</li>
+    <li>You can avoid it entirely: <em>Send as a file</em> hands the same
+      markings straight to whatever app you choose, and nothing is uploaded.</li>
+    <li>If the store cannot be reached, the app puts the markings inside the
+      link itself instead. That link is long, and nothing is uploaded.</li>
+  </ul>
+  <p>
+    The store is a small program on Cloudflare. Its source is in this app's
+    repository, in <code>worker/</code>, and it is about eighty lines.
+  </p>
+
   <h2>What is not collected</h2>
   <ul>
     <li>No analytics, no tracking, no advertising, no third-party scripts
@@ -93,6 +126,8 @@
     <li>No account, no name, no email address, no contact details.</li>
     <li>Your calibration and settings are saved in your browser on your device
       and are not readable by anyone else.</li>
+    <li>Your people list — the names and addresses you add so you can send with
+      one tap — stays in your browser. It is never uploaded.</li>
   </ul>
 
   <h2>Where it is served from</h2>
@@ -106,8 +141,16 @@
 
   <h2>Children</h2>
   <p>
-    The app collects nothing from anybody, of any age, so there is nothing held
-    about a child either.
+    Music pupils are often children, so this is worth being exact about. The
+    app asks nobody for a name, an age, an address or an account, and it never
+    has. Nothing identifying a child is collected or stored anywhere.
+  </p>
+  <p>
+    The one thing that leaves a device is a set of pen strokes a pupil or
+    teacher chose to send, and it is locked before it goes, held for thirty
+    days by something that cannot read it, and attached to no name. A parent
+    who would rather nothing were uploaded at all can use <em>Send as a
+    file</em>, which uploads nothing.
   </p>
 
   <h2>Changes</h2>
