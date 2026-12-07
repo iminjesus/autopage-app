@@ -27,6 +27,22 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-08f which pen is in hand` — with the release below
+
+- commit `edf7de3b15e9c983c511f29fd4370bf5b9f9ffef`
+- cache `autopage-v147`
+- tag it with:
+  `git tag -a v2026-12-08f edf7de3 -m "which pen is in hand" && git push origin v2026-12-08f`
+
+The selected drawing tool was marked with a 16% white tint on a near-black
+bar, which nobody could see — reported as not being able to tell whether
+the pen, the highlighter or the eraser was in hand. It is a filled white
+pill now, with the icon flipped dark.
+
+Shipped together with the release below rather than after it, because two
+pull requests merged in order is how the last one went out with its feature
+switched off.
+
 ### `2026-12-08e the link is live` — the address is actually in the build
 
 - commit `fc40a4d65ebd7233fff5599e60c403812a92b2c0`

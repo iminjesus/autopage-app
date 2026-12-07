@@ -546,6 +546,65 @@ check(Boolean(await p.evaluate((s) => window.__autopage.readInkRecord(s), id)),
   await phone.close();
 }
 
+// --- Which of the three is in hand ---------------------------------------
+//
+// Reported: "현재 형광펜인지 그냥 펜인지 지우개가 선택됐는지 구분이 안됨".
+// The chosen tool was marked with a 16% white tint on a near-black bar —
+// the same mistake the colour swatches once had, where a faint ring was all
+// you could see and read as an empty circle rather than as a choice.
+//
+// The eraser is the worst of the three, because choosing it changes nothing
+// else: the colour row deliberately stays as it was so that putting the
+// eraser down does not also change what the pen is. So the button is the
+// only thing that can say so, and it has to say it loudly.
+//
+// Checked as contrast rather than as a colour, because a colour is a thing
+// a redesign is allowed to change and "you can see which one" is not.
+{
+  const page = await (await b.newContext({ viewport: { width: 412, height: 915 }, permissions: ["camera"] })).newPage();
+  await page.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await page.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
+  await page.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
+  await page.evaluate(() => document.getElementById("writeTab")?.click());
+  await page.waitForSelector("#inkBar", { state: "visible", timeout: 10000 }).catch(() => {});
+
+  const lum = (css) => {
+    const n = (css.match(/[\d.]+/g) ?? []).map(Number);
+    if (n.length < 3) return null;
+    const a = n.length > 3 ? n[3] : 1;
+    // Over the bar it sits on, which is nearly black: a translucent wash
+    // scores as what it actually looks like, not as the colour it names.
+    return (0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2]) / 255 * a;
+  };
+
+  for (const [name, id] of [["pen", "penBtn"], ["highlighter", "hiliteBtn"], ["eraser", "eraseBtn"]]) {
+    await page.evaluate((i) => document.getElementById(i)?.click(), id);
+    await page.waitForTimeout(120);
+    const seen = await page.evaluate(() =>
+      ["penBtn", "hiliteBtn", "eraseBtn"].map((i) => {
+        const e = document.getElementById(i);
+        const s = getComputedStyle(e);
+        return { id: i, on: e.classList.contains("is-on"),
+                 pressed: e.getAttribute("aria-pressed"),
+                 bg: s.backgroundColor };
+      }));
+    const chosen = seen.filter((r) => r.on);
+    check(chosen.length === 1 && chosen[0].id === id,
+      `tapping ${name} marks exactly one tool: ${chosen.map((r) => r.id).join(", ") || "none"}`);
+    check(chosen[0]?.pressed === "true" && seen.filter((r) => r.pressed === "true").length === 1,
+      `and says so to a screen reader: ${seen.map((r) => r.pressed).join(",")}`);
+
+    const mine = lum(chosen[0]?.bg ?? "");
+    const others = seen.filter((r) => !r.on).map((r) => lum(r.bg));
+    const gap = Math.min(...others.map((o) => Math.abs(mine - o)));
+    // 0.16 of white over black was what nobody could see. Half the range is
+    // the difference between a wash and a filled button.
+    check(gap > 0.5,
+      `and stands out from the other two rather than being tinted: gap ${gap.toFixed(2)} (${chosen[0]?.bg})`);
+  }
+  await page.close();
+}
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "the marks are where you put them, and the pen costs nothing when it is away");

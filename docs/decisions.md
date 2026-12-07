@@ -3798,3 +3798,36 @@ and so does the build (2026-12-08d -> 2026-12-08e the link is live)
 Worth noticing that the second mistake was invisible from the first. The
 feature was off, and the fix for the feature being off would itself have
 been undeliverable.
+
+## 2026-12-08f — which of the three is in hand
+
+> 현재 형광펜인지 그냥 펜인지 지우개가 선택됐는지 구분이 안됨
+
+The chosen tool was marked with a 16% white tint on a near-black bar. The
+logic was all there — the class, `aria-pressed`, the colour row swapping —
+and none of it was visible. The same mistake the colour swatches once had,
+written down a few pages up as *a faint ring was all you could see of it,
+which read as an empty circle rather than as a colour*. Made twice, in the
+same toolbar, by me.
+
+The eraser is the worst of the three and the reason the report came. The
+pen and the highlighter at least swap the row of colours underneath, so
+something moves. Choosing the eraser deliberately changes nothing else —
+the row stays as it was so that putting the eraser down does not also
+change what the pen is — which leaves the button as the only thing that can
+say so. A 16% tint was the only thing saying it.
+
+Now a filled white pill with the icon flipped dark, which the icons do for
+free because they are drawn in `currentColor`.
+
+### Checked as contrast, not as a colour
+
+The test reads the computed backgrounds and asserts the chosen one differs
+from the other two by more than half the range. A colour is a thing a later
+redesign is allowed to change; *you can see which one is selected* is not.
+Reverting the one line put it back to `gap 0.16` and turned all three red,
+which is the only reason to believe the check works at all.
+
+It also asserts exactly one button carries the mark, and exactly one says
+so to a screen reader — the failure where two look chosen is quieter than
+the failure where none does.
