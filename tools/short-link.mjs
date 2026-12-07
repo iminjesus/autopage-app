@@ -90,6 +90,21 @@ console.log("note  the host here is a stub on :8124 shaped like worker/src/index
 console.log("note  this container cannot reach Cloudflare. Client half only.");
 
 await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+
+// --- A checkout never writes to the real store --------------------------
+//
+// The deployed address is compiled in, and the suite calls marksLink dozens
+// of times. Without this rule every run would put real entries in the real
+// namespace, where they would sit for thirty days, and so would an
+// afternoon's work on a laptop. Checked before anything sets an override,
+// because an override is how this very test reaches its stub.
+const fromCheckout = await A(() => ({
+  host: window.__autopage.shareHost(),
+  where: location.hostname,
+}));
+check(fromCheckout.host === "",
+  `served from ${fromCheckout.where}, the real store is not used: "${fromCheckout.host}"`);
+
 await A((host) => localStorage.setItem("autopage.shareHost", host), `http://localhost:${HOST_PORT}`);
 await p.reload({ waitUntil: "networkidle" });
 await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");

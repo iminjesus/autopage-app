@@ -3729,3 +3729,35 @@ keeping:
   over collapse to two.** `Send as a file` exists because the link was ugly;
   at 69 characters it is not. It should move behind the others as the
   no-network fallback, not disappear — that is the Sunday rule again.
+
+### The same day: R2 refused, and was the wrong choice anyway
+
+`wrangler r2 bucket create` answered *"Please enable R2 through the
+Cloudflare Dashboard"* — a switch to flip and a payment method behind it,
+inside the free tier.
+
+Worth recording because the obstacle improved the design. Two kilobytes is
+not object-storage-shaped. KV expires an entry by itself, so the thirty days
+stopped being a lifecycle rule somebody has to remember to configure and
+became `expirationTtl` — and the promise on the privacy page is now kept by
+the thing that actually holds the bytes. The hand-written expiry check and
+its belt-and-braces comment went with the bucket they were written for.
+
+R2 is the right answer again the day a voice memo is minutes rather than
+seconds, because its egress is free. Written down in both places so nobody
+rediscovers it.
+
+### And a rule that had to come with the address
+
+With a real host compiled into `SHARE_HOST`, the suite would have written
+real entries into the real namespace on every run — dozens a time, each
+sitting there for thirty days — and so would an afternoon's work on a
+laptop. `shareHost()` returns nothing when the page is served from
+localhost. The deployed address belongs to the deployed app.
+
+It is a test of its own, taken before the test sets its own override, since
+an override is how that test reaches its stub.
+
+The worker itself is still unexercised: this container cannot reach
+Cloudflare at all, so the client half is proved against a stub and the rest
+waits for a phone.
