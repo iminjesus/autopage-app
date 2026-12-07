@@ -2,11 +2,19 @@ name = "volti-marks"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
 
-# The bucket the blobs sit in. Create it once with:
-#   npx wrangler r2 bucket create volti-marks
-[[r2_buckets]]
+# Where the encrypted markings sit for thirty days. Create it once with
+#
+#   npx wrangler kv namespace create MARKS
+#
+# and paste the id it prints over the placeholder below.
+#
+# KV rather than R2 because the blobs are two kilobytes, KV expires them by
+# itself (no lifecycle rule to configure and remember), and R2 has to be
+# enabled in the dashboard behind a payment method. If voice memos ever grow
+# into minutes rather than seconds, R2 is the answer again.
+[[kv_namespaces]]
 binding = "MARKS"
-bucket_name = "volti-marks"
+id = "PASTE_THE_ID_FROM_WRANGLER_HERE"
 
-# Nothing else. No secrets, no variables, no KV, no database — there is
-# nothing here that needs to know who anybody is.
+# Nothing else. No secrets, no variables, no database — there is nothing
+# here that needs to know who anybody is.

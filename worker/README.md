@@ -17,10 +17,17 @@ No accounts, no database, no sessions, no record of who.
 From this directory, once:
 
 ```sh
-npx wrangler login                        # opens a browser
-npx wrangler r2 bucket create volti-marks
+npx wrangler login                          # opens a browser
+npx wrangler kv namespace create MARKS      # prints an id
+# paste that id over PASTE_THE_ID_FROM_WRANGLER_HERE in wrangler.toml
 npx wrangler deploy
 ```
+
+The first `deploy` on a new account also asks you to choose a
+`workers.dev` subdomain. That is a name, not a URL — type `iminjesus`, not
+`https://iminjesus.workers.dev`. It is chosen once for the whole account and
+every worker on it shares it. It does **not** appear in the links people
+receive, so its length does not matter.
 
 The last command prints the URL it is live at, something like
 
@@ -31,16 +38,17 @@ https://volti-marks.<your-subdomain>.workers.dev
 **That URL goes into `SHARE_HOST` in `app.js`.** Until it does, the app keeps
 using its old self-contained long link, so nothing breaks in the meantime.
 
-## The thirty days, twice
+## The thirty days
 
-The worker stamps every object with an expiry and refuses to serve one past
-it, so the promise on the privacy page holds whatever else happens. That
-only stops it being *served*, though — to stop it being *stored*, add a
-lifecycle rule to the bucket (R2 → volti-marks → Settings → Object
-lifecycle): delete objects 30 days after upload.
+Nothing to configure. Every entry is written with a thirty-day expiry and KV
+deletes it itself; after that `get` returns nothing and the app says the
+link has expired. The promise on the privacy page is kept by the thing that
+holds the bytes, rather than by a sweep somebody has to remember to set up.
 
-Both, because a sweep that is late should not change what anybody is served,
-and a check that is right should not leave the bytes on disk for ever.
+This is why KV and not R2. The blobs are two kilobytes, R2 has to be enabled
+in the dashboard behind a payment method, and its expiry is a lifecycle rule
+you configure separately. If voice memos ever grow into minutes rather than
+seconds, R2 becomes the right answer again — it charges nothing for egress.
 
 ## What to watch
 

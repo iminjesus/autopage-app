@@ -8,6 +8,13 @@
  * rule in HTTP is never sent to any server. So this worker stores a blob it
  * cannot read, belonging to nobody it can name.
  *
+ * The bytes live in a KV namespace rather than a bucket. R2 was the first
+ * choice and was wrong for the size of the thing: markings are two
+ * kilobytes, KV expires an entry by itself so there is no lifecycle rule to
+ * remember, and R2 has to be switched on in the dashboard behind a payment
+ * method. If blobs ever get big — minutes of audio rather than seconds —
+ * R2 is the answer again, because it charges nothing for egress.
+ *
  *   POST /m        <ciphertext>   -> { id }
  *   GET  /m/{id}                  -> <ciphertext>, or 404
  *
@@ -17,7 +24,7 @@
  */
 
 const KEEP_DAYS = 30;
-const KEEP_MS = KEEP_DAYS * 24 * 60 * 60 * 1000;
+const KEEP_SECONDS = KEEP_DAYS * 24 * 60 * 60;
 
 // 512 KB. Markings are two kilobytes; this leaves room for a long lesson and
 // still refuses to be anybody's free file host. Raise it deliberately when
@@ -90,31 +97,24 @@ export default {
       if (body.length > MAX_BYTES) return json({ error: "too big" }, 413, origin);
 
       const id = newId();
-      const expires = Date.now() + KEEP_MS;
-      await env.MARKS.put(id, body, {
-        httpMetadata: { contentType: "application/octet-stream" },
-        // Read back on GET, so the promise on the privacy page holds even if
-        // the bucket's own lifecycle sweep is late. The sweep reclaims the
-        // space; this decides what anybody is served.
-        customMetadata: { expires: String(expires) },
-      });
+      // The thirty days are the store's own, not a sweep somebody has to
+      // remember to configure and that can run late. KV deletes the entry
+      // when the time is up and `get` returns nothing, so the promise on
+      // the privacy page is kept by the thing that holds the bytes.
+      await env.MARKS.put(id, body, { expirationTtl: KEEP_SECONDS });
       return json({ id, days: KEEP_DAYS }, 200, origin);
     }
 
     // --- Pick it back up ------------------------------------------------
     const got = /^\/m\/([a-z2-9]{4,24})$/.exec(url.pathname);
     if (request.method === "GET" && got) {
-      const object = await env.MARKS.get(got[1]);
-      if (!object) return json({ error: "gone" }, 404, origin);
+      const bytes = await env.MARKS.get(got[1], { type: "arrayBuffer" });
+      // Null covers both cases that matter and does not distinguish them:
+      // never existed, or the thirty days are up. Neither is anybody else's
+      // business, and the app says the same sentence for both.
+      if (!bytes) return json({ error: "gone" }, 404, origin);
 
-      const expires = Number(object.customMetadata?.expires ?? 0);
-      if (expires && Date.now() > expires) {
-        // Say it is gone and make it so, rather than waiting for the sweep.
-        await env.MARKS.delete(got[1]);
-        return json({ error: "gone" }, 404, origin);
-      }
-
-      return new Response(object.body, {
+      return new Response(bytes, {
         headers: {
           "content-type": "application/octet-stream",
           // A set of markings at an id never changes, so it may be held for
