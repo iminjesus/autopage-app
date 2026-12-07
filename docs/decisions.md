@@ -3585,3 +3585,56 @@ no reason to be in it and may not exist next year.
 
 What is left is layout. The letter now reads top to bottom — what it is, what
 will happen to it — and the address sits last, alone, with nothing after it.
+
+## 2026-12-08c — the link is short enough and still looks terrible
+
+A screenshot of the compose window: forty lines of base64, filling the
+screen, with the sentence about what it is scrolled off the top.
+
+Two things in it. The body still had text *after* the link, which only the
+previous build produces — so that mail was written before the update landed,
+and what it shows is the 28,911-character version. And it does not matter,
+because the packed one is 2,711 characters and that is still ten lines of
+gibberish in somebody's inbox.
+
+### Why there is no short link to be had
+
+The markings are about two kilobytes of actual information. No encoding puts
+two kilobytes into twenty characters; that is not an implementation
+shortcoming to work harder at, it is the size of the thing. `volti.app/a7f3`
+requires something to hold the bytes and hand back the number, which is a
+server. A URL shortener does not avoid that — shortening means handing the
+whole address, markings and all, to a company with no reason to be in a
+piano lesson and no obligation to still exist next year.
+
+Nor can the address hide behind a short label. That is `<a href="…">Open
+markings</a>`, which needs an HTML message, and `mailto:` carries plain text
+only. There is no field for it and no mail app will invent one.
+
+### What was actually missing
+
+The share sheet. Tapping a name sends an email because an email can be
+addressed; the share sheet cannot be addressed, but it does not need to be —
+Android puts recent conversations along the top of it, so a chat with the
+person is one tap, with no address to type and no link in the message at all.
+
+And it had been made unreachable. `marksRow` was hidden as soon as anybody
+was registered, on the reasoning that the names already did that job. They
+do not do that job: they do the *email* job, with its long line of
+characters, and once you had added your teacher there was no way left to
+send them a file. Written here because the reasoning sounded right at the
+time — a second button for a thing the names already do — and the thing the
+names already do was not the same thing.
+
+So both, with the cost of each said where the tap is:
+
+- a name — addressed, and a long line in the body;
+- *Send as a file* — nothing to read, and you pick the person in the sheet.
+
+### The thing to be careful of next
+
+Two routes is a worse panel than one route. It is justified here only
+because neither route can do what the other does, and the difference is one
+a player can feel. If a short link ever becomes possible — which means a
+server, which means a decision about where a pupil's lesson is allowed to
+sit — the file route should go back to being the quiet fallback it was.
