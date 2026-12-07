@@ -65,6 +65,14 @@ committing**. Ranked by how well they fit a static, no-build, one-person app.
 
 ### A. Cloudflare Workers + R2 — recommended
 
+**Chosen, then narrowed to KV.** R2 refused to be created without the
+dashboard switch and a payment method behind it, and the refusal was a
+useful question: two kilobytes is not object-storage-shaped. KV expires an
+entry by itself, so the thirty days stopped being a lifecycle rule somebody
+has to remember and became a line of code. R2 comes back the day a voice
+memo is minutes rather than seconds, because its egress is free.
+
+
 - Two routes of JavaScript, no server to patch, no container.
 - Free tier is generous for this: Workers' daily request allowance is far
   beyond a handful of music teachers; R2 charges nothing for egress, which

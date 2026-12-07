@@ -27,7 +27,26 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
-### `2026-12-08d a short link` — needs the worker deployed
+### `2026-12-08e the link is live` — the address is actually in the build
+
+- commit `fc40a4d65ebd7233fff5599e60c403812a92b2c0`
+- cache `autopage-v146`
+- tag it with:
+  `git tag -a v2026-12-08e fc40a4d -m "the link is live" && git push origin v2026-12-08e`
+
+The release below shipped with `SHARE_HOST` empty, so every link was still
+the long self-contained one — correct behaviour, and not what anybody
+wanted. It was merged from a snapshot of the branch taken before the
+worker existed, and three commits (KV instead of R2, the namespace id, the
+address itself) stayed behind on the branch.
+
+Nothing was broken by it; the app did exactly what an unconfigured host
+means. But a release whose point is the short link, shipped without the
+host, is a release that does nothing, and the build string did not move
+either — so the next merge would have reached no device at all until this
+bump.
+
+### `2026-12-08d a short link` — shipped with no host configured
 
 - commit `f7e7c7bdd2334279e83395fc86840232bd26c5c3`
 - cache `autopage-v145`
@@ -39,10 +58,20 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 The link goes from 2,711 characters to **69**, and the whole addressed email
 from about 3,050 to 411. One line.
 
-It needs `worker/` deployed and its URL put in `SHARE_HOST` in `app.js`.
-**Until then this release behaves exactly like the one below** — the long
-self-contained link — so it is safe to ship ahead of the worker. The same
-fallback covers a phone with no signal and an outage.
+The worker is deployed at `volti-marks.iminjesus.workers.dev` and its
+address is in `SHARE_HOST`. It keeps the markings in a KV namespace, which
+expires them itself after thirty days — there is no lifecycle rule to
+configure.
+
+If it is ever unreachable, or the phone has no signal, the release falls
+back to the long self-contained link of the release below. That path is
+driven by a test, including opening the fallback link afterwards.
+
+**Not verified end to end from here.** This container cannot reach
+Cloudflare — a request to the worker returns nothing at all — so the client
+half is tested against a stub shaped like it, and the worker itself has
+only been deployed, not exercised. The first real send from a phone is the
+test that matters.
 
 The markings are encrypted on the device; the key rides in the fragment and
 reaches no server. `privacy.html` was rewritten for this before the code

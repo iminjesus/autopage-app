@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-08d a short link";
+const BUILD = "2026-12-08e the link is live";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -427,7 +427,7 @@ const LINK_LIMIT = 6000;
  * thing that already works, which is the only safe way to add a server to
  * an app that has to survive a Sunday.
  */
-const SHARE_HOST = "";
+const SHARE_HOST = "https://volti-marks.iminjesus.workers.dev";
 const SHARE_HOST_KEY = "autopage.shareHost";
 const SHARE_KEY = "g";
 const SHARE_TIMEOUT_MS = 8000;
@@ -545,11 +545,24 @@ async function unlock(blob, keyText) {
  * be tried before it is baked into the line above.
  */
 function shareHost() {
+  let set = "";
   try {
-    return localStorage.getItem(SHARE_HOST_KEY) || SHARE_HOST;
+    set = localStorage.getItem(SHARE_HOST_KEY) || "";
   } catch (err) {
-    return SHARE_HOST;
+    set = "";
   }
+  if (set) return set;
+  // Not from a checkout. A test run or an afternoon's work on a laptop
+  // would otherwise write real entries into the real store, where they sit
+  // for thirty days — and the suite calls this dozens of times. The
+  // deployed host belongs to the deployed app; anywhere else falls back to
+  // the self-contained link unless somebody has said otherwise above.
+  try {
+    if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) return "";
+  } catch (err) {
+    // If the address cannot be read, prefer the configured host.
+  }
+  return SHARE_HOST;
 }
 
 async function putAway(blob) {
