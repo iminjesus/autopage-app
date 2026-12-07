@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-08b pack the link";
+const BUILD = "2026-12-08c a way with no link";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -696,11 +696,29 @@ function showMarksSwap(said = "") {
     [el.marksGroup, open],
     [el.marksSaved, open],
     [el.marksToLabel, open && anyone],
-    [el.marksRow, open && !anyone],
-    [el.marksSendNote, open && !anyone],
+    [el.marksRow, open],
+    [el.marksSendNote, open],
     [el.marksPdfRow, worthPdf],
     [el.marksPdfNote, worthPdf],
   ]) if (node) node.hidden = !on;
+  /**
+   * Two ways to send, and the honest difference between them.
+   *
+   * A name sends an email that is already addressed, and an email can only
+   * carry markings as a long line of characters in its body — `mailto:`
+   * takes plain text and cannot attach anything, so there is nowhere else
+   * to put them. Reported, twice, as looking terrible, and it does.
+   *
+   * The file has no link in it at all. It cannot be addressed, but it does
+   * not need to be: a chat with the person is one tap in the share sheet,
+   * and there is nothing to type and nothing to read.
+   */
+  if (el.marksSendNote) {
+    el.marksSendNote.textContent = anyone
+      ? "No link, nothing to read \u2014 just the markings as a small file. " +
+        "Pick a chat with them and it is one tap."
+      : "Opens the share sheet. Add people in Setup to send by email instead.";
+  }
   if (el.marksNote) {
     el.marksNote.hidden = !said;
     el.marksNote.textContent = said;

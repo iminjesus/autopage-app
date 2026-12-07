@@ -212,19 +212,26 @@
                and pretending otherwise is how somebody sends an empty
                message and does not find out for a day. -->
           <p class="field-hint" id="marksToNote" hidden>
-            Opens an email already addressed to them, with the markings in a
-            link. Nothing to attach — they tap the link and it opens here.
+            Opens an email already addressed to them. The markings ride in
+            the link, so it is a long one — but there is nothing to attach,
+            and they tap it to open.
           </p>
 
-          <!-- Only until there is somebody to send to. Before that the
-               feature would be invisible; after it, it is a second way to
-               do what the names already do. -->
+          <!-- Always, once a score is open. This was hidden as soon as
+               anybody was registered, on the grounds that it duplicated the
+               names. It does not: the names send an addressed email, and an
+               email can only carry the markings as a long line of
+               characters in its body, which is ugly and was reported as
+               such. This sends the same markings as a small file to
+               whatever the share sheet offers — a chat with the person is
+               one tap and has no address and no link in it at all. Hiding
+               it left no way to do that. The wording is set in app.js,
+               because what it is for depends on whether anybody has been
+               added yet. -->
           <div class="panel-row" id="marksRow" hidden>
-            <button type="button" id="sendMarksBtn" class="btn btn-secondary btn-block">Send my markings</button>
+            <button type="button" id="sendMarksBtn" class="btn btn-secondary btn-block">Send as a file</button>
           </div>
-          <p class="field-hint" id="marksSendNote" hidden>
-            Add people in Setup to send with one tap.
-          </p>
+          <p class="field-hint" id="marksSendNote" hidden></p>
 
           <div class="panel-row" id="marksPdfRow" hidden>
             <button type="button" id="marksPdfBtn" class="btn btn-secondary btn-block">PDF copy, for anyone</button>

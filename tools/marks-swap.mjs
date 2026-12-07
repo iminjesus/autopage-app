@@ -382,6 +382,26 @@ check(!went.shared && !went.downloaded,
 check(/markings mailed to a known address/.test(await lastLog()),
   `the mail is addressed instead: ${JSON.stringify((await lastLog()).slice(0, 110))}`);
 
+// --- And a way to send with nothing to read in it -----------------------
+//
+// The share-sheet button was hidden as soon as anybody was registered, on
+// the grounds that the names did the same job. They do not. A name sends an
+// email, and an email can only carry the markings as a long line of
+// characters in its body — `mailto:` takes plain text and cannot attach —
+// which was reported twice as looking terrible, with a screenshot. The
+// route with no link in it is the share sheet, where a chat with the person
+// is one tap, and for a while there was no way to reach it at all.
+check(await p.locator("#sendMarksBtn").isVisible(),
+  "the file route is still reachable once people are registered");
+await A(() => { window.__shared = null; window.__downloaded = null; });
+await p.click("#sendMarksBtn");
+await p.waitForFunction(() => window.__shared || window.__downloaded, null, { timeout: 15000 }).catch(() => {});
+const plain = await A(() => window.__shared);
+check(plain?.files?.[0]?.endsWith(".txt"),
+  `and hands the share sheet a file: ${JSON.stringify(plain?.files)}`);
+check(Boolean(plain) && !/#m=/.test(plain.text ?? ""),
+  `with nothing to read in the message: "${plain?.text}"`);
+
 // --- Too much ink for a URL: the file route is still underneath ---------
 //
 // Markings that arrive *partly* there are worse than markings that arrive as

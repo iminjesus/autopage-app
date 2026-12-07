@@ -27,6 +27,27 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-08c a way with no link` — ready to hand out
+
+- commit `2b5963e5ca1dccc00e36876199b6d6bc31137e2d`
+- cache `autopage-v144`
+- **62 of 63 tests pass.** `qr-check` wants numpy, which the build container
+  does not have.
+- tag it with:
+  `git tag -a v2026-12-08c 2b5963e -m "a way with no link" && git push origin v2026-12-08c`
+
+The link is a tenth of what it was and still fills a phone screen, because
+two kilobytes of markings cannot be written in twenty characters by anybody.
+So there is a second way to send, and it has no link in it: *Send as a file*
+hands the markings to the share sheet, where a chat with the person is one
+tap — no address to type, nothing to read in the message.
+
+It had been unreachable: the button was hidden as soon as anybody was added
+to the list, on the reasoning that the names did the same job. They do the
+email job, which is a different job.
+
+Both are offered now, with the cost of each written where the tap is.
+
 ### `2026-12-08b pack the link` — and the link stops being absurd
 
 - commit `5d27387d737e0d5f557963037c02589829551ceb`
