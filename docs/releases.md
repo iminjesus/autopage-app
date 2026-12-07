@@ -29,10 +29,10 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-08e the link is live` — the address is actually in the build
 
-- commit `PENDING`
+- commit `fc40a4d65ebd7233fff5599e60c403812a92b2c0`
 - cache `autopage-v146`
 - tag it with:
-  `git tag -a v2026-12-08e PENDING -m "the link is live" && git push origin v2026-12-08e`
+  `git tag -a v2026-12-08e fc40a4d -m "the link is live" && git push origin v2026-12-08e`
 
 The release below shipped with `SHARE_HOST` empty, so every link was still
 the long self-contained one — correct behaviour, and not what anybody
