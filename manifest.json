@@ -47,6 +47,9 @@
         ],
         "application/json": [
           ".json"
+        ],
+        "text/plain": [
+          ".txt"
         ]
       },
       "launch_type": "single-client"

@@ -335,8 +335,18 @@ await A(() => {
   w.__picker = 0; w.__shared = null; w.__downloaded = null;
   w.showSaveFilePicker = async () => { w.__picker++; throw Object.assign(new Error("no"), { name: "AbortError" }); };
   w.__realShare = navigator.share;
-  navigator.share = async (data) => { w.__shared = { files: (data.files ?? []).map((f) => f.name), text: data.text }; };
-  navigator.canShare = () => true;
+  navigator.share = async (data) => {
+    w.__shared = {
+      files: (data.files ?? []).map((f) => f.name),
+      type: (data.files ?? [])[0]?.type,
+      text: data.text,
+    };
+  };
+  // Answers the way a real browser does — by type, not yes to everything.
+  // Saying yes to everything is how a test passes while the phone it is
+  // standing in for refuses the file and opens a download.
+  const SHAREABLE = new Set(["text/plain", "application/pdf", "text/csv", "image/png"]);
+  navigator.canShare = (d) => (d?.files ?? []).every((f) => SHAREABLE.has(f.type));
   const click = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () {
     if (this.download) { w.__downloaded = this.download; return; }
@@ -351,8 +361,14 @@ await p.waitForFunction(() => window.__shared || window.__downloaded, null, { ti
 
 const went = await A(() => ({ picker: window.__picker, shared: window.__shared, downloaded: window.__downloaded }));
 check(went.picker === 0, `no Save dialog: the picker was asked ${went.picker} times`);
-check(went.shared?.files?.[0]?.endsWith(".json"),
-  `the share sheet gets the markings: ${JSON.stringify(went.shared?.files)}`);
+// Plain text, because the Web Share file allowlist does not include
+// application/json: canShare answers false, the sheet never opens, and the
+// player gets a download and no way to send it. Reported from a phone as
+// "send someone 누르면 왜 파일 다운로드가 나오는거야".
+check(went.shared?.files?.[0]?.endsWith(".txt"),
+  `the share sheet gets the markings as something it will take: ${JSON.stringify(went.shared?.files)}`);
+check(went.shared?.type === "text/plain" || !("type" in (went.shared ?? {})),
+  "with a type the sheet accepts");
 check(/Open it in Volti/.test(went.shared?.text ?? ""),
   `and tells whoever receives it what to do: "${went.shared?.text}"`);
 
@@ -367,8 +383,14 @@ await A(() => {
 });
 await p.locator("#marksTo .person-send").first().click();
 await p.waitForFunction(() => window.__downloaded, null, { timeout: 15000 }).catch(() => {});
-check(String(await A(() => window.__downloaded)).endsWith("markings.json"),
+check(String(await A(() => window.__downloaded)).endsWith("markings.txt"),
   `with no sheet the file still lands: ${await A(() => window.__downloaded)}`);
+
+// And why it fell back is written down, because from outside a download
+// looks the same whether the sheet was refused, cancelled or never there.
+const why = await A(() => localStorage.getItem("autopage.startLog") ?? "");
+check(/markings downloaded/.test(why),
+  `the fallback says what happened: ${JSON.stringify((why.split("\n").find((l) => /markings /.test(l)) ?? "").slice(0, 110))}`);
 
 // …and the one thing a browser cannot do — attach a file to a mailto — is
 // offered as the step it can do, with everything else already filled in.

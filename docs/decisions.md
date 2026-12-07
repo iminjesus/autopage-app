@@ -3325,3 +3325,42 @@ share would go nowhere. There is a test that the manifest claims nothing
 that has not been built.
 
 59 passed, 1 failed — `qr-check`, which wants numpy.
+
+## The share sheet was refusing the file
+
+> 첨부는 붙지도 않고 send someone 누르면 왜 파일 다운로드가 나오는거야
+
+Because the sheet never opened. Tapping a name tries to share and falls back
+to saving when it cannot — and it could not, every time, so the player got a
+download and no way to send it.
+
+**Web Share takes an allowlist of file types, and `application/json` is not
+on it.** `canShare` answers false, the sheet is never offered, and the
+fallback runs. The markings go as `.txt` now: identical contents, a label
+that travels. A second gift comes with it — mail providers are suspicious of
+unusual attachments and will strip a `.json`.
+
+### Said rather than guessed
+
+This could not be reproduced here: headless Linux Chromium has no Web Share
+API at all, so the cause above is a reasoned guess and not a measurement.
+Guesses have cost whole rounds of this before, so the app says it out loud
+now, in the start log where Copy diagnostics will carry it:
+
+```
+markings downloaded (no sheet) — share:function canShare:function txt:false
+```
+
+Refused, cancelled, or never there; and whether plain text is refused too.
+One line, from the device it actually happens on.
+
+### The test was saying yes to everything
+
+Its fake `canShare` returned true for any file. So the suite was green while
+the phone it stood in for refused the file and opened a download — a stub
+agreeable enough to hide the bug it existed to catch.
+
+It answers by type now, the way a browser does. Put `application/json` back
+and two checks fail; verified before shipping.
+
+59 passed, 1 failed — `qr-check`, which wants numpy.

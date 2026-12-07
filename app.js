@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-06z open in volti";
+const BUILD = "2026-12-07a shareable";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -574,17 +574,42 @@ async function sendMarks(to = null) {
   }
 
   const me = remembered(MARKS_FROM) || "Volti";
-  const name = `${plainName(state.name)} markings.json`;
+  /**
+   * `.txt`, not `.json`.
+   *
+   * Tapping a name opened a download instead of the share sheet, and the
+   * reason is that the sheet refused the file: the Web Share file list is an
+   * allowlist of types, and `application/json` is not on it. `canShare`
+   * answers false, the code falls through to saving, and the player is left
+   * holding a file and no way to send it — which is what was reported.
+   *
+   * Plain text goes everywhere, and it is a second gift: mail providers are
+   * suspicious of unusual attachments and cheerfully strip a `.json`. The
+   * contents are unchanged; only the label is one that travels.
+   */
+  const name = `${plainName(state.name)} markings.txt`;
   const bytes = new TextEncoder().encode(JSON.stringify(file));
   const out = await handOver(bytes, name, {
-    type: "application/json",
+    type: "text/plain",
     what: "Markings",
-    ext: ".json",
+    ext: ".txt",
     // A set of markings is wanted by a person, not by a folder.
     prefer: "share",
     text: `Markings for "${state.name}" from ${me}. Open it in Volti.`,
   });
   if (out.how === "cancelled") return showMarksSwap("");
+
+  // Written down, because the fallback is invisible from outside: the player
+  // sees a download and cannot tell whether the sheet was refused, cancelled,
+  // or never offered. It went in the start log so Copy diagnostics carries it
+  // — the next report says which, instead of somebody guessing from here.
+  noteStart(
+    `markings ${out.how}${out.why ? ` (${out.why})` : ""}` +
+    ` — share:${typeof navigator.share} canShare:${typeof navigator.canShare}` +
+    `${navigator.canShare ? ` txt:${navigator.canShare({
+      files: [new File(["x"], "x.txt", { type: "text/plain" })],
+    })}` : ""}`
+  );
 
   const marks2 = `${count} marking${count === 1 ? "" : "s"}`;
   if (out.how === "shared") {
@@ -604,7 +629,7 @@ async function sendMarks(to = null) {
    * never carried it out. On a browser with no sheet, tapping a name said
    * the markings had been saved and produced no file at all.
    */
-  downloadTo(bytes, name, "application/json");
+  downloadTo(bytes, name, "text/plain");
   const said = `${marks2} saved as ${name}.`;
   setProgress(
     // The one instruction the sender must not miss, where only the sender
@@ -6268,8 +6293,12 @@ async function loadFiles(files) {
    *
    * So the concept is gone rather than renamed. Open takes either.
    */
+  // Markings travel as plain text now, because the share sheet will not take
+  // application/json. Both are accepted: files already sent as .json are out
+  // there in people's inboxes and must keep working.
   const sent = all.filter(
-    (f) => f.type === "application/json" || /\.json$/i.test(f.name)
+    (f) => f.type === "application/json" || f.type === "text/plain" ||
+      /\.(json|txt)$/i.test(f.name)
   );
   for (const f of sent) await receiveMarks(f);
 
