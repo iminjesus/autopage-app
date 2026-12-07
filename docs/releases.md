@@ -27,6 +27,39 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-08b pack the link` — and the link stops being absurd
+
+- commit `5d27387d737e0d5f557963037c02589829551ceb`
+- cache `autopage-v143`
+- **62 of 63 tests pass.** `qr-check` wants numpy, which the build container
+  does not have; it is not the app's.
+- tag it with:
+  `git tag -a v2026-12-08b 5d27387 -m "and the link stops being absurd" && git push origin v2026-12-08b`
+
+The release below shipped on a number that was not true. It reported a
+lesson's markings as 1,643 characters of link, measured on a fixture whose
+coordinates ran in a pattern that gzip ate. Real handwriting came to 28,911
+— five times the budget — so the link route would almost never have fired
+and every send would have fallen back to a file, which is the thing it was
+built to stop.
+
+`marks-wire.js` quantises a page into 4096 steps, about a quarter of a pixel
+on a tablet, and stores each point as its difference from the one before:
+2.33 bytes a point instead of thirty-seven.
+
+```
+strokes  points     JSON   before    after   goes by link?
+     40    1200    47943    28911     2711   yes
+     80    2400    95139    56622     5202   yes
+    160    4800   190575   112687    10152   no — falls back to a file
+```
+
+A typical lesson goes by link. A score covered edge to edge goes as a file,
+which is the right way round.
+
+Links sent by the release below still open: the fragment says which form it
+is carrying, and both readers are kept.
+
 ### `2026-12-08a share into volti` — the address stops being typed
 
 - commit `e617f2dd3f0fcd2e99da762dbecfa9d7a0bb9a58`

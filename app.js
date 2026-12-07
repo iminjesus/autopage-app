@@ -26,13 +26,14 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-08a share into volti";
+const BUILD = "2026-12-08b pack the link";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
 import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import * as practice from "./practice.js";
+import * as wire from "./marks-wire.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
@@ -422,6 +423,11 @@ const unB64url = (text) => {
   return bytes;
 };
 
+async function gzip(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
 async function squash(bytes) {
   // Safari got CompressionStream late and some browsers still have not. The
   // uncompressed form is three times the size and will usually still fit, so
@@ -441,28 +447,48 @@ async function squash(bytes) {
 async function unsquash(payload) {
   const how = payload.slice(0, 1);
   const bytes = unB64url(payload.slice(1));
+  // `p` and `z` are the JSON forms, kept because a link already sent is a
+  // link somebody may open next week, and a format nobody can read is the
+  // same as markings that were never sent.
   if (how === "p") return new TextDecoder().decode(bytes);
-  if (how !== "z") throw new Error("unknown form");
+  if (how !== "z" && how !== "b") throw new Error("unknown form");
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return new TextDecoder().decode(await new Response(stream).arrayBuffer());
+  const out = new Uint8Array(await new Response(stream).arrayBuffer());
+  if (how === "z") return new TextDecoder().decode(out);
+  // Back through the reader downstream as JSON, so the packed form gets the
+  // same checks a file gets — the wrong score, a newer format, no markings
+  // in it at all — rather than a second set of checks that could disagree.
+  return JSON.stringify(wire.unpack(out, MARKS_FORMAT));
 }
 
 /** The app's own address with a set of markings folded into the fragment. */
 async function marksLink(file) {
-  const payload = await squash(new TextEncoder().encode(JSON.stringify(file)));
+  /**
+   * Packed, not stringified.
+   *
+   * The first version put the JSON in the link and measured 1,643 characters,
+   * which was a measurement of a test fixture rather than of handwriting: the
+   * fixture's coordinates ran in a pattern and gzip ate the pattern. Real ink
+   * measured 28,911 characters for forty strokes — five times the budget — so
+   * the link would never have been used and the address would have gone back
+   * to being typed by hand, which was the whole complaint.
+   *
+   * `marks-wire.js` quantises and delta-codes instead. If packing fails for
+   * any reason the JSON still goes, because a long link that works beats a
+   * short one that throws.
+   */
+  let payload;
+  try {
+    payload = `b${b64url(await gzip(wire.pack(file)))}`;
+  } catch (err) {
+    payload = await squash(new TextEncoder().encode(JSON.stringify(file)));
+  }
   const home = new URL("./index.html", location.href);
   home.search = "";
   home.hash = `${LINK_KEY}=${payload}`;
   return home.href;
 }
 
-/**
- * What a link like that says, written for the person who gets the mail.
- *
- * An earlier version of this message told its reader to attach a file — an
- * instruction for the sender, in a message only the recipient ever reads.
- * Every line here is addressed to the person opening it.
- */
 /**
  * The mail, addressed, with the markings inside the link in its body.
  *
@@ -478,16 +504,29 @@ function marksMailto(to, me, link) {
   );
 }
 
+/**
+ * What a link like that says, written for the person who gets the mail.
+ *
+ * An earlier version told its reader to attach a file — an instruction for
+ * the sender, in a message only the recipient ever reads.
+ *
+ * The readable part comes first and the address is last, on its own line
+ * with nothing after it. It cannot be hidden behind a short label like
+ * "Open markings": that needs an HTML message, and `mailto:` carries plain
+ * text only. What it can do is stay out of the way, so the mail reads as a
+ * sentence with a link under it rather than as a wall of characters with a
+ * sentence lost in the middle of it.
+ */
 function marksLinkMail(from, link) {
   const who = String(from ?? "").trim() || "somebody";
   return [
     `${who} has sent you markings on "${state.name ?? "a score"}".`,
     "",
-    "Tap this to open them in Volti:",
-    link,
+    "They land on your own copy as ink you can rub out, and your own writing",
+    "is left alone.",
     "",
-    "They land on your own copy as ink you can rub out. Your own writing is",
-    "left alone.",
+    "Tap to open them in Volti:",
+    link,
   ].join("\n");
 }
 

@@ -3503,3 +3503,85 @@ What it checks instead is the seam: that the manifest asks for the share
 under the exact field name and address sw.js reads — two files with no
 running code to notice when they drift — and that the app collects what it
 finds parked. Green means neither end has moved, not that the share works.
+
+## 2026-12-08b — the number I reported was not true
+
+> 그런데 링크가 저렇게 길게 밖에 안돼? 그냥짧게 써줘
+
+The round before this one shipped markings inside a link and reported that a
+lesson's worth came to **1,643 characters**. That number was measured on a
+test fixture whose coordinates ran in a regular pattern, and gzip ate the
+pattern rather than the data. Real handwriting does not do that:
+
+```
+strokes  points     JSON     link    fits in a 6000-character mail?
+     40    1200    47943    28911    no — five times over
+    160    4800   190575   112687    no
+```
+
+So the link route would almost never have fired, every send would have fallen
+back to a file, and the address would have gone back to being typed by hand —
+which was the entire complaint the round was answering. The feature was
+shipped broken on the strength of a measurement I took from the wrong thing
+and then quoted as though it were about ink.
+
+The lesson is not "measure", which was already written down here several
+times. It is narrower: **a fixture is not a measurement.** Synthetic data
+chosen to be easy to write is usually also easy to compress, easy to parse
+and easy to get right, and a number taken from it describes the fixture.
+
+### Where the characters were going
+
+`inkPoint` divides a pointer event by a bounding box, so a point is stored as
+`0.4523809523809524` — eighteen characters, of which the last fourteen
+describe a distance smaller than an atom on any screen ever made. Thirty-
+seven bytes a point, before any of it is a stroke.
+
+`marks-wire.js` quantises a page into 4096 steps — about a quarter of a pixel
+on a tablet — and stores each point as its difference from the one before.
+Differences that small fit in one byte. **2.33 bytes a point.**
+
+```
+strokes  points    JSON   packed    link   fits?
+     40    1200   47943     2792    2711   yes
+     80    2400   95139     5355    5202   yes
+    160    4800  190575    10477   10152   no — falls back to a file
+```
+
+A typical lesson goes by link now. A score covered edge to edge still goes as
+a file, and that is the right way round: markings that arrive *partly* there
+are worse than markings that arrive as an attachment.
+
+Three details that would each have lost somebody's handwriting quietly, and
+are each a test:
+
+- Deltas are zigzag-coded. Read as unsigned, a stroke drawn right to left
+  flies off the page — and about half of all handwriting has a leftward
+  segment in it.
+- Coordinates are not clamped to the page. A line dragged past the margin has
+  coordinates outside 0..1 because `inkPoint` does not clamp, and clamping
+  them here would drag the end of the line back onto the paper.
+- A truncated link must throw. The likeliest real failure is a mail client
+  wrapping a long URL across two lines; all 149 possible truncations are
+  tried, and none of them returns a partial lesson as though it were whole.
+
+The encoder has no DOM in it and is tested in plain node — 33 checks, no
+browser — because an encoder is exactly the kind of code that is wrong in one
+corner, and the corner is a teacher's handwriting.
+
+### Short *text* over a long link is not possible here
+
+> 그냥보기가 안좋자나 쓰는거라도 짧게 써도 그 링크로 들어가게만하면 되자나
+
+Fair, and no. A short label over a long address is `<a href="…">Open
+markings</a>`, which needs an HTML message, and `mailto:` carries plain text
+only (RFC 6068). There is no field for it and no mail app will invent one.
+
+A genuinely short address — `volti.app/a7f3` — needs something to hold the
+bytes and hand back an id, which is a server. A URL shortener is not a way
+around that: shortening means handing the whole address, markings included,
+to a third party, so a pupil's lesson would pass through a company that has
+no reason to be in it and may not exist next year.
+
+What is left is layout. The letter now reads top to bottom — what it is, what
+will happen to it — and the address sits last, alone, with nothing after it.
