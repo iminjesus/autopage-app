@@ -29,12 +29,12 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-08b pack the link` — and the link stops being absurd
 
-- commit `PENDING`
+- commit `5d27387d737e0d5f557963037c02589829551ceb`
 - cache `autopage-v143`
 - **62 of 63 tests pass.** `qr-check` wants numpy, which the build container
   does not have; it is not the app's.
 - tag it with:
-  `git tag -a v2026-12-08b PENDING -m "and the link stops being absurd" && git push origin v2026-12-08b`
+  `git tag -a v2026-12-08b 5d27387 -m "and the link stops being absurd" && git push origin v2026-12-08b`
 
 The release below shipped on a number that was not true. It reported a
 lesson's markings as 1,643 characters of link, measured on a fixture whose
