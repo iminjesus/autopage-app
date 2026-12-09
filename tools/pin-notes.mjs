@@ -67,6 +67,37 @@ await scribble([40, 100], [[80, 40], [120, 110], [160, 45]]);
 check(await A(() => window.__autopage.memoStrokes.length) === 1,
   "a finger drawn across the pad makes one stroke");
 
+// --- And you can see it ---------------------------------------------------
+//
+// Reported from a phone: "메모 배경이 검은색이라 검은색 펜을 쓰면 아무것도
+// 안보여". The paper was a CSS background and the ink is canvas content, so
+// a browser's own dark mode rewrote one and not the other — the paper went
+// dark, the ink stayed dark, and there was nothing to see.
+//
+// Read off the canvas rather than from the stylesheet, because the
+// stylesheet is exactly the thing that was being overruled. Chromium's
+// forced dark does not reproduce the phone's behaviour, so what is checked
+// here is the property that holds whatever a browser does to it: the paper
+// and the ink are both painted, and they are far apart.
+const paper = await A(() => {
+  const c = document.getElementById("memoCanvas");
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  let light = 0, dark = 0, lo = 255, hi = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    if (d[i + 3] < 8) continue;        // nothing painted at all
+    if (lum > 200) light++; else if (lum < 90) dark++;
+    lo = Math.min(lo, lum);
+    hi = Math.max(hi, lum);
+  }
+  return { light, dark, lo: Math.round(lo), hi: Math.round(hi), total: d.length / 4 };
+});
+check(paper.light > paper.total * 0.5,
+  `the pad is paper, painted into the canvas: ${Math.round(paper.light / paper.total * 100)}% of it is light`);
+check(paper.dark > 200, `with the stroke on it: ${paper.dark} dark pixels`);
+check(paper.hi - paper.lo > 120,
+  `and they are far enough apart to see: ${paper.lo} to ${paper.hi}`);
+
 // Two strokes, so undo has something to take back that is not everything.
 await scribble([200, 60], [[240, 110]]);
 check(await A(() => window.__autopage.memoStrokes.length) === 2, "and a second one makes two");
