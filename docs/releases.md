@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-09d play it again` — record a passage, and record it again
 
-- commit `PENDING`
+- commit `1952406edad167eb8bbd28bee51cf3429943bb1c`
 - cache `autopage-v150`
 - **65 of 66 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-09d PENDING -m "play it again" && git push origin v2026-12-09d`
+  `git tag -a v2026-12-09d 1952406 -m "play it again" && git push origin v2026-12-09d`
 
 A third tab on the pin card. Tap Record, play the passage, tap Stop and it
 plays straight back. Don't like it? **Again** — one tap, no question asked.
