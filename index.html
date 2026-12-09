@@ -573,6 +573,25 @@
     <div class="memo-kind" role="group" aria-label="How to write this note">
       <button type="button" id="memoTabType" class="memo-tab is-on" aria-pressed="true">Type</button>
       <button type="button" id="memoTabDraw" class="memo-tab" aria-pressed="false">Write</button>
+      <button type="button" id="memoTabRec" class="memo-tab" aria-pressed="false">Record</button>
+    </div>
+
+    <!-- Recording a passage, and then recording it again.
+         Nothing here throws anything away on purpose: the button says
+         "Again" once there is something to be again, six live on a pin, and
+         the seventh pushes the oldest unstarred one off. A take worth
+         keeping gets a star and then nothing can reach it. -->
+    <div class="take-box" id="takeBox" hidden>
+      <button type="button" id="takeBtn" class="take-btn" aria-pressed="false">
+        <span class="take-dot" aria-hidden="true"></span>
+        <span id="takeBtnLabel">Record</span>
+      </button>
+      <div class="takes" id="takeStrip" hidden></div>
+      <div class="memo-row" id="takeKeepRow" hidden>
+        <span class="memo-gap"></span>
+        <button type="button" id="takeKeep" class="linkish">Keep this one</button>
+      </div>
+      <audio id="takePlayer" preload="none"></audio>
     </div>
 
     <textarea id="memoText" rows="3" maxlength="600"

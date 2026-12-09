@@ -3989,3 +3989,69 @@ is the screenshot.
 If the phone still shows it dark after this, Samsung Internet is inverting
 canvas content as well, and the answer is a different one — ink that is not
 near-black. Worth saying rather than assuming it is over.
+
+## 2026-12-09d — play it again
+
+The iPad answered first, which is the only reason any of this was built:
+
+```
+MediaRecorder true · types audio/mp4 · mic "iPad Microphone"
+take 67,210 bytes / 3,037ms
+with camera: before camera=live mic=live / after camera=live mic=live
+```
+
+Both survived. That was the question — iOS has one audio session and the
+known failure is the video track dying the moment the microphone starts,
+and this app has spent twenty-five rounds on the camera alone. It did not
+die. `audio/mp4` and nothing else, which the type list already allowed for.
+
+### What is being recorded changed the design
+
+> 여기서 보통 녹음하는건 악기소리가 될것 같애 대부분 30초 이내 부분연습 하면서
+> 그 부분을 어떻게 연주하는지 주고 받는 형식
+
+An instrument, not a voice. The microphone had been opened with echo
+cancellation, noise suppression and automatic gain all on — the right
+settings for speech and ruinous for music. Noise suppression hears a quiet
+passage and a reverb tail as noise and removes them. Echo cancellation eats
+into a sustained note.
+
+And automatic gain flattens the dynamics, which is the joke: the thing a
+teacher records is *"the left hand is too heavy here"*, and gain control
+removes precisely the difference being demonstrated. All three off.
+
+A browser may decline a constraint silently, and then the recording still
+happens and the dynamics are simply gone. So the test reads the settings
+back **off the track** rather than asserting about what was asked for.
+
+The bitrate moved the other way for the same reason. 32 kbps was the plan
+while this was imagined as speech; for an instrument it is a telephone.
+128 kbps, and thirty seconds, which at the iPad's own 22 KB a second is
+about the limit that fits through the store's door.
+
+### Retakes cost nothing, which is the whole feature
+
+No "discard?", no bin, no decision. The button says **Again** once there is
+something to be again. Six live on a pin and the seventh pushes the oldest
+unstarred one off; a take worth keeping gets a star and then nothing can
+reach it. Six more takes were recorded in the test afterwards to prove it.
+
+Two things are not UI choices but this app's own scar tissue: the
+microphone is held open while the tab is (a second take starts instantly
+rather than after a permission flicker), and the camera goes down while it
+is open.
+
+And the first take is what makes the pin. There is no Pin button on that
+tab — playing into a spot is what pins it, and a button that does nothing
+is worse than no button.
+
+### Still unmeasured
+
+Whether Safari honours `audioBitsPerSecond` at all. The iPad chose about
+177 kbps when left alone; if it ignores the hint, thirty seconds is 665 KB
+and the store's 512 KB limit has to move before any of this can be sent.
+That number comes from the device or not at all.
+
+And `home screen: false` — the report was taken in Safari, not in the
+installed app, which is how it is actually used. iOS has had different
+microphone rules for the two.
