@@ -124,8 +124,24 @@ check(!/could not be read|different/i.test(landed.said),
 // undo takes back off.
 check(landed.hash === "", `the link is taken off the address once used: "${landed.hash}"`);
 
+// Written down before the page is thrown away.
+//
+// Merging schedules a save 500 ms later; reloading inside that window
+// persists nothing, and what comes back is an empty score rather than a
+// doubled one. This check is about the link not applying itself twice, not
+// about the debounce, and leaving the debounce to chance is what made it
+// pass alone and fail under load.
+await A(() => window.__autopage.saveMarks());
+
 await p.reload({ waitUntil: "networkidle" });
-await p.waitForFunction(() => window.__autopage?.ready !== undefined, { timeout: 30000 }).catch(() => {});
+// And the score has to be back before its markings can be looked for. This
+// used to wait for `ready !== undefined`, which is about the camera and
+// says nothing whatever about whether the score was restored.
+await p.waitForFunction(() => window.__autopage?.state?.pageCount === 4, { timeout: 30000 })
+  .catch(() => {});
+await p.waitForFunction(
+  () => [1, 2, 3, 4].every((n) => (window.__autopage.marks.get(n) ?? []).length > 0),
+  { timeout: 15000 }).catch(() => {});
 const after = await A(() => [1, 2, 3, 4].map((n) => (window.__autopage.marks.get(n) ?? []).length));
 check(after.join(",") === "10,10,10,10",
   `and a reload does not merge them again: ${after.join(", ")}`);

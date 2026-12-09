@@ -220,7 +220,14 @@ const coherent = () => p.evaluate(() => ({
 const turns = async () => {
   const from = await p.evaluate(() => window.__autopage.state.page);
   await p.keyboard.press("ArrowRight");
-  await p.waitForTimeout(700);
+  // For the page to change, not for 700ms to pass. Under a loaded machine
+  // the turn takes longer than the sleep did and the check then read the
+  // page it started on — "2 -> 2" in a suite that passes this test alone.
+  // Bounded, so a turn that never comes still fails rather than hanging.
+  await p.waitForFunction((was) => window.__autopage.state.page !== was, from, { timeout: 15000 })
+    .catch(() => {});
+  // Then a moment for it to be drawn, which is the other half of the claim.
+  await p.waitForTimeout(400);
   const to = await p.evaluate(() => window.__autopage.state.page);
   const drawn = await p.evaluate(() => {
     const c = document.getElementById("scoreCanvas");

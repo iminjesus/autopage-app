@@ -27,6 +27,32 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-09b a note on the spot` — typed or written, pinned to a place
+
+- commit `79cb1befd6c3bed89e4a9c313c175d0c5e3a2720`
+- cache `autopage-v148`
+- **64 of 65 tests pass.** `qr-check` wants numpy, which the build container
+  does not have.
+- tag it with:
+  `git tag -a v2026-12-09b 79cb1be -m "a note on the spot" && git push origin v2026-12-09b`
+
+Hold a spot on the page and leave a note there — type it, or write it with
+a finger or a pencil. The card leads with the note now; pinning a moment of
+a YouTube recording is still there, one line down.
+
+Carries `mic-check.html` too — one page that asks a device whether it can
+record at all, and whether it can do it with the camera already on. It is
+not part of the app and not in the offline shell; it exists because 90% of
+this app's use is on an iPad and nothing about recording has been near
+Safari.
+
+The writing is kept as strokes rather than as a picture, so a note written
+on a phone is the same shape on an iPad, and a note costs a kilobyte rather
+than a hundred.
+
+A pin carrying only a note would have vanished when the score was next
+opened: the load filter kept a pin only for a link or for takes. Fixed, and
+the test reloads the page rather than trusting what is in memory.
 ### `2026-12-08f which pen is in hand` — with the release below
 
 - commit `edf7de3b15e9c983c511f29fd4370bf5b9f9ffef`
