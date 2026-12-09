@@ -60,7 +60,9 @@ for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
   "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
-  "linkFind", "linkAt", "linkSwap", "linkNote",
+  "linkFind", "linkAt", "linkSwap", "linkNote", "linkToggle",
+  "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
+  "takeNote", "takePlayer",
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
@@ -2005,8 +2007,14 @@ function dragPin(pin, cue) {
  * phone inside a year without ever being asked. Starred takes are kept
  * whatever happens — the first clean run-through of a hard passage is worth
  * more than the twenty after it — and the rest fall off the end.
+ *
+ * Six, not twelve. Twelve spoken memos on one pin is ten minutes of audio,
+ * and a score with twenty pins on it would be carrying hours. Six is enough
+ * for "until I like it" and small enough that nobody has to think about it,
+ * which is the whole point: the player never deletes a take, they just stop
+ * caring about it and it ages off the end.
  */
-const TAKES_PER_PIN = 12;
+const TAKES_PER_PIN = 6;
 
 const newTakeId = () =>
   `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -2069,6 +2077,170 @@ async function addTake({ pinId, at = Date.now(), bpm = 0, blob = null, note = ""
   return take;
 }
 
+/**
+ * Recording a take, and then another, and then another.
+ *
+ * The thing that makes retakes bearable is that nothing is ever thrown away
+ * on purpose. There is no "discard?", no "overwrite?", no bin: you press
+ * the button again and the one before it slides down the strip. Six live
+ * there; the seventh pushes the oldest unstarred one off. A take you want
+ * to keep gets a star and then nothing can reach it.
+ *
+ * Two things here are not UI decisions, they are this app's own scar
+ * tissue:
+ *
+ * The microphone is opened once when the card opens and held until it
+ * closes. Asking for it per take costs a few hundred milliseconds and a
+ * flickering permission dot, and "again" has to be instant or it is not
+ * one tap, it is one tap and a wait.
+ *
+ * And the camera goes down while the card is up. A camera and a microphone
+ * open at once is the most fragile combination on an Android phone, and
+ * twenty-five rounds of this app's history are about the camera alone.
+ * Nobody turns pages hands-free while recording a memo about bar 17.
+ */
+const TAKE_MAX_MS = 180000;
+
+let micStream = null;
+let recorder = null;
+let recChunks = [];
+let recStartedAt = 0;
+let recTick = null;
+
+/** The types a browser will actually record, best first. */
+const TAKE_TYPES = [
+  "audio/webm;codecs=opus",
+  "audio/ogg;codecs=opus",
+  "audio/webm",
+  "audio/mp4",
+];
+
+function takeType() {
+  if (typeof MediaRecorder !== "function") return "";
+  for (const t of TAKE_TYPES) {
+    try {
+      if (MediaRecorder.isTypeSupported(t)) return t;
+    } catch (err) {
+      // An older implementation without the check: let the recorder choose.
+    }
+  }
+  return "";
+}
+
+/**
+ * Open the microphone and keep it open.
+ *
+ * Returns the stream, or throws with something a person can act on. A
+ * refusal and an absent microphone are different problems with different
+ * fixes, and "could not record" tells somebody neither.
+ */
+async function warmMic() {
+  if (micStream && micStream.getAudioTracks().some((t) => t.readyState === "live")) {
+    return micStream;
+  }
+  coolMic();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("this browser cannot record audio");
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      },
+    });
+  } catch (err) {
+    const name = err?.name ?? "";
+    if (name === "NotAllowedError") {
+      throw new Error("the microphone is not allowed — turn it on for this site and try again");
+    }
+    if (name === "NotFoundError" || name === "OverconstrainedError") {
+      throw new Error("no microphone was found on this device");
+    }
+    throw new Error(`the microphone did not open — ${name || err?.message || "no reason given"}`);
+  }
+  return micStream;
+}
+
+function coolMic() {
+  if (!micStream) return;
+  for (const track of micStream.getTracks()) {
+    try {
+      track.stop();
+    } catch (err) {
+      // Already gone.
+    }
+  }
+  micStream = null;
+}
+
+/** `recording` is already this score's video address, hence the long name. */
+const takeRunning = () => Boolean(recorder && recorder.state === "recording");
+
+/** How long the take in progress has been running, in milliseconds. */
+const takeElapsed = () => (recStartedAt ? Date.now() - recStartedAt : 0);
+
+/**
+ * Start a take. The microphone is already open by the time this is called,
+ * so there is nothing to wait for between the tap and the first sample.
+ */
+async function startTake() {
+  if (takeRunning()) return;
+  const stream = await warmMic();
+  const type = takeType();
+  recChunks = [];
+  recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  recorder.addEventListener("dataavailable", (e) => {
+    if (e.data && e.data.size) recChunks.push(e.data);
+  });
+  recStartedAt = Date.now();
+  // A take that was started and forgotten is a phone recording the inside of
+  // a bag until the battery goes. Three minutes is far past any memo.
+  recTick = setInterval(() => {
+    if (takeElapsed() > TAKE_MAX_MS) stopTake().catch(() => {});
+  }, 1000);
+  recorder.start();
+}
+
+/**
+ * Stop it, and hand back what was recorded.
+ *
+ * Resolves with the blob — or null if nothing came out, which is a real
+ * outcome on a device whose microphone is muted at the hardware switch and
+ * must not look like success.
+ */
+async function stopTake() {
+  if (!recorder) return null;
+  const mine = recorder;
+  const ran = takeElapsed();
+  clearInterval(recTick);
+  recTick = null;
+  recStartedAt = 0;
+
+  const done = new Promise((resolve) => {
+    mine.addEventListener("stop", () => resolve(), { once: true });
+  });
+  try {
+    if (mine.state !== "inactive") mine.stop();
+  } catch (err) {
+    // Already stopped; the promise above still settles below.
+  }
+  // Not the `pause` helper: it is declared six thousand lines below this and
+  // reaching back for it is the temporal-dead-zone trap that once took the
+  // whole of app.js down. Two seconds is a long time for a recorder that is
+  // already stopping, and a recorder that never fires `stop` must not hang
+  // the button for ever.
+  await Promise.race([done, new Promise((r) => setTimeout(r, 2000))]);
+  recorder = null;
+
+  const chunks = recChunks;
+  recChunks = [];
+  if (!chunks.length) return null;
+  const blob = new Blob(chunks, { type: chunks[0]?.type || takeType() || "audio/webm" });
+  return blob.size ? { blob, ms: ran } : null;
+}
+
 function cueNear([x, y]) {
   return cues.find(
     (c) => c.p === state.page &&
@@ -2076,9 +2248,121 @@ function cueNear([x, y]) {
   ) ?? null;
 }
 
+/**
+ * What has been recorded at this spot, and which of them is the one.
+ *
+ * `shown` is the take being listened to; it starts as the chosen one, which
+ * is the starred take if there is one and otherwise the newest. That is
+ * also what the pin itself plays, so starring is the whole of "this is the
+ * one I meant".
+ */
+let takeList = [];
+let takeShown = null;
+
+const chosenTake = (all) => all.find((t) => t.star) ?? all[all.length - 1] ?? null;
+
+const takeLength = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+function stopTakePlayer() {
+  if (!el.takePlayer) return;
+  try {
+    el.takePlayer.pause();
+  } catch (err) {
+    // Nothing was playing.
+  }
+  if (el.takePlayer.src) {
+    URL.revokeObjectURL(el.takePlayer.src);
+    el.takePlayer.removeAttribute("src");
+  }
+}
+
+/**
+ * Play one take.
+ *
+ * The object URL is made here and revoked the moment anything else plays,
+ * because a card opened and closed twenty times while somebody gets a
+ * passage right would otherwise leak twenty recordings' worth of memory.
+ */
+function playTake(take) {
+  if (!el.takePlayer || !take?.blob) return;
+  stopTakePlayer();
+  el.takePlayer.src = URL.createObjectURL(take.blob);
+  el.takePlayer.play().catch(() => {
+    // Autoplay refused, or the card closed under it. The chip is still
+    // there to tap.
+  });
+}
+
+function showTakes() {
+  if (!el.takeStrip) return;
+  el.takeStrip.hidden = takeList.length === 0;
+  el.takeStrip.replaceChildren(...takeList.map((take, i) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "take-chip";
+    chip.classList.toggle("is-on", take.id === takeShown?.id);
+    chip.classList.toggle("is-kept", Boolean(take.star));
+    chip.textContent = `${take.star ? "\u2605 " : ""}${takeLength(take.ms ?? 0)}`;
+    chip.setAttribute("aria-label",
+      `Take ${i + 1} of ${takeList.length}, ${takeLength(take.ms ?? 0)}${take.star ? ", kept" : ""}`);
+    chip.addEventListener("click", () => {
+      takeShown = take;
+      showTakes();
+      playTake(take);
+    });
+    return chip;
+  }));
+
+  if (el.takeKeepRow) el.takeKeepRow.hidden = !takeShown;
+  if (el.takeKeep) {
+    el.takeKeep.textContent = takeShown?.star ? "Keep another instead" : "Keep this one";
+  }
+}
+
+async function loadTakes(pinId) {
+  takeList = pinId ? await takesFor(state.scoreId, pinId) : [];
+  takeShown = chosenTake(takeList);
+  showTakes();
+}
+
+function sayTake(message, kind = "") {
+  if (!el.takeNote) return;
+  el.takeNote.hidden = !message;
+  el.takeNote.textContent = message;
+  el.takeNote.classList.toggle("is-problem", kind === "problem");
+}
+
+function showTakeButton() {
+  if (!el.takeBtn) return;
+  const on = takeRunning();
+  el.takeBtn.classList.toggle("is-recording", on);
+  el.takeBtn.setAttribute("aria-pressed", String(on));
+  if (!el.takeBtnLabel) return;
+  if (on) {
+    el.takeBtnLabel.textContent = `Stop  ${takeLength(takeElapsed())}`;
+    return;
+  }
+  // "Again", not "Record", once there is something to be again. The word is
+  // the whole feature: it says that pressing it costs nothing and asks
+  // nothing, which is what makes a sixth attempt as cheap as the first.
+  el.takeBtnLabel.textContent = takeList.length ? "Again" : "Record";
+}
+
+let takeClock = null;
+
+let linkBitsOpen = false;
+
 function openLinkCard(at) {
   const existing = cueNear(at);
-  cueEditing = { at, existing };
+  // A pin needs an identity before the first take, because a take is filed
+  // under one. The cue itself is not pushed into `cues` until there is a
+  // reason for it to exist — a recording or an address — so tapping the
+  // page and changing your mind leaves nothing behind.
+  cueEditing = { at, existing, id: existing?.id ?? newPinId() };
+  linkBitsOpen = false;
 
   // The address is asked for once per score and then never again. Asking for
   // it on every pin is what made this a trip through YouTube's share sheet
@@ -2108,8 +2392,49 @@ function openLinkCard(at) {
       : `Find "${songName()}" on YouTube`;
   }
   showLinkNote(recording);
+  showLinkBits();
   el.linkCard.hidden = false;
-  (recording ? el.linkAt : el.linkUrl).focus();
+
+  // The takes first, then the microphone: the strip should be on screen
+  // while the permission prompt is still up, so that somebody who refuses
+  // still sees what is already recorded here.
+  loadTakes(cueEditing.id).then(showTakeButton).catch(() => {});
+  sayTake("");
+  openMicForCard();
+}
+
+/**
+ * The link half, folded away.
+ *
+ * Pasting an address is the older way and still the right one for "listen
+ * to the recording of this piece". It is underneath a line of small text
+ * because the common case in a lesson is a teacher's own voice, and a card
+ * that asks for a URL first says the opposite.
+ */
+function showLinkBits() {
+  const show = linkBitsOpen;
+  for (const node of [el.linkUrl, el.linkAt]) if (node) node.hidden = !show;
+  if (el.linkUrl) el.linkUrl.hidden = !show || Boolean(recording);
+  if (el.linkSwap) el.linkSwap.hidden = !show || !recording;
+  if (el.linkFind) el.linkFind.hidden = !show || !state.name;
+  if (el.linkNote) el.linkNote.hidden = !show || !el.linkNote.textContent;
+  if (el.linkToggle) {
+    el.linkToggle.hidden = show;
+    el.linkToggle.textContent = "or paste a link to a recording";
+  }
+}
+
+/**
+ * The microphone, open for as long as the card is.
+ *
+ * And the camera down for exactly as long. A camera and a microphone open
+ * together is the most fragile thing an Android phone does, and this app
+ * has spent twenty-five rounds on the camera alone. Nobody turns pages
+ * hands-free while recording a memo about bar seventeen.
+ */
+function openMicForCard() {
+  if (gestureWanted && (gestureTimer || starting)) letGoOfCamera("recording a take");
+  warmMic().catch((err) => sayTake(err.message, "problem"));
 }
 
 /**
@@ -2139,8 +2464,25 @@ function songName() {
 }
 
 function closeLinkCard() {
+  // Stop a take that is still running rather than leaving the microphone on
+  // behind a closed card. Its bytes are kept: somebody who taps Cancel mid
+  // sentence has still said the sentence.
+  if (takeRunning()) {
+    keepTake().catch(() => {});
+  } else {
+    coolMic();
+  }
+  clearInterval(takeClock);
+  takeClock = null;
+  stopTakePlayer();
+  takeList = [];
+  takeShown = null;
+  if (el.takeStrip) el.takeStrip.replaceChildren();
+  sayTake("");
   cueEditing = null;
   el.linkCard.hidden = true;
+  // Back to watching for a head tilt, if that is what was happening before.
+  if (gestureWanted && !gestureTimer && !starting) beginWatching();
 }
 
 const BPM_OF = (id) => `autopage-bpm:${id}`;
@@ -8553,6 +8895,20 @@ window.__autopage = {
   dropTake,
   countTakes,
   takesPerPin: TAKES_PER_PIN,
+  // Recording a take. Driven in a test against Chromium's fake microphone,
+  // which produces a real signal through a real MediaRecorder — the only
+  // part that cannot be checked here is what a phone's own microphone
+  // sounds like.
+  warmMic,
+  coolMic,
+  startTake,
+  stopTake,
+  takeRunning,
+  takeElapsed,
+  takeType,
+  get micLive() {
+    return Boolean(micStream && micStream.getAudioTracks().some((t) => t.readyState === "live"));
+  },
   dbVersion: () => DB_VERSION,
   /**
    * The practice loop, driven a beat at a time.

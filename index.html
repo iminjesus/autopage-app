@@ -565,7 +565,31 @@
   <!-- Putting a recording against a place on the score. -->
   <div class="link-card" id="linkCard" hidden>
     <p class="link-what" id="linkWhat">Play a recording from here</p>
-    <input type="url" id="linkUrl" inputmode="url" autocomplete="off"
+
+    <!-- Recording, which is what this spot is for nearly always. Pasting a
+         link is the other way and it is underneath, because a teacher
+         saying "the left hand is too heavy here" is a thing that happens in
+         a lesson and finding the moment in a YouTube video is a thing that
+         happens on a sofa. -->
+    <div class="take-box" id="takeBox">
+      <button type="button" id="takeBtn" class="take-btn">
+        <span class="take-dot" aria-hidden="true"></span>
+        <span id="takeBtnLabel">Record</span>
+      </button>
+      <!-- The strip of what has been recorded here, oldest first, because
+           that is the order improvement reads in. Nothing on it can be
+           deleted by hand: the sixth push the oldest unstarred one off, and
+           the starred one is never reachable by that. -->
+      <div class="takes" id="takeStrip" hidden></div>
+      <div class="take-row" id="takeKeepRow" hidden>
+        <button type="button" id="takeKeep" class="linkish">Keep this one</button>
+      </div>
+      <p class="field-hint take-note" id="takeNote" hidden></p>
+      <audio id="takePlayer" preload="none"></audio>
+    </div>
+
+    <button type="button" id="linkToggle" class="linkish link-find">or paste a link to a recording</button>
+    <input type="url" id="linkUrl" inputmode="url" autocomplete="off" hidden
            placeholder="Paste the link to the recording" />
     <!-- No inputmode. "numeric" gets a keypad with no colon on it, which is
          how the one thing this field is for became untypeable. -->
