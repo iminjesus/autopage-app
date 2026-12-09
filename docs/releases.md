@@ -27,6 +27,23 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-09c paper under the pen` — the note pad is visible again
+
+- commit `PENDING`
+- cache `autopage-v149`
+- **64 of 65 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-09c PENDING -m "paper under the pen" && git push origin v2026-12-09c`
+
+Reported from a phone: the note pad came up dark with a black pen on it and
+nothing to see. The paper was a CSS background and the ink is canvas
+content, so a browser's own dark mode recoloured one and not the other.
+
+The paper is painted into the canvas now, in the same pass as the strokes.
+Not reproducible in Chromium, so it is fixed in the way that does not
+depend on which browser it is — and the test reads the canvas's pixels
+rather than the stylesheet that was being overruled.
+
 ### `2026-12-09b a note on the spot` — typed or written, pinned to a place
 
 - commit `79cb1befd6c3bed89e4a9c313c175d0c5e3a2720`

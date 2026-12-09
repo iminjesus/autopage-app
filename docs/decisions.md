@@ -3942,3 +3942,50 @@ make that report worthless. **They move together or not at all**, which is
 what `release.mjs` has always said and what this is the other half of: the
 gate checks that both move against `main`, and nothing checked that they
 stayed in step *within* a branch. Now one more thing does.
+
+## 2026-12-09c — paper under the pen
+
+> 메모 배경이 검은색이라 검은색 펜을 쓰면 아무것도 안보여
+
+A screenshot from the phone: the note pad came up the same dark grey as the
+card, with a black pen on it and nothing to see.
+
+The cause is that **the paper and the ink were different kinds of thing.**
+The paper was a CSS background; the ink is painted into the canvas. A
+browser's own dark mode rewrites a background colour and does not touch
+what a canvas has drawn — so the paper went dark, the ink stayed dark, and
+that is the one combination that leaves nothing on screen.
+
+This was written down in this file already, for the colour swatches: *a
+browser that forces dark anyway rewrites `background-color` and leaves
+`background-image` alone.* Same trap, same toolbar, a third time.
+
+The paper is painted into the canvas now, by `drawMemo`, in the same pass
+as the strokes. A browser that recolours one recolours the other, and
+whatever it decides to do they keep their contrast. The CSS keeps a white
+`background-image` and `color-scheme: light` for the instant before the
+first paint, but nothing depends on it any more.
+
+### Not reproduced, and fixed anyway
+
+Chromium with `--force-dark-mode --enable-features=WebContentsForceDark`
+keeps the pad white. Samsung Internet's dark mode is more aggressive and
+there is no way to run it here — the same hole as Safari and the
+microphone.
+
+So the fix was chosen to be the one that does not depend on knowing which
+browser it is, and the test reads **the canvas's own pixels** rather than
+the stylesheet, since the stylesheet is exactly what was being overruled:
+
+```
+ok   the pad is paper: 98% of it is light
+ok   with the stroke on it: 872 dark pixels
+ok   and they are far enough apart to see: 23 to 255
+```
+
+Reverting the fill puts it back to `0% of it is light` and `0 to 23`, which
+is the screenshot.
+
+If the phone still shows it dark after this, Samsung Internet is inverting
+canvas content as well, and the answer is a different one — ink that is not
+near-black. Worth saying rather than assuming it is over.

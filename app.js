@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-09b a note on the spot";
+const BUILD = "2026-12-09c paper under the pen";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2110,6 +2110,7 @@ function cueNear([x, y]) {
  */
 const MEMO_MAX_STROKES = 120;
 const MEMO_PEN = "#15171c";
+const MEMO_PAPER = "#ffffff";
 const MEMO_WIDTH = 0.012;      // of the pad's width
 const MEMO_ERASE_NEAR = 0.045;
 
@@ -2154,7 +2155,24 @@ function drawMemo() {
   const ctx = memoCtx();
   if (!ctx) return;
   const { width, height } = el.memoCanvas;
-  ctx.clearRect(0, 0, width, height);
+
+  /**
+   * The paper is painted, not styled.
+   *
+   * It was a CSS background, and a phone reported the pad coming up dark
+   * with the black pen invisible on it. A browser's own dark mode rewrites
+   * a background colour and does not touch what a canvas has drawn, so the
+   * paper went dark and the ink stayed dark — the one combination that
+   * leaves nothing to see.
+   *
+   * Painted here, the paper and the ink are the same kind of thing. A
+   * browser that recolours one recolours the other, and whatever it does
+   * they keep their contrast. (Chromium's forced dark does not reproduce
+   * it; this was not confirmed on the device that saw it, so it is fixed
+   * in the way that cannot depend on which browser it is.)
+   */
+  ctx.fillStyle = MEMO_PAPER;
+  ctx.fillRect(0, 0, width, height);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const st of memoStrokes) {
