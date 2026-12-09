@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Volti — can this device record?</title>
+  <link rel="icon" href="icon.svg" />
+  <style>
+    /* Deliberately plain and large. This gets read on an iPad held at arm's
+       length by somebody who is about to tell me what it said. */
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto; max-width: 40rem; padding: 28px 20px 80px;
+      background: #fff; color: #15171c;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 17px; line-height: 1.55;
+      -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; }
+    .lede { color: #5b616e; margin: 0 0 24px; }
+    .step {
+      border: 1px solid #e3e5e9; border-radius: 14px;
+      padding: 16px 16px 14px; margin: 0 0 14px;
+    }
+    .step h2 { font-size: 17px; margin: 0 0 10px; }
+    button {
+      font: inherit; font-weight: 600;
+      min-height: 52px; width: 100%;
+      padding: 0 18px; border: 0; border-radius: 12px;
+      background: #2f6feb; color: #fff; cursor: pointer;
+    }
+    button[disabled] { background: #c3c7ce; }
+    button.quiet { background: #eef0f3; color: #15171c; }
+    .out {
+      margin: 12px 0 0; padding: 12px 14px;
+      background: #f5f6f8; border-radius: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 14px; line-height: 1.5;
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .ok { color: #176b3a; font-weight: 700; }
+    .no { color: #b3261e; font-weight: 700; }
+    .hm { color: #8a6d00; font-weight: 700; }
+    audio { width: 100%; margin-top: 12px; }
+    #copy { margin-top: 18px; }
+    video { width: 100%; max-height: 160px; border-radius: 10px; background: #000; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>Can this device record?</h1>
+  <p class="lede">
+    Four questions, in order. Tap each button and let it finish before the
+    next. Nothing is uploaded anywhere — it all stays on this device.
+  </p>
+
+  <div class="step">
+    <h2>1 · What this browser has</h2>
+    <div class="out" id="out1">…</div>
+  </div>
+
+  <div class="step">
+    <h2>2 · Will it open the microphone?</h2>
+    <button id="btn2">Open the microphone</button>
+    <div class="out" id="out2">not tried yet</div>
+  </div>
+
+  <div class="step">
+    <h2>3 · Does three seconds of it come out?</h2>
+    <button id="btn3" disabled>Record for 3 seconds</button>
+    <div class="out" id="out3">do step 2 first</div>
+    <audio id="player" controls hidden></audio>
+  </div>
+
+  <div class="step">
+    <h2>4 · And with the camera already on?</h2>
+    <p class="lede" style="margin:0 0 10px">
+      This is the one that matters. Volti holds the camera to watch for a
+      head tilt, and on an iPad opening the microphone on top of it is the
+      thing most likely to break.
+    </p>
+    <button id="btn4" class="quiet" disabled>Camera on, then record 3 seconds</button>
+    <video id="preview" playsinline muted hidden></video>
+    <div class="out" id="out4">do step 3 first</div>
+  </div>
+
+  <button id="copy" class="quiet">Copy the whole report</button>
+  <div class="out" id="copied" hidden>copied — paste it into the chat</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const say = (id, html) => { $(id).innerHTML = html; };
+const good = (s) => `<span class="ok">${s}</span>`;
+const bad = (s) => `<span class="no">${s}</span>`;
+const hm = (s) => `<span class="hm">${s}</span>`;
+
+const TYPES = [
+  "audio/webm;codecs=opus",
+  "audio/ogg;codecs=opus",
+  "audio/webm",
+  "audio/mp4",
+  "audio/mpeg",
+  "audio/wav",
+];
+
+let report = [];
+const note = (line) => { report.push(line); };
+
+// --- 1. what is here ----------------------------------------------------
+const hasRecorder = typeof MediaRecorder === "function";
+const hasMedia = Boolean(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const standalone = window.matchMedia("(display-mode: standalone)").matches ||
+  window.navigator.standalone === true;
+
+let supported = [];
+if (hasRecorder && typeof MediaRecorder.isTypeSupported === "function") {
+  supported = TYPES.filter((t) => {
+    try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; }
+  });
+}
+
+note(`MediaRecorder: ${hasRecorder}`);
+note(`getUserMedia: ${hasMedia}`);
+note(`types: ${supported.join(" ") || "none"}`);
+note(`home screen: ${standalone}`);
+note(`ua: ${navigator.userAgent}`);
+
+say("out1",
+  `MediaRecorder  ${hasRecorder ? good("yes") : bad("NO — recording is impossible here")}\n` +
+  `getUserMedia   ${hasMedia ? good("yes") : bad("NO")}\n` +
+  `can record as  ${supported.length ? good(supported.join("\n               ")) : bad("nothing")}\n` +
+  `opened from    ${standalone ? "the home screen" : "the browser"}`);
+
+if (!hasRecorder || !hasMedia || !supported.length) {
+  $("btn2").disabled = true;
+  say("out2", bad("nothing to try — this browser cannot record at all"));
+}
+
+// --- 2. the microphone --------------------------------------------------
+let mic = null;
+$("btn2").onclick = async () => {
+  $("btn2").disabled = true;
+  say("out2", "asking…");
+  try {
+    mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const t = mic.getAudioTracks()[0];
+    note(`mic: opened, label="${t && t.label}", muted=${t && t.muted}`);
+    say("out2", `${good("opened")}\ntrack  ${t ? t.readyState : "?"}\nmuted  ${t ? t.muted : "?"}\nlabel  ${(t && t.label) || "(none given)"}`);
+    $("btn3").disabled = false;
+    say("out3", "ready");
+  } catch (err) {
+    note(`mic FAILED: ${err.name} ${err.message}`);
+    say("out2", `${bad("refused")}\n${err.name}\n${err.message}`);
+    $("btn2").disabled = false;
+  }
+};
+
+// --- 3. three seconds ---------------------------------------------------
+async function recordThree(stream, where) {
+  const type = supported[0];
+  const chunks = [];
+  let rec;
+  try {
+    rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+  } catch (err) {
+    note(`${where} MediaRecorder FAILED: ${err.name} ${err.message}`);
+    return { err: `${err.name}: ${err.message}` };
+  }
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise((r) => { rec.onstop = r; });
+  const t0 = Date.now();
+  rec.start();
+  await new Promise((r) => setTimeout(r, 3000));
+  try { rec.stop(); } catch (e) {}
+  await Promise.race([stopped, new Promise((r) => setTimeout(r, 3000))]);
+  const ms = Date.now() - t0;
+  if (!chunks.length) {
+    note(`${where}: 0 chunks after ${ms}ms`);
+    return { err: "nothing came out — 0 bytes" };
+  }
+  const blob = new Blob(chunks, { type: chunks[0].type || type || "audio/webm" });
+  note(`${where}: ${blob.size} bytes, type=${blob.type}, ${ms}ms`);
+  return { blob, ms };
+}
+
+$("btn3").onclick = async () => {
+  $("btn3").disabled = true;
+  say("out3", "recording — say something…");
+  const got = await recordThree(mic, "take");
+  if (got.err) {
+    say("out3", bad(got.err));
+    $("btn3").disabled = false;
+    return;
+  }
+  say("out3",
+    `${good(got.blob.size + " bytes")}\ntype  ${got.blob.type}\ntook  ${got.ms} ms\n\n` +
+    `Press play. If you hear yourself, this device can record.`);
+  const p = $("player");
+  p.hidden = false;
+  p.src = URL.createObjectURL(got.blob);
+  $("btn3").disabled = false;
+  $("btn4").disabled = false;
+  say("out4", "ready");
+};
+
+// --- 4. with the camera up ----------------------------------------------
+$("btn4").onclick = async () => {
+  $("btn4").disabled = true;
+  say("out4", "opening the camera…");
+  let cam = null;
+  try {
+    cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+  } catch (err) {
+    note(`camera FAILED: ${err.name} ${err.message}`);
+    say("out4", `${bad("the camera would not open")}\n${err.name}: ${err.message}`);
+    $("btn4").disabled = false;
+    return;
+  }
+  const v = $("preview");
+  v.hidden = false;
+  v.srcObject = cam;
+  v.play().catch(() => {});
+  await new Promise((r) => setTimeout(r, 1200));
+
+  const camTrack = cam.getVideoTracks()[0];
+  const micTrack = mic && mic.getAudioTracks()[0];
+  const before = `camera=${camTrack && camTrack.readyState} mic=${micTrack && micTrack.readyState}`;
+
+  say("out4", "camera is up — now recording three seconds…");
+  const got = await recordThree(mic, "take with camera");
+
+  const after = `camera=${camTrack && camTrack.readyState} mic=${micTrack && micTrack.readyState}`;
+  note(`with camera: before ${before} / after ${after}`);
+
+  const lines = [
+    `before  ${before}`,
+    `after   ${after}`,
+    "",
+    got.err ? bad(got.err) : good(got.blob.size + " bytes while the camera was on"),
+  ];
+  if (camTrack && camTrack.readyState !== "live") {
+    lines.push("", bad("THE CAMERA DIED when the microphone recorded."));
+    lines.push("That is the thing this page was looking for.");
+  } else if (!got.err) {
+    lines.push("", good("Both survived. Recording and page-turning can coexist."));
+  }
+  say("out4", lines.join("\n"));
+
+  for (const t of cam.getTracks()) { try { t.stop(); } catch (e) {} }
+  v.hidden = true;
+  $("btn4").disabled = false;
+};
+
+// --- the report ---------------------------------------------------------
+$("copy").onclick = async () => {
+  const text = report.join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    $("copied").hidden = false;
+    $("copied").textContent = "copied — paste it into the chat";
+  } catch (err) {
+    $("copied").hidden = false;
+    $("copied").textContent = text;
+  }
+};
+</script>
+</body>
+</html>

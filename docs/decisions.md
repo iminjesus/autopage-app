@@ -3891,3 +3891,54 @@ itself changes. Twice in two days. The lesson is not "remember to bump" —
 `tools/release.mjs` exists precisely because nobody remembers — it is that
 the gate has to be run **after** the last fetch of `main`, not when the
 branch was started.
+## 2026-12-08f — which of the three is in hand
+
+> 현재 형광펜인지 그냥 펜인지 지우개가 선택됐는지 구분이 안됨
+
+The chosen tool was marked with a 16% white tint on a near-black bar. The
+logic was all there — the class, `aria-pressed`, the colour row swapping —
+and none of it was visible. The same mistake the colour swatches once had,
+written down a few pages up as *a faint ring was all you could see of it,
+which read as an empty circle rather than as a colour*. Made twice, in the
+same toolbar, by me.
+
+The eraser is the worst of the three and the reason the report came. The
+pen and the highlighter at least swap the row of colours underneath, so
+something moves. Choosing the eraser deliberately changes nothing else —
+the row stays as it was so that putting the eraser down does not also
+change what the pen is — which leaves the button as the only thing that can
+say so. A 16% tint was the only thing saying it.
+
+Now a filled white pill with the icon flipped dark, which the icons do for
+free because they are drawn in `currentColor`.
+
+### Checked as contrast, not as a colour
+
+The test reads the computed backgrounds and asserts the chosen one differs
+from the other two by more than half the range. A colour is a thing a later
+redesign is allowed to change; *you can see which one is selected* is not.
+Reverting the one line put it back to `gap 0.16` and turned all three red,
+which is the only reason to believe the check works at all.
+
+It also asserts exactly one button carries the mark, and exactly one says
+so to a screen reader — the failure where two look chosen is quieter than
+the failure where none does.
+
+### A cache name that moved while the build string stood still
+
+Merging main back in needed a new cache name, and I bumped the cache alone.
+That left two commits on this branch carrying the same `BUILD` with
+different cache names, and `upgrade.mjs` — which finds the previous release
+by walking `sw.js` for the last different cache name — could no longer tell
+them apart:
+
+```
+FAIL cannot tell the two versions apart
+```
+
+It is right to refuse. The build string is what a player reads out of the
+Setup panel when something is wrong, and two releases wearing the same one
+make that report worthless. **They move together or not at all**, which is
+what `release.mjs` has always said and what this is the other half of: the
+gate checks that both move against `main`, and nothing checked that they
+stayed in step *within* a branch. Now one more thing does.

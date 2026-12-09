@@ -314,8 +314,16 @@ body.inking .nav-btn:disabled {
   cursor: pointer;
 }
 
+/* Solid, not a wash.
+   This was a 16% white tint on a near-black bar, which is about as visible
+   as the faint ring the swatches used to have — reported as simply not
+   being able to tell whether the pen, the highlighter or the eraser was in
+   hand. The eraser is the worst of the three, because choosing it changes
+   nothing else on screen: the colour row stays as it was on purpose.
+   The icons are drawn in currentColor, so the fill flips them with it. */
 .ink-tool.is-on {
-  background: rgba(255, 255, 255, 0.16);
+  background: #fff;
+  color: #15171c;
 }
 
 .ink-done {
