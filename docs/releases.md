@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-09c paper under the pen` — the note pad is visible again
 
-- commit `PENDING`
+- commit `63aab3c578ae76a737eb72cc9ae892087671475e`
 - cache `autopage-v149`
 - **64 of 65 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-09c PENDING -m "paper under the pen" && git push origin v2026-12-09c`
+  `git tag -a v2026-12-09c 63aab3c -m "paper under the pen" && git push origin v2026-12-09c`
 
 Reported from a phone: the note pad came up dark with a black pen on it and
 nothing to see. The paper was a CSS background and the ink is canvas
