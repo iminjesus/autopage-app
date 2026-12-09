@@ -29,12 +29,12 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-09a a note on the spot` — typed or written, pinned to a place
 
-- commit `PENDING`
+- commit `79cb1befd6c3bed89e4a9c313c175d0c5e3a2720`
 - cache `autopage-v147`
 - **64 of 65 tests pass.** `qr-check` wants numpy, which the build container
   does not have.
 - tag it with:
-  `git tag -a v2026-12-09a PENDING -m "a note on the spot" && git push origin v2026-12-09a`
+  `git tag -a v2026-12-09a 79cb1be -m "a note on the spot" && git push origin v2026-12-09a`
 
 Hold a spot on the page and leave a note there — type it, or write it with
 a finger or a pencil. The card leads with the note now; pinning a moment of
