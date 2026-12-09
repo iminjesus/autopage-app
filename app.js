@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-08e the link is live";
+const BUILD = "2026-12-09a a note on the spot";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -60,7 +60,9 @@ for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
   "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
-  "linkFind", "linkAt", "linkSwap", "linkNote",
+  "linkFind", "linkAt", "linkSwap", "linkNote", "linkToggle",
+  "memoTabType", "memoTabDraw", "memoText", "memoPad", "memoCanvas",
+  "memoPen", "memoErase", "memoUndo", "memoClear", "memoNote",
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
@@ -1708,8 +1710,12 @@ function loadCues(id) {
       // or the player's own takes. It used to be the link alone, which would
       // have thrown away every pin that holds only their own playing — the
       // whole point of what is being built here.
+      // A pin earns its place by carrying something: a note somebody wrote
+      // or drew, a link to a recording, or their own takes. Leaving notes
+      // off this list is how a pin with nothing but a note would have
+      // vanished on the next load without a word.
       .filter((c) => c && Number.isFinite(c.x) && Number.isFinite(c.y) &&
-        (playable(c.url) || (c.takes ?? 0) > 0))
+        (memoHasAny(c) || playable(c.url) || (c.takes ?? 0) > 0))
       .map((c) => {
         if (!playable(c.url)) delete c.url; // a bad address is not a pin's position
         if (!c.id) {
@@ -1901,8 +1907,15 @@ function renderCues() {
     pin.className = "cue";
     pin.style.left = `${cue.x * 100}%`;
     pin.style.top = `${cue.y * 100}%`;
-    pin.textContent = "\u25B6";
-    pin.setAttribute("aria-label", "Play a recording from here — drag to move it");
+    // A note and a recording are different things to find on a page, so
+    // they are different marks. A pin you have to open to discover which
+    // is a pin you stop tapping.
+    const noted = memoHasAny(cue);
+    pin.classList.toggle("is-note", noted);
+    pin.textContent = noted ? "\u270E" : "\u25B6";
+    pin.setAttribute("aria-label", noted
+      ? `Open the note pinned here — drag to move it${memoHasText(cue) ? `: ${cue.memo.slice(0, 60)}` : ""}`
+      : "Play a recording from here — drag to move it");
     dragPin(pin, cue);
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1911,6 +1924,12 @@ function renderCues() {
       // fighting itself.
       if (pin.dataset.dragged === "yes") {
         delete pin.dataset.dragged;
+        return;
+      }
+      // A note is read here; a bare recording link still goes straight out,
+      // because one tap to hear the bar is the whole point of that pin.
+      if (noted || !playable(cue.url)) {
+        openLinkCard([cue.x, cue.y]);
         return;
       }
       window.open(cue.url, "_blank", "noopener");
@@ -2076,40 +2095,185 @@ function cueNear([x, y]) {
   ) ?? null;
 }
 
+/**
+ * A note left on a spot of the page.
+ *
+ * Typed or written, because in a lesson both happen: "left hand too heavy"
+ * is a sentence and a fingering is a shape, and asking somebody to turn one
+ * into the other is asking them not to bother.
+ *
+ * The writing is kept as strokes, not as a picture. Points are fractions of
+ * the pad they were drawn in, exactly as the markings on the score are
+ * fractions of the page, so a note written on a phone comes back the same
+ * shape on an iPad. It is also a hundredth of the size of the image, which
+ * matters because all of this lives in localStorage beside the pins.
+ */
+const MEMO_MAX_STROKES = 120;
+const MEMO_PEN = "#15171c";
+const MEMO_WIDTH = 0.012;      // of the pad's width
+const MEMO_ERASE_NEAR = 0.045;
+
+let memoKind = "type";
+let memoTool = "pen";
+let memoStrokes = [];
+let memoHistory = [];
+let memoDrawing = null;
+
+/** Four decimals: a tenth of a pixel on any pad anybody will ever see. */
+const memoRound = (v) => Math.round(v * 10000) / 10000;
+
+const memoHasText = (cue) => Boolean(String(cue?.memo ?? "").trim());
+const memoHasDraw = (cue) => Array.isArray(cue?.draw) && cue.draw.length > 0;
+const memoHasAny = (cue) => memoHasText(cue) || memoHasDraw(cue);
+
+function memoPoint(ev) {
+  const box = el.memoCanvas?.getBoundingClientRect();
+  if (!box?.width || !box?.height) return [0, 0];
+  return [
+    memoRound((ev.clientX - box.left) / box.width),
+    memoRound((ev.clientY - box.top) / box.height),
+  ];
+}
+
+function memoCtx() {
+  const c = el.memoCanvas;
+  if (!c) return null;
+  const box = c.getBoundingClientRect();
+  if (!box.width || !box.height) return null;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const w = Math.round(box.width * dpr);
+  const h = Math.round(box.height * dpr);
+  if (c.width !== w || c.height !== h) {
+    c.width = w;
+    c.height = h;
+  }
+  return c.getContext("2d");
+}
+
+function drawMemo() {
+  const ctx = memoCtx();
+  if (!ctx) return;
+  const { width, height } = el.memoCanvas;
+  ctx.clearRect(0, 0, width, height);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const st of memoStrokes) {
+    if (!Array.isArray(st?.p) || st.p.length < 2) continue;
+    ctx.strokeStyle = st.c || MEMO_PEN;
+    ctx.lineWidth = Math.max(1, (st.w || MEMO_WIDTH) * width);
+    ctx.beginPath();
+    ctx.moveTo(st.p[0] * width, st.p[1] * height);
+    for (let i = 2; i + 1 < st.p.length; i += 2) {
+      ctx.lineTo(st.p[i] * width, st.p[i + 1] * height);
+    }
+    // A single tap is a dot, not nothing: a full stop on a note is a mark
+    // somebody meant to make.
+    if (st.p.length === 2) ctx.lineTo(st.p[0] * width + 0.01, st.p[1] * height);
+    ctx.stroke();
+  }
+}
+
+function pushMemoHistory() {
+  memoHistory.push(memoStrokes.map((st) => ({ ...st, p: [...st.p] })));
+  if (memoHistory.length > 40) memoHistory.shift();
+}
+
+function memoEraseAt([x, y]) {
+  const before = memoStrokes.length;
+  memoStrokes = memoStrokes.filter((st) => {
+    for (let i = 0; i + 1 < st.p.length; i += 2) {
+      if (Math.abs(st.p[i] - x) < MEMO_ERASE_NEAR &&
+          Math.abs(st.p[i + 1] - y) < MEMO_ERASE_NEAR) return false;
+    }
+    return true;
+  });
+  return memoStrokes.length !== before;
+}
+
+function showMemoTool() {
+  for (const [id, tool] of [["memoPen", "pen"], ["memoErase", "erase"]]) {
+    if (!el[id]) continue;
+    el[id].classList.toggle("is-on", memoTool === tool);
+    el[id].setAttribute("aria-pressed", String(memoTool === tool));
+  }
+}
+
+function showMemoKind() {
+  const drawing = memoKind === "draw";
+  if (el.memoText) el.memoText.hidden = drawing;
+  if (el.memoPad) el.memoPad.hidden = !drawing;
+  for (const [id, kind] of [["memoTabType", "type"], ["memoTabDraw", "draw"]]) {
+    if (!el[id]) continue;
+    el[id].classList.toggle("is-on", memoKind === kind);
+    el[id].setAttribute("aria-pressed", String(memoKind === kind));
+  }
+  if (drawing) {
+    // Measured now rather than at load: the pad has no size until it is
+    // shown, and a canvas sized at zero draws nothing for ever after.
+    requestAnimationFrame(drawMemo);
+  }
+}
+
+function sayMemo(message, kind = "") {
+  if (!el.memoNote) return;
+  el.memoNote.hidden = !message;
+  el.memoNote.textContent = message;
+  el.memoNote.classList.toggle("is-problem", kind === "problem");
+}
+
+let linkBitsOpen = false;
+
 function openLinkCard(at) {
   const existing = cueNear(at);
-  cueEditing = { at, existing };
+  // A pin needs an identity before anything is filed under it. The cue is
+  // not pushed into `cues` until it carries something, so tapping the page
+  // and changing your mind leaves nothing behind.
+  cueEditing = { at, existing, id: existing?.id ?? newPinId() };
 
-  // The address is asked for once per score and then never again. Asking for
-  // it on every pin is what made this a trip through YouTube's share sheet
-  // three times a song, which is work nobody does twice.
-  // Out of the way once it is known, but never out of reach: the wrong video
-  // pasted once was otherwise the wrong video for ever.
-  el.linkUrl.hidden = Boolean(recording);
+  memoStrokes = (existing?.draw ?? []).map((st) => ({ ...st, p: [...st.p] }));
+  memoHistory = [];
+  memoTool = "pen";
+  // Whichever one this note is already written in. A note somebody drew
+  // must not open on an empty keyboard, and vice versa.
+  memoKind = memoStrokes.length && !memoHasText(existing) ? "draw" : "type";
+  if (el.memoText) el.memoText.value = existing?.memo ?? "";
+  showMemoKind();
+  showMemoTool();
+  sayMemo("");
+
+  linkBitsOpen = Boolean(existing?.url);
   el.linkUrl.value = recording ?? "";
-  if (el.linkSwap) el.linkSwap.hidden = !recording;
-  // Written as a clock, not as a count of seconds: "107" in this box now
-  // means 1:07, so putting the raw number back would quietly move the pin.
   const was = existing ? startOf(existing.url) : null;
   el.linkAt.value = was === null ? "" : clock(was);
   el.linkRemove.hidden = !existing;
-  el.linkWhat.textContent = existing
-    ? "The recording pinned here"
-    : recording
-      ? "Play from here"
-      : "Play a recording from here";
-
-  // Searching for the song is the step before all of this, and typing its
-  // name on a tablet is the worst part of it. The score knows its own name.
+  el.linkWhat.textContent = existing ? "The note pinned here" : "A note here";
   if (el.linkFind) {
-    el.linkFind.hidden = !state.name;
     el.linkFind.textContent = recording
       ? "Open the recording, to find the moment"
       : `Find "${songName()}" on YouTube`;
   }
   showLinkNote(recording);
+  showLinkBits();
   el.linkCard.hidden = false;
-  (recording ? el.linkAt : el.linkUrl).focus();
+  if (memoKind === "type" && el.memoText) el.memoText.focus();
+}
+
+/**
+ * The link half, folded away.
+ *
+ * Pinning a moment of a recording is still the right thing for "listen to
+ * this bit". It is under a line of small text because the common case at a
+ * music stand is a teacher's own words, and a card that asks for a URL
+ * first says the opposite about what this is for.
+ */
+function showLinkBits() {
+  const show = linkBitsOpen;
+  if (el.linkUrl) el.linkUrl.hidden = !show || Boolean(recording);
+  if (el.linkAt) el.linkAt.hidden = !show;
+  if (el.linkSwap) el.linkSwap.hidden = !show || !recording;
+  if (el.linkFind) el.linkFind.hidden = !show || !state.name;
+  if (el.linkNote) el.linkNote.hidden = !show || !el.linkNote.textContent;
+  if (el.linkToggle) el.linkToggle.hidden = show;
 }
 
 /**
@@ -2140,6 +2304,10 @@ function songName() {
 
 function closeLinkCard() {
   cueEditing = null;
+  memoStrokes = [];
+  memoHistory = [];
+  memoDrawing = null;
+  sayMemo("");
   el.linkCard.hidden = true;
 }
 
@@ -8083,39 +8251,157 @@ on("linkFind", "click", () => {
   window.open(`https://www.youtube.com/results?search_query=${q}`, "_blank", "noopener");
 });
 
+on("linkToggle", "click", () => {
+  linkBitsOpen = true;
+  showLinkBits();
+  (recording ? el.linkAt : el.linkUrl)?.focus();
+});
+
+on("memoTabType", "click", () => { memoKind = "type"; showMemoKind(); el.memoText?.focus(); });
+on("memoTabDraw", "click", () => { memoKind = "draw"; showMemoKind(); });
+on("memoPen", "click", () => { memoTool = "pen"; showMemoTool(); });
+on("memoErase", "click", () => { memoTool = "erase"; showMemoTool(); });
+
+on("memoUndo", "click", () => {
+  if (!memoHistory.length) return;
+  memoStrokes = memoHistory.pop();
+  drawMemo();
+});
+
+on("memoClear", "click", () => {
+  if (!memoStrokes.length) return;
+  pushMemoHistory();
+  memoStrokes = [];
+  drawMemo();
+});
+
+/**
+ * Writing on the pad.
+ *
+ * Pointer events, so a finger, a pencil and a mouse are all the same thing.
+ * `touch-action: none` on the canvas is what stops the card scrolling out
+ * from under the hand — without it the first stroke is a scroll and the
+ * pad looks broken.
+ */
+function memoDown(ev) {
+  if (!el.memoCanvas || memoKind !== "draw") return;
+  if (ev.pointerType === "mouse" && ev.button !== 0) return;
+  ev.preventDefault();
+  try {
+    el.memoCanvas.setPointerCapture(ev.pointerId);
+  } catch (err) {
+    // Capture is a nicety; without it a stroke ends at the pad's edge.
+  }
+  const at = memoPoint(ev);
+  if (memoTool === "erase") {
+    pushMemoHistory();
+    memoDrawing = { erasing: true, changed: memoEraseAt(at) };
+    drawMemo();
+    return;
+  }
+  if (memoStrokes.length >= MEMO_MAX_STROKES) {
+    sayMemo("That is as much as one note holds. Undo, or pin another one.");
+    return;
+  }
+  pushMemoHistory();
+  const stroke = { c: MEMO_PEN, w: MEMO_WIDTH, p: at };
+  memoStrokes.push(stroke);
+  memoDrawing = { stroke };
+  drawMemo();
+}
+
+function memoMove(ev) {
+  if (!memoDrawing) return;
+  ev.preventDefault();
+  const samples = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
+  for (const e of samples.length ? samples : [ev]) {
+    const [x, y] = memoPoint(e);
+    if (memoDrawing.erasing) {
+      if (memoEraseAt([x, y])) memoDrawing.changed = true;
+      continue;
+    }
+    const p = memoDrawing.stroke.p;
+    // A point that lands where the last one did is the same point.
+    if (Math.abs(p[p.length - 2] - x) < 0.002 && Math.abs(p[p.length - 1] - y) < 0.002) continue;
+    p.push(x, y);
+  }
+  drawMemo();
+}
+
+function memoUp() {
+  if (!memoDrawing) return;
+  // A stroke of one point is a dot and worth keeping; a stroke of none is
+  // an accident of the pointer and is not.
+  if (memoDrawing.stroke && memoDrawing.stroke.p.length < 2) {
+    memoStrokes = memoStrokes.filter((st) => st !== memoDrawing.stroke);
+  }
+  memoDrawing = null;
+  drawMemo();
+}
+
+on("memoCanvas", "pointerdown", memoDown);
+on("memoCanvas", "pointermove", memoMove);
+on("memoCanvas", "pointerup", memoUp);
+on("memoCanvas", "pointercancel", memoUp);
+
 on("linkSave", "click", () => {
-  const base = el.linkUrl.hidden ? recording : el.linkUrl.value.trim();
-  if (!playable(base)) {
-    el.linkWhat.textContent = "That is not a web address the app can open.";
-    return;
-  }
-  // A different video for the same song: the pins keep their moments and
-  // follow it. They were put where they are by somebody listening, and the
-  // times are the part worth keeping even when they need nudging after.
-  const moved = recording && base !== recording;
+  if (!cueEditing) return;
+  const memo = String(el.memoText?.value ?? "").trim();
+  const draw = memoStrokes.map((st) => ({ ...st, p: [...st.p] }));
 
-  const typedAt = el.linkAt.value.trim();
-  const at = typedAt ? seconds(typedAt) : null;
-  if (typedAt && at === null) {
-    el.linkWhat.textContent = "A time like 1:47 — or 157, which is the same thing.";
-    return;
-  }
-  const url = at === null ? base : atSecond(base, at);
-
-  if (moved) {
-    for (const cue of cues) {
-      const was = startOf(cue.url);
-      cue.url = was === null ? base : atSecond(base, was);
+  /**
+   * The link half, only when it is open.
+   *
+   * It used to be the only half, so an empty address was a refusal. Now a
+   * note is reason enough for a pin to exist and the address is optional —
+   * but a *wrong* address still has to be refused, or it is pinned as
+   * nothing and read later as a pin that stopped working.
+   */
+  let url = null;
+  if (linkBitsOpen) {
+    const base = el.linkUrl.hidden ? recording : el.linkUrl.value.trim();
+    if (base || !memo && !draw.length) {
+      if (!playable(base)) {
+        el.linkWhat.textContent = "That is not a web address the app can open.";
+        return;
+      }
+      const moved = recording && base !== recording;
+      const typedAt = el.linkAt.value.trim();
+      const at = typedAt ? seconds(typedAt) : null;
+      if (typedAt && at === null) {
+        el.linkWhat.textContent = "A time like 1:47 — or 157, which is the same thing.";
+        return;
+      }
+      url = at === null ? base : atSecond(base, at);
+      // A different video for the same song: the pins keep their moments
+      // and follow it. They were put where they are by somebody listening,
+      // and the times are the part worth keeping even when they need
+      // nudging after.
+      if (moved) {
+        for (const cue of cues) {
+          const was = startOf(cue.url);
+          cue.url = was === null ? base : atSecond(base, was);
+        }
+      }
+      if (!recording || moved) {
+        recording = base;
+        remember(REC_OF(state.scoreId), base);
+      }
     }
   }
-  // Which video this score's pins are in, asked once.
-  if (!recording || moved) {
-    recording = base;
-    remember(REC_OF(state.scoreId), base);
+
+  if (!memo && !draw.length && !url) {
+    el.linkWhat.textContent = "Write something, or draw something, and it will be pinned here.";
+    return;
   }
+
   const [x, y] = cueEditing.at;
-  if (cueEditing.existing) cueEditing.existing.url = url;
-  else cues.push({ id: newPinId(), p: state.page, x, y, url });
+  const cue = cueEditing.existing ?? { id: cueEditing.id, p: state.page, x, y };
+  cue.memo = memo || undefined;
+  cue.draw = draw.length ? draw : undefined;
+  if (url) cue.url = url;
+  if (!cueEditing.existing) cues.push(cue);
+
   saveCues();
   closeLinkCard();
   renderCues();
@@ -8461,6 +8747,15 @@ window.__autopage = {
   // The recordings pinned to this score, and a way to put one there without
   // holding a finger on the glass for six hundred milliseconds.
   get cues() { return cues; },
+  // A note pinned to a spot. Driven in a test by opening the card and
+  // drawing on the pad with a pointer, because "it saved something" and
+  // "the strokes came back the same shape" are different claims.
+  openLinkCard,
+  closeLinkCard,
+  get memoStrokes() { return memoStrokes; },
+  memoHasAny,
+  memoHasText,
+  memoHasDraw,
   get recording() { return recording; },
   secondsOf: seconds,
   clockOf: clock,

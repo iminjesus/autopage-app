@@ -57,6 +57,18 @@ const pins = () => p.evaluate(() => [...document.querySelectorAll(".cue")].map((
   left: n.style.left, top: n.style.top,
 })));
 
+/**
+ * Open the address half of the card, if it is not open already.
+ *
+ * The card leads with a note now — at a music stand the thing worth pinning
+ * to a spot is usually something a teacher said, not a YouTube address — so
+ * the fields this file is about are one line down. Everything below is
+ * unchanged in what it asserts; it just has to ask for them first.
+ */
+const linkBits = async () => {
+  if (await p.locator("#linkToggle").isVisible()) await p.click("#linkToggle");
+};
+
 await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 await p.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
 await p.setInputFiles("#fileInput", score);
@@ -79,8 +91,16 @@ await press(0.5, 0.45);
 check(await p.locator("#linkCard").isVisible(), "holding it asks for a recording");
 check(await p.locator("#linkRemove").isHidden(), "with nothing to remove yet");
 
+// The card opens on a note now, because at a music stand the common thing
+// to pin to a spot is something a teacher said, not a YouTube address. The
+// address is still here, one line down, and this is the half of the card
+// this file is about.
+check(await p.locator("#memoText").isVisible() && await p.locator("#linkUrl").isHidden(),
+  "the card opens on a note, with the address folded away");
+await linkBits();
 check(await p.locator("#linkUrl").isVisible(),
-  "the first one asks for the recording's address");
+  "and one line opens it for the recording's address");
+await linkBits();
 await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
 await p.fill("#linkAt", "1:47");
 await p.click("#linkSave");
@@ -103,6 +123,7 @@ await p.keyboard.press("ArrowRight");
 await p.waitForTimeout(500);
 check((await pins()).length === 0, "turning the page leaves it behind");
 await press(0.3, 0.6);
+await linkBits();
 await p.fill("#linkAt", "3:35");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
@@ -118,6 +139,7 @@ check(await p.locator("#linkCard").isVisible() &&
   (await p.inputValue("#linkAt")) === "1:47",
   `holding a pin brings back the moment it points at: ${await p.inputValue("#linkAt")}`);
 check(await p.locator("#linkRemove").isVisible(), "and offers to take it off");
+await linkBits();
 await p.fill("#linkAt", "2:11");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
@@ -141,6 +163,7 @@ await p.reload({ waitUntil: "networkidle" });
 await p.waitForFunction(() => window.__autopage?.state?.pageCount === 4, { timeout: 20000 });
 await p.waitForTimeout(700);
 await press(0.4, 0.4);
+await linkBits();
 await p.fill("#linkUrl", "javascript:alert(document.cookie)");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
@@ -154,6 +177,7 @@ check((await pins()).length === 0, "and nothing is pinned");
 // Put a real one back, since the wipe above took the score's recording with
 // it, and the section below is about what happens once there is one.
 await press(0.5, 0.45);
+await linkBits();
 await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
 await p.fill("#linkAt", "1:47");
 await p.click("#linkSave");
@@ -172,6 +196,7 @@ check((await p.evaluate(() => window.__autopage.recording)) === "https://youtu.b
 await press(0.45, 0.7);
 check(await p.locator("#linkUrl").isHidden(),
   "so the next pin never asks for an address again");
+await linkBits();
 await p.fill("#linkAt", "214"); // no colon, which is how it gets typed
 await p.click("#linkSave");
 await p.waitForTimeout(250);
@@ -224,11 +249,13 @@ await p.waitForTimeout(250);
 // not after five of them are in.
 await press(0.5, 0.45);
 await p.click("#linkSwap");
+await linkBits();
 await p.fill("#linkUrl", "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT");
 await p.waitForTimeout(150);
 check(await p.locator("#linkNote").isVisible() &&
   /start time/i.test(await p.textContent("#linkNote")),
   `a Spotify address says so as it is typed: ${JSON.stringify(await p.textContent("#linkNote"))}`);
+await linkBits();
 await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
 await p.waitForTimeout(150);
 check(await p.locator("#linkNote").isHidden(), "and a YouTube one says nothing");
@@ -264,6 +291,7 @@ await p.click("#linkSwap");
 check(await p.locator("#linkUrl").isVisible() &&
   (await p.inputValue("#linkUrl")) === "https://youtu.be/dQw4w9WgXcQ",
   "which brings the address back, as it stands");
+await linkBits();
 await p.fill("#linkUrl", "https://youtu.be/JGwWNGJdvx8");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
@@ -280,6 +308,7 @@ check(moved.length === 1 && moved[0].includes("JGwWNGJdvx8") && /[?&]t=107\b/.te
 // Back, so the rest of the file reads as it did.
 await press(0.5, 0.45);
 await p.click("#linkSwap");
+await linkBits();
 await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
@@ -307,6 +336,7 @@ check((await p.evaluate(() => window.__autopage.state.page)) !== was ||
 
 // --- They survive the app being shut --------------------------------------
 await press(0.6, 0.3);
+await linkBits();
 await p.fill("#linkAt", "1:33");
 await p.click("#linkSave");
 await p.waitForTimeout(250);

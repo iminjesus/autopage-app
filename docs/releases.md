@@ -27,6 +27,27 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-09a a note on the spot` — typed or written, pinned to a place
+
+- commit `PENDING`
+- cache `autopage-v147`
+- **64 of 65 tests pass.** `qr-check` wants numpy, which the build container
+  does not have.
+- tag it with:
+  `git tag -a v2026-12-09a PENDING -m "a note on the spot" && git push origin v2026-12-09a`
+
+Hold a spot on the page and leave a note there — type it, or write it with
+a finger or a pencil. The card leads with the note now; pinning a moment of
+a YouTube recording is still there, one line down.
+
+The writing is kept as strokes rather than as a picture, so a note written
+on a phone is the same shape on an iPad, and a note costs a kilobyte rather
+than a hundred.
+
+A pin carrying only a note would have vanished when the score was next
+opened: the load filter kept a pin only for a link or for takes. Fixed, and
+the test reloads the page rather than trusting what is in memory.
+
 ### `2026-12-08e the link is live` — the address is actually in the build
 
 - commit `fc40a4d65ebd7233fff5599e60c403812a92b2c0`

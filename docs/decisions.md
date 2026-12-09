@@ -3798,3 +3798,96 @@ and so does the build (2026-12-08d -> 2026-12-08e the link is live)
 Worth noticing that the second mistake was invisible from the first. The
 feature was off, and the fix for the feature being off would itself have
 been undeliverable.
+
+## 2026-12-09a — a note on the spot
+
+> 메모를 추가할수 있도록 해줘 추가할때 type도 가능하고 손이나 펜으로 쓸수 있게도
+> … 역시 위치기반
+
+Typed or written, pinned to a place on the page, because in a lesson both
+happen: "left hand too heavy" is a sentence and a fingering is a shape, and
+asking somebody to turn one into the other is asking them not to bother.
+
+The card leads with the note now and the YouTube address is one line down.
+That is the right way round for a music stand — the thing worth pinning to
+a bar is usually something a teacher just said — and it is the second time
+this session that demoting a feature has been the whole fix.
+
+The writing is kept as strokes, not as a picture: points as fractions of
+the pad, exactly as the markings on the score are fractions of the page, so
+a note written on a phone is the same shape on an iPad. It is also a
+hundredth of the size, which matters because all of it lives in
+localStorage beside the pins.
+
+### What would have gone silently
+
+Pins are filtered on load by what they carry:
+
+```js
+.filter((c) => ... (playable(c.url) || (c.takes ?? 0) > 0))
+```
+
+A pin holding nothing but a note satisfies neither. Reverting the one-line
+fix and running the test says it plainly:
+
+```
+FAIL  both notes survive the score being opened again: 0 of 2
+FAIL  and the written one point for point: 0 of 32
+```
+
+Every note written would have been there until the score was next opened
+and then gone, with no error and nothing to see. Which is why that test
+reloads the page instead of trusting what is in memory — a note that is in
+`cues` is not a note that will come back.
+
+### Four tests that were measuring the clock
+
+Three turned up while this was built and one the day before, and they are
+one fault wearing four hats: **waiting for a proxy instead of for the
+thing.**
+
+- `getElementById("progress")` — no such element. Messages go to `#toast`,
+  so every "and nobody was told it failed" asserted about an empty string.
+- `short-link` reloaded before the 500 ms ink save had landed, so its count
+  depended on whether the write won a race.
+- `marks-link` waited for `ready !== undefined`, which is about the
+  *camera*, and then looked for markings. It passed only because the
+  restore was usually quick; a few milliseconds of extra startup in this
+  round turned it red. It had also been reloading inside the same 500 ms
+  window.
+- `upgrade` pressed ArrowRight and slept 700 ms. Under a loaded machine the
+  turn takes longer, and the check read the page it started on — "2 -> 2"
+  in a suite that passes the same test alone.
+
+None of these can fail for the reason they claim, and all four can fail for
+a reason that has nothing to do with the app. **A test that waits on a
+clock is a test that will one day be red on a busy afternoon and nobody
+will know whether it means anything.** Each now waits for the state it is
+actually about, bounded, so a thing that never happens still fails.
+
+### And two suites must not run at once
+
+Half an hour of red in this round was mine: a second `run-all.sh` started
+while the first was going, and they fought over port 8123 and 8133.
+`film`, `panel-reach`, `phone-fit`, `quiet-screen`, `recent-scores`,
+`tempo`, `export-pdf`, `key-change`, `margin` and `upgrade` all went red
+together, which is not a shape any real regression has. `EADDRINUSE` said
+so in the output and I read past it twice.
+
+### The cache name that did not move
+
+Staging caught it before the gate did: `sw.js` was not in the list of
+changed files. The bump to `autopage-v146` had been written when `main` was
+still on v145 — and by the time this branch was finished, v146 was what
+`main` already carried, because the release before it had taken that name.
+
+```
+FAIL the cache name moves with the shell (autopage-v146 -> autopage-v146)
+```
+
+The files would have gone to the server and no device would ever have
+fetched them, because a worker only installs a new shell when `sw.js`
+itself changes. Twice in two days. The lesson is not "remember to bump" —
+`tools/release.mjs` exists precisely because nobody remembers — it is that
+the gate has to be run **after** the last fetch of `main`, not when the
+branch was started.

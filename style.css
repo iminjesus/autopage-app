@@ -1573,3 +1573,76 @@ a.btn-block {
   font-weight: 600;
   max-width: none;
 }
+
+
+/* --- A note pinned to a spot ------------------------------------------- */
+
+/* Type or Write. Two words, because the difference between them is a
+   decision somebody makes before they start, not after. */
+.memo-kind {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.memo-tab {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Solid, for the same reason the pen bar's chosen tool is solid: a tint on
+   a dark card is not a thing anybody can see. */
+.memo-tab.is-on {
+  background: #fff;
+  color: #15171c;
+}
+
+#memoText {
+  width: 100%;
+  resize: vertical;
+  min-height: 88px;
+  font: inherit;
+  line-height: 1.45;
+}
+
+.memo-pad {
+  margin: 0 0 10px;
+}
+
+/* White, because this is paper. The pad is for a fingering or three words,
+   so it is short — a note that wants a page of its own is a note that
+   belongs on the score itself, where the whole page is already the pad. */
+#memoCanvas {
+  display: block;
+  width: 100%;
+  height: 160px;
+  border-radius: 10px;
+  background: #fff;
+  /* Without this the first stroke scrolls the card instead of drawing, and
+     the pad reads as broken. */
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.memo-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.memo-gap { flex: 1; }
+
+/* A pin carrying a note, told apart from one that plays a recording. */
+.cue.is-note {
+  background: #f0b429;
+  color: #15171c;
+}
