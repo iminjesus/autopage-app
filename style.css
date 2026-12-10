@@ -1661,3 +1661,76 @@ a.btn-block {
   background: #f0b429;
   color: #15171c;
 }
+
+
+/* --- Recording a take, and another ------------------------------------- */
+
+.take-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0 0 10px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #15171c;
+  font: inherit;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums; /* the clock must not jitter */
+  cursor: pointer;
+}
+
+.take-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #d4303a;
+}
+
+/* Recording. Red, and unmistakable from across a music stand — the state
+   somebody must be able to see without reading. */
+.take-btn.is-recording {
+  background: #d4303a;
+  color: #fff;
+}
+
+.take-btn.is-recording .take-dot {
+  background: #fff;
+  border-radius: 3px;  /* a stop square, not a dot */
+}
+
+/* The strip. Oldest first, because that is the order improvement reads in. */
+.takes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.take-chip {
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+/* Solid for the one being listened to, for the same reason the pen bar's
+   chosen tool is solid: a tint on a dark card is not a thing anybody sees. */
+.take-chip.is-on {
+  background: #fff;
+  color: #15171c;
+}
+
+.take-chip.is-kept {
+  box-shadow: inset 0 0 0 2px #f0b429;
+}

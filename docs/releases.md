@@ -27,6 +27,28 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-09d play it again` — record a passage, and record it again
+
+- commit `1952406edad167eb8bbd28bee51cf3429943bb1c`
+- cache `autopage-v150`
+- **65 of 66 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-09d 1952406 -m "play it again" && git push origin v2026-12-09d`
+
+A third tab on the pin card. Tap Record, play the passage, tap Stop and it
+plays straight back. Don't like it? **Again** — one tap, no question asked.
+Six live on a pin, the seventh pushes the oldest off, and a star keeps one
+where nothing can reach it.
+
+Built only after an iPad was asked directly whether it could record with
+the camera already on. It could. Tuned for an instrument rather than a
+voice: all three of the browser's speech processes are off, because
+automatic gain flattens the very dynamics a teacher is recording to point
+at.
+
+Not yet sendable. Whether Safari honours the bitrate hint decides how long
+a take may be, and that number only comes from the device.
+
 ### `2026-12-09c paper under the pen` — the note pad is visible again
 
 - commit `63aab3c578ae76a737eb72cc9ae892087671475e`

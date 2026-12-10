@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v149";
+const CACHE = "autopage-v150";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -26,6 +26,12 @@ const ASSETS = [
   "./index.html",
   "./share.html",
   "./privacy.html",
+  // In the shell, though it is a diagnostic rather than part of the app.
+  // Left out, a tap on its link with no network falls through to the
+  // navigation fallback and serves index.html instead — you ask whether the
+  // device can record and the app simply opens again, saying nothing. Ten
+  // kilobytes is cheaper than that.
+  "./mic-check.html",
   "./style.css",
   "./app.js",
   "./qr.js",
