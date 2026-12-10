@@ -4055,3 +4055,23 @@ That number comes from the device or not at all.
 And `home screen: false` — the report was taken in Safari, not in the
 installed app, which is how it is actually used. iOS has had different
 microphone rules for the two.
+
+### And a page nobody could reach
+
+> 같은 페이지를 홈 화면 앱에서 한 번만 더 해주시면 완전히 닫힙니다
+> — 이거 어떻게하는거야?
+
+Fair. There was no way to do it. An installed web app on an iPad has no
+address bar, so a page of this app can only be reached from inside it, and
+`mic-check.html` had no link anywhere. I asked for a measurement and had
+not built the road to it.
+
+A plain `<a>` in Setup, because a same-scope navigation stays inside the
+installed app. `window.open` would hand it to Safari — a different browser,
+with different permissions, answering a different question, which is the
+exact difference the measurement is about.
+
+It also had to go into the shell cache. Left out, a tap with no network
+falls through the worker's navigation fallback and serves `index.html`: you
+ask whether the device can record and the app simply opens again, saying
+nothing. Ten kilobytes is cheaper than that.

@@ -491,6 +491,20 @@
                scrolling box is a screenshot of part of it. Four rounds of the
                camera bug were argued from logs that were cut off. -->
           <button id="copyDiagBtn" class="btn btn-secondary btn-block">Copy diagnostics</button>
+
+          <!-- A plain anchor, deliberately.
+               An installed web app on an iPad has no address bar, so there
+               is no way to reach a page of this app except from inside it —
+               and this one had to be reached on the device it is about.
+               window.open would hand it to Safari, which is a different
+               browser with different permissions and answers a different
+               question; a same-scope link stays in the installed app, which
+               is the one anybody actually uses. -->
+          <p class="field-hint">
+            <a class="linkish" href="mic-check.html">Can this device record?</a>
+            — four questions, two minutes. Worth running again after an
+            operating system update.
+          </p>
           <div class="diag" id="diag"></div>
         </div>
       </div>
