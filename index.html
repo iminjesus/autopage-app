@@ -67,6 +67,14 @@
           </label>
         </div>
 
+        <!-- The other half of the problem. Most music a worship team plays
+             exists on paper and nowhere else, and "get it scanned first" is
+             the sentence that stops somebody using this app at all. The
+             camera is already in their hand. -->
+        <p class="start-note">
+          <button class="linkish" id="startScanBtn">Photograph a paper score</button>
+        </p>
+
         <!-- Below Open PDF and quieter than it, because calibrating before
              there is a score to calibrate against is not a thing anybody
              wants to do first. It sat beside Open PDF at the same size and
@@ -166,6 +174,11 @@
               <input type="file" id="swapFileInput" accept="application/pdf,.pdf,application/json,.json" multiple hidden />
             </label>
           </div>
+
+          <p class="field-hint">
+            <button class="linkish" id="panelScanBtn">Photograph a paper score</button>
+            — the camera makes the PDF, so it opens like any other.
+          </p>
 
           <div class="recent recent-panel" id="recentPanel" hidden></div>
 
@@ -663,6 +676,54 @@
            recording to this spot. -->
       <button type="button" id="linkSave" class="btn btn-primary">Pin</button>
     </div>
+  </div>
+
+  <!-- Photographing a page.
+       Two things have to be true of this screen or it is not worth having.
+       The first is that the automatic corner-finding is never the last word:
+       it is right most of the time and wrong in a way nobody can predict, so
+       what it produces is four handles that a thumb moves, not a decision.
+       The second is that it says what it did — "found the page" or "drag the
+       corners onto the page" — because a guess presented silently as a fact
+       is how somebody ends up with a PDF of their kitchen table and no idea
+       at which step it went wrong. -->
+  <div class="scan-card" id="scanCard" hidden>
+    <div class="scan-head">
+      <p class="scan-what" id="scanWhat">Drag the corners onto the page</p>
+      <button type="button" class="linkish" id="scanClose">Cancel</button>
+    </div>
+
+    <!-- The photograph, with the quadrilateral on top of it. A canvas rather
+         than an image and four absolutely-positioned handles, because the
+         outline and the dimmed surround have to move with the handles and a
+         thumb needs a bigger target than the dot it is aiming at. -->
+    <div class="scan-stage" id="scanStage">
+      <canvas id="scanCanvas"></canvas>
+    </div>
+
+    <!-- The pages kept so far. Shown while the next photograph is being
+         squared up, so that "how many have I done" never needs asking. -->
+    <div class="scan-pages" id="scanPages" hidden></div>
+
+    <p class="scan-name-row" id="scanNameRow" hidden>
+      <input type="text" id="scanName" placeholder="What is this piece called?" autocomplete="off" />
+    </p>
+
+    <div class="scan-row">
+      <label class="file-btn-quiet" id="scanAddWrap">
+        <span id="scanAddLabel">Add a photo</span>
+        <!-- No `capture` attribute on purpose. With one, iPadOS goes straight
+             to the camera and will not offer the photo library — and half of
+             these pages were photographed last week by somebody else and sent
+             over. Without it the system asks, and both are available. -->
+        <input type="file" id="scanInput" accept="image/*" multiple hidden />
+      </label>
+      <button type="button" id="scanSkip" class="btn">Skip</button>
+      <button type="button" id="scanKeep" class="btn btn-primary">Use this page</button>
+      <button type="button" id="scanMake" class="btn btn-primary" hidden>Make the PDF</button>
+    </div>
+
+    <p class="field-hint" id="scanHint"></p>
   </div>
 
 </body>

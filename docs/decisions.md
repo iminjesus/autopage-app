@@ -4075,3 +4075,139 @@ It also had to go into the shell cache. Left out, a tap with no network
 falls through the worker's navigation fallback and serves `index.html`: you
 ask whether the device can record and the app simply opens again, saying
 nothing. Ten kilobytes is cheaper than that.
+
+## 2026-12-14a — photographing the page
+
+> 악보 사진 찍으면 pdf로 바꿔주는것도 삽입해줘 페이지를 잘인식할수 있도록
+
+Most of the music this is for exists on paper and nowhere else: a photocopy
+in a folder, a book on the stand. "Get it scanned first" is the sentence
+that ends somebody's interest in the app, and the camera that is about to
+turn their pages is already pointed at the right thing.
+
+### The handles came first, and that was the whole design
+
+Finding the page automatically is the part of this that cannot be trusted.
+It is right most of the time and wrong in ways that cannot be predicted from
+the inside — a white tablecloth reads as paper, a page edge lost in its own
+shadow does not. An automatic guess with no way to correct it is worse than
+no guess at all, so the order was: four handles a thumb can move, a quad
+outline, everything outside it dimmed; and only then something to put the
+handles roughly in place.
+
+Which is also why the card says which of the two it did. "Found the page —
+check the corners" and "Drag the corners onto the page" are different
+sentences, and a guess shown silently as a fact is how somebody ends up with
+a PDF of their kitchen table on a Sunday morning.
+
+### Shape is not enough to know paper from a wall
+
+The first test of a candidate was its shape: big enough, convex, and the
+bright pixels actually filling the quadrilateral they imply. The third of
+those catches an L of bright tablecloth, which a size test alone passes —
+it measures 0.85 solid against a page's 1.01.
+
+Then the browser test fed it a photograph of a grey wall and it said
+"Found the page". Split a gradient at its own average and the brighter half
+is large, solid, convex, and has four perfectly respectable corners. It
+passes every test of shape there is.
+
+What paper has that a gradient has not is an **edge**. Sixty samples across
+the four sides, each comparing just inside with just outside:
+
+    page on a dark table    0.885
+    page on a white table   0.142
+    a bare wall             0.008
+
+Samples that fall outside the picture are not counted rather than clamped,
+because clamping compares the paper with itself and reports no step — which
+would refuse the easiest case there is, a page photographed so that it fills
+the frame.
+
+### A mean is not the colour of the paper
+
+Evening out the light started as: blur the page heavily to estimate the room
+lighting, then ask each pixel how much darker than that it is. It worked on
+a shadowed page and erased a pencil marking completely.
+
+Of course it did. Ask a *mean* what the paper is like under the middle of a
+thick pencil circle and it answers "pencil"; the division then finds the
+marking no darker than its surroundings and whitens it out. A lesson note,
+gone, with nothing anywhere saying so.
+
+A sliding-window **maximum** cannot be dragged down by ink: as long as the
+window reaches past the stroke to paper either side, it answers "paper". The
+reach is a fortieth of the long edge — about fifty pixels on a page this
+size, so it looks across any stroke up to a hundred wide, which is wider than
+any notehead, beam, chord symbol or pencilled circle on a page of music.
+
+And it stops short of black and white on purpose. A hard threshold is
+smaller, cleaner, and throws away the exact thing worth photographing
+somebody's own music for. Three markings on one page now come out at 0, 105
+and 186 — the firm one firm, the fingernail-faint one still there.
+
+### A fixture at the wrong scale is a fixture that lies
+
+The pencil test that caught the mean was itself wrong twice over. First it
+asserted "stays grey" against a number picked out of the air; what actually
+has to hold is that the curve does not clip — a darker marking comes out
+darker than a fainter one, and all of them darker than paper.
+
+Second, it put a grey band across a fifth of the page. On a real page that is
+not pencil, it is a grey rectangle, and no local paper estimate can see
+across it. The fixture was failing the code for a thing the code is right to
+do. *A fixture is not a measurement* — again.
+
+### What the browser test caught that nothing else would have
+
+Three photographs in, every assertion green, and the picker path was still
+broken:
+
+    const files = e.target.files;
+    e.target.value = "";
+    scanPick(files);
+
+`files` is a **live** FileList. Clearing the input empties the very list
+still being held, so the photograph just chosen arrives as no photograph at
+all and the card says "those were not photographs" about the thing it was
+handed. Every test up to that point had called `scanPick` directly and so
+never touched the input.
+
+The clearing has to stay — without it, photographing the same page twice in
+a row fires no second change event. So the list is copied out first.
+
+### Two smaller things, both from measuring
+
+`findPage` was reading its threshold off the dark population. Otsu scores
+every empty grey level between the two populations identically, and there are
+a great many of them on black ink on white paper, so taking the first is
+taking the darkest edge of the gap: `>= cut` then calls the table paper and
+the search finds the whole frame. The middle of the plateau is the only
+answer that is not an accident of scanning order.
+
+And the photograph is read through an `<img>` rather than
+`createImageBitmap`, because a photograph off an iPad is stored landscape
+with a tag saying which way up it really is. An image element is required to
+honour that tag; `createImageBitmap` is not, and every page would have
+arrived on its side.
+
+### Straightening happens in bands
+
+Three million bilinear samples is most of a second on a tablet, and a second
+in which the screen does not repaint is a second in which the app looks
+broken. Sixty-four rows between repaints, with a percentage, and the map
+solved once outside the loop rather than a hundred times inside it. A test
+asserts the banded page is byte-for-byte the same page as one straightened in
+a single pass — a seam across a photographed score is not something the app
+would ever report.
+
+### Still unmeasured
+
+All of it on a device. Every number above comes from Chromium in a container
+drawing its own fixtures. What a real iPad photograph of real sheet music on
+a real stand does to the corner-finding is the only measurement that counts,
+and it has not been taken.
+
+Pages cannot be reordered, only removed and re-photographed. Photographs
+arrive in the order they are picked, which is the order they were taken, so
+this has not bitten yet.
