@@ -27,6 +27,27 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-14e what the phone says` — the pins come out from behind the arrows
+
+- commit `b4abca775cff62b4d61363f67fe60848272e8118`
+- cache `autopage-v155`
+- **71 of 72 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-14e b4abca7 -m "what the phone says" && git push origin v2026-12-14e`
+
+**This is the one.** Every pin in either margin was behind the page-turn
+columns, which are 15% of the width each with a 64px floor — on a phone, 31% of
+the music, top to bottom. Those pins could not be tapped, could not be dragged,
+and a tap on one turned the page.
+
+A pin on sheet music goes at the start or the end of a system, which is exactly
+where those columns are. The pins sit in front of them now; the columns keep
+everything except the few pixels a pin is actually on.
+
+The three releases before this each fixed something real and none of them this.
+So the Setup report now says, per pin, what is in front of it and what touching
+it did — read it out instead of guessing at it.
+
 ### `2026-12-14d a tap is not a drag` — the one that actually fixes it
 
 - commit `1abcc46c9da716338b3c88e7c38853e23c3134f5`

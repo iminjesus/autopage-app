@@ -143,9 +143,24 @@ body {
   grid-area: 1 / 1;
 }
 
-/* The recording pointers, over the page and under everything else. */
+/* The pins, over the page — and over the page-turn columns, which is the whole
+   of this rule.
+ 
+   `.nav` is `z-index: 1` and its two buttons are 15% of the width each with a
+   64px floor, so on a 412px phone they cover 31% of the music, full height,
+   and they were winning. A pin anywhere in either margin could not be tapped,
+   could not be dragged, and turned the page instead — and a pin on sheet music
+   usually goes at the start or the end of a system, which is exactly where
+   those columns are. It was reported three times before this rule was written,
+   and three releases went out guessing at it.
+ 
+   The layer is still deaf (`pointer-events: none`); only the 34px discs take a
+   touch. So the columns keep the whole of both margins apart from the few
+   pixels somebody deliberately put a pin on, which is the right way round: the
+   column is a large fallback, the pin is a small thing aimed at on purpose. */
 .cue-layer {
   position: relative;
+  z-index: 2;
   pointer-events: none;
 }
 

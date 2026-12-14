@@ -4470,3 +4470,72 @@ than the bug.
 Twelve pixels is the platform's own number, not this app's. Whether a 34-pixel
 disc wants more than that, on a real thumb on a real stand, is a thing only the
 stand can say.
+
+## 2026-12-14e — what the phone says
+
+> 아직도 안됨 12 14d인데 안됨
+> 위치옮기는것도 안되고 메모또는 링크를 볼쉬가 없음
+
+The second line is the one that ended it. If dragging does not work either,
+then nothing is reaching the pin at all, and no amount of reasoning about taps,
+drags, clicks or `window.open` was ever going to find it.
+
+So the app was made to say what was on top of each pin, which is one call:
+
+```
+pins on page 1: 5
+  1 ✎ at  21,376  top: BUTTON#prevBtn.nav-btn   COVERED
+  2 ✎ at  50,422  top: BUTTON#prevBtn.nav-btn   COVERED
+  3 ✎ at 206,469  top: BUTTON.cue.is-note
+  4 ✎ at 362,516  top: BUTTON#nextBtn.nav-btn   COVERED
+  5 ✎ at 391,562  top: BUTTON#nextBtn.nav-btn   COVERED
+```
+
+The page-turn columns. `.nav` is `z-index: 1` against a pin layer of `auto`,
+and each column is 15% of the width with a **64px floor** — so on a 412px phone
+they cover 31% of the music, top to bottom. Every pin in either margin was
+behind them: not tappable, not draggable, and a tap turned the page.
+
+A pin on sheet music goes at the start or the end of a system. That is where
+those columns are.
+
+`.cue-layer` is `z-index: 2` now. The layer stays deaf and only the 34px discs
+take a touch, so the columns keep the whole of both margins apart from the few
+pixels somebody deliberately put a pin on — the column is a large fallback, the
+pin is a small thing aimed at on purpose.
+
+### Four releases, and three of them were mine guessing
+
+| | what it fixed | was it the report? |
+|---|---|---|
+| 12-14c | a pin with a note *and* a recording not opening the recording | real, not theirs |
+| 12-14c | `window.open` returning a truthy useless window in an installed iOS app | iOS-only; the phone is Android |
+| 12-14d | a tap counting as a drag past four pixels | real, not theirs |
+| **12-14e** | the turn columns covering every pin in a margin | **yes** |
+
+Three real bugs, fixed, tested, shipped — and none of them the thing in front
+of the person reporting it. Every one was a bug I had reproduced by theory on a
+desktop and then released as though it were theirs.
+
+The pattern is plain in hindsight. Each round I found *a* reproduction and
+stopped looking, because a reproduction feels like an answer. It is not: it is
+a hypothesis that has learned to pass a test. What finally worked was asking
+what happens and then making the device answer — and the second question, the
+one about dragging, was worth more than all three fixes.
+
+Every pin test put its pins between 0.25 and 0.75 of the width. Not one had ever
+put a pin in a margin, which is where pins go.
+
+### What is in the Setup report now
+
+Per pin: where it is, how big it is, and what `elementFromPoint` says is in
+front of it, with `COVERED` spelled out when that is not the pin. Then the last
+six pointer events a pin saw — `down touch`, `pointerup away 7px slop 12`,
+`acted`, `click (already acted)`, and `capture failed: …` if it ever does.
+
+It cost about forty lines. Three releases cost more than that.
+
+### Still unmeasured
+
+Whether anything else on this app is behind something it should be in front of.
+The report answers that for pins, on demand, and for nothing else.

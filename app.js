@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-14d a tap is not a drag";
+const BUILD = "2026-12-14e what the phone says";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -2036,6 +2036,7 @@ function renderCues() {
     // `dragPin` has already acted on it by then — hence the flag.
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
+      notePin(`click${pin.dataset.acted === "yes" ? " (already acted)" : ""}`);
       if (pin.dataset.acted === "yes") {
         delete pin.dataset.acted;
         return;
@@ -2081,10 +2082,65 @@ function renderCues() {
 const DRAG_SLOP = { mouse: 4, pen: 8, touch: 12 };
 const slopFor = (type) => DRAG_SLOP[type] ?? DRAG_SLOP.touch;
 
+/**
+ * What happened the last few times a pin was touched.
+ *
+ * Three releases have now gone out for this, each fixing something real and
+ * none of them the thing being reported, because each was a bug I reproduced
+ * by theory on a desktop and then shipped as though it were theirs. A phone is
+ * not a theory. This writes down what the phone actually did, so the Setup
+ * report can be read out instead of guessed at.
+ */
+const PIN_LOG = 6;
+let pinLog = [];
+
+function notePin(what) {
+  pinLog.unshift(what);
+  if (pinLog.length > PIN_LOG) pinLog.length = PIN_LOG;
+}
+
+/**
+ * What is on top of each pin, where the finger lands.
+ *
+ * The decisive line, and one call. If a tap does nothing *and* dragging does
+ * nothing, the events are not reaching the pin at all, and the only question
+ * left is what is in front of it — the nav columns down both margins are
+ * fifteen per cent of the width and sit over the music, which is exactly the
+ * sort of thing that would swallow a pin in a margin and nothing else.
+ */
+function pinReport() {
+  const pins = [...document.querySelectorAll(".cue")];
+  const head = `pins on page ${state.page}: ${pins.length}` +
+    `${document.body.classList.contains("inking") ? "   BODY.INKING" : ""}`;
+  if (!pins.length) return head;
+
+  const name = (node) => {
+    if (!node) return "nothing";
+    const cls = typeof node.className === "string" && node.className
+      ? `.${node.className.trim().split(/\s+/).join(".")}`
+      : "";
+    return `${node.tagName}${node.id ? `#${node.id}` : ""}${cls}`;
+  };
+
+  const lines = pins.map((pin, i) => {
+    const box = pin.getBoundingClientRect();
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    const on = document.elementFromPoint(cx, cy);
+    const mine = on === pin || pin.contains(on);
+    return `  ${i + 1} ${pin.textContent} at ${Math.round(cx)},${Math.round(cy)} ` +
+      `${Math.round(box.width)}px  top: ${name(on)}${mine ? "" : "   COVERED"}`;
+  });
+
+  return [head, ...lines, pinLog.length ? `  touched: ${pinLog.join(" | ")}` : "  touched: nothing yet"]
+    .join("\n");
+}
+
 function dragPin(pin, cue, act) {
   let from = null;
 
   pin.addEventListener("pointerdown", (e) => {
+    notePin(`down ${e.pointerType}${e.isPrimary ? "" : " secondary"}`);
     if (e.pointerType === "mouse" && e.button !== 0) return;
     delete pin.dataset.acted;
     const box = el.cueLayer.getBoundingClientRect();
@@ -2095,7 +2151,13 @@ function dragPin(pin, cue, act) {
       // Where it was, so a finger that wandered and came back can be put back.
       was: { x: cue.x, y: cue.y },
     };
-    pin.setPointerCapture(e.pointerId);
+    try {
+      pin.setPointerCapture(e.pointerId);
+    } catch (err) {
+      // Not fatal: without capture a move that leaves the pin stops arriving,
+      // which is a worse drag, not a broken tap. Worth knowing about, though.
+      notePin(`capture failed: ${err.message}`);
+    }
     // The page must not scroll under a finger that is moving a pin.
     e.preventDefault();
   });
@@ -2139,6 +2201,10 @@ function dragPin(pin, cue, act) {
       pin.style.top = `${cue.y * 100}%`;
     }
 
+    notePin(`${e.type} away ${Math.round(
+      Math.hypot((e.clientX ?? held.x) - held.x, (e.clientY ?? held.y) - held.y)
+    )}px slop ${held.slop}${held.moved ? " dragging" : ""}`);
+
     // Either way this pointer has been dealt with, and either way a browser may
     // follow it with a click. `acted` says so, and the click handler stops
     // there — it is the only thing standing between a dragged pin and the
@@ -2146,6 +2212,7 @@ function dragPin(pin, cue, act) {
     pin.dataset.acted = "yes";
 
     if (!moved) {
+      notePin("acted");
       // Acted on here rather than left to that click, because a browser
       // decides for itself whether a touch that travelled was a tap — and past
       // its own threshold it synthesises no click at all. A thumb that strays
@@ -7322,6 +7389,7 @@ function renderDiag() {
     // the panel by far and the first thing anyone read.
     lastWinkReport ? escape(lastWinkReport) : "",
     shareReport(),
+    pinReport(),
     startLog() ? `starts (newest first):\n${escape(startLog())}` : "",
   ]
     .filter(Boolean)
@@ -10065,6 +10133,8 @@ on("findWords", "keydown", (e) => {
 
 window.__autopage = {
   leaveFor,
+  pinReport,
+  get pinLog() { return [...pinLog]; },
   dragSlop: DRAG_SLOP,
   // What the score is called, and what will be searched for.
   readTitle, showFind, showFindFrom, searchSources, defaultSearch, keepSearch,

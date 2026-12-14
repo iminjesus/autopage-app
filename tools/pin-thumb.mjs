@@ -161,6 +161,79 @@ for (const drift of [0, 2, 4, 6, 8, 10]) {
     `a recording pin tapped with a drifting thumb still plays: ${JSON.stringify(went)}`);
 }
 
+// --- pins in the margins, which is where pins go --------------------------
+
+// The page-turn columns are 15% of the width each with a 64px floor, so on a
+// 412px phone they cover 31% of the music, full height, and `.nav` is
+// `z-index: 1` against a pin layer of `auto`. Every pin in either margin was
+// covered: not tappable, not draggable, and a tap turned the page instead.
+//
+// A pin on sheet music usually goes at the start or the end of a system, which
+// is exactly where those columns are. Three releases went out guessing at this
+// while every test put its pins in the middle of the page.
+{
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 30000 });
+  for (const cue of [...Array(12).keys()]) {
+    const gone = await A(() => {
+      const pin = document.querySelector(".cue .scan-drop") ? null : null;
+      return pin;
+    });
+    if (gone === null) break;
+  }
+
+  const edges = [0.04, 0.12, 0.88, 0.96];
+  for (const [i, x] of edges.entries()) {
+    await A((spot) => window.__autopage.openLinkCard(spot), [x, 0.22 + i * 0.12]);
+    await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+    await p.fill("#memoText", `margin ${Math.round(x * 100)}`);
+    await p.click("#linkSave");
+    await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });
+  }
+
+  const report = await A(() => window.__autopage.pinReport());
+  check(!report.includes("COVERED"),
+    `no pin is covered by anything, margins included:\n${report}`);
+
+  // And each one really answers a thumb, which is the thing that was reported.
+  const spots = await A(() => [...document.querySelectorAll(".cue")]
+    .filter((c) => (c.getAttribute("aria-label") ?? "").includes("margin"))
+    .map((c) => {
+      const r = c.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2,
+               label: c.getAttribute("aria-label") };
+    }));
+  check(spots.length === edges.length, `four pins in the margins: ${spots.length}`);
+
+  for (const spot of spots) {
+    const was = await A(() => window.__autopage.state.page);
+    await thumb(spot, 5);
+    const open = await p.isVisible("#linkCard");
+    check(open, `a pin at ${Math.round(spot.x)}px opens under a thumb`);
+    check((await A(() => window.__autopage.state.page)) === was,
+      "  and the page does not turn instead");
+    await shut();
+  }
+}
+
+// --- but the columns still turn the page where there is no pin -------------
+
+{
+  const was = await A(() => window.__autopage.state.page);
+  const nav = await p.locator("#nextBtn").boundingBox();
+  // Through `touchscreen.tap` rather than the raw sequence above: a turn
+  // column is an ordinary button and answers a click, and raw touch events
+  // dispatched by hand do not always get one synthesised. The pins do not
+  // care, because they act on `pointerup` — which is the difference this
+  // assertion is sitting next to and the reason it is worth having.
+  // Near the top of the column: clear of the four pins placed below, and clear
+  // of the dock, which covers the bottom of both columns and always has.
+  await p.touchscreen.tap(nav.x + nav.width / 2, nav.y + 100);
+  await p.waitForTimeout(400);
+  check((await A(() => window.__autopage.state.page)) === was + 1,
+    `the turn column still turns the page where no pin is on it: ${was} -> ${await A(() => window.__autopage.state.page)}`);
+}
+
 check(errs.length === 0, `nothing threw: ${errs.join(" | ") || "clean"}`);
 
 await b.close();
