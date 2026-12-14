@@ -665,7 +665,11 @@
            placeholder="Start at — 1:47, or just 157" />
     <p class="field-hint link-note" id="linkNote" hidden></p>
     <button type="button" id="linkSwap" class="linkish link-find" hidden>Change the recording</button>
-    <button type="button" id="linkFind" class="linkish link-find" hidden></button>
+    <!-- A button, not a line of small text. This is the control that leaves
+         for the recording, and on a pin that holds a note as well it is the
+         only way to reach it — quiet, it read as a footnote and the recording
+         looked like it had stopped working. -->
+    <button type="button" id="linkFind" class="btn btn-secondary btn-block" hidden></button>
 
     <!-- Searching for the piece itself.
          It used to be a button reading `Find "01_BTMV_Gmaj_FINAL(2)" on

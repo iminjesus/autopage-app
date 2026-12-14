@@ -274,8 +274,8 @@ await closeFind();
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
   check(!(await p.isVisible("#findBox")), "with one pinned, the box is gone");
   check(await p.isVisible("#linkFind"), "and the button is back");
-  check((await p.textContent("#linkFind")).includes("Open the recording"),
-    `saying what it does: "${await p.textContent("#linkFind")}"`);
+  check((await p.textContent("#linkFind")).startsWith("Play from"),
+    `saying which bar it plays from: "${await p.textContent("#linkFind")}"`);
   await closeFind();
 }
 
