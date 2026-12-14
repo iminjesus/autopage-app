@@ -1,0 +1,212 @@
+// A pin holding a note *and* a moment of a recording.
+//
+// This is the case somebody reported, and it had been broken since notes were
+// added:
+//
+//     그런데 아까부터 메모했던거 유투브링크 달았던것이 안열리고 있음
+//
+// Pinning a note to a pin that already held a recording turned it into a note
+// pin. Same colour, same pencil, and a tap opened the card instead of the
+// recording — so the recording looked as though it had stopped working. It
+// had not: it was two taps away behind a line of small text reading "or pin a
+// moment of a recording", which is not a sentence anybody reads as "your
+// recording is in here".
+//
+// Nothing reported it, nothing tested it, and both kinds of pin worked
+// perfectly on their own. The combination is the whole of this file.
+import { chromium } from "playwright-core";
+import { executablePath, CAMERA_ARGS } from "./browser.mjs";
+
+const b = await chromium.launch({ executablePath, args: CAMERA_ARGS });
+const ctx = await b.newContext({ viewport: { width: 820, height: 1100 }, permissions: ["camera"] });
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(e.message));
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+const A = (fn, a) => p.evaluate(fn, a);
+
+// Where the app was sent, without leaving the test to the network. `leaveFor`
+// is the one door out, so standing in it is enough.
+const watchLeaving = () => A(() => {
+  window.__left = [];
+  const real = window.open;
+  window.open = (url) => { window.__left.push(String(url)); return { opener: null, closed: false }; };
+  window.__restoreOpen = () => { window.open = real; };
+});
+const whereItWent = () => A(() => window.__left ?? []);
+
+const VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+const PDF = "/workspace/autopage-app/fixtures/menuet-in-g.pdf";
+
+await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+await p.setInputFiles("#fileInput", PDF);
+await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 25000 });
+
+const pinIt = async (at, { note = "", url = "", from = "" } = {}) => {
+  await A((spot) => window.__autopage.openLinkCard(spot), at);
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  if (note) await p.fill("#memoText", note);
+  if (url) {
+    if (await p.isVisible("#linkToggle")) await p.click("#linkToggle");
+    if (await p.isVisible("#linkUrl")) await p.fill("#linkUrl", url);
+    if (from) await p.fill("#linkAt", from);
+  }
+  await p.click("#linkSave");
+  await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });
+};
+
+// --- each kind on its own, which always worked -----------------------------
+
+await pinIt([0.2, 0.18], { note: "left hand too heavy" });
+await pinIt([0.75, 0.2], { url: VIDEO, from: "0:48" });
+{
+  const marks = await A(() => [...document.querySelectorAll(".cue")].map((c) => ({
+    cls: c.className, text: c.textContent,
+  })));
+  check(marks.length === 2, `two pins, two marks: ${marks.length}`);
+  check(marks.some((m) => m.cls.includes("is-note") && !m.cls.includes("has-rec")),
+    "a note on its own is a pencil and nothing else");
+  check(marks.some((m) => !m.cls.includes("is-note") && m.text === "▶"),
+    "a recording on its own is a play mark");
+}
+await watchLeaving();
+await p.locator(".cue:not(.is-note)").first().click();
+await p.waitForTimeout(300);
+{
+  const went = await whereItWent();
+  check(went.length === 1 && went[0].includes("t=48"),
+    `a recording pin still goes straight out, at its own moment: ${JSON.stringify(went)}`);
+  check(!(await p.isVisible("#linkCard")), "with no card in the way");
+}
+
+// --- and now both on one pin -----------------------------------------------
+
+await pinIt([0.45, 0.55], { note: "sing the inner line here", url: VIDEO, from: "1:12" });
+{
+  const both = await A(() => {
+    const c = [...document.querySelectorAll(".cue")].find((x) => x.className.includes("has-rec"));
+    return c ? { cls: c.className, text: c.textContent, label: c.getAttribute("aria-label") } : null;
+  });
+  check(!!both, "a pin holding both is marked as holding both");
+  check(both && both.cls.includes("is-note") && both.cls.includes("has-rec"),
+    `it is a note pin with a recording badge: "${both?.cls}"`);
+  check(both && both.label.includes("note and the recording"),
+    `and says so where it can be read out: "${both?.label}"`);
+}
+{
+  // The badge has to actually be drawn, not merely be a class nobody styled.
+  const badge = await A(() => {
+    const c = [...document.querySelectorAll(".cue")].find((x) => x.className.includes("has-rec"));
+    const made = getComputedStyle(c, "::after");
+    return { content: made.content, width: made.width, bg: made.backgroundColor };
+  });
+  check(badge.content && badge.content !== "none", `the badge is drawn: content ${badge.content}`);
+  check(parseFloat(badge.width) >= 10, `and is big enough to see: ${badge.width}`);
+}
+
+// --- tapping it reaches the recording in one obvious step ------------------
+
+await A(() => { window.__left = []; });
+await p.locator(".cue.has-rec").first().click();
+await p.waitForTimeout(300);
+check(await p.isVisible("#linkCard"),
+  "tapping it opens the card, because the note cannot be read any other way");
+check((await whereItWent()).length === 0, "and does not leave for the recording behind the note");
+{
+  check(await p.isVisible("#linkFind"), "the way to the recording is on the card without hunting");
+  const says = await p.textContent("#linkFind");
+  check(says === "Play from 1:12",
+    `named by the bar it plays from, not by the app's plumbing: "${says}"`);
+  const looks = await A(() => {
+    const el = document.getElementById("linkFind");
+    const made = getComputedStyle(el);
+    return { display: made.display, bg: made.backgroundColor, w: el.getBoundingClientRect().width };
+  });
+  check(looks.bg !== "rgba(0, 0, 0, 0)", `and is a button rather than a line of text: ${looks.bg}`);
+  check(looks.w > 200, `across the card: ${looks.w.toFixed(0)}px`);
+}
+await p.click("#linkFind");
+await p.waitForTimeout(300);
+{
+  const went = await whereItWent();
+  check(went.length === 1, `one tap on it leaves for the recording: ${JSON.stringify(went)}`);
+  check(went[0] && went[0].includes("t=72"),
+    `at the moment this pin holds, not the top of the video: ${went[0]}`);
+}
+await A(() => window.__autopage.closeLinkCard());
+
+// --- a note added to a recording does not take the recording away ----------
+
+{
+  // The report, exactly: a pin that had a recording, and then a note.
+  await pinIt([0.6, 0.78], { url: VIDEO, from: "2:05" });
+  await pinIt([0.6, 0.78], { note: "watch the pedal" });
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 30000 });
+  await p.waitForFunction(() => document.querySelectorAll(".cue").length >= 3, { timeout: 10000 });
+
+  const still = await A(() => {
+    const c = [...document.querySelectorAll(".cue")]
+      .find((x) => (x.getAttribute("aria-label") ?? "").includes("watch the pedal"));
+    return c ? c.className : null;
+  });
+  check(still && still.includes("has-rec"),
+    `adding a note to a recording pin leaves the recording on it: "${still}"`);
+
+  await watchLeaving();
+  await A(() => {
+    const c = [...document.querySelectorAll(".cue")]
+      .find((x) => (x.getAttribute("aria-label") ?? "").includes("watch the pedal"));
+    c.click();
+  });
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  check((await p.textContent("#linkFind")) === "Play from 2:05",
+    `and the card offers it at the right moment: "${await p.textContent("#linkFind")}"`);
+  await A(() => window.__autopage.closeLinkCard());
+}
+
+// --- the one door out ------------------------------------------------------
+
+{
+  const refused = await A(() => window.__autopage.leaveFor("not a url at all"));
+  check(refused === false, "nothing that is not a link is followed anywhere");
+}
+
+check(errs.length === 0, `nothing threw: ${errs.join(" | ") || "clean"}`);
+
+{
+  // A home-screen web app on iOS has no tab to open a tab in, and the call
+  // comes back having done nothing — which is the report this file is named
+  // after. A failed open has to fall through to *going* there.
+  //
+  // Tested by letting it really go, rather than by standing in front of
+  // `location`, which Chromium will not let anything redefine. The address is
+  // this app's own privacy page only because the test has to survive the
+  // journey; `leaveFor` neither knows nor cares whose page it is.
+  //
+  // Last, because the page it lands on is not the app.
+  const stuck = await A(() => {
+    window.open = () => null;
+    // Not installed: a browser that refused a window refused on purpose.
+    return window.__autopage.leaveFor("http://localhost:8123/privacy.html");
+  });
+  check(stuck === false,
+    "a browser that refuses a window is not argued with — the page stays where it is");
+  check(p.url().endsWith("/index.html"), `and it did stay: ${p.url()}`);
+
+  const ok = await A(() => {
+    window.open = () => null;          // as an installed iOS app answers
+    Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
+    return window.__autopage.leaveFor("http://localhost:8123/privacy.html");
+  });
+  check(ok === true, "but an installed app, which has nowhere to put one, goes there");
+  await p.waitForURL("**/privacy.html", { timeout: 8000 });
+  check(p.url().endsWith("/privacy.html"),
+    `and it really went, which is what reaches Safari from an installed app: ${p.url()}`);
+}
+
+await b.close();
+console.log(bad ? `\nFAIL ${bad}` : "\nall good");
+process.exit(bad ? 1 : 0);

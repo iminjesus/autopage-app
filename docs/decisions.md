@@ -4313,3 +4313,78 @@ And every engraved score seen so far was made by LilyPond. Finale, Sibelius
 and MuseScore each lay their title pages out their own way and each have their
 own idea of what a font is; the rule — largest type at the top, notes
 discarded — should hold, but it has been checked against one engraver.
+
+## 2026-12-14c — the pin opens it again
+
+> 그런데 아까부터 메모했던거 유투브링크 달았던것이 안열리고 있음
+
+A pin holding a note *and* a moment of a recording stopped opening the
+recording. Mine, and it arrived with notes themselves — `79cb1be`:
+
+```js
+if (noted || !playable(cue.url)) { openLinkCard([cue.x, cue.y]); return; }
+window.open(cue.url, "_blank", "noopener");
+```
+
+`noted ||` wins, so adding a note to a pin that already held a recording turned
+it into a note pin. Same colour, same pencil, and a tap opened the card. The
+recording was still stored, still correct, and two taps away behind a line of
+small text reading *or pin a moment of a recording* — which is not a sentence
+anybody reads as "your recording is in here".
+
+Both kinds of pin worked perfectly on their own, which is exactly why nothing
+caught it: twenty-odd assertions about notes, forty-two about recordings, and
+not one about a pin carrying both. The combination was the whole bug.
+
+### What a tap should do, when there are two things under it
+
+It cannot do both, so it does the one that cannot be done any other way: the
+card, where the note is. That is what it already did — the fault was never the
+destination, it was that nothing said so and the recording looked gone.
+
+So two things changed instead. The pin now carries a small play badge when it
+holds both, because the mark is all there is to go on before anything is
+tapped. And `Open the recording, to find the moment` — a sentence about the
+app's own plumbing, set as a quiet line of text — became a full-width button
+reading **Play from 1:12**, named by the bar it actually plays from. It also
+*plays from that bar* now: it was opening the score's video from the top,
+which is the same failure in a politer voice.
+
+### One door out, and it has to work from the home screen
+
+While in here: `window.open(url, "_blank", "noopener")` was in four places and
+cannot be trusted in an installed app. A home-screen web app on iOS has no tab
+to open a tab in, so the call comes back having done nothing at all — which is
+indistinguishable, to somebody holding an iPad, from a pin that is broken. We
+had just asked this user to install it to the home screen to run the
+microphone check, so it is entirely possible that is part of what they are
+seeing.
+
+`leaveFor` is the one door now: open a window, and if that gave nothing, go
+there instead, which is what reaches Safari from inside an installed app. The
+fallback only runs when the open really failed, so nothing changes anywhere it
+already worked and the worst it can do is go somewhere instead of nowhere.
+
+`noopener` had to go, and the opener is cleared by hand instead: *with* it the
+call returns null by specification, so there was no way to tell a window that
+had been blocked from one that had opened. The security property is kept; the
+ability to notice failure is gained.
+
+### Testing the door
+
+Chromium will not let anything redefine `location.href`, so the fallback is
+checked by letting it really go — `window.open` stubbed to return null, as an
+installed iOS app answers, and then the test follows the app to the page it
+lands on. It is the last thing in the file, because the page it lands on is not
+the app.
+
+Reverted, `tools/pin-both.mjs` reports the bug in the words of the report: *a
+pin holding both is marked as holding both — FAIL*.
+
+### Still unmeasured
+
+Whether the iOS half of this was ever actually biting. The combined-pin bug is
+reproduced, fixed and pinned down; the `window.open` change is a fix for a
+thing that is true of iOS and may or may not be what was happening here. The
+build string from the Setup panel would settle it, and I asked for it rather
+than deciding for myself.

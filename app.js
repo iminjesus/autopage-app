@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-14b the name on the page";
+const BUILD = "2026-12-14c the pin opens it again";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -1900,6 +1900,55 @@ function showLinkNote(url) {
  * "javascript:" in there runs in this page with everything it can reach, so
  * the scheme is checked rather than the spelling.
  */
+/**
+ * Leave for a page that is not this app.
+ *
+ * `window.open` is the obvious way and on its own it is not enough. A
+ * home-screen web app on iOS has no tabs to open a tab in, so the call comes
+ * back having done nothing at all — which is indistinguishable, to the person
+ * holding the iPad, from a pin that is broken. Navigating is what reaches
+ * Safari from inside an installed app, and iOS leaves the app where it was.
+ *
+ * The fallback only runs when the open really did fail, so nothing changes
+ * anywhere it already worked, and the worst it can do is go somewhere instead
+ * of going nowhere.
+ *
+ * `noopener` is dropped and the opener cleared by hand, because with it the
+ * call returns null *by specification* and there is then no way to tell a
+ * window that was blocked from one that opened.
+ */
+function leaveFor(url) {
+  if (!playable(url)) return false;
+  let opened = null;
+  try {
+    opened = window.open(url, "_blank");
+  } catch (err) {
+    opened = null;
+  }
+  if (opened) {
+    try { opened.opener = null; } catch (err) { /* already detached */ }
+    return true;
+  }
+
+  // Only from inside an installed app, and the narrowness is the point. A
+  // browser that refused to open a window refused on purpose, and navigating
+  // the page away from under somebody to get round that is not this app's
+  // decision to make. An installed app did not refuse — it has nowhere to put
+  // a window, and going there is the only way left.
+  //
+  // Three existing tests said so before anybody did: they stub `window.open`
+  // to return nothing, and an ungated fallback walked the whole suite off to
+  // YouTube. A fix that needs the tests of unchanged behaviour rewritten has
+  // changed behaviour it should not have.
+  if (!isStandalone()) return false;
+  try {
+    location.href = url;
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 function playable(url) {
   try {
     const u = new URL(String(url));
@@ -1924,11 +1973,19 @@ function renderCues() {
     // they are different marks. A pin you have to open to discover which
     // is a pin you stop tapping.
     const noted = memoHasAny(cue);
+    const heard = playable(cue.url);
     pin.classList.toggle("is-note", noted);
+    // A pin can hold both, and one that holds both used to look exactly like
+    // one that holds a note: the recording went silent on the page. The badge
+    // is the difference, because the mark is all there is to go on before
+    // anything is tapped.
+    pin.classList.toggle("has-rec", noted && heard);
     pin.textContent = noted ? "\u270E" : "\u25B6";
-    pin.setAttribute("aria-label", noted
-      ? `Open the note pinned here — drag to move it${memoHasText(cue) ? `: ${cue.memo.slice(0, 60)}` : ""}`
-      : "Play a recording from here — drag to move it");
+    pin.setAttribute("aria-label", noted && heard
+      ? `Open the note and the recording pinned here — drag to move it${memoHasText(cue) ? `: ${cue.memo.slice(0, 60)}` : ""}`
+      : noted
+        ? `Open the note pinned here — drag to move it${memoHasText(cue) ? `: ${cue.memo.slice(0, 60)}` : ""}`
+        : "Play a recording from here — drag to move it");
     dragPin(pin, cue);
     pin.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1941,11 +1998,17 @@ function renderCues() {
       }
       // A note is read here; a bare recording link still goes straight out,
       // because one tap to hear the bar is the whole point of that pin.
-      if (noted || !playable(cue.url)) {
+      //
+      // A pin holding both opens the card, because the note cannot be read
+      // any other way and the recording can — but only now that the card
+      // leads with a button saying which bar it plays from, and only now that
+      // the pin itself shows there are two things under it. Before both of
+      // those it was a recording that had quietly stopped opening.
+      if (noted || !heard) {
         openLinkCard([cue.x, cue.y]);
         return;
       }
-      window.open(cue.url, "_blank", "noopener");
+      leaveFor(cue.url);
     });
     el.cueLayer.append(pin);
   }
@@ -2636,7 +2699,15 @@ function openLinkCard(at) {
   el.linkAt.value = was === null ? "" : clock(was);
   el.linkRemove.hidden = !existing;
   showCardWhat();
-  if (el.linkFind) el.linkFind.textContent = "Open the recording, to find the moment";
+  // Named by what it does. "Open the recording, to find the moment" describes
+  // the app's own plumbing; "Play from 1:12" is the thing somebody came to the
+  // card for, and this is the one control on it that leaves for the recording.
+  if (el.linkFind) {
+    const at = existing ? startOf(existing.url) : null;
+    el.linkFind.textContent = at === null
+      ? "Play the recording"
+      : `Play from ${clock(at)}`;
+  }
   showFind();
   showLinkNote(recording);
   showLinkBits();
@@ -8662,7 +8733,11 @@ on("linkSwap", "click", () => {
 });
 
 on("linkFind", "click", () => {
-  if (recording) window.open(recording, "_blank", "noopener");
+  // The moment this pin holds, not the top of the video: a card opened on a
+  // pin that says "Play from 1:12" and then starts at nothing is the same
+  // failure in a politer voice.
+  const here = cueEditing?.existing?.url;
+  leaveFor(playable(here) ? here : recording);
 });
 
 on("linkToggle", "click", () => {
@@ -9889,11 +9964,7 @@ function searchYouTube() {
     return;
   }
   keepSearch();
-  window.open(
-    `https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`,
-    "_blank",
-    "noopener"
-  );
+  leaveFor(`https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`);
 }
 
 on("findGo", "click", searchYouTube);
@@ -9906,6 +9977,7 @@ on("findWords", "keydown", (e) => {
 });
 
 window.__autopage = {
+  leaveFor,
   // What the score is called, and what will be searched for.
   readTitle, showFind, showFindFrom, searchSources, defaultSearch, keepSearch,
   get titleSeen() { return { ...titleSeen }; },

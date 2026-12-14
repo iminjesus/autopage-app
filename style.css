@@ -1923,3 +1923,26 @@ a.btn-block {
 .find-from .linkish {
   font-size: inherit;
 }
+
+/* A pin holding a note *and* a moment of a recording.
+
+   Without this it looked exactly like a pin holding only a note, so adding a
+   note to a pin made its recording vanish from the page — the recording was
+   still there and still reachable, but nothing said so and the pin had
+   stopped opening it. The badge is the only thing there is to go on before
+   anything is tapped. */
+.cue.has-rec::after {
+  content: "\25B6";
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(47, 111, 235, 0.97);
+  border: 1.5px solid #f0b429;
+  color: #fff;
+  font-size: 7px;
+  line-height: 11px;
+  text-align: center;
+}
