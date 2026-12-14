@@ -4211,3 +4211,105 @@ and it has not been taken.
 Pages cannot be reordered, only removed and re-photographed. Photographs
 arrive in the order they are picked, which is the order they were taken, so
 this has not bitten yet.
+
+## 2026-12-14b — the name on the page
+
+> 악보를 유투브에서 자동검색되게할때 파일 이름이 아닌 첫페이지 악보 제목을
+> 인식해서 검색할수 있게해주고 파일 이름, 인식된악보제목과 혹시라도 다른
+> 이름을 검색하고 싶을수도 있으니까 편집도 가능하게해줘
+
+The button said:
+
+    Find "01_BTMV_Gmaj_FINAL(2)" on YouTube
+
+A file name is whatever the person who sent it happened to type, and a search
+for it returns nothing — which reads, to somebody holding an iPad, as YouTube
+having nothing rather than as the app having asked the wrong question. That is
+the worst kind of failure this app can have: one that looks like somebody
+else's.
+
+What finds a recording is the name an engraver put at the top of the first
+page, in the largest type on it, because that is the one place a piece is
+reliably called by its name. The app was already pulling the text layer off
+every page to find chord symbols, so the title costs one more pass over text
+that is being fetched anyway.
+
+### Three names, and the person picks
+
+All three were asked for and all three are there: what the page says, what the
+file is called, and whatever somebody types. The box opens with the best of
+them and the others sit under it, one tap each. A fourth appeared on its own —
+the credit line under the title — because "Menuet in G" and "Menuet in G
+J. S. Bach" are different searches and for anything with more than one
+recording the second is the useful one.
+
+Only names that *differ* are offered. A score whose file is already called
+after the piece shows nothing at all, because a row of the same words three
+times over is worse than an empty line. Case does not count as differing:
+"menuet in g" and "Menuet in G" are one search.
+
+And a typed answer is kept only when it is not the answer that would have been
+chosen anyway. Stored unconditionally, today's guess outlives tomorrow's
+better reading: the title arrives, gets written down as though a person had
+chosen it, and the box never improves again.
+
+### What the fixtures could not have told me
+
+Fifty-seven assertions against text runs made up on purpose, all green, and
+then the first real engraved score produced this:
+
+    the title is read off the first page: "                3                        3"
+
+The notes are text. A PDF has no idea that a crotchet is not a letter — the
+staves, clefs, rests and note heads are all set in a music font with no
+mapping back to Unicode, so they arrive as runs of NUL and other control
+codes. On the fixture this was first read against they are set at **35.9pt**
+against the title's 31.3pt, and they sit well inside the top of the page. So
+"the largest type at the top" was the time signature, and the search box
+filled with "3 3".
+
+Nothing invented could have shown me that. A made-up fixture is made up by
+somebody who already believes the thing being tested, and I believed text was
+words.
+
+Three rules now, all cheap: a run that is nothing but unmapped glyphs is
+dropped before it can lend its size to a line it shares a baseline with; those
+characters are stripped from any line that survives, leaving the bare time
+signature to be caught as the digits it is; and a line that is more than a
+third glyphs is refused outright, because stripping one and trusting the
+letter left behind is a worse answer than none.
+
+### Two tests that were measuring the clock again
+
+`pageCount === 4` was already true before the second score was asked for —
+three of these fixtures have four pages — so the wait returned at once and
+six assertions that read as being about the nocturne were still about the
+menuet. On the score id changing, now.
+
+And the obvious test for "a file name that is the title in another case" is
+the fixture copied under its own title. It cannot be done, and finding out
+why was worth the detour: **a score is identified by the hash of its bytes**,
+so the copy is not a second score. The same PDF saved twice under two names is
+one score in this app, under whichever name arrived first. That is the right
+behaviour and it was not obvious from the outside.
+
+### Where it meets the photographs
+
+A score made from photographs has no text in it at all, so there is no printed
+title and there never will be. The box falls back to the file name — which, for
+a photographed score, is the name the person typed when they made it, and
+therefore rather a good one — and says, on screen, *this score is a picture of
+a page, with no text in it*. A feature that cannot work here should say so
+rather than look broken.
+
+### Still unmeasured
+
+No OCR. A scanned or photographed score's title is not read and nothing here
+pretends to; reading it would mean shipping a recogniser, and the offline
+budget for a Sunday service is not the place to spend several megabytes on a
+convenience.
+
+And every engraved score seen so far was made by LilyPond. Finale, Sibelius
+and MuseScore each lay their title pages out their own way and each have their
+own idea of what a font is; the rule — largest type at the top, notes
+discarded — should hold, but it has been checked against one engraver.

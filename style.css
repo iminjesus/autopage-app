@@ -1885,3 +1885,41 @@ a.btn-block {
   flex: none;
   min-height: 1.2em;
 }
+
+/* ------------------------------------------------------------- searching
+
+   A box and a button on one line. The box takes the room because the words
+   are the part being judged; the button only has to be reachable. */
+.find-box {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 10px;
+}
+
+.find-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #0f1115;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.find-box .btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The other names, as a run of quiet text rather than a row of controls:
+   they are there to be read first and tapped second. */
+.find-from {
+  margin: -4px 0 10px;
+  line-height: 1.5;
+}
+
+.find-from .linkish {
+  font-size: inherit;
+}

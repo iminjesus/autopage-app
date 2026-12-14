@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-14a photograph the page";
+const BUILD = "2026-12-14b the name on the page";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -37,6 +37,9 @@ import * as wire from "./marks-wire.js";
 import {
   findPage, pageShape, pageMap, warpBand, flatten, pagePoints, convex,
 } from "./photo-page.js";
+import {
+  titleFrom, fromMetadata, fromFileName, pickSearch,
+} from "./score-title.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
@@ -68,6 +71,7 @@ for (const id of [
   "memoPen", "memoErase", "memoUndo", "memoClear", "memoNote", "memoTabRec",
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
+  "findBox", "findWords", "findGo", "findFrom",
   "startScanBtn", "panelScanBtn",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
@@ -2632,11 +2636,8 @@ function openLinkCard(at) {
   el.linkAt.value = was === null ? "" : clock(was);
   el.linkRemove.hidden = !existing;
   showCardWhat();
-  if (el.linkFind) {
-    el.linkFind.textContent = recording
-      ? "Open the recording, to find the moment"
-      : `Find "${songName()}" on YouTube`;
-  }
+  if (el.linkFind) el.linkFind.textContent = "Open the recording, to find the moment";
+  showFind();
   showLinkNote(recording);
   showLinkBits();
   el.linkCard.hidden = false;
@@ -2656,7 +2657,15 @@ function showLinkBits() {
   if (el.linkUrl) el.linkUrl.hidden = !show || Boolean(recording);
   if (el.linkAt) el.linkAt.hidden = !show;
   if (el.linkSwap) el.linkSwap.hidden = !show || !recording;
-  if (el.linkFind) el.linkFind.hidden = !show || !state.name;
+  // The button and the box are the two halves of one question — "where is the
+  // recording" — and only one of them can be the live half. With a recording
+  // pinned there is nothing left to search for; without one there is nothing
+  // to open.
+  if (el.linkFind) el.linkFind.hidden = !show || !recording;
+  const searching = show && !recording && Boolean(state.name);
+  if (el.findBox) el.findBox.hidden = !searching;
+  if (el.findFrom) el.findFrom.hidden = true;
+  if (searching) showFindFrom();
   if (el.linkNote) el.linkNote.hidden = !show || !el.linkNote.textContent;
   if (el.linkToggle) el.linkToggle.hidden = show;
 }
@@ -2684,7 +2693,7 @@ function startOf(url) {
 
 /** The song, as well as the file can say it. */
 function songName() {
-  return (state.name ?? "").replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim();
+  return fromFileName(state.name);
 }
 
 function closeLinkCard() {
@@ -3665,6 +3674,12 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   await loadMarks(id);
   loadCues(id);
   setInking(false);
+
+  // Not awaited. Nothing on screen waits on the title, and a score that opens
+  // a beat later because its first page was being read for a name is a worse
+  // app than one whose search box fills in a moment.
+  titleSeen = { id: null, printed: null, credit: null, meta: null, why: "" };
+  readTitle(doc, id).catch(() => {});
 
   el.scoreEmpty.hidden = true;
   el.scoreCanvas.hidden = false;
@@ -8647,9 +8662,7 @@ on("linkSwap", "click", () => {
 });
 
 on("linkFind", "click", () => {
-  if (recording) return window.open(recording, "_blank", "noopener");
-  const q = encodeURIComponent(songName());
-  window.open(`https://www.youtube.com/results?search_query=${q}`, "_blank", "noopener");
+  if (recording) window.open(recording, "_blank", "noopener");
 });
 
 on("linkToggle", "click", () => {
@@ -9704,7 +9717,207 @@ window.addEventListener("resize", () => {
   if (el.scanCard && !el.scanCard.hidden && scanShot) drawScan();
 });
 
+
+/* ======================================================================== *
+ *  What this score is called
+ *
+ *  Searching YouTube for a score searched for its file name, and a file name
+ *  is whatever the person who sent it happened to type:
+ *
+ *      Find "01_BTMV_Gmaj_FINAL(2)" on YouTube
+ *
+ *  which finds nothing, ever, and reads to the person holding the iPad as
+ *  YouTube having nothing rather than as the app having asked the wrong
+ *  question. What finds a recording is the name the engraver printed at the
+ *  top of the first page.
+ *
+ *  The reading is in `score-title.js`, checked without a browser. What is
+ *  here is the asking — once per score, off the text layer this app is
+ *  already fetching for chord symbols — and the box, which exists because the
+ *  right words are sometimes neither what the page says nor what the file is
+ *  called, and only the person holding the score knows which.
+ * ======================================================================== */
+
+const SEARCH_OF = (id) => `autopage-search:${id}`;
+
+/** What the last score read came back with. Keyed by score so that a reading
+ *  that lands after somebody has moved on is dropped rather than shown. */
+let titleSeen = { id: null, printed: null, credit: null, meta: null, why: "" };
+
+/**
+ * Ask the PDF what it calls itself.
+ *
+ * Both sources, because they fail in different ways: the printed title is
+ * missing from anything scanned or photographed, and the one in the file's
+ * details is as often the name of a Word document as the name of a piece.
+ */
+async function readTitle(doc, id) {
+  const before = defaultSearch().words;
+  let printed = null, credit = null, meta = null, why = "";
+
+  try {
+    const page = await doc.getPage(1);
+    // The unrotated box. `getTextContent` hands over coordinates in the page's
+    // own space with no viewport applied, so a viewport's height — which is
+    // swapped on a rotated page — would put the top of the page in the wrong
+    // place and the title outside the band.
+    const box = page.view ?? [0, 0, 0, 0];
+    const got = titleFrom(await page.getTextContent(), (box[3] ?? 0) - (box[1] ?? 0));
+    printed = got.title;
+    credit = got.credit;
+    why = got.why;
+  } catch (err) {
+    why = `the first page could not be read — ${err.message}`;
+  }
+
+  try {
+    meta = fromMetadata((await doc.getMetadata())?.info);
+  } catch (err) {
+    // A PDF with no details is not a problem, it is most of them.
+  }
+
+  // Six songs open in a row and this is the fourth one's answer arriving.
+  if (state.scoreId !== id) return;
+  titleSeen = { id, printed, credit, meta, why };
+
+  // If the card is already up it is showing the file name, because that is all
+  // there was a moment ago. Refreshed only while it still shows that — never
+  // over something somebody has typed.
+  if (el.linkCard && !el.linkCard.hidden && el.findWords &&
+      el.findWords.value.trim() === before) {
+    showFind();
+  }
+}
+
+/** Every name this score goes by, from this score. */
+function searchSources() {
+  const mine = titleSeen.id && titleSeen.id === state.scoreId;
+  return {
+    printed: mine ? titleSeen.printed : null,
+    credit: mine ? titleSeen.credit : null,
+    meta: mine ? titleSeen.meta : null,
+    file: fromFileName(state.name),
+  };
+}
+
+function defaultSearch() {
+  const from = searchSources();
+  return pickSearch({ printed: from.printed, meta: from.meta, file: from.file });
+}
+
+/**
+ * Keep an answer only when it is not the one that would have been chosen
+ * anyway.
+ *
+ * Stored unconditionally, today's guess outlives tomorrow's better reading of
+ * the page: the title arrives from the text layer, gets written down as
+ * though a person had chosen it, and the box never improves again.
+ */
+function keepSearch() {
+  if (!state.scoreId) return;
+  const words = (el.findWords?.value ?? "").trim();
+  remember(SEARCH_OF(state.scoreId), words && words !== defaultSearch().words ? words : "");
+}
+
+function showFind() {
+  if (!el.findWords) return;
+  const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
+  el.findWords.value = stored || defaultSearch().words;
+  showFindFrom();
+}
+
+/**
+ * The other names, each one tap away.
+ *
+ * Only the ones that differ from what is in the box, so that a score whose
+ * file is already named after the piece shows nothing at all rather than the
+ * same words three times over.
+ */
+function showFindFrom() {
+  const box = el.findFrom;
+  if (!box) return;
+  box.replaceChildren();
+
+  const from = searchSources();
+  const now = (el.findWords?.value ?? "").trim().toLowerCase();
+
+  const offers = [];
+  if (from.printed) offers.push(["From the page", from.printed]);
+  if (from.printed && from.credit) {
+    // "Menuet in G" and "Menuet in G J. S. Bach" are different searches, and
+    // for anything with more than one setting the second is the useful one.
+    offers.push(["With the credit", `${from.printed} ${from.credit}`]);
+  }
+  if (from.meta && !from.printed) offers.push(["From the file’s details", from.meta]);
+  if (from.file) offers.push(["From the file name", from.file]);
+
+  const useful = offers.filter(([, words]) => words.trim().toLowerCase() !== now);
+
+  // Why there is nothing from the page, when there is nothing from the page.
+  // A photographed score has no text in it, and saying so is the difference
+  // between a feature that did not work and one that cannot.
+  const said = !from.printed && titleSeen.id === state.scoreId && titleSeen.why
+    ? titleSeen.why
+    : "";
+
+  if (!useful.length && !said) {
+    box.hidden = true;
+    return;
+  }
+
+  if (said) box.appendChild(document.createTextNode(`${said}. `));
+  useful.forEach(([label, words], i) => {
+    if (i) box.appendChild(document.createTextNode(" · "));
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.className = "linkish";
+    pick.textContent = `${label}: ${words}`;
+    pick.addEventListener("click", () => {
+      el.findWords.value = words;
+      keepSearch();
+      showFindFrom();
+    });
+    box.appendChild(pick);
+  });
+  box.hidden = false;
+}
+
+function searchYouTube() {
+  const words = (el.findWords?.value ?? "").trim();
+  if (!words) {
+    el.findWords?.focus();
+    return;
+  }
+  keepSearch();
+  window.open(
+    `https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`,
+    "_blank",
+    "noopener"
+  );
+}
+
+on("findGo", "click", searchYouTube);
+on("findWords", "input", showFindFrom);
+on("findWords", "change", keepSearch);
+on("findWords", "keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  searchYouTube();
+});
+
 window.__autopage = {
+  // What the score is called, and what will be searched for.
+  readTitle, showFind, showFindFrom, searchSources, defaultSearch, keepSearch,
+  get titleSeen() { return { ...titleSeen }; },
+  get findWords() { return el.findWords?.value ?? ""; },
+  set findWords(v) { if (el.findWords) el.findWords.value = v; },
+  get findFrom() { return el.findFrom?.textContent ?? ""; },
+  get findOffers() {
+    return [...(el.findFrom?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
+  },
+  get searchStored() { return state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null; },
+  songName,
+
   // Photographing a score. The arithmetic is checked in plain node; what is
   // exported here is the handling — picking, dragging a handle, keeping a
   // page, binding the PDF — which needs a canvas and a pointer.
