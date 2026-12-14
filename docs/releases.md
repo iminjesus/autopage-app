@@ -27,6 +27,29 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-14c the pin opens it again` — a fix, and the one to take
+
+- commit `bbdb30f1249ed52d3c711b3b8a5257754b7de4ef`
+- cache `autopage-v153`
+- **70 of 71 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-14c bbdb30f -m "the pin opens it again" && git push origin v2026-12-14c`
+
+**Take this one.** A pin holding a note *and* a moment of a recording had
+stopped opening the recording, and had done since notes were added: adding a
+note to a pin turned it into a note pin, so a tap opened the card and the
+recording looked as though it had gone. It had not — it was two taps away
+behind a quiet line of text.
+
+A pin holding both now carries a play badge, and the way to the recording is a
+full-width button reading **Play from 1:12**, which plays from that bar rather
+than from the top of the video.
+
+Leaving for an external page also goes through one door now, which falls
+through to navigating when a home-screen web app has no tab to open a tab in —
+on iOS that call does nothing at all, and nothing at all is what a broken pin
+looks like.
+
 ### `2026-12-14b the name on the page` — searching for the piece, not the file
 
 - commit `709884aa5f5f25ef0782b64fc97a5ddd3cf40122`
