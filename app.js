@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-09c paper under the pen";
+const BUILD = "2026-12-14a photograph the page";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -34,6 +34,9 @@ import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import * as practice from "./practice.js";
 import * as wire from "./marks-wire.js";
+import {
+  findPage, pageShape, pageMap, warpBand, flatten, pagePoints, convex,
+} from "./photo-page.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
@@ -62,7 +65,13 @@ for (const id of [
   "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
   "linkFind", "linkAt", "linkSwap", "linkNote", "linkToggle",
   "memoTabType", "memoTabDraw", "memoText", "memoPad", "memoCanvas",
-  "memoPen", "memoErase", "memoUndo", "memoClear", "memoNote",
+  "memoPen", "memoErase", "memoUndo", "memoClear", "memoNote", "memoTabRec",
+  "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
+  "takePlayer",
+  "startScanBtn", "panelScanBtn",
+  "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
+  "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
+  "scanSkip", "scanKeep", "scanMake", "scanHint",
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
@@ -2024,8 +2033,14 @@ function dragPin(pin, cue) {
  * phone inside a year without ever being asked. Starred takes are kept
  * whatever happens — the first clean run-through of a hard passage is worth
  * more than the twenty after it — and the rest fall off the end.
+ *
+ * Six, not twelve. Six thirty-second takes of an instrument is about four
+ * megabytes on one pin, and a score has twenty pins on it. Six is enough
+ * for "until I like it" and small enough that nobody has to think about
+ * it — which is the point, because the player never deletes a take, they
+ * stop caring about it and it ages off the end.
  */
-const TAKES_PER_PIN = 12;
+const TAKES_PER_PIN = 6;
 
 const newTakeId = () =>
   `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -2073,9 +2088,12 @@ async function countTakes(pin) {
  * that disappears while nobody is looking is a recording nobody will trust
  * the app with again.
  */
-async function addTake({ pinId, at = Date.now(), bpm = 0, blob = null, note = "" }) {
+async function addTake({ pinId, at = Date.now(), bpm = 0, blob = null, note = "", ms = 0 }) {
   if (!state.scoreId || !pinId) return null;
-  const take = { id: newTakeId(), scoreId: state.scoreId, pinId, at, bpm, blob, note, star: false };
+  // `ms` is how long it runs. Read off the recorder rather than off the
+  // blob, because an audio element only knows the duration once it has
+  // loaded the thing, and the strip has to say "0:08" before anybody taps.
+  const take = { id: newTakeId(), scoreId: state.scoreId, pinId, at, bpm, blob, note, ms, star: false };
   await putTake(take);
 
   const all = await takesFor(state.scoreId, pinId);
@@ -2086,6 +2104,201 @@ async function addTake({ pinId, at = Date.now(), bpm = 0, blob = null, note = ""
   const pin = cues.find((c) => c.id === pinId);
   if (pin) await countTakes(pin);
   return take;
+}
+
+/**
+ * Recording a take, and then another, and then another.
+ *
+ * The thing that makes retakes bearable is that nothing is ever thrown away
+ * on purpose. There is no "discard?", no "overwrite?", no bin: you press
+ * the button again and the one before it slides down the strip. Six live
+ * there; the seventh pushes the oldest unstarred one off. A take you want
+ * to keep gets a star and then nothing can reach it.
+ *
+ * Two things here are not UI decisions, they are this app's own scar
+ * tissue:
+ *
+ * The microphone is opened once when the card opens and held until it
+ * closes. Asking for it per take costs a few hundred milliseconds and a
+ * flickering permission dot, and "again" has to be instant or it is not
+ * one tap, it is one tap and a wait.
+ *
+ * And the camera goes down while the card is up. A camera and a microphone
+ * open at once is the most fragile combination on an Android phone, and
+ * twenty-five rounds of this app's history are about the camera alone.
+ * Nobody turns pages hands-free while recording a memo about bar 17.
+ */
+// Thirty seconds. Measured on an iPad: 22 KB a second at Safari's own
+// choice of bitrate, so three minutes would have been four megabytes for
+// one take and six of them on a pin. A passage somebody is working on is
+// seconds long, and the exchange is "play me this bit", not a performance.
+const TAKE_MAX_MS = 30000;
+const TAKE_BITRATE = 128000;
+
+let micStream = null;
+let recorder = null;
+let recChunks = [];
+let recStartedAt = 0;
+let recTick = null;
+
+/** The types a browser will actually record, best first. */
+const TAKE_TYPES = [
+  "audio/webm;codecs=opus",
+  "audio/ogg;codecs=opus",
+  "audio/webm",
+  "audio/mp4",
+];
+
+function takeType() {
+  if (typeof MediaRecorder !== "function") return "";
+  for (const t of TAKE_TYPES) {
+    try {
+      if (MediaRecorder.isTypeSupported(t)) return t;
+    } catch (err) {
+      // An older implementation without the check: let the recorder choose.
+    }
+  }
+  return "";
+}
+
+/**
+ * Open the microphone and keep it open.
+ *
+ * Returns the stream, or throws with something a person can act on. A
+ * refusal and an absent microphone are different problems with different
+ * fixes, and "could not record" tells somebody neither.
+ */
+async function warmMic() {
+  if (micStream && micStream.getAudioTracks().some((t) => t.readyState === "live")) {
+    return micStream;
+  }
+  coolMic();
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("this browser cannot record audio");
+  }
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      /**
+       * All three off, because what gets recorded here is an instrument.
+       *
+       * They are the right settings for a voice and the wrong ones for
+       * music. Noise suppression hears a quiet passage and a reverb tail as
+       * noise and takes them away. Echo cancellation eats into a sustained
+       * note. And automatic gain flattens the dynamics — which is the whole
+       * joke, because the thing a teacher records is usually "the left hand
+       * is too heavy here", and gain control removes precisely the
+       * difference being demonstrated.
+       */
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+      },
+    });
+  } catch (err) {
+    const name = err?.name ?? "";
+    if (name === "NotAllowedError") {
+      throw new Error("the microphone is not allowed — turn it on for this site and try again");
+    }
+    if (name === "NotFoundError" || name === "OverconstrainedError") {
+      throw new Error("no microphone was found on this device");
+    }
+    throw new Error(`the microphone did not open — ${name || err?.message || "no reason given"}`);
+  }
+  return micStream;
+}
+
+function coolMic() {
+  if (!micStream) return;
+  for (const track of micStream.getTracks()) {
+    try {
+      track.stop();
+    } catch (err) {
+      // Already gone.
+    }
+  }
+  micStream = null;
+}
+
+/** `recording` is already this score's video address, hence the long name. */
+const takeRunning = () => Boolean(recorder && recorder.state === "recording");
+
+/** How long the take in progress has been running, in milliseconds. */
+const takeElapsed = () => (recStartedAt ? Date.now() - recStartedAt : 0);
+
+/**
+ * Start a take. The microphone is already open by the time this is called,
+ * so there is nothing to wait for between the tap and the first sample.
+ */
+async function startTake() {
+  if (takeRunning()) return;
+  const stream = await warmMic();
+  const type = takeType();
+  recChunks = [];
+  /**
+   * 128 kbps, which is a music number rather than a speech one.
+   *
+   * An iPad records `audio/mp4` and nothing else, and left alone Safari
+   * chose about 177 kbps — 665 KB for thirty seconds, which does not fit
+   * through the store's door. 32 kbps would fit four times over and sound
+   * like a telephone, which is useless for the one thing this is for.
+   *
+   * Whether Safari honours the hint at all is not known here and has to be
+   * measured on the device; `TAKE_MAX_MS` and the store's limit both leave
+   * room for it being ignored.
+   */
+  recorder = new MediaRecorder(stream, {
+    ...(type ? { mimeType: type } : {}),
+    audioBitsPerSecond: TAKE_BITRATE,
+  });
+  recorder.addEventListener("dataavailable", (e) => {
+    if (e.data && e.data.size) recChunks.push(e.data);
+  });
+  recStartedAt = Date.now();
+  // A take that was started and forgotten is a phone recording the inside of
+  // a bag until the battery goes. Three minutes is far past any memo.
+  recTick = setInterval(() => {
+    if (takeElapsed() > TAKE_MAX_MS) stopTake().catch(() => {});
+  }, 1000);
+  recorder.start();
+}
+
+/**
+ * Stop it, and hand back what was recorded.
+ *
+ * Resolves with the blob — or null if nothing came out, which is a real
+ * outcome on a device whose microphone is muted at the hardware switch and
+ * must not look like success.
+ */
+async function stopTake() {
+  if (!recorder) return null;
+  const mine = recorder;
+  const ran = takeElapsed();
+  clearInterval(recTick);
+  recTick = null;
+  recStartedAt = 0;
+
+  const done = new Promise((resolve) => {
+    mine.addEventListener("stop", () => resolve(), { once: true });
+  });
+  try {
+    if (mine.state !== "inactive") mine.stop();
+  } catch (err) {
+    // Already stopped; the promise above still settles below.
+  }
+  // Not the `pause` helper: it is declared six thousand lines below this and
+  // reaching back for it is the temporal-dead-zone trap that once took the
+  // whole of app.js down. Two seconds is a long time for a recorder that is
+  // already stopping, and a recorder that never fires `stop` must not hang
+  // the button for ever.
+  await Promise.race([done, new Promise((r) => setTimeout(r, 2000))]);
+  recorder = null;
+
+  const chunks = recChunks;
+  recChunks = [];
+  if (!chunks.length) return null;
+  const blob = new Blob(chunks, { type: chunks[0]?.type || takeType() || "audio/webm" });
+  return blob.size ? { blob, ms: ran } : null;
 }
 
 function cueNear([x, y]) {
@@ -2216,11 +2429,37 @@ function showMemoTool() {
   }
 }
 
+/**
+ * What this card is, said in its own line.
+ *
+ * It read "A note here" while somebody was recording into it, which is the
+ * small kind of wrong that makes a screen feel like it is not listening.
+ */
+function showCardWhat() {
+  if (!el.linkWhat) return;
+  const had = Boolean(cueEditing?.existing);
+  el.linkWhat.textContent = memoKind === "rec"
+    ? (takeList.length ? "Recorded here" : "Record this passage")
+    : had ? "The note pinned here" : "A note here";
+}
+
 function showMemoKind() {
   const drawing = memoKind === "draw";
-  if (el.memoText) el.memoText.hidden = drawing;
+  const taping = memoKind === "rec";
+  if (el.memoText) el.memoText.hidden = drawing || taping;
   if (el.memoPad) el.memoPad.hidden = !drawing;
-  for (const [id, kind] of [["memoTabType", "type"], ["memoTabDraw", "draw"]]) {
+  if (el.takeBox) el.takeBox.hidden = !taping;
+  // Pin saves a note or an address. The first take has already made the
+  // pin, so on this tab there is nothing left for it to do and a button
+  // that does nothing is worse than no button.
+  if (el.linkSave) el.linkSave.hidden = taping;
+  if (el.linkCancel) el.linkCancel.textContent = taping ? "Done" : "Cancel";
+  showCardWhat();
+  // The microphone follows the tab it belongs to, so a card opened to type
+  // a sentence never asks for it at all.
+  micForCard(taping);
+  if (!taping) stopTakePlayer();
+  for (const [id, kind] of [["memoTabType", "type"], ["memoTabDraw", "draw"], ["memoTabRec", "rec"]]) {
     if (!el[id]) continue;
     el[id].classList.toggle("is-on", memoKind === kind);
     el[id].setAttribute("aria-pressed", String(memoKind === kind));
@@ -2239,6 +2478,122 @@ function sayMemo(message, kind = "") {
   el.memoNote.classList.toggle("is-problem", kind === "problem");
 }
 
+/**
+ * The takes on this pin, and which of them is the one.
+ *
+ * `takeShown` is what is being listened to; it starts as the chosen take,
+ * which is the starred one if there is one and otherwise the newest. That
+ * is also what the pin itself plays, so starring is the whole of "this is
+ * the one I meant".
+ */
+let takeList = [];
+let takeShown = null;
+let takeClock = null;
+
+const chosenTake = (all) => all.find((t) => t.star) ?? all[all.length - 1] ?? null;
+
+const takeLength = (ms) => {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+function stopTakePlayer() {
+  if (!el.takePlayer) return;
+  try {
+    el.takePlayer.pause();
+  } catch (err) {
+    // Nothing was playing.
+  }
+  if (el.takePlayer.src) {
+    URL.revokeObjectURL(el.takePlayer.src);
+    el.takePlayer.removeAttribute("src");
+  }
+}
+
+/**
+ * Play one take.
+ *
+ * The object URL is revoked the moment anything else plays. A card opened
+ * and closed twenty times while somebody gets a passage right would
+ * otherwise leak twenty recordings' worth of memory, and these are
+ * megabytes rather than kilobytes.
+ */
+function playTake(take) {
+  if (!el.takePlayer || !take?.blob) return;
+  stopTakePlayer();
+  el.takePlayer.src = URL.createObjectURL(take.blob);
+  el.takePlayer.play().catch(() => {
+    // Refused, or the card closed under it. The chip is still there to tap.
+  });
+}
+
+function showTakes() {
+  if (!el.takeStrip) return;
+  el.takeStrip.hidden = takeList.length === 0;
+  el.takeStrip.replaceChildren(...takeList.map((take, i) => {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "take-chip";
+    chip.classList.toggle("is-on", take.id === takeShown?.id);
+    chip.classList.toggle("is-kept", Boolean(take.star));
+    chip.textContent = `${take.star ? "\u2605 " : ""}${takeLength(take.ms ?? 0)}`;
+    chip.setAttribute("aria-label",
+      `Take ${i + 1} of ${takeList.length}, ${takeLength(take.ms ?? 0)}${take.star ? ", kept" : ""}`);
+    chip.addEventListener("click", () => {
+      takeShown = take;
+      showTakes();
+      playTake(take);
+    });
+    return chip;
+  }));
+  if (el.takeKeepRow) el.takeKeepRow.hidden = !takeShown;
+  showCardWhat();
+  if (el.takeKeep) el.takeKeep.textContent = takeShown?.star ? "Keep another instead" : "Keep this one";
+}
+
+function showTakeButton() {
+  if (!el.takeBtn) return;
+  const on = takeRunning();
+  el.takeBtn.classList.toggle("is-recording", on);
+  el.takeBtn.setAttribute("aria-pressed", String(on));
+  if (!el.takeBtnLabel) return;
+  // "Again", not "Record", once there is something to be again. The word is
+  // the feature: it says that pressing it costs nothing and asks nothing,
+  // which is what makes a sixth attempt as cheap as the first.
+  el.takeBtnLabel.textContent = on
+    ? `Stop  ${takeLength(takeElapsed())}`
+    : takeList.length ? "Again" : "Record";
+}
+
+async function loadTakes(pinId) {
+  takeList = pinId && state.scoreId ? await takesFor(state.scoreId, pinId) : [];
+  takeShown = chosenTake(takeList);
+  showTakes();
+  showTakeButton();
+}
+
+/**
+ * The microphone, open for as long as the Record tab is.
+ *
+ * Asking for it per take costs a few hundred milliseconds and a flickering
+ * permission dot, and "again" has to be instant or it is not one tap, it is
+ * one tap and a wait. Measured: a second take starts 1ms after the first
+ * one ends when the stream is held.
+ *
+ * And the camera goes down while it is open. A camera and a microphone at
+ * once is the most fragile thing a phone does, and an iPad was asked
+ * directly — mic-check.html — before any of this was built. Nobody turns
+ * pages hands-free while recording bar seventeen anyway.
+ */
+function micForCard(want) {
+  if (!want) {
+    if (!takeRunning()) coolMic();
+    return;
+  }
+  if (gestureWanted && (gestureTimer || starting)) letGoOfCamera("recording a take");
+  warmMic().catch((err) => sayMemo(err.message, "problem"));
+}
+
 let linkBitsOpen = false;
 
 function openLinkCard(at) {
@@ -2253,18 +2608,30 @@ function openLinkCard(at) {
   memoTool = "pen";
   // Whichever one this note is already written in. A note somebody drew
   // must not open on an empty keyboard, and vice versa.
-  memoKind = memoStrokes.length && !memoHasText(existing) ? "draw" : "type";
+  // Whichever one this note is already in. A note somebody drew must not
+  // open on an empty keyboard, and a pin that is nothing but recordings
+  // must not open on an empty pad.
+  memoKind = memoStrokes.length && !memoHasText(existing)
+    ? "draw"
+    : (!memoHasAny(existing) && (existing?.takes ?? 0) > 0) ? "rec" : "type";
   if (el.memoText) el.memoText.value = existing?.memo ?? "";
-  showMemoKind();
   showMemoTool();
   sayMemo("");
+  takeList = [];
+  takeShown = null;
+  showTakes();
+  // After the tab is chosen, because choosing it is what opens the
+  // microphone — and before the takes arrive, so the strip fills in rather
+  // than appearing from nowhere.
+  showMemoKind();
+  loadTakes(cueEditing.id).catch(() => {});
 
   linkBitsOpen = Boolean(existing?.url);
   el.linkUrl.value = recording ?? "";
   const was = existing ? startOf(existing.url) : null;
   el.linkAt.value = was === null ? "" : clock(was);
   el.linkRemove.hidden = !existing;
-  el.linkWhat.textContent = existing ? "The note pinned here" : "A note here";
+  showCardWhat();
   if (el.linkFind) {
     el.linkFind.textContent = recording
       ? "Open the recording, to find the moment"
@@ -2321,6 +2688,22 @@ function songName() {
 }
 
 function closeLinkCard() {
+  // Stop a take that is still running rather than leaving the microphone on
+  // behind a closed card. Its bytes are kept: somebody who taps Cancel part
+  // way through has still played the passage.
+  if (takeRunning()) {
+    keepTake().catch(() => {});
+  } else {
+    coolMic();
+  }
+  clearInterval(takeClock);
+  takeClock = null;
+  stopTakePlayer();
+  takeList = [];
+  takeShown = null;
+  if (el.takeStrip) el.takeStrip.replaceChildren();
+  if (el.linkSave) el.linkSave.hidden = false;
+  if (el.linkCancel) el.linkCancel.textContent = "Cancel";
   cueEditing = null;
   memoStrokes = [];
   memoHistory = [];
@@ -8275,8 +8658,85 @@ on("linkToggle", "click", () => {
   (recording ? el.linkAt : el.linkUrl)?.focus();
 });
 
+/**
+ * Stop the take in hand and file it.
+ *
+ * Called by the button and by the card closing, so a take is never lost to
+ * somebody tapping Cancel — the sentence was still said, the passage was
+ * still played.
+ *
+ * The first take is what brings the pin into existence. A spot tapped and
+ * thought better of leaves nothing behind; a spot tapped and played into is
+ * a pin, immediately, with no Pin button to remember.
+ */
+async function keepTake() {
+  clearInterval(takeClock);
+  takeClock = null;
+  const got = await stopTake().catch(() => null);
+  showTakeButton();
+  if (!got) {
+    sayMemo("Nothing came out of the microphone. Is it muted?", "problem");
+    coolMic();
+    return null;
+  }
+  if (cueEditing && !cueEditing.existing) {
+    const [x, y] = cueEditing.at;
+    const cue = { id: cueEditing.id, p: state.page, x, y };
+    cues.push(cue);
+    cueEditing.existing = cue;
+    if (el.linkRemove) el.linkRemove.hidden = false;
+    saveCues();
+  }
+  const take = await addTake({ pinId: cueEditing?.id, ms: got.ms, blob: got.blob });
+  saveCues();
+  renderCues();
+  await loadTakes(cueEditing?.id);
+  if (take) {
+    takeShown = takeList.find((t) => t.id === take.id) ?? takeShown;
+    showTakes();
+    // Heard without asking. The second tap to play it back is what makes
+    // "again" slow, and the whole design is that again costs nothing.
+    playTake(takeShown);
+  }
+  return take;
+}
+
+on("takeBtn", "click", () => {
+  if (takeRunning()) {
+    keepTake().catch((err) => sayMemo(err.message, "problem"));
+    return;
+  }
+  sayMemo("");
+  startTake().then(() => {
+    showTakeButton();
+    // The label counts up, and the ceiling stops a phone recording the
+    // inside of a bag.
+    clearInterval(takeClock);
+    takeClock = setInterval(() => {
+      showTakeButton();
+      if (takeElapsed() > TAKE_MAX_MS) keepTake().catch(() => {});
+    }, 250);
+  }).catch((err) => sayMemo(err.message, "problem"));
+});
+
+on("takeKeep", "click", () => {
+  if (!takeShown) return;
+  const want = !takeShown.star;
+  // One keeper per pin: starring a second is choosing it over the first,
+  // not collecting them. Anything unstarred ages off the end by itself.
+  Promise.all(takeList.map((t) => {
+    const star = t.id === takeShown.id ? want : false;
+    if (star === Boolean(t.star)) return null;
+    t.star = star;
+    return putTake(t);
+  }).filter(Boolean))
+    .then(() => showTakes())
+    .catch((err) => sayMemo(err.message, "problem"));
+});
+
 on("memoTabType", "click", () => { memoKind = "type"; showMemoKind(); el.memoText?.focus(); });
 on("memoTabDraw", "click", () => { memoKind = "draw"; showMemoKind(); });
+on("memoTabRec", "click", () => { memoKind = "rec"; showMemoKind(); });
 on("memoPen", "click", () => { memoTool = "pen"; showMemoTool(); });
 on("memoErase", "click", () => { memoTool = "erase"; showMemoTool(); });
 
@@ -8704,7 +9164,563 @@ noteStart(`— app started (${navigator.onLine ? "online" : "offline"}) —`);
 window.__autopageReady = true;
 
 // Exposed for the headless test harness in tools/.
+
+/* ======================================================================== *
+ *  Photographing a paper score
+ *
+ *  Most of the music a worship team actually plays exists on paper and
+ *  nowhere else: a photocopy in a folder, a book on the stand. Telling
+ *  somebody to go and get it scanned first is telling them not to use this
+ *  app, and the camera that is about to turn their pages is already pointed
+ *  at the right thing.
+ *
+ *  The arithmetic lives in `photo-page.js`, where it can be checked without a
+ *  browser. What is here is the part that cannot be: a photograph, four
+ *  handles on it, and a thumb.
+ *
+ *  The one rule this screen is built around is that the corner-finding never
+ *  gets the last word. It is right most of the time and wrong in ways that
+ *  cannot be predicted from the inside — a white tablecloth, a page edge lost
+ *  in its own shadow — so what it produces is where the handles start, and it
+ *  says which of the two it did. A guess shown silently as a fact is how
+ *  somebody ends up with a PDF of their kitchen table on a Sunday morning.
+ * ======================================================================== */
+
+/** The long edge a photograph is worked at. Big enough to sample a 2000-pixel
+ *  page from without softening it, small enough that a 12-megapixel picture
+ *  does not arrive as eighty megabytes of pixels on a tablet. */
+const SCAN_WORK = 2600;
+
+/** Line art on flat white: generous, because JPEG rings around a stave and a
+ *  ringing stave is what a fifth ledger line disappears into. The flat paper
+ *  either side costs almost nothing, so the quality is spent where it shows. */
+const SCAN_QUALITY = 0.88;
+
+/** Rows straightened between one repaint and the next. */
+const SCAN_BAND = 64;
+
+/** As many pages as this will hold at once. A hymn is two; a whole anthem is
+ *  twelve. Forty is past any sitting somebody will actually do in one go, and
+ *  it is the point where the kept pages stop fitting in memory comfortably. */
+const SCAN_MAX = 40;
+
+/** How far from a handle a thumb may land and still be holding it, in CSS
+ *  pixels. A fingertip is about 40 across and covers what it is aiming at. */
+const SCAN_GRAB = 34;
+
+let scanQueue = [];     // photographs picked and not yet dealt with
+let scanShot = null;    // the one on screen: { data, width, height, pad }
+let scanCorners = null; // its four corners, in 0..1 of the photograph
+let scanKept = [];      // pages made so far: { bytes, width, height, thumb }
+let scanGrabbed = -1;
+let scanBusy = false;
+let scanAsked = false;
+
+/** Hand the screen back for one frame, so a long straightening can say how
+ *  far along it is instead of looking like a crash. */
+const paintGap = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
+
+function setScanHint(text) {
+  if (el.scanHint) el.scanHint.textContent = text;
+}
+
+function scanSetBusy(busy) {
+  for (const id of ["scanKeep", "scanSkip", "scanMake", "scanInput", "scanClose"]) {
+    if (el[id]) el[id].disabled = busy;
+  }
+  if (el.scanAddWrap) el.scanAddWrap.style.opacity = busy ? "0.5" : "";
+}
+
+/**
+ * Which half of the card is in use.
+ *
+ * There are only two states — a photograph being squared up, or the pages so
+ * far — and everything that differs between them is here rather than spread
+ * through the handlers, because a stray `hidden` is how a card ends up with
+ * both "Use this page" and "Make the PDF" on it at once.
+ */
+function showScan() {
+  const onShot = !!scanShot;
+  if (el.scanStage) el.scanStage.hidden = !onShot;
+  if (el.scanSkip) el.scanSkip.hidden = !onShot;
+  if (el.scanKeep) el.scanKeep.hidden = !onShot;
+  if (el.scanMake) el.scanMake.hidden = onShot || !scanKept.length;
+  if (el.scanNameRow) el.scanNameRow.hidden = onShot || !scanKept.length;
+  if (el.scanAddLabel) {
+    el.scanAddLabel.textContent = onShot || scanKept.length ? "Add another" : "Add a photo";
+  }
+  if (el.scanClose && scanAsked) {
+    scanAsked = false;
+    el.scanClose.textContent = "Cancel";
+  }
+  showScanPages();
+}
+
+function showScanPages() {
+  const box = el.scanPages;
+  if (!box) return;
+  box.replaceChildren();
+  box.hidden = !scanKept.length;
+  scanKept.forEach((page, i) => {
+    const chip = document.createElement("div");
+    chip.className = "scan-chip";
+    chip.appendChild(page.thumb);
+
+    const num = document.createElement("span");
+    num.className = "scan-num";
+    num.textContent = String(i + 1);
+    chip.appendChild(num);
+
+    const drop = document.createElement("button");
+    drop.type = "button";
+    drop.className = "scan-drop";
+    drop.textContent = "×";
+    drop.setAttribute("aria-label", `Remove page ${i + 1}`);
+    drop.addEventListener("click", () => {
+      if (scanBusy) return;
+      scanKept.splice(i, 1);
+      showScan();
+      if (!scanShot) sayScanReady();
+    });
+    chip.appendChild(drop);
+    box.appendChild(chip);
+  });
+}
+
+function sayScanReady() {
+  showScan();
+  if (el.scanWhat) {
+    el.scanWhat.textContent = scanKept.length
+      ? `${scanKept.length} page${scanKept.length === 1 ? "" : "s"} ready`
+      : "Photograph a paper score";
+  }
+  setScanHint(scanKept.length
+    ? "Add another photograph, or make the PDF."
+    : "One photograph per page. Lay it flat and keep all four corners in frame.");
+}
+
+function sayScanFound(found) {
+  const left = scanQueue.length;
+  const more = left ? ` ${left} more to go.` : "";
+  if (el.scanWhat) {
+    el.scanWhat.textContent = found.sure
+      ? "Found the page — check the corners"
+      : "Drag the corners onto the page";
+  }
+  setScanHint(found.sure
+    ? `Drag any corner that is off.${more}`
+    : `The page could not be made out: ${found.why}. Put a handle on each corner of the paper.${more}`);
+}
+
+function openScan() {
+  if (!el.scanCard) return;
+  // The system camera and a live MediaStream do not reliably coexist, and the
+  // gesture camera is the one thing on this screen nobody asked to turn off.
+  // Hand it back; `letGoOfCamera` re-arms it by itself.
+  letGoOfCamera("photographing a score");
+  scanQueue = [];
+  scanShot = null;
+  scanCorners = null;
+  scanKept = [];
+  scanGrabbed = -1;
+  scanAsked = false;
+  if (el.scanName) el.scanName.value = "";
+  if (el.scanClose) el.scanClose.textContent = "Cancel";
+  el.scanCard.hidden = false;
+  scanSetBusy(false);
+  sayScanReady();
+  // Straight to the picker. This runs inside the tap that opened the card, so
+  // iPadOS still counts it as the gesture that asked for the camera; a card
+  // that opens and then waits to be told to open a picker is one tap of
+  // nothing. If it is refused, "Add a photo" is sitting right there.
+  el.scanInput?.click();
+}
+
+function closeScan() {
+  if (!el.scanCard) return;
+  el.scanCard.hidden = true;
+  scanQueue = [];
+  scanShot = null;
+  scanCorners = null;
+  scanKept = [];
+  scanGrabbed = -1;
+  scanAsked = false;
+  if (el.scanClose) el.scanClose.textContent = "Cancel";
+  setScanHint("");
+}
+
+/**
+ * A picked file as pixels, at a size worth working at.
+ *
+ * Through an `<img>` rather than `createImageBitmap`, because a photograph
+ * off an iPad is stored landscape with an EXIF tag saying which way up it
+ * really is. An image element is required to honour that tag and report the
+ * turned size; `createImageBitmap` is not, and every page would arrive on its
+ * side with nothing anywhere saying why.
+ */
+async function scanRead(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise((ok, bad) => {
+      img.onload = ok;
+      img.onerror = () => bad(new Error("this device cannot read that picture"));
+      img.src = url;
+    });
+    const w = img.naturalWidth, h = img.naturalHeight;
+    if (!(w > 0 && h > 0)) throw new Error("the picture is empty");
+
+    const scale = Math.min(1, SCAN_WORK / Math.max(w, h));
+    const dw = Math.max(1, Math.round(w * scale));
+    const dh = Math.max(1, Math.round(h * scale));
+    const pad = document.createElement("canvas");
+    pad.width = dw;
+    pad.height = dh;
+    const ctx = pad.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, dw, dh);
+    return { data: ctx.getImageData(0, 0, dw, dh).data, width: dw, height: dh, pad };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function scanPick(files) {
+  const pics = [...(files ?? [])].filter(
+    (f) => /^image\//.test(f.type || "") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name)
+  );
+  if (!pics.length) {
+    setScanHint("Those were not photographs.");
+    return;
+  }
+  for (const f of pics) scanQueue.push(f);
+  if (scanShot) {
+    showScan();
+    setScanHint(`${scanQueue.length} more waiting. Finish this one first.`);
+    return;
+  }
+  setScanHint(pics.length > 1 ? `Reading ${pics.length} photographs…` : "Reading the photograph…");
+  await paintGap();
+  await scanNext();
+}
+
+async function scanNext() {
+  scanGrabbed = -1;
+  const file = scanQueue.shift();
+  if (!file) {
+    scanShot = null;
+    scanCorners = null;
+    sayScanReady();
+    return;
+  }
+  try {
+    scanShot = await scanRead(file);
+  } catch (err) {
+    scanShot = null;
+    setScanHint(`Could not read ${file.name} — ${err.message}`);
+    if (scanQueue.length) return scanNext();
+    sayScanReady();
+    return;
+  }
+  const found = findPage(scanShot.data, scanShot.width, scanShot.height);
+  scanCorners = found.corners.map((c) => ({ x: c.x, y: c.y }));
+  showScan();
+  sayScanFound(found);
+  drawScan();
+}
+
+/** Size the canvas to the photograph inside whatever room the stage has. */
+function scanFit() {
+  const stage = el.scanStage, pad = el.scanCanvas;
+  if (!stage || !pad || !scanShot) return null;
+  const box = stage.getBoundingClientRect();
+  const room = Math.min(
+    (box.width - 8) / scanShot.width,
+    (box.height - 8) / scanShot.height
+  );
+  if (!(room > 0)) return null;
+  const w = Math.max(1, Math.round(scanShot.width * room));
+  const h = Math.max(1, Math.round(scanShot.height * room));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  pad.style.width = `${w}px`;
+  pad.style.height = `${h}px`;
+  const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (pad.width !== pw || pad.height !== ph) {
+    pad.width = pw;
+    pad.height = ph;
+  }
+  return { w, h, dpr };
+}
+
+function drawScan() {
+  const fit = scanFit();
+  if (!fit || !scanShot || !scanCorners) return;
+  const pad = el.scanCanvas;
+  const ctx = pad.getContext("2d");
+  const W = pad.width, H = pad.height;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(scanShot.pad, 0, 0, W, H);
+
+  const pts = scanCorners.map((c) => ({ x: c.x * W, y: c.y * H }));
+
+  // Everything outside the page, dimmed. This is what makes a corner in the
+  // wrong place obvious at a glance instead of on inspection — the outline
+  // alone reads as decoration over a busy photograph.
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 3; i >= 1; i--) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(6, 7, 10, 0.58)";
+  ctx.fill("evenodd");
+
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
+  ctx.closePath();
+  ctx.lineWidth = Math.max(2, 2 * fit.dpr);
+  ctx.strokeStyle = "#6b93ff";
+  ctx.stroke();
+
+  const r = 11 * fit.dpr;
+  for (let i = 0; i < 4; i++) {
+    const p = pts[i];
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = i === scanGrabbed ? "#6b93ff" : "rgba(15, 17, 21, 0.72)";
+    ctx.fill();
+    ctx.lineWidth = Math.max(2, 2 * fit.dpr);
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+
+    // A crosshair reaching out past the handle, because a thumb covers the
+    // handle it is holding and the point being placed has to stay visible
+    // beside the thumb rather than under it.
+    ctx.beginPath();
+    ctx.moveTo(p.x - r * 2.1, p.y); ctx.lineTo(p.x - r * 0.45, p.y);
+    ctx.moveTo(p.x + r * 0.45, p.y); ctx.lineTo(p.x + r * 2.1, p.y);
+    ctx.moveTo(p.x, p.y - r * 2.1); ctx.lineTo(p.x, p.y - r * 0.45);
+    ctx.moveTo(p.x, p.y + r * 0.45); ctx.lineTo(p.x, p.y + r * 2.1);
+    ctx.lineWidth = Math.max(1, fit.dpr);
+    ctx.stroke();
+  }
+}
+
+function scanPointAt(e) {
+  const box = el.scanCanvas?.getBoundingClientRect();
+  if (!box || !(box.width > 0 && box.height > 0)) return null;
+  return {
+    x: (e.clientX - box.left) / box.width,
+    y: (e.clientY - box.top) / box.height,
+    w: box.width,
+    h: box.height,
+  };
+}
+
+/**
+ * Straighten the quadrilateral on screen and keep it as a page.
+ */
+async function scanKeepPage() {
+  if (!scanShot || !scanCorners || scanBusy) return;
+  if (scanKept.length >= SCAN_MAX) {
+    setScanHint(`That is ${SCAN_MAX} pages, which is as many as this takes in one go.`);
+    return;
+  }
+  if (!convex(scanCorners)) {
+    setScanHint("Those corners cross over each other — no page can be pulled out of that.");
+    return;
+  }
+  const shape = pageShape(scanCorners, scanShot.width, scanShot.height);
+  if (!shape) {
+    setScanHint("Two of the corners are on top of each other, so there is no page between them.");
+    return;
+  }
+
+  scanBusy = true;
+  scanSetBusy(true);
+  try {
+    const m = pageMap(scanShot.width, scanShot.height, scanCorners, shape.width, shape.height);
+    if (!m) throw new Error("those corners do not make a page");
+
+    const pixels = new Uint8ClampedArray(shape.width * shape.height * 4);
+    for (let y = 0; y < shape.height; y += SCAN_BAND) {
+      const to = Math.min(shape.height, y + SCAN_BAND);
+      warpBand(scanShot.data, scanShot.width, scanShot.height, m, shape.width, pixels, y, to);
+      setScanHint(`Straightening… ${Math.round((to / shape.height) * 100)}%`);
+      await paintGap();
+    }
+    setScanHint("Evening out the light…");
+    await paintGap();
+    const even = flatten(pixels, shape.width, shape.height);
+
+    const page = document.createElement("canvas");
+    page.width = even.width;
+    page.height = even.height;
+    page.getContext("2d").putImageData(new ImageData(even.data, even.width, even.height), 0, 0);
+
+    const blob = await new Promise((ok) => page.toBlob(ok, "image/jpeg", SCAN_QUALITY));
+    if (!blob) throw new Error("the page could not be encoded");
+
+    scanKept.push({
+      bytes: new Uint8Array(await blob.arrayBuffer()),
+      width: even.width,
+      height: even.height,
+      thumb: scanThumb(page),
+    });
+    await scanNext();
+  } catch (err) {
+    setScanHint(`That page did not come out — ${err.message}`);
+  } finally {
+    scanBusy = false;
+    scanSetBusy(false);
+  }
+}
+
+function scanThumb(page) {
+  const thumb = document.createElement("canvas");
+  const scale = Math.min(1, 140 / Math.max(page.width, page.height));
+  thumb.width = Math.max(1, Math.round(page.width * scale));
+  thumb.height = Math.max(1, Math.round(page.height * scale));
+  thumb.getContext("2d").drawImage(page, 0, 0, thumb.width, thumb.height);
+  return thumb;
+}
+
+/**
+ * Bind the pages into a PDF and open it as a score.
+ *
+ * It goes in through the same door as a file somebody picked, so from here on
+ * nothing in the app knows or cares that these pages were ever photographs.
+ */
+async function scanMakePdf() {
+  if (scanBusy || !scanKept.length) return;
+  scanBusy = true;
+  scanSetBusy(true);
+  let out = null;
+  let name = "";
+  try {
+    setScanHint("Making the PDF…");
+    await paintGap();
+    const { PDFDocument } = await import("./vendor/pdf-lib.js");
+    const doc = await PDFDocument.create();
+    for (const page of scanKept) {
+      const image = await doc.embedJpg(page.bytes);
+      const box = pagePoints(image.width, image.height);
+      doc.addPage([box.width, box.height]).drawImage(image, {
+        x: 0, y: 0, width: box.width, height: box.height,
+      });
+    }
+    const saved = await doc.save();
+    out = saved.buffer.slice(saved.byteOffset, saved.byteOffset + saved.byteLength);
+    const given = (el.scanName?.value || "").trim();
+    name = `${given || `Photographed ${todayName()}`}.pdf`;
+  } catch (err) {
+    setScanHint(`The PDF did not come out — ${err.message}`);
+    scanBusy = false;
+    scanSetBusy(false);
+    return;
+  }
+
+  // The card goes before the score arrives, because the score arriving is the
+  // answer and it should not open behind this.
+  closeScan();
+  scanBusy = false;
+  scanSetBusy(false);
+  showError("");
+  try {
+    await adoptSet([{ name, bytes: async () => out }], todayName());
+  } catch (err) {
+    showError(`The pages were made but would not open — ${err.message}`);
+  }
+}
+
+on("startScanBtn", "click", openScan);
+on("panelScanBtn", "click", openScan);
+on("scanInput", "click", aboutToPick);
+on("scanInput", "change", (e) => {
+  donePicking();
+  // Copied out of the input before it is cleared, not after. `files` is a
+  // live FileList: clearing the value empties the very list still being held,
+  // so the photograph just chosen arrives as no photograph at all and the
+  // card says "those were not photographs" about the thing it was handed.
+  // The clearing itself has to stay — without it, photographing the same
+  // page twice in a row fires no second change event.
+  const files = [...(e.target.files || [])];
+  e.target.value = "";
+  scanPick(files);
+});
+on("scanSkip", "click", () => { if (!scanBusy) scanNext(); });
+on("scanKeep", "click", scanKeepPage);
+on("scanMake", "click", scanMakePdf);
+on("scanClose", "click", () => {
+  if (scanBusy) return;
+  // Six photographed pages are twenty minutes of somebody's evening, and
+  // Cancel sits next to them. It asks once.
+  if (scanKept.length && !scanAsked) {
+    scanAsked = true;
+    el.scanClose.textContent = "Really cancel?";
+    setScanHint(`${scanKept.length} page${scanKept.length === 1 ? "" : "s"} would be thrown away.`);
+    return;
+  }
+  closeScan();
+});
+
+on("scanCanvas", "pointerdown", (e) => {
+  if (!scanCorners || !scanShot || scanBusy) return;
+  const at = scanPointAt(e);
+  if (!at) return;
+  let pick = -1, best = SCAN_GRAB;
+  for (let i = 0; i < 4; i++) {
+    const away = Math.hypot((scanCorners[i].x - at.x) * at.w, (scanCorners[i].y - at.y) * at.h);
+    if (away < best) { best = away; pick = i; }
+  }
+  if (pick < 0) return;
+  scanGrabbed = pick;
+  el.scanCanvas.setPointerCapture?.(e.pointerId);
+  e.preventDefault();
+  drawScan();
+});
+
+on("scanCanvas", "pointermove", (e) => {
+  if (scanGrabbed < 0 || !scanCorners) return;
+  const at = scanPointAt(e);
+  if (!at) return;
+  scanCorners[scanGrabbed] = {
+    x: Math.min(1, Math.max(0, at.x)),
+    y: Math.min(1, Math.max(0, at.y)),
+  };
+  e.preventDefault();
+  drawScan();
+});
+
+for (const type of ["pointerup", "pointercancel"]) {
+  on("scanCanvas", type, () => {
+    if (scanGrabbed < 0) return;
+    scanGrabbed = -1;
+    drawScan();
+  });
+}
+
+window.addEventListener("resize", () => {
+  if (el.scanCard && !el.scanCard.hidden && scanShot) drawScan();
+});
+
 window.__autopage = {
+  // Photographing a score. The arithmetic is checked in plain node; what is
+  // exported here is the handling — picking, dragging a handle, keeping a
+  // page, binding the PDF — which needs a canvas and a pointer.
+  openScan, closeScan, scanPick, scanNext, scanKeepPage, scanMakePdf, drawScan,
+  get scanOpen() { return !!(el.scanCard && !el.scanCard.hidden); },
+  get scanShot() { return scanShot ? { width: scanShot.width, height: scanShot.height } : null; },
+  get scanCorners() { return scanCorners ? scanCorners.map((c) => ({ x: c.x, y: c.y })) : null; },
+  set scanCorners(pts) { scanCorners = pts.map((c) => ({ x: c.x, y: c.y })); },
+  get scanKept() { return scanKept.map((p) => ({ width: p.width, height: p.height, bytes: p.bytes.length })); },
+  get scanQueued() { return scanQueue.length; },
+  get scanBusy() { return scanBusy; },
+  get scanWhat() { return el.scanWhat?.textContent || ""; },
+  get scanHint() { return el.scanHint?.textContent || ""; },
+  scanMax: SCAN_MAX,
+  scanWork: SCAN_WORK,
+  scanQuality: SCAN_QUALITY,
   state, readPage, startGesture, stopGesture, winkDirection, eyeSignal,
   get holdFrames() { return holdFrames(); },
   get requiredVotes() { return requiredVotes(); },
@@ -8765,6 +9781,23 @@ window.__autopage = {
   // The recordings pinned to this score, and a way to put one there without
   // holding a finger on the glass for six hundred milliseconds.
   get cues() { return cues; },
+  // Recording a take, driven in a test against Chromium's fake microphone.
+  // What it cannot say is how an iPad sounds; mic-check.html asked that.
+  warmMic, coolMic, startTake, stopTake, takeRunning, takeElapsed, takeType,
+  takesPerPin: TAKES_PER_PIN,
+  takeMaxMs: TAKE_MAX_MS,
+  takeBitrate: TAKE_BITRATE,
+  get micLive() {
+    return Boolean(micStream && micStream.getAudioTracks().some((t) => t.readyState === "live"));
+  },
+  // What the microphone was actually opened with, not what it was asked
+  // for. A constraint a browser quietly declines to apply is the whole
+  // failure this is about: the recording still happens and the dynamics are
+  // gone, with nothing anywhere saying so.
+  get micSettings() {
+    const t = micStream?.getAudioTracks?.()[0];
+    return t?.getSettings ? t.getSettings() : null;
+  },
   // A note pinned to a spot. Driven in a test by opening the card and
   // drawing on the pad with a pointer, because "it saved something" and
   // "the strokes came back the same shape" are different claims.

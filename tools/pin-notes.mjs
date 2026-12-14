@@ -177,6 +177,28 @@ check(await p.isVisible("#linkCard") && await A(() => window.__autopage.cues.len
 check(await A(() => getComputedStyle(document.getElementById("memoCanvas")).touchAction) === "none",
   "the pad does not scroll out from under the hand");
 
+// --- Reaching the mic check from inside the app --------------------------
+//
+// An installed web app on an iPad has no address bar, so a page of this app
+// can only be reached from inside it — and `mic-check.html` has to be run
+// on the device it is about, in the installed app rather than in Safari,
+// because iOS has had different microphone rules for the two.
+//
+// A plain anchor, so a same-scope navigation stays in the installed app.
+// window.open would hand it to Safari, which is a different browser with
+// different permissions answering a different question.
+await A(() => window.__autopage.closeLinkCard());
+await p.click("#setupToggle");
+await p.waitForTimeout(300);
+const micLink = p.locator('a[href="mic-check.html"]');
+check(await micLink.isVisible(), "Setup offers the mic check, where it can be reached with no address bar");
+await micLink.click();
+await p.waitForTimeout(800);
+check(new URL(p.url()).pathname.endsWith("/mic-check.html"),
+  `and it goes there: ${new URL(p.url()).pathname}`);
+check((await p.textContent("#out1")).includes("MediaRecorder"),
+  "arriving at the page itself rather than at the app's navigation fallback");
+
 check(errs.length === 0, `no page errors: ${errs.join(" | ") || "none"}`);
 
 console.log(bad ? `\n${bad} failed` : "\nall good");

@@ -27,6 +27,55 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-14a photograph the page` — paper becomes a score
+
+- commit `a9ed7b42d3b21f552c9453e8692b98ee970a093d`
+- cache `autopage-v151`
+- **67 of 68 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-14a a9ed7b4 -m "photograph the page" && git push origin v2026-12-14a`
+
+Photograph a paper score and it becomes a PDF, on the device, with no
+network and no service. **Photograph a paper score** sits under Open PDF on
+the first screen and in Setup. One photograph per page: the page is found in
+it, four handles appear on its corners, and a thumb moves any that are off.
+Then it is straightened out of its perspective, evened out under whatever
+light the room had, and the pages are bound into a score that opens like any
+other.
+
+The finding is never the last word, and the card says whether it found the
+page or wants the corners dragged — it refuses a bare wall, a bright corner
+of tablecloth, and anything with no edge where paper would end, and in every
+one of those cases the handles start on the whole frame rather than somewhere
+wrong.
+
+Nothing about it has been on a device. Every number behind it comes from
+fixtures drawn in a container, and what a real iPad photograph of real sheet
+music on a real stand does to the corner-finding is the measurement that
+counts.
+
+### `2026-12-09d play it again` — record a passage, and record it again
+
+- commit `1952406edad167eb8bbd28bee51cf3429943bb1c`
+- cache `autopage-v150`
+- **65 of 66 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-09d 1952406 -m "play it again" && git push origin v2026-12-09d`
+
+A third tab on the pin card. Tap Record, play the passage, tap Stop and it
+plays straight back. Don't like it? **Again** — one tap, no question asked.
+Six live on a pin, the seventh pushes the oldest off, and a star keeps one
+where nothing can reach it.
+
+Built only after an iPad was asked directly whether it could record with
+the camera already on. It could. Tuned for an instrument rather than a
+voice: all three of the browser's speech processes are off, because
+automatic gain flattens the very dynamics a teacher is recording to point
+at.
+
+Not yet sendable. Whether Safari honours the bitrate hint decides how long
+a take may be, and that number only comes from the device.
+
 ### `2026-12-09c paper under the pen` — the note pad is visible again
 
 - commit `63aab3c578ae76a737eb72cc9ae892087671475e`
