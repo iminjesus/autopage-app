@@ -173,39 +173,66 @@ await A(() => window.__autopage.closeLinkCard());
   const refused = await A(() => window.__autopage.leaveFor("not a url at all"));
   check(refused === false, "nothing that is not a link is followed anywhere");
 }
-
-check(errs.length === 0, `nothing threw: ${errs.join(" | ") || "clean"}`);
-
 {
-  // A home-screen web app on iOS has no tab to open a tab in, and the call
-  // comes back having done nothing — which is the report this file is named
-  // after. A failed open has to fall through to *going* there.
-  //
-  // Tested by letting it really go, rather than by standing in front of
-  // `location`, which Chromium will not let anything redefine. The address is
-  // this app's own privacy page only because the test has to survive the
-  // journey; `leaveFor` neither knows nor cares whose page it is.
-  //
-  // Last, because the page it lands on is not the app.
+  // An ordinary browser that refuses a window refused on purpose.
   const stuck = await A(() => {
     window.open = () => null;
-    // Not installed: a browser that refused a window refused on purpose.
     return window.__autopage.leaveFor("http://localhost:8123/privacy.html");
   });
   check(stuck === false,
-    "a browser that refuses a window is not argued with — the page stays where it is");
-  check(p.url().endsWith("/index.html"), `and it did stay: ${p.url()}`);
+    "a browser that refuses a window is not argued with");
+  check(p.url().endsWith("/index.html"), `and the page stays where it is: ${p.url()}`);
+}
 
-  const ok = await A(() => {
-    window.open = () => null;          // as an installed iOS app answers
+// --- the case that cost a release -------------------------------------------
+
+// Installed on an iOS home screen, Safari does not report failure. It hands
+// back a window object that is perfectly truthy, not closed, and has nowhere
+// to be — so code that trusts the return value takes it for success and the
+// fallback it was all built for never runs. That is what was shipped in
+// 2026-12-14c and reported still broken from the device it was written for.
+//
+// So the test is not "does a falsy return fall through". It is: installed,
+// `window.open` must not be consulted at all.
+{
+  const went = await A(() => {
+    const asked = [];
+    window.open = (u) => {
+      asked.push(String(u));
+      // Exactly what an installed iOS app hands back: nothing wrong with it.
+      return { closed: false, window: null, opener: null, close() {} };
+    };
     Object.defineProperty(navigator, "standalone", { value: true, configurable: true });
-    return window.__autopage.leaveFor("http://localhost:8123/privacy.html");
+    const ok = window.__autopage.leaveFor("http://localhost:8123/privacy.html");
+    return { ok, asked };
   });
-  check(ok === true, "but an installed app, which has nowhere to put one, goes there");
+  check(went.ok === true, "installed, a link is still followed");
+  check(went.asked.length === 0,
+    `and window.open is never asked, because its answer cannot be trusted there: ${JSON.stringify(went.asked)}`);
   await p.waitForURL("**/privacy.html", { timeout: 8000 });
   check(p.url().endsWith("/privacy.html"),
-    `and it really went, which is what reaches Safari from an installed app: ${p.url()}`);
+    `it goes there, which is what reaches Safari from an installed app: ${p.url()}`);
 }
+
+// --- and the page that measures it on the real device -----------------------
+
+{
+  await p.goto("http://localhost:8123/open-check.html", { waitUntil: "networkidle" });
+  const said = await A(() => document.getElementById("says")?.textContent ?? "");
+  check(said.includes("navigator.standalone:"), `the check reads the decisive flag: ${JSON.stringify(said.split("\n")[0])}`);
+  check(said.includes("home screen:"), "and says whether this is the installed app");
+
+  await p.click("#tryOpen");
+  await p.waitForTimeout(900);
+  const got = await A(() => document.getElementById("opened")?.textContent ?? "");
+  check(got.includes("returned:"), `it reports what the call gave back: ${JSON.stringify(got.split("\n")[1] ?? "")}`);
+  check(got.includes("is a real window:") || got.includes("nothing to look at"),
+    "and whether that was a real window or a useless one");
+  const report = await A(() => document.getElementById("report")?.textContent ?? "");
+  check(report.includes("ua:"), "the report carries the user agent, so the device is named");
+}
+
+check(errs.length === 0, `nothing threw: ${errs.join(" | ") || "clean"}`);
 
 await b.close();
 console.log(bad ? `\nFAIL ${bad}` : "\nall good");
