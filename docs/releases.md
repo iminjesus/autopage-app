@@ -27,6 +27,29 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-14d a tap is not a drag` — the one that actually fixes it
+
+- commit `1abcc46c9da716338b3c88e7c38853e23c3134f5`
+- cache `autopage-v154`
+- **71 of 72 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-14d 1abcc46 -m "a tap is not a drag" && git push origin v2026-12-14d`
+
+**Take this one, and skip what it says about the two before it.** Tapping a pin
+did nothing on a phone. Dragging pins was added with the line between a tap and
+a drag set at four pixels, and a thumb on a 34-pixel disc clears four pixels
+without trying — so the tap counted as a drag and the click behind it was
+thrown away. Notes and recordings alike.
+
+A finger now gets twelve pixels, a mouse keeps four. A drag is judged on where
+the pointer finished rather than the furthest it strayed. And the tap acts on
+`pointerup` instead of waiting for a click, because past its own threshold a
+browser synthesises no click at all.
+
+The two releases before this fixed real things that nobody had reported, and
+neither was this. Setup also gains **Can this device open a link?**, which asks
+a real device what leaving the app does, so the next one is measured.
+
 ### `2026-12-14c the pin opens it again` — a fix, and the one to take
 
 - commit `bbdb30f1249ed52d3c711b3b8a5257754b7de4ef`
