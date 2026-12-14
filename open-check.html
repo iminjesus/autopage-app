@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Volti — can this device open a link?</title>
+  <link rel="icon" href="icon.svg" />
+  <style>
+    /* Deliberately plain and large. This gets read on an iPad held at arm's
+       length by somebody who is about to tell me what it said. */
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto; max-width: 40rem; padding: 28px 20px 80px;
+      background: #fff; color: #15171c;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 17px; line-height: 1.55;
+      -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    }
+    h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.02em; }
+    .lede { color: #5b616e; margin: 0 0 24px; }
+    .step {
+      border: 1px solid #e3e5e9; border-radius: 14px;
+      padding: 16px 16px 14px; margin: 0 0 14px;
+    }
+    .step h2 { font-size: 17px; margin: 0 0 10px; }
+    button {
+      font: inherit; font-weight: 600;
+      min-height: 52px; width: 100%;
+      padding: 0 18px; border: 0; border-radius: 12px;
+      background: #2f6feb; color: #fff; cursor: pointer;
+    }
+    button.quiet { background: #eef0f4; color: #15171c; }
+    button + button { margin-top: 8px; }
+    pre {
+      white-space: pre-wrap; word-break: break-word;
+      background: #f6f7f9; border: 1px solid #e3e5e9; border-radius: 10px;
+      padding: 12px; margin: 12px 0 0; font-size: 15px;
+    }
+    .warn {
+      background: #fff6e5; border-color: #f0cf8a;
+    }
+    .ask { margin: 10px 0 0; color: #5b616e; font-size: 16px; }
+    a { color: #2f6feb; }
+  </style>
+</head>
+<body>
+  <h1>Can this device open a link?</h1>
+  <p class="lede">
+    Three questions, one minute. Run it <strong>from the home-screen app</strong>,
+    not from Safari — the whole point is that those two behave differently, and
+    the one that matters is the one you actually use.
+  </p>
+
+  <!-- Why this page exists.
+       A pin that holds a recording leaves this app to play it, and that was
+       reported as simply not working from the installed app on an iPad. The
+       first fix assumed a browser that cannot open a window says so. Safari,
+       installed, does not: it hands back a window object that is perfectly
+       truthy and does nothing at all, so the code took it for success and the
+       fallback never ran. That assumption cost a release. This page is here so
+       the next one is measured rather than assumed. -->
+
+  <div class="step">
+    <h2>1. What this browser says it is</h2>
+    <pre id="says">reading…</pre>
+  </div>
+
+  <div class="step">
+    <h2>2. Does opening a new tab do anything?</h2>
+    <p class="ask">
+      This asks for a tab and then reports what came back — including whether
+      what came back was a window that does nothing, which is the case that
+      caused all this.
+    </p>
+    <button id="tryOpen" type="button">Try opening a tab</button>
+    <pre id="opened" hidden></pre>
+  </div>
+
+  <div class="step warn">
+    <h2>3. Does going there work?</h2>
+    <p class="ask">
+      This one <strong>leaves this page</strong>. Copy the report first, then
+      press it, and tell me which of the three happened: Safari opened with the
+      video, this app itself went to the video, or nothing happened at all.
+    </p>
+    <button id="tryGo" type="button" class="quiet">Try going to the video</button>
+  </div>
+
+  <div class="step">
+    <h2>The report</h2>
+    <button id="copy" type="button">Copy the whole report</button>
+    <pre id="report">…</pre>
+  </div>
+
+  <p><a href="index.html">Back to Volti</a></p>
+
+<script>
+// A real video, because a made-up address is a different question: Safari
+// treats a URL it cannot resolve differently from one it can.
+const VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+
+const lines = [];
+const say = (text) => {
+  lines.push(text);
+  document.getElementById("report").textContent = lines.join("\n");
+};
+
+const el = (id) => document.getElementById(id);
+
+// --- 1. what it says it is ------------------------------------------------
+
+{
+  const standalone = window.navigator.standalone;
+  const display = (() => {
+    for (const mode of ["standalone", "minimal-ui", "fullscreen", "browser"]) {
+      try {
+        if (window.matchMedia(`(display-mode: ${mode})`).matches) return mode;
+      } catch (err) { /* old browser */ }
+    }
+    return "unknown";
+  })();
+
+  const facts = [
+    `navigator.standalone: ${standalone === undefined ? "undefined (not Safari)" : standalone}`,
+    `display-mode: ${display}`,
+    `home screen: ${standalone === true || display === "standalone"}`,
+    `touch points: ${navigator.maxTouchPoints ?? "unknown"}`,
+  ];
+  el("says").textContent = facts.join("\n");
+  for (const f of facts) say(f);
+  say(`ua: ${navigator.userAgent}`);
+  say("");
+}
+
+// --- 2. does a new tab do anything ----------------------------------------
+
+el("tryOpen").addEventListener("click", () => {
+  const out = [];
+  let win = null;
+  let threw = "";
+  try {
+    // No `noopener`: with it the call returns null by specification, and then
+    // there is nothing to look at. The opener is cleared by hand below.
+    win = window.open(VIDEO, "_blank");
+  } catch (err) {
+    threw = err && err.message ? err.message : String(err);
+  }
+
+  out.push(`threw: ${threw || "no"}`);
+  out.push(`returned: ${win === null ? "null" : win === undefined ? "undefined" : typeof win}`);
+
+  if (win) {
+    // The decisive line. An installed app on iOS hands back a window that is
+    // truthy and useless; a browser that really opened one hands back a window
+    // that is not closed and whose `window` property is itself.
+    let closed = "unreadable";
+    let real = "unreadable";
+    try { closed = String(win.closed); } catch (err) { closed = `threw: ${err.message}`; }
+    try { real = String(win.window === win); } catch (err) { real = `threw: ${err.message}`; }
+    out.push(`closed at once: ${closed}`);
+    out.push(`is a real window: ${real}`);
+    try { win.opener = null; } catch (err) { /* already detached */ }
+
+    // And again in a moment, because one that opens and shuts does both.
+    setTimeout(() => {
+      let later = "unreadable";
+      try { later = String(win.closed); } catch (err) { later = `threw: ${err.message}`; }
+      const note = `closed half a second later: ${later}`;
+      el("opened").textContent += `\n${note}`;
+      say(note);
+      say("");
+      try { win.close(); } catch (err) { /* not ours to close */ }
+    }, 500);
+  } else {
+    out.push("so there is nothing to look at, and going there is the only way out");
+  }
+
+  el("opened").hidden = false;
+  el("opened").textContent = out.join("\n");
+  say("open a tab:");
+  for (const line of out) say(`  ${line}`);
+});
+
+// --- 3. does going there work ---------------------------------------------
+
+el("tryGo").addEventListener("click", () => {
+  say("going there: pressed — say what happened next");
+  location.href = VIDEO;
+});
+
+// --- the report -----------------------------------------------------------
+
+el("copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("report").textContent);
+    el("copy").textContent = "Copied";
+  } catch (err) {
+    // No clipboard, or no permission. Select it instead so it can be copied
+    // the way anything else on a page is.
+    const range = document.createRange();
+    range.selectNodeContents(document.getElementById("report"));
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    el("copy").textContent = "Selected — copy it";
+  }
+});
+</script>
+</body>
+</html>

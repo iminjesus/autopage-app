@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-14c the pin opens it again";
+const BUILD = "2026-12-14d a tap is not a drag";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -1919,6 +1919,30 @@ function showLinkNote(url) {
  */
 function leaveFor(url) {
   if (!playable(url)) return false;
+
+  // Installed on an iOS home screen, `window.open` is not asked at all.
+  //
+  // The first go at this trusted what it returned: open a window, and if that
+  // gave nothing, go there instead. It was reported still broken, from build
+  // 2026-12-14c, on exactly the device it was written for. The reason is that
+  // Safari in an installed app does not report failure — it hands back a
+  // window object, perfectly truthy, that has nowhere to be and does nothing.
+  // So `if (opened) return true` fired and the fallback it was all built for
+  // never ran.
+  //
+  // `navigator.standalone` is Safari's own and true only here, which is
+  // exactly and only where there is no tab to open a tab in. There is nothing
+  // to detect and nothing to fall back from: navigating is the way out, and
+  // iOS leaves the installed app where it was.
+  if (window.navigator.standalone === true) {
+    try {
+      location.href = url;
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+
   let opened = null;
   try {
     opened = window.open(url, "_blank");
@@ -1930,11 +1954,10 @@ function leaveFor(url) {
     return true;
   }
 
-  // Only from inside an installed app, and the narrowness is the point. A
-  // browser that refused to open a window refused on purpose, and navigating
-  // the page away from under somebody to get round that is not this app's
-  // decision to make. An installed app did not refuse — it has nowhere to put
-  // a window, and going there is the only way left.
+  // An installed app that is not iOS — Android, or a desktop one — can open a
+  // window perfectly well and reports honestly when it has not. Everywhere
+  // else, a browser that refused refused on purpose, and navigating the page
+  // out from under somebody to get round that is not this app's decision.
   //
   // Three existing tests said so before anybody did: they stub `window.open`
   // to return nothing, and an ungated fallback walked the whole suite off to
@@ -1986,29 +2009,38 @@ function renderCues() {
       : noted
         ? `Open the note pinned here — drag to move it${memoHasText(cue) ? `: ${cue.memo.slice(0, 60)}` : ""}`
         : "Play a recording from here — drag to move it");
-    dragPin(pin, cue);
-    pin.addEventListener("click", (e) => {
-      e.stopPropagation();
-      // A drag that ends on the pin fires a click too. Opening a recording
-      // because somebody moved it off the notes would be the feature
-      // fighting itself.
-      if (pin.dataset.dragged === "yes") {
-        delete pin.dataset.dragged;
-        return;
-      }
-      // A note is read here; a bare recording link still goes straight out,
-      // because one tap to hear the bar is the whole point of that pin.
-      //
-      // A pin holding both opens the card, because the note cannot be read
-      // any other way and the recording can — but only now that the card
-      // leads with a button saying which bar it plays from, and only now that
-      // the pin itself shows there are two things under it. Before both of
-      // those it was a recording that had quietly stopped opening.
+    /**
+     * What tapping this pin does.
+     *
+     * A note is read here; a bare recording link still goes straight out,
+     * because one tap to hear the bar is the whole point of that pin.
+     *
+     * A pin holding both opens the card, because the note cannot be read any
+     * other way and the recording can — but only now that the card leads with
+     * a button saying which bar it plays from, and only now that the pin
+     * itself shows there are two things under it. Before both of those it was
+     * a recording that had quietly stopped opening.
+     */
+    const act = () => {
       if (noted || !heard) {
         openLinkCard([cue.x, cue.y]);
         return;
       }
       leaveFor(cue.url);
+    };
+
+    dragPin(pin, cue, act);
+
+    // The keyboard's way in, and any browser that gives no pointer events.
+    // A touch that the browser decided was a tap arrives here too, and
+    // `dragPin` has already acted on it by then — hence the flag.
+    pin.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (pin.dataset.acted === "yes") {
+        delete pin.dataset.acted;
+        return;
+      }
+      act();
     });
     el.cueLayer.append(pin);
   }
@@ -2026,16 +2058,43 @@ function renderCues() {
  * pixel or two on the way to a tap, and a pin that slides whenever it is
  * played would be worse than one that is in the way.
  */
-const DRAG_SLOP = 4;
+/**
+ * How far a pointer may wander before it is moving the pin rather than tapping
+ * it, in CSS pixels, by what is doing the pointing.
+ *
+ * Four was the number for everything, and it was a guess — written down here
+ * as "a finger on a 34px disc moves a pixel or two on the way to a tap". It
+ * does not. Measured on a phone afterwards:
+ *
+ *     drift  3px  ->  the card opens
+ *     drift  4px  ->  nothing happens at all
+ *     drift  8px  ->  nothing happens at all
+ *
+ * A tap that drifted four pixels counted as a drag, so the click that followed
+ * was thrown away and tapping a pin did nothing — which is exactly how it was
+ * reported, for notes and recordings alike, because both go through that one
+ * click. Every test of pins used a mouse, and a mouse drifts nothing.
+ *
+ * A mouse is precise and can keep four. A finger gets what the platform itself
+ * allows a tap, which is about a dozen; a pen sits between the two.
+ */
+const DRAG_SLOP = { mouse: 4, pen: 8, touch: 12 };
+const slopFor = (type) => DRAG_SLOP[type] ?? DRAG_SLOP.touch;
 
-function dragPin(pin, cue) {
+function dragPin(pin, cue, act) {
   let from = null;
 
   pin.addEventListener("pointerdown", (e) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
+    delete pin.dataset.acted;
     const box = el.cueLayer.getBoundingClientRect();
     if (!box.width || !box.height) return;
-    from = { x: e.clientX, y: e.clientY, box, moved: false };
+    from = {
+      x: e.clientX, y: e.clientY, box, moved: false,
+      slop: slopFor(e.pointerType),
+      // Where it was, so a finger that wandered and came back can be put back.
+      was: { x: cue.x, y: cue.y },
+    };
     pin.setPointerCapture(e.pointerId);
     // The page must not scroll under a finger that is moving a pin.
     e.preventDefault();
@@ -2044,8 +2103,8 @@ function dragPin(pin, cue) {
   pin.addEventListener("pointermove", (e) => {
     if (!from) return;
     if (!from.moved &&
-        Math.abs(e.clientX - from.x) < DRAG_SLOP &&
-        Math.abs(e.clientY - from.y) < DRAG_SLOP) return;
+        Math.abs(e.clientX - from.x) < from.slop &&
+        Math.abs(e.clientY - from.y) < from.slop) return;
     from.moved = true;
     pin.classList.add("is-dragging");
     const x = Math.min(1, Math.max(0, (e.clientX - from.box.left) / from.box.width));
@@ -2058,7 +2117,7 @@ function dragPin(pin, cue) {
 
   const done = (e) => {
     if (!from) return;
-    const moved = from.moved;
+    const held = from;
     from = null;
     pin.classList.remove("is-dragging");
     try {
@@ -2066,10 +2125,38 @@ function dragPin(pin, cue) {
     } catch {
       // Already released, which is the state we were after anyway.
     }
-    if (!moved) return;
-    // Marked for the click that follows this, and saved: a pin that goes
-    // back where it was the next time the score is opened has not been moved.
-    pin.dataset.dragged = "yes";
+
+    // Judged on where the pointer finished, not on the furthest it strayed. A
+    // thumb rolls off a small target and back onto it inside one tap, and
+    // counting that as a drag is the same lost tap by a slower route.
+    const away = Math.hypot((e.clientX ?? held.x) - held.x, (e.clientY ?? held.y) - held.y);
+    const moved = held.moved && away >= held.slop;
+
+    if (held.moved && !moved) {
+      cue.x = held.was.x;
+      cue.y = held.was.y;
+      pin.style.left = `${cue.x * 100}%`;
+      pin.style.top = `${cue.y * 100}%`;
+    }
+
+    // Either way this pointer has been dealt with, and either way a browser may
+    // follow it with a click. `acted` says so, and the click handler stops
+    // there — it is the only thing standing between a dragged pin and the
+    // recording opening because somebody moved it off the notes.
+    pin.dataset.acted = "yes";
+
+    if (!moved) {
+      // Acted on here rather than left to that click, because a browser
+      // decides for itself whether a touch that travelled was a tap — and past
+      // its own threshold it synthesises no click at all. A thumb that strays
+      // eighteen pixels and comes back would then be put neatly back and do
+      // nothing, which is the complaint again by a quieter route.
+      act?.();
+      return;
+    }
+
+    // Saved: a pin that goes back where it was the next time the score is
+    // opened has not been moved.
     saveCues();
   };
   pin.addEventListener("pointerup", done);
@@ -9978,6 +10065,7 @@ on("findWords", "keydown", (e) => {
 
 window.__autopage = {
   leaveFor,
+  dragSlop: DRAG_SLOP,
   // What the score is called, and what will be searched for.
   readTitle, showFind, showFindFrom, searchSources, defaultSearch, keepSearch,
   get titleSeen() { return { ...titleSeen }; },

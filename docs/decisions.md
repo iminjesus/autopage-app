@@ -4388,3 +4388,85 @@ reproduced, fixed and pinned down; the `window.open` change is a fix for a
 thing that is true of iOS and may or may not be what was happening here. The
 build string from the Setup panel would settle it, and I asked for it rather
 than deciding for myself.
+
+## 2026-12-14d — a tap is not a drag
+
+> 왜 잘되던게 안되는거야
+
+Because I added a feature and did not try it with a finger.
+
+Pins used to be tapped and that was all. `09e4d84` let them be dragged out of
+the way, and the line between a tap and a drag was set at four pixels, on this
+reasoning, written into the file:
+
+> a finger on a 34px disc moves a pixel or two on the way to a tap
+
+It does not. Measured afterwards, on a phone:
+
+    drift  3px  ->  the card opens
+    drift  4px  ->  nothing happens at all
+    drift  8px  ->  nothing happens at all
+
+Past four pixels the tap counted as a drag and the click behind it was thrown
+away. A thumb on a 34-pixel target clears four pixels without trying, so
+tapping a pin did nothing — notes and recordings alike, because both go through
+that one click.
+
+### Why sixty assertions could not see it
+
+Every test of pins used a mouse, and a mouse drifts nothing. `cue`, `cue-pins`,
+`pin-notes`, `pin-both` — all of them desktop viewports and `mouse.click`. The
+app is used on a phone and a tablet, and the one input it is actually driven by
+had never been pointed at a pin.
+
+`tools/pin-thumb.mjs` is that file now, and the numbers it checks are the ones
+that came off a phone rather than the ones that sounded about right.
+
+### Three rounds of guessing before one question
+
+This took three releases, and the first two did not fix it.
+
+- **12-14c.** A pin holding a note *and* a recording did stop opening the
+  recording — reproduced, real, fixed. Not what was being reported.
+- **12-14c again.** `window.open` returning a truthy useless window inside an
+  installed iOS app. True of iOS, and irrelevant: the testing is on an Android
+  phone, where `navigator.standalone` is undefined and that branch never runs.
+- **12-14d.** Asked what actually happens. *Nothing at all*, on the installed
+  app, on Android. Reproduced with a touch sequence in one try.
+
+The question that found it took one message and should have been the first
+thing I sent. Both earlier fixes were reproductions of *a* bug rather than of
+*theirs*, and I shipped each as though it were theirs. A reproduction that
+nobody reported is a hypothesis wearing a reproduction's clothes.
+
+### What changed
+
+Three things, and the third is the one that matters most.
+
+**A finger gets room.** `DRAG_SLOP` is no longer one number: mouse 4, pen 8,
+touch 12 — about what the platform itself allows a tap.
+
+**A drag is judged on where the pointer finished**, not on the furthest it
+strayed. A thumb rolls off a small target and back onto it inside one tap;
+counting that as a drag loses the tap by a slower route. If it came back, the
+pin goes back where it was and the tap stands.
+
+**A tap no longer waits for a `click`.** This caught the last case. A browser
+decides for itself whether a touch that travelled was a tap, and past its own
+threshold it synthesises no click at all — so a thumb that strayed eighteen
+pixels and came back was put neatly back on the page and then did nothing,
+which is the original complaint in a quieter voice. The action runs from
+`pointerup` now, and `click` is left for the keyboard.
+
+One flag, `acted`, says this pointer has been dealt with. Removing the old
+`dragged` flag in favour of it cost a regression immediately — `cue-pins` went
+red with *dragging does not open the recording: 1 window(s)*, because a mouse
+drag is followed by a synthesised click and nothing was swallowing it any more.
+It is the same flag's other job, and the test that found it is six weeks older
+than the bug.
+
+### Still unmeasured
+
+Twelve pixels is the platform's own number, not this app's. Whether a 34-pixel
+disc wants more than that, on a real thumb on a real stand, is a thing only the
+stand can say.
