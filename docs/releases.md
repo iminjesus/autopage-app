@@ -27,6 +27,31 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-14b the name on the page` — searching for the piece, not the file
+
+- commit `709884aa5f5f25ef0782b64fc97a5ddd3cf40122`
+- cache `autopage-v152`
+- **69 of 70 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-14b 709884a -m "the name on the page" && git push origin v2026-12-14b`
+
+Looking a piece up on YouTube used to search for the file name, so a score
+saved as `01_BTMV_Gmaj_FINAL(2).pdf` searched for that and found nothing. It
+now reads the title off the top of the first page and searches for *that*.
+
+The button is a box. It opens with the best name available and the others —
+the title with its credit line, the file's own details, the file name — sit
+under it, one tap each, with only the ones that actually differ shown.
+Anything typed is kept with the score.
+
+A photographed score has no text in it, and the box says so rather than
+quietly falling back and looking broken.
+
+Checked against the fixture PDFs as well as against made-up text, which is
+what caught the real problem: in an engraved score the notes are text too, set
+larger than the title, and the first reading came back with the time
+signature.
+
 ### `2026-12-14a photograph the page` — paper becomes a score
 
 - commit `a9ed7b42d3b21f552c9453e8692b98ee970a093d`
