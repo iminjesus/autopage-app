@@ -4647,3 +4647,51 @@ allowed.
 A pin holding voice takes but no note still opens the writing card, on its
 Record tab. Takes have a player, a strip and a keep button, and putting a
 second one in the reading card is a bigger piece of work than this was.
+
+## 2026-12-15c — one way in
+
+> 어차피 open pdf하면 카메라가 연결 프로그램으로 나오기 때문에
+> open/make pdf 버튼 하나로 카메라를 선택하면 pdf만들기로 연결되게 하는게 낫지 않을까
+
+With a screenshot of Android's own sheet over the app: **Choose an action —
+Camera, Camera (Camcorder), Files.** The phone was offering the camera from
+*Open PDF* whether this app had a button for it or not, and the second button,
+*Photograph a paper score*, was a second route to a choice somebody else was
+already making.
+
+A page cannot see which app the chooser used. It does not need to: **what came
+back says everything.** A PDF opens as a score; a picture goes to be
+straightened. One input, `accept` with `image/*` on it, and the triage in
+`loadFiles` beside the one that already separates markings from scores.
+
+So: one button, *Open a score*, and a line under it saying what it takes. Both
+*Photograph a paper score* buttons are gone.
+
+It holds up away from Android, which is the part worth checking before
+deleting a button. An iOS input that accepts images offers Photo Library, Take
+Photo and Choose File; a desktop one has no camera but takes an image file the
+same way. Nowhere is left without a route.
+
+### A mixed handful
+
+Pick a PDF and a photograph together and both happen: the PDF is adopted, then
+the straightening card opens over it with the photograph queued. It is a daft
+thing to do and it does something sensible, which is as much as that case
+deserves.
+
+### The tests found a better place to stand
+
+`photo-scan` and `score-title-live` both opened the straightening card by
+tapping a button that no longer exists. Pointing them at the one input was not
+a workaround — it is where a person now stands, so every run of those files now
+also checks the routing: a photograph through Open reaches the straightening,
+a PDF through the same input opens as a score with no card in the way.
+
+### Still unmeasured
+
+Whether Android's sheet still offers the camera now that `accept` says
+`image/*` as well. It did when the accept list was PDFs and JSON only, which
+is how this started — the sheet was offering a camera for a file type it could
+not produce. Adding images should make that offer honest rather than take it
+away, but that is reasoning, not a measurement, and the device is the only
+thing that can settle it.

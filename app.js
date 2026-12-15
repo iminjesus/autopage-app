@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-15b read the note";
+const BUILD = "2026-12-15c one way in";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -73,7 +73,6 @@ for (const id of [
   "takePlayer",
   "findBox", "findWords", "findGo", "findFrom",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
-  "startScanBtn", "panelScanBtn",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
   "scanSkip", "scanKeep", "scanMake", "scanHint",
@@ -7533,19 +7532,46 @@ async function loadFiles(files) {
   );
   for (const f of sent) await receiveMarks(f);
 
-  const picked = all.filter(
+  /**
+   * And photographs come in the same door too.
+   *
+   * There used to be a second button for this. On Android the plain one
+   * already puts up "Choose an action: Camera, Camera, Files" — the phone was
+   * offering the camera whether or not this app had a button for it, and a
+   * second route to a choice somebody else is making is a second thing to
+   * explain.
+   *
+   * Which app was chosen is not something a page can see. What came back is,
+   * and that is enough: a PDF opens, a picture goes to be straightened.
+   */
+  const shots = all.filter(
     (f) => !sent.includes(f) &&
+      (/^image\//.test(f.type || "") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name))
+  );
+
+  const picked = all.filter(
+    (f) => !sent.includes(f) && !shots.includes(f) &&
       (!f.type || f.type === "application/pdf" || /\.pdf$/i.test(f.name))
   );
-  if (!picked.length) {
-    if (all.length && !sent.length) showError(`Not a PDF: ${all[0].name}`);
+
+  if (!picked.length && !shots.length) {
+    if (all.length && !sent.length) showError(`Not a score: ${all[0].name}`);
     return;
   }
+
   showError("");
-  await adoptSet(
-    picked.map((file) => ({ name: file.name, bytes: () => file.arrayBuffer() })),
-    todayName()
-  );
+  if (picked.length) {
+    await adoptSet(
+      picked.map((file) => ({ name: file.name, bytes: () => file.arrayBuffer() })),
+      todayName()
+    );
+  }
+
+  if (shots.length) {
+    // Without asking for pictures again: these are the pictures.
+    openScan({ pick: false });
+    await scanPick(shots);
+  }
 }
 
 /**
@@ -9574,7 +9600,12 @@ function sayScanFound(found) {
     : `The page could not be made out: ${found.why}. Put a handle on each corner of the paper.${more}`);
 }
 
-function openScan() {
+/**
+ * @param pick  Ask the system for photographs on the way in. False when the
+ *              caller already has them — `loadFiles` does, because the
+ *              photographs are why it is calling.
+ */
+function openScan({ pick = true } = {}) {
   if (!el.scanCard) return;
   // The system camera and a live MediaStream do not reliably coexist, and the
   // gesture camera is the one thing on this screen nobody asked to turn off.
@@ -9595,7 +9626,7 @@ function openScan() {
   // iPadOS still counts it as the gesture that asked for the camera; a card
   // that opens and then waits to be told to open a picker is one tap of
   // nothing. If it is refused, "Add a photo" is sitting right there.
-  el.scanInput?.click();
+  if (pick) el.scanInput?.click();
 }
 
 function closeScan() {
@@ -9895,8 +9926,6 @@ async function scanMakePdf() {
   }
 }
 
-on("startScanBtn", "click", openScan);
-on("panelScanBtn", "click", openScan);
 on("scanInput", "click", aboutToPick);
 on("scanInput", "change", (e) => {
   donePicking();
