@@ -27,6 +27,28 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-15e one press` — Check for update works the first time
+
+- commit `c8b87cb7528d6642ae4b2bec48244798c8bb2197`
+- cache `autopage-v160`
+- **73 of 74 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-15e c8b87cb -m "one press" && git push origin v2026-12-15e`
+
+**Take this one.** *Check for update* needed pressing twice. The worker fetched
+the shell one file at a time — twenty-six round trips — and the whole update
+had a single twenty-second budget that the install shared with the check before
+it, against a three-megabyte shell. Past the budget it reloaded into the old
+worker and tore down the install it had just started; the second press found
+the work done.
+
+Fetched together now, and an install has its own clock. Measured at 1.2 seconds
+a request: 19 of 31 files and no new version before, 31 of 31 and the new
+version after — in less time than the failure took.
+
+The button also shows how far along it is, **Updating… 14/26**, because a
+minute of nothing moving is a button somebody presses again.
+
 ### `2026-12-15d no standing explanations` — the words come off the screen
 
 - commit `1af34730b6e4993d393f41ce0f1a7316f30aaa59`
