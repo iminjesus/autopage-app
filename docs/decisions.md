@@ -4695,3 +4695,69 @@ is how this started — the sheet was offering a camera for a file type it could
 not produce. Adding images should make that offer honest rather than take it
 away, but that is reasoning, not a measurement, and the device is the only
 thing that can settle it.
+
+## 2026-12-15d — no standing explanations
+
+> 모든 설명 삭제. 일단 설명은 저장해놓고
+> 설명이 없어도 다 직관적으로알수 있을것 같아
+
+Fourteen lines of standing prose came out of the app. Every one of them is in
+`docs/copy.md` with where it sat and what it was for, so any of it goes back by
+putting the markup where the entry says.
+
+What is a standing explanation and what is not: a live message reports
+something that just happened — an error, a percentage, *Found the page — check
+the corners* — and a label names a control. Those stayed. What went is the
+prose that explained a control nobody had pressed yet.
+
+The two device-check links kept their links and lost their sentences, and
+`#peopleNote` kept its element: it still carries the reason a name was refused,
+and only its standing fallback went.
+
+Nothing in `privacy.html`, `mic-check.html` or `open-check.html` was touched.
+Those pages are explanation; that is what they are for.
+
+### Four tests were checking for the words
+
+`cue-pins`, `key-change` and `marks-swap` (twice) asserted that these lines
+were on screen. Each assertion was **deleted rather than weakened**, with a
+comment saying what used to be there and where the words went. A check that
+stands in for the one that is gone is worse than no check, because it reads
+like coverage.
+
+One of them had something left worth asserting: `#peopleNote` is still there,
+so it is now checked to be *empty* rather than carrying a stale reason from the
+last name that was refused.
+
+### And `practice-loop` caught the half I had not done
+
+    FAIL and the page and the script still agree:
+      ["tempoNote","lede","keyNote","thumbsNote","marksSaved",
+       "marksPdfNote","marksToNote","pinsNote"]
+
+The words had gone from the markup and the ids were still in `app.js` — eight
+of them, along with the guarded lines that wrote to them. That assertion exists
+to catch an id renamed in one place and not the other, and it was right: the
+page and the script did not agree.
+
+I had left `if (el.lede) { … }` in place on purpose, thinking it made the line
+easy to put back. It made the registry lie instead. The ids and the code are
+gone now, `missingEls` is `[]` again, and `docs/copy.md` says that restoring
+one of those eight means the markup, the id, and for the first-screen line the
+code that wrote it.
+
+### What this costs, said once
+
+Three of the removed lines were written because of something somebody reported:
+
+- *Your writing is saved as you go* came from "why do I press download to
+  save?";
+- *the app cannot send mail itself* was there so that tapping a name and
+  finding nothing sent did not read as a failure;
+- *Recordings are still saved* was there so that turning pins off did not read
+  as losing them.
+
+Those three were not teaching anybody how to use a control. They were stopping
+a wrong conclusion. The request was clear and they have gone with the rest;
+this is written down so that if one of those three questions comes back, the
+answer to it is one line away rather than a rediscovery.

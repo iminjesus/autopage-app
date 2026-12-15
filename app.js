@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-15c one way in";
+const BUILD = "2026-12-15d no standing explanations";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -84,28 +84,26 @@ for (const id of [
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
-  "tempoNote",
   "loopBarsNow", "loopBarsUp", "loopBarsDown",
   "loopFromNow", "loopFromUp", "loopFromDown",
   "loopToNow", "loopToUp", "loopToDown",
   "loopRepsNow", "loopRepsUp", "loopRepsDown",
   "loopPlay", "loopLive", "loopNote", "loopLog", "loopName", "loopNames",
-  "lede", "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
+  "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "toast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
-  "keyNote", "thumbsField", "thumbsOn", "thumbsNote",
+  "thumbsField", "thumbsOn",
   "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
   "dropMarksBtn", "marksTo", "marksToLabel",
-  "marksSaved", "marksPdfRow", "marksPdfBtn", "marksPdfNote", "marksSendNote", "tellBtn",
-  "marksToNote",
+  "marksPdfRow", "marksPdfBtn", "marksSendNote", "tellBtn",
   "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
   "watch", "calibStatus",
   "holdField", "holdInput", "holdLabel", "swapField", "swapInput",
-  "pinsField", "pinsInput", "pinsNote",
+  "pinsField", "pinsInput",
   "modeField", "modeTilt", "modeWink", "gestureHelp", "setupStatus",
 ]) el[id] = document.getElementById(id);
 
@@ -829,7 +827,6 @@ function showPeople() {
 
   const offering = Boolean(people.length) && Boolean(state.scoreId);
   if (el.marksToLabel) el.marksToLabel.hidden = !offering;
-  if (el.marksToNote) el.marksToNote.hidden = !offering;
   if (el.marksTo) {
     el.marksTo.hidden = !people.length || !state.scoreId;
     el.marksTo.replaceChildren(...people.map((who) => {
@@ -861,12 +858,10 @@ function showMarksSwap(said = "") {
   const anyone = readPeople().length > 0;
   for (const [node, on] of [
     [el.marksGroup, open],
-    [el.marksSaved, open],
     [el.marksToLabel, open && anyone],
     [el.marksRow, open],
     [el.marksSendNote, open],
     [el.marksPdfRow, worthPdf],
-    [el.marksPdfNote, worthPdf],
   ]) if (node) node.hidden = !on;
   /**
    * Two ways to send, and the honest difference between them.
@@ -1791,12 +1786,6 @@ function setPins(on) {
 function showPins() {
   if (el.cueLayer) el.cueLayer.hidden = !pinsShown;
   if (el.pinsInput) el.pinsInput.checked = pinsShown;
-  if (el.pinsNote) {
-    // Said only when they are off, because that is the state somebody comes
-    // back to the panel confused about: a recording they pinned, and no way
-    // to play it, and nothing anywhere saying why.
-    el.pinsNote.hidden = pinsShown;
-  }
 }
 
 /**
@@ -3760,7 +3749,6 @@ function handSignal(gesture, now) {
 async function setThumbs(on) {
   thumbsOn = on;
   remember(THUMBS_KEY, on ? "1" : null);
-  if (el.thumbsNote) el.thumbsNote.hidden = !on;
   if (!on) {
     stopHands();
     return;
@@ -3838,9 +3826,7 @@ function showKey() {
   if (!el.keyRow) return;
   const has = Boolean(firstChord);
   el.keyRow.hidden = !has;
-  if (el.keyNote) el.keyNote.hidden = !has;
   if (el.thumbsField) el.thumbsField.hidden = !has;
-  if (el.thumbsNote) el.thumbsNote.hidden = !has || !thumbsOn;
   if (has) {
     el.keyNow.textContent = transposeBy
       ? `${keyName(firstChord, transposeBy)} (${transposeBy > 0 ? "+" : ""}${transposeBy})`
@@ -4439,12 +4425,6 @@ function showCalibrationState() {
   el.startCalibrateState.textContent = said;
   el.startCalibrateState.hidden = !said;
 
-  // The promise on the first screen names the gesture it is promising.
-  if (el.lede) {
-    el.lede.innerHTML =
-      `${gestureMode === "wink" ? "Wink" : "Tilt your head"} to turn the page. No pedal.` +
-      "<br />The camera stays on this device.";
-  }
 }
 
 /**
@@ -7852,10 +7832,9 @@ on("myName", "input", () => {
 });
 on("addPersonBtn", "click", () => {
   const why = addPerson(el.personName.value, el.personMail.value);
-  if (el.peopleNote) {
-    el.peopleNote.textContent = why ||
-      "Tapping a name copies their address and opens the share sheet — the app cannot send mail itself.";
-  }
+  // The reason a name was refused, and nothing when there is none. The
+  // standing sentence that used to sit here is in docs/copy.md.
+  if (el.peopleNote) el.peopleNote.textContent = why || "";
   if (!why) {
     el.personName.value = "";
     el.personMail.value = "";

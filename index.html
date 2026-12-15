@@ -58,7 +58,6 @@
              whether they are meant to nod, wink or wave — the one real
              unknown on this screen, and a line removes it. Filled by the app
              so it names the gesture actually chosen. -->
-        <p class="lede" id="lede">Tilt your head to turn the page. No pedal.<br />The camera stays on this device.</p>
 
         <!-- One way in, because the system already offers both.
              There were two buttons — Open PDF, and Photograph a paper score —
@@ -76,9 +75,6 @@
           </label>
         </div>
 
-        <p class="start-note">
-          A PDF, or photographs of a paper one — the camera makes the PDF.
-        </p>
 
         <!-- Below Open PDF and quieter than it, because calibrating before
              there is a score to calibrate against is not a thing anybody
@@ -182,10 +178,6 @@
             </label>
           </div>
 
-          <p class="field-hint">
-            A PDF, or photographs of a paper one — the camera makes the PDF, so
-            it opens like any other score.
-          </p>
 
           <div class="recent recent-panel" id="recentPanel" hidden></div>
 
@@ -197,13 +189,11 @@
             <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
             <button type="button" id="keyReset" class="plain">original</button>
           </div>
-          <p class="field-hint" id="keyNote" hidden>Moves the chord symbols. The printed notes stay as they are.</p>
 
           <label class="field field-check" id="thumbsField" hidden>
             <input type="checkbox" id="thumbsOn" />
             <span>Thumbs up or down to change key</span>
           </label>
-          <p class="field-hint" id="thumbsNote" hidden>Up to the next white note, down a semitone.</p>
 
           <!-- Markings, to and from somebody who has the same score.
                Not the Save button in the pen bar: that one hands over a PDF
@@ -215,9 +205,6 @@
                gets asked. Nothing here saves your work; your work is already
                saved. Everything here makes a copy for somebody else, and
                which one you want depends entirely on who they are. -->
-          <p class="panel-desc" id="marksSaved" hidden>
-            Your writing is saved as you go. These make a copy for someone else.
-          </p>
           <!-- A name is the button. "Send my markings to [김선생님]" is the
                whole thought, and it was previously spread over a labelled
                button, a row of chips underneath it, and a decision about
@@ -231,11 +218,6 @@
                has a file attached to it. One of the two is always by hand,
                and pretending otherwise is how somebody sends an empty
                message and does not find out for a day. -->
-          <p class="field-hint" id="marksToNote" hidden>
-            Opens an email already addressed to them. The markings ride in
-            the link, so it is a long one — but there is nothing to attach,
-            and they tap it to open.
-          </p>
 
           <!-- Always, once a score is open. This was hidden as soon as
                anybody was registered, on the grounds that it duplicated the
@@ -256,10 +238,6 @@
           <div class="panel-row" id="marksPdfRow" hidden>
             <button type="button" id="marksPdfBtn" class="btn btn-secondary btn-block">PDF copy, for anyone</button>
           </div>
-          <p class="field-hint" id="marksPdfNote" hidden>
-            For somebody without Volti. The writing is printed into the page:
-            it opens anywhere and cannot be rubbed out.
-          </p>
           <p class="field-hint" id="marksNote" hidden></p>
           <div class="panel-row" id="marksTheirsRow" hidden>
             <button type="button" id="dropMarksBtn" class="btn btn-secondary btn-block"></button>
@@ -359,7 +337,6 @@
             <span id="beatsNow">4</span>
             <button type="button" id="beatsUp" aria-label="More beats to a bar">+</button>
           </div>
-          <p class="field-hint" id="tempoNote">Kept with this score.</p>
 
           <!-- The practice loop.
                In here rather than behind a tab of its own, because it is the
@@ -367,9 +344,6 @@
                tempo, and the place somebody already is when they decide to
                work on a passage rather than play through. -->
           <div class="panel-group">Practice loop</div>
-          <p class="panel-desc">
-            Play a passage over and over while the tempo climbs on its own.
-          </p>
 
           <!-- Which passage. First, because it decides what the history
                below means: without it a record says "four bars" and not
@@ -478,19 +452,12 @@
             <input type="email" id="personMail" maxlength="80" placeholder="email" autocomplete="off" />
             <button type="button" id="addPersonBtn" class="btn btn-secondary">Add</button>
           </div>
-          <p class="field-hint" id="peopleNote">
-            Tapping a name copies their address and opens the share sheet — the
-            app cannot send mail itself.
-          </p>
+          <p class="field-hint" id="peopleNote"></p>
 
           <label class="field field-check" id="pinsField">
             <input type="checkbox" id="pinsInput" checked />
             <span>Show recording pins on the score</span>
           </label>
-          <p class="field-hint" id="pinsNote" hidden>
-            Pins are hidden. Recordings are still saved — turn this back on to
-            play them. Drag a pin to move it off the notes.
-          </p>
 
           <div class="trainer-status warn" id="screenState" hidden></div>
           <button id="panelInstallBtn" class="btn btn-secondary btn-block" hidden>Add to Home Screen</button>
@@ -522,14 +489,10 @@
                is the one anybody actually uses. -->
           <p class="field-hint">
             <a class="linkish" href="open-check.html">Can this device open a link?</a>
-            — run it from the home-screen app. If a pin that holds a recording
-            does nothing when you tap it, this says why.
           </p>
 
           <p class="field-hint">
             <a class="linkish" href="mic-check.html">Can this device record?</a>
-            — four questions, two minutes. Worth running again after an
-            operating system update.
           </p>
           <div class="diag" id="diag"></div>
         </div>
