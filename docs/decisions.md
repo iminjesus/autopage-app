@@ -4825,3 +4825,61 @@ Bandwidth. The test server adds latency and then serves instantly, so three
 megabytes cost nothing to transfer in it. A real phone pays for both, and the
 parallel fetch helps only the first. What the second costs is a thing only a
 device on a real connection can say.
+
+## 2026-12-15f — the button says what it found
+
+> 이번에도 두번눌러야 업데이트 됐음
+
+The release before this one fixed a real thing — the shell fetched one file at
+a time against a twenty-second budget shared with the check — and it was not
+this. That is twice in a row on the same button, and four times earlier on
+pins: find *a* reproduction, fix it, ship it, and it is not theirs.
+
+So this release does not fix the button. It makes it talk.
+
+### Why there was nothing to go on
+
+Pressed, the button said `Checking…`, then `Updating…`, then reloaded —
+**whatever it had found**. A press that correctly found nothing new and a press
+that failed looked identical: the app blinked and came back the same. There was
+no way, from the outside, to tell those two apart, and no way from in here
+either. Both of my fixes were guesses because a guess was all the button left
+room for.
+
+Now a press ends in one of three states and stays there long enough to read:
+
+    Already the newest        nothing to get — and no reload
+    Updating… 14/26           and then the new version
+    (the reason it failed)
+
+And the report in Setup carries a line:
+
+    last update check: 08:57:45 autopage-v161 → autopage-v161  same
+
+Running version on the left, published version on the right. That one line
+separates every remaining explanation:
+
+- **`same`** — the server has nothing newer. GitHub Pages takes a minute or so
+  to publish after a merge, so a press straight after merging truthfully finds
+  nothing, and the second press a minute later finds it. That is not this app.
+- **`new` and still no update** — that is this app, and the line says how far
+  it got.
+
+### No reload when there is nothing to get
+
+A reload that changes nothing is a flicker that looks like a failure, and a
+failure asks to be repeated. The app is already the version it would reload
+into.
+
+### A `return` inside a `try`
+
+The first cut of this returned early on "nothing new", which leaves the whole
+handler — `finally` and all — so the lines below that put the button back never
+ran and it sat disabled saying *Already the newest* for ever. `update-button`
+caught it immediately, because the assertion was written as "and it goes back
+to being a button" rather than "it says the right thing".
+
+### Still unmeasured
+
+Which of the two explanations is the real one. That is the point: it is not
+guessable from here, and now it does not have to be.

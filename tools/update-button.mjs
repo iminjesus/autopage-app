@@ -72,11 +72,44 @@ const buildOf = () => p.evaluate(() => (document.getElementById("diag").textCont
 const before = await buildOf();
 console.log(`     running build ${before}`);
 
-// Ship a new version while it is open.
-patchBuild = "test-build-2";
-
 await p.evaluate(() => window.__autopage.showMenu("setup"));
 check(await p.locator("#reloadBtn").isVisible(), "the update button is there to press");
+
+// --- pressed when there is nothing to get --------------------------------
+
+// It used to reload regardless, so a press that correctly found nothing was
+// identical on screen to a press that failed: the app blinked and came back
+// the same. That is how "press it twice" becomes the way to use the button.
+await p.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20000 });
+{
+  const was = await p.evaluate(() => {
+    window.__reloaded = false;
+    window.addEventListener("beforeunload", () => { window.__reloaded = true; });
+    return window.__autopage.state.pageCount;
+  });
+  await p.click("#reloadBtn");
+  await p.waitForFunction(
+    () => /newest|Check for update/.test(document.getElementById("reloadBtn").textContent),
+    { timeout: 30000 });
+  const said = await p.textContent("#reloadBtn");
+  check(/newest/i.test(said), `with nothing new, the button says so: "${said}"`);
+  check(!(await p.evaluate(() => window.__reloaded)),
+    "and does not reload, because the app is already the version it would reload into");
+  check((await p.evaluate(() => window.__autopage.state.pageCount)) === was,
+    "so the score is not disturbed either");
+  const report = await p.evaluate(() => document.getElementById("diag").textContent);
+  check(/last update check:.*same/.test(report),
+    `and the report says what it found: "${(report.match(/last update check: [^\n]*/) || [])[0]}"`);
+  await p.waitForFunction(
+    () => document.getElementById("reloadBtn").textContent === "Check for update" &&
+          !document.getElementById("reloadBtn").disabled,
+    { timeout: 15000 });
+  check(true, "and it goes back to being a button");
+}
+
+// --- and now ship one ------------------------------------------------------
+
+patchBuild = "test-build-2";
 
 // Measured, not merely waited for.
 //

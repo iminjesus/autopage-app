@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-15e one press";
+const BUILD = "2026-12-15f the button says what it found";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -7387,6 +7387,7 @@ function renderDiag() {
     // the panel by far and the first thing anyone read.
     lastWinkReport ? escape(lastWinkReport) : "",
     shareReport(),
+    lastCheck ? `last update check: ${escape(lastCheck)}` : "",
     pinReport(),
     startLog() ? `starts (newest first):\n${escape(startLog())}` : "",
   ]
@@ -8756,6 +8757,7 @@ on("reloadBtn", "click", async () => {
   updating = true;
   const until = Date.now() + UPDATE_BUDGET_MS;
   const left = (most) => Math.max(0, Math.min(most, until - Date.now()));
+  let nothingNew = false;
   try {
     const reg = await navigator.serviceWorker?.getRegistration();
     if (reg) {
@@ -8764,62 +8766,92 @@ on("reloadBtn", "click", async () => {
         navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true });
       });
 
-      // Pull the worker script past the browser's HTTP cache before asking.
-      // A registration made by an older version of this app may still be set
-      // to consult that cache, and GitHub Pages sends ten minutes, so the
-      // check reads a stale sw.js, finds it unchanged, and reports that there
-      // is nothing new. Fetching it first is what makes the answer true, and
-      // it is the whole reason update() can be relied on here.
+      // Ask first, and say the answer.
       //
-      // Refilling the running worker's cache instead was tried and is worse:
-      // the files change but the worker does not, so the cache ends up
-      // labelled with one release and holding another, and every later fix
-      // to the worker itself never takes effect.
-      el.reloadBtn.textContent = "Updating…";
-      await fetch("./sw.js", { cache: "reload" }).catch(() => {});
+      // This used to go straight to update() and then reload whatever it
+      // found, so a press that correctly found nothing new was indentical, on
+      // screen, to a press that failed: the app blinked and came back the
+      // same. That is how "press it twice" becomes the way to use the button —
+      // and it is also why two releases were spent guessing at what the button
+      // was doing wrong, with nothing to go on because the button never said.
+      //
+      // The fetch inside this is also what pulls sw.js past the browser's HTTP
+      // cache, which GitHub Pages fills for ten minutes, and is the whole
+      // reason update() can be relied on below.
+      const seen = await whichCaches();
+      lastCheck = `${clockTime()} ${seen.ours ?? "?"} \u2192 ${seen.theirs ?? "?"}` +
+        `${seen.same ? "  same" : "  new"}`;
+      if (el.diag) renderDiag();
 
-      // Bounded, because it does not always come back. Left unbounded this is
-      // how the button ends up disabled and saying "Checking…" for ever, with
-      // no update and no way to ask for one again short of quitting the app.
-      await Promise.race([reg.update(), pause(left(15000))]);
+      if (seen.same) {
+        // Nothing to get, so nothing happens — and it says so rather than
+        // reloading, because a reload here is a flicker that looks like a
+        // failure and asks to be repeated.
+        //
+        // Not by returning. A `return` here leaves the whole handler, `finally`
+        // and all, so the few lines below that put the button back never ran
+        // and it sat there disabled saying "Already the newest" for ever.
+        nothingNew = true;
+        el.reloadBtn.textContent = "Already the newest";
+      } else {
+        el.reloadBtn.textContent = "Updating\u2026";
 
-      // update() resolves when the check is done, and a worker that is only
-      // just beginning to install may not have appeared on the registration
-      // yet. Reloading in that gap tears the install down, leaves the old
-      // worker serving the old cache, and makes the button look like it does
-      // nothing — which is exactly what it did: pressing it left a device on
-      // the previous version with no sign anything had happened.
-      // Eight seconds, not two. The check has to reach the server, compare a
-      // script and begin an install, and on a slow connection that is simply
-      // slower than two seconds — at which point the button gave up, reloaded
-      // into the old worker, and the install it had started finished behind a
-      // page that would never run it. Measured: waiting long enough is the
-      // whole difference between the press working and doing nothing.
-      let pending = reg.installing ?? reg.waiting;
-      while (!pending && left(8000) > 0) {
-        await pause(100);
-        pending = reg.installing ?? reg.waiting;
-      }
+        // Bounded, because it does not always come back. Left unbounded this is
+        // how the button ends up disabled and saying "Checking…" for ever, with
+        // no update and no way to ask for one again short of quitting the app.
+        await Promise.race([reg.update(), pause(left(15000))]);
 
-      if (pending) {
-        el.reloadBtn.textContent = "Updating…";
-        // On its own clock, and said out loud. A minute of a button reading
-        // "Updating…" with nothing moving is a button somebody presses again.
-        watchFilling(true);
-        await workerReady(pending, INSTALL_BUDGET_MS);
-        watchFilling(false);
-        // It calls skipWaiting, so it should claim the page within moments —
-        // but it has just finished three megabytes, and the moments after that
-        // are not the moments left over from a check that began a minute ago.
-        el.reloadBtn.textContent = "Updating…";
-        await Promise.race([tookOver, pause(10000)]);
+        // update() resolves when the check is done, and a worker that is only
+        // just beginning to install may not have appeared on the registration
+        // yet. Reloading in that gap tears the install down, leaves the old
+        // worker serving the old cache, and makes the button look like it does
+        // nothing — which is exactly what it did: pressing it left a device on
+        // the previous version with no sign anything had happened.
+        // Eight seconds, not two. The check has to reach the server, compare a
+        // script and begin an install, and on a slow connection that is simply
+        // slower than two seconds — at which point the button gave up, reloaded
+        // into the old worker, and the install it had started finished behind a
+        // page that would never run it. Measured: waiting long enough is the
+        // whole difference between the press working and doing nothing.
+        let pending = reg.installing ?? reg.waiting;
+        while (!pending && left(8000) > 0) {
+          await pause(100);
+          pending = reg.installing ?? reg.waiting;
+        }
+
+        if (pending) {
+          el.reloadBtn.textContent = "Updating…";
+          // On its own clock, and said out loud. A minute of a button reading
+          // "Updating…" with nothing moving is a button somebody presses again.
+          watchFilling(true);
+          await workerReady(pending, INSTALL_BUDGET_MS);
+          watchFilling(false);
+          // It calls skipWaiting, so it should claim the page within moments —
+          // but it has just finished three megabytes, and the moments after that
+          // are not the moments left over from a check that began a minute ago.
+          el.reloadBtn.textContent = "Updating…";
+          await Promise.race([tookOver, pause(10000)]);
+        }
       }
     }
   } catch (err) {
     console.warn("could not refresh the worker:", err.message);
+    lastCheck = `${clockTime()} failed \u2014 ${err.message}`;
   } finally {
     updating = false;
+    watchFilling(false);
   }
+
+  if (nothingNew) {
+    // Readable for a few seconds, then back to being a button. No reload: the
+    // app is already the version it would reload into.
+    setTimeout(() => {
+      el.reloadBtn.disabled = false;
+      el.reloadBtn.textContent = "Check for update";
+    }, 4000);
+    return;
+  }
+
   // Long after every legitimate path has finished, in case the reload never
   // takes: the button has to be pressable again rather than sitting there
   // disabled for ever. Not sooner, or it announces itself ready while a
@@ -8830,6 +8862,11 @@ on("reloadBtn", "click", async () => {
   }, 25000);
   location.reload();
 });
+
+/** Wall clock, short, for the line the report shows. */
+function clockTime() {
+  return new Date().toLocaleTimeString(undefined, { hour12: false });
+}
 
 /**
  * How far along the worker says it is, on the button that is waiting for it.
@@ -9359,6 +9396,52 @@ window.addEventListener("resize", () => {
 // nothing. Whoever asked out loud wins.
 let updating = false;
 
+/**
+ * What the last check found, for the report in Setup.
+ *
+ * Pressed twice and reported twice as not working, with the fixes in between
+ * each aimed at a thing the button might have been doing wrong. The button
+ * never said what it found, so there was nothing to go on but a guess — and
+ * two releases went on two guesses. This is the line that ends that.
+ */
+let lastCheck = "";
+
+/**
+ * What the server's worker calls its cache, and what the running one calls
+ * its own. Those two names are the whole of "is there a new version".
+ */
+async function whichCaches() {
+  let theirs = null;
+  // Past the browser's HTTP cache, or this reads a ten-minute-old script and
+  // concludes there is nothing new. That one fetch is also what makes
+  // `update()` see the change.
+  try {
+    const live = await fetch("./sw.js", { cache: "reload" });
+    if (live.ok) theirs = /const CACHE = "([^"]*)"/.exec(await live.text())?.[1] ?? null;
+  } catch (err) {
+    theirs = null;
+  }
+
+  const ours = await new Promise((resolve) => {
+    if (!navigator.serviceWorker?.controller) return resolve(null);
+    const heard = (e) => {
+      if (typeof e.data !== "string" || !e.data.startsWith("cache:")) return;
+      navigator.serviceWorker.removeEventListener("message", heard);
+      resolve(e.data.slice(6));
+    };
+    navigator.serviceWorker.addEventListener("message", heard);
+    navigator.serviceWorker.controller.postMessage("which-cache");
+    // An older worker has no answer to this, and waiting four seconds for a
+    // silence is four seconds of the check not happening.
+    setTimeout(() => resolve(null), 1500);
+  });
+
+  // A worker old enough not to answer is itself a reason to update: that is
+  // the version whose Check for update refilled its own cache and left itself
+  // in charge, so it will never be replaced unless something asks.
+  return { theirs, ours, same: Boolean(ours && theirs && ours === theirs) };
+}
+
 async function lookForNewVersion() {
   if (updating) return;
   if (!navigator.onLine || !navigator.serviceWorker?.controller) return;
@@ -9366,29 +9449,8 @@ async function lookForNewVersion() {
     const reg = await navigator.serviceWorker.getRegistration();
     if (!reg) return;
 
-    // Past the browser's HTTP cache, or this reads a ten-minute-old script
-    // and concludes there is nothing new. That one fetch is also what makes
-    // the update check below see the change.
-    const live = await fetch("./sw.js", { cache: "reload" });
-    if (!live.ok) return;
-    const theirs = /const CACHE = "([^"]*)"/.exec(await live.text())?.[1];
-    const ours = await new Promise((resolve) => {
-      const heard = (e) => {
-        if (typeof e.data !== "string" || !e.data.startsWith("cache:")) return;
-        navigator.serviceWorker.removeEventListener("message", heard);
-        resolve(e.data.slice(6));
-      };
-      navigator.serviceWorker.addEventListener("message", heard);
-      navigator.serviceWorker.controller.postMessage("which-cache");
-      // An older worker has no answer to this, and waiting four seconds for
-      // a silence is four seconds of the check not happening.
-      setTimeout(() => resolve(null), 1500);
-    });
-
-    // A worker old enough not to answer is itself a reason to update: that is
-    // the version whose Check for update refilled its own cache and left
-    // itself in charge, so it will never be replaced unless something asks.
-    if (ours && theirs && theirs === ours) return;
+    const { theirs, ours, same } = await whichCaches();
+    if (same) return;
     console.info(`looking for a new version: ${ours ?? "worker did not say"} -> ${theirs ?? "?"}`);
     await reg.update();
   } catch (err) {
