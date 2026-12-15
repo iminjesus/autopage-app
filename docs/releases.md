@@ -27,6 +27,23 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-15d no standing explanations` — the words come off the screen
+
+- commit `1af34730b6e4993d393f41ce0f1a7316f30aaa59`
+- cache `autopage-v159`
+- **72 of 73 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-15d 1af3473 -m "no standing explanations" && git push origin v2026-12-15d`
+
+Fourteen lines of standing prose are gone from the app — the line under the
+title, the hints under the controls in Setup, the sentences beside the device
+checks. Live messages, button names and labels all stayed: what went is the
+prose that explained a control nobody had pressed yet.
+
+**Nothing is lost.** Every line is in `docs/copy.md` with where it sat and what
+it was for, and goes back by putting the markup where the entry says. The
+privacy page and the two device-check pages were not touched.
+
 ### `2026-12-15c one way in` — Open takes photographs too
 
 - commit `75d4dca5071707111467406526488b8572428824`
