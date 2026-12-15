@@ -2007,3 +2007,52 @@ a.btn-block {
   background: rgba(47, 111, 235, 0.98);
   border-color: #f0b429;
 }
+
+/* ------------------------------------------------------- a note, read
+
+   Beside the pin rather than in the middle of the screen, because somebody
+   reading a note at a music stand is looking at the bar it is about, and a
+   card in the centre makes them look away and find their place again. */
+.note-card {
+  position: fixed;
+  z-index: 60;
+  width: min(260px, calc(100vw - 32px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow);
+}
+
+.note-text {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1.45;
+  /* A note is a note, not an essay, but somebody will paste a verse into one
+     and it must not push its own buttons off the screen. */
+  max-height: 40vh;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* White, like the pad it was written on. A handwritten note on a dark panel
+   would be ink nobody can see, which is the bug this app already had once. */
+.note-draw {
+  display: block;
+  width: 100%;
+  margin: 0 0 10px;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.note-card .btn-block {
+  margin-bottom: 10px;
+}
+
+.note-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}

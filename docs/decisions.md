@@ -4579,3 +4579,71 @@ opens the pin.
 `:active`, `:hover` and `.is-dragging` all go solid. A pin being carried has to
 be visible from under the fingertip covering it, which is the one moment it
 cannot be seen at all.
+
+## 2026-12-15b — a note, read
+
+> 메모에서 첫 작성이랑 작성후 보는거랑 ui가 다르게
+> 첫작성 이후에는 클릭하면 간단히 메모한것만 뜨면 좋겠음
+
+Writing a note and reading one are different jobs and they were the same
+screen. Tapping a pin to see "left hand too heavy" opened the card that writes
+one: three tabs, a text box, a drawing pad, a recorder and a URL field, with
+the four words somebody wanted somewhere inside it.
+
+A note is written once and read at every rehearsal after it. The common case
+had the louder screen.
+
+So a pin that already carries a note opens the note — the words, or the
+handwriting on its own white paper, and a **Play from 1:12** when the pin holds
+a recording too. Edit is one tap from there, which is the right way round.
+
+Making a pin for the first time still opens the writing card, because there is
+nothing to read yet. That is the half of the request that is easy to lose.
+
+### Beside the pin, not in the middle
+
+Somebody reading a note at a music stand is looking at the bar it is about. A
+card in the centre of the screen makes them look away and then find their place
+again, so this one sits under the pin, goes above it when there is no room
+below, and is clamped to the screen either way.
+
+It is dismissed by a tap anywhere else, and on the way *down* rather than the
+way up — so a tap on another pin opens that pin's note instead of being spent
+closing this one.
+
+### Painting the same strokes twice
+
+`drawMemo` painted the module's own strokes into the module's own canvas. The
+reading card needs the same strokes at a different size, so the painting came
+out as `paintStrokes(ctx, w, h, strokes)` and both call it. The strokes are
+fractions of the pad they were drawn on, so they scale by themselves — what
+does not scale is the shape of that pad, and a note shown in a box of another
+shape is handwriting that has been stretched. `NOTE_ASPECT` is that shape, and
+the test measures it.
+
+### Three tests went red, and the care was in how they were fixed
+
+`pin-notes`, `pin-thumb` and `pin-both` all asserted that tapping a note pin
+opens `#linkCard`. That is exactly the behaviour being changed, so red was the
+correct answer.
+
+The temptation there is to make the failures go away. What each of those
+assertions was *for* survived untouched, and only the element it looks at
+moved:
+
+- *tapping a note opens it here, not a browser tab* — still that, on the
+  reading card;
+- *a thumb that drifts 6px still opens the pin* — the measurement is whether
+  the tap landed; which card it opens was never the point;
+- *the way to the recording is on it without hunting*, *named by the bar it
+  plays from* — both still hold, on `#notePlay`.
+
+Not one of them was loosened. Bending a test until it passes and pointing a
+test at the thing that moved are different acts, and only the second one is
+allowed.
+
+### Not done
+
+A pin holding voice takes but no note still opens the writing card, on its
+Record tab. Takes have a player, a strip and a keep button, and putting a
+second one in the reading card is a bigger piece of work than this was.

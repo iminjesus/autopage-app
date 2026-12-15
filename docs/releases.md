@@ -27,6 +27,25 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-15b read the note` — reading one, rather than opening the thing that writes one
+
+- commit `5428f266e044977abb65d516e82212c177a35977`
+- cache `autopage-v157`
+- **72 of 73 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-15b 5428f26 -m "read the note" && git push origin v2026-12-15b`
+
+Tapping a pin that already carries a note now shows the note — the words, or
+the handwriting on its own white paper, with **Play from 1:12** when the pin
+holds a recording too, and Edit one tap away. It sits beside the pin rather
+than in the middle of the screen, and a tap anywhere else puts it away.
+
+Before, that tap opened the card that *writes* a note: three tabs, a text box,
+a drawing pad, a recorder and a URL field, with the four words somebody wanted
+somewhere inside it.
+
+Making a pin for the first time is unchanged — there is nothing to read yet.
+
 ### `2026-12-15a pins out of the way` — the marks stop covering the music
 
 - commit `2b467dfb75d99dbc747f67c127fa1eebb5686ea0`

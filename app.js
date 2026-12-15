@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-15a pins out of the way";
+const BUILD = "2026-12-15b read the note";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -72,6 +72,7 @@ for (const id of [
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
   "findBox", "findWords", "findGo", "findFrom",
+  "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
   "startScanBtn", "panelScanBtn",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
@@ -2022,7 +2023,14 @@ function renderCues() {
      * a recording that had quietly stopped opening.
      */
     const act = () => {
-      if (noted || !heard) {
+      // A note is read, not opened for editing. Writing is behind Edit, which
+      // is the right way round: a note is written once and read at every
+      // rehearsal after it.
+      if (noted) {
+        openNote(cue, pin);
+        return;
+      }
+      if (!heard) {
         openLinkCard([cue.x, cue.y]);
         return;
       }
@@ -2589,6 +2597,17 @@ function drawMemo() {
   const ctx = memoCtx();
   if (!ctx) return;
   const { width, height } = el.memoCanvas;
+  paintStrokes(ctx, width, height, memoStrokes);
+}
+
+/**
+ * A handwritten note, painted into whatever canvas is asked for.
+ *
+ * Pulled out of `drawMemo` so the reading card can show the same strokes at a
+ * different size. They are stored as fractions of the pad they were drawn on,
+ * so they scale on their own; what must not change is the paper.
+ */
+function paintStrokes(ctx, width, height, strokes) {
 
   /**
    * The paper is painted, not styled.
@@ -2609,7 +2628,7 @@ function drawMemo() {
   ctx.fillRect(0, 0, width, height);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  for (const st of memoStrokes) {
+  for (const st of strokes ?? []) {
     if (!Array.isArray(st?.p) || st.p.length < 2) continue;
     ctx.strokeStyle = st.c || MEMO_PEN;
     ctx.lineWidth = Math.max(1, (st.w || MEMO_WIDTH) * width);
@@ -10131,8 +10150,148 @@ on("findWords", "keydown", (e) => {
   searchYouTube();
 });
 
+
+/* ======================================================================== *
+ *  A note, read
+ *
+ *      메모에서 첫 작성이랑 작성후 보는거랑 ui가 다르게
+ *      첫작성 이후에는 클릭하면 간단히 메모한것만 뜨면 좋겠음
+ *
+ *  Writing a note and reading one are different jobs, and they were the same
+ *  screen. Tapping a pin to see "left hand too heavy" opened a card with three
+ *  tabs, a text box, a drawing pad, a recorder and a URL field, and the four
+ *  words somebody wanted were somewhere inside it.
+ *
+ *  So a pin that already carries a note opens the note. Writing is still one
+ *  tap away, on Edit, and that is the right way round: a note is written once
+ *  and read at every rehearsal after it.
+ * ======================================================================== */
+
+/**
+ * The shape of the pad a note was drawn on, width over height.
+ *
+ * The strokes are fractions of that pad, so showing them in a box of another
+ * shape stretches the handwriting. The pad is the full width of a card capped
+ * at 380px, less its padding, by 160px tall — which comes to this on every
+ * screen wide enough to reach the cap, and that is nearly all of them.
+ */
+const NOTE_ASPECT = 348 / 160;
+
+let noteShown = null;
+
+/** Where to put the card, given the pin it belongs to. */
+function placeNote(pin) {
+  const card = el.noteCard;
+  if (!card || !pin) return;
+  const at = pin.getBoundingClientRect();
+  const box = card.getBoundingClientRect();
+  const edge = 8;
+
+  let left = at.left + at.width / 2 - box.width / 2;
+  left = Math.max(edge, Math.min(left, window.innerWidth - box.width - edge));
+
+  // Below the pin by default, above it when there is no room below — the note
+  // must not sit on top of the thing it is about if it can be helped.
+  let top = at.bottom + 10;
+  if (top + box.height > window.innerHeight - edge) {
+    const over = at.top - box.height - 10;
+    top = over >= edge ? over : Math.max(edge, window.innerHeight - box.height - edge);
+  }
+
+  card.style.left = `${Math.round(left)}px`;
+  card.style.top = `${Math.round(top)}px`;
+}
+
+function openNote(cue, pin) {
+  const card = el.noteCard;
+  if (!card || !cue) return;
+  closeLinkCard();
+  noteShown = { cue, pin };
+
+  const words = String(cue.memo ?? "").trim();
+  if (el.noteText) {
+    el.noteText.textContent = words;
+    el.noteText.hidden = !words;
+  }
+
+  if (el.noteDraw) {
+    const strokes = memoHasDraw(cue) ? cue.draw : null;
+    el.noteDraw.hidden = !strokes;
+    if (strokes) {
+      // Measured after unhiding, because a hidden canvas has no width to scale
+      // the handwriting against.
+      card.hidden = false;
+      card.style.visibility = "hidden";
+      const wide = el.noteDraw.getBoundingClientRect().width || 232;
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      el.noteDraw.width = Math.round(wide * dpr);
+      el.noteDraw.height = Math.round((wide / NOTE_ASPECT) * dpr);
+      el.noteDraw.style.height = `${Math.round(wide / NOTE_ASPECT)}px`;
+      paintStrokes(
+        el.noteDraw.getContext("2d"),
+        el.noteDraw.width,
+        el.noteDraw.height,
+        strokes
+      );
+    }
+  }
+
+  if (el.notePlay) {
+    const heard = playable(cue.url);
+    el.notePlay.hidden = !heard;
+    if (heard) {
+      const at = startOf(cue.url);
+      el.notePlay.textContent = at === null ? "Play the recording" : `Play from ${clock(at)}`;
+    }
+  }
+
+  // Shown, then placed, then revealed — one layout pass, so nothing is seen
+  // in the corner on its way to the pin.
+  card.hidden = false;
+  card.style.visibility = "hidden";
+  placeNote(pin);
+  card.style.visibility = "";
+}
+
+function closeNote() {
+  noteShown = null;
+  if (el.noteCard) {
+    el.noteCard.hidden = true;
+    el.noteCard.style.visibility = "";
+  }
+}
+
+on("noteClose", "click", closeNote);
+on("notePlay", "click", () => {
+  if (noteShown) leaveFor(noteShown.cue.url);
+});
+on("noteEdit", "click", () => {
+  const cue = noteShown?.cue;
+  closeNote();
+  if (cue) openLinkCard([cue.x, cue.y]);
+});
+
+// Anywhere else, which is how a thing that sits beside something is dismissed.
+// On the way down rather than the way up, so a tap on another pin opens that
+// pin's note rather than being spent closing this one.
+document.addEventListener("pointerdown", (e) => {
+  if (!noteShown || !el.noteCard || el.noteCard.hidden) return;
+  if (el.noteCard.contains(e.target)) return;
+  closeNote();
+}, true);
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && noteShown) closeNote();
+});
+
+window.addEventListener("resize", () => {
+  if (noteShown) placeNote(noteShown.pin);
+});
+
 window.__autopage = {
   leaveFor,
+  openNote, closeNote,
+  get noteOpen() { return !!(el.noteCard && !el.noteCard.hidden); },
   pinReport,
   get pinLog() { return [...pinLog]; },
   dragSlop: DRAG_SLOP,
