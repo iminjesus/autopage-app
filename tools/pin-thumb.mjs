@@ -64,6 +64,7 @@ const where = async (sel = ".cue") => {
 };
 const shut = async () => {
   if (await p.isVisible("#linkCard")) await A(() => window.__autopage.closeLinkCard());
+  if (await p.isVisible("#noteCard")) await A(() => window.__autopage.closeNote());
 };
 
 // --- a note pin, tapped with a thumb --------------------------------------
@@ -85,13 +86,16 @@ check((await p.locator(".cue").count()) === 1, "a pin to tap");
   check(slop.touch > slop.mouse, "the two are not the same number");
 }
 
+// This pin carries a note, so what opens is the reading card. Which card it is
+// has nothing to do with what is being measured here, which is whether the tap
+// landed at all.
 for (const drift of [0, 2, 4, 6, 8, 10]) {
   await thumb(await where(), drift);
-  const open = await p.isVisible("#linkCard");
+  const open = await p.isVisible("#noteCard");
   check(open, `a thumb that drifts ${String(drift).padStart(2)}px still opens the pin`);
   if (open) {
-    check((await A(() => document.getElementById("memoText")?.value)) === "left hand too heavy",
-      `  and it is the right pin${drift ? "" : ""}`);
+    check((await p.textContent("#noteText")) === "left hand too heavy",
+      "  and it is the right pin");
   }
   await shut();
 }
@@ -101,7 +105,7 @@ for (const drift of [0, 2, 4, 6, 8, 10]) {
 {
   const was = await A(() => window.__autopage.state && document.querySelector(".cue").style.left);
   await thumb(await where(), 60);
-  check(!(await p.isVisible("#linkCard")),
+  check(!(await p.isVisible("#noteCard")) && !(await p.isVisible("#linkCard")),
     "a thumb that really drags does not open the card on the way past");
   const now = await A(() => document.querySelector(".cue").style.left);
   check(now !== was, `and the pin went with it: ${was} -> ${now}`);
@@ -133,7 +137,7 @@ for (const drift of [0, 2, 4, 6, 8, 10]) {
   await cdp.detach();
   await p.waitForTimeout(350);
 
-  check(await p.isVisible("#linkCard"),
+  check(await p.isVisible("#noteCard"),
     "a thumb that strays and comes back still opens the pin");
   await shut();
   check((await A(() => document.querySelector(".cue").style.left)) === was,
@@ -208,7 +212,7 @@ for (const drift of [0, 2, 4, 6, 8, 10]) {
   for (const spot of spots) {
     const was = await A(() => window.__autopage.state.page);
     await thumb(spot, 5);
-    const open = await p.isVisible("#linkCard");
+    const open = await p.isVisible("#noteCard");
     check(open, `a pin at ${Math.round(spot.x)}px opens under a thumb`);
     check((await A(() => window.__autopage.state.page)) === was,
       "  and the page does not turn instead");
@@ -281,7 +285,7 @@ for (const drift of [0, 2, 4, 6, 8, 10]) {
   const one = pins[0];
   check(one && 18 > one.r, `eighteen pixels is outside the disc: radius ${one?.r}px`);
   await thumb({ x: one.x + 16, y: one.y + 8 }, 0);
-  check(await p.isVisible("#linkCard"),
+  check(await p.isVisible("#noteCard"),
     "a thumb landing beside the disc, inside its reach, still opens the pin");
   await shut();
 }

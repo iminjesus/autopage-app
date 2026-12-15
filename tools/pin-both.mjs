@@ -111,23 +111,27 @@ await pinIt([0.45, 0.55], { note: "sing the inner line here", url: VIDEO, from: 
 await A(() => { window.__left = []; });
 await p.locator(".cue.has-rec").first().click();
 await p.waitForTimeout(300);
-check(await p.isVisible("#linkCard"),
-  "tapping it opens the card, because the note cannot be read any other way");
+// The reading card now, not the writing one: a pin that already carries a note
+// opens the note. What this block is checking did not change — the note is
+// what comes up, the recording is not opened behind it, and the way to the
+// recording is in plain sight and says which bar it plays from.
+check(await p.isVisible("#noteCard"),
+  "tapping it opens the note, because the note cannot be read any other way");
 check((await whereItWent()).length === 0, "and does not leave for the recording behind the note");
 {
-  check(await p.isVisible("#linkFind"), "the way to the recording is on the card without hunting");
-  const says = await p.textContent("#linkFind");
+  check(await p.isVisible("#notePlay"), "the way to the recording is on it without hunting");
+  const says = await p.textContent("#notePlay");
   check(says === "Play from 1:12",
     `named by the bar it plays from, not by the app's plumbing: "${says}"`);
   const looks = await A(() => {
-    const el = document.getElementById("linkFind");
+    const el = document.getElementById("notePlay");
     const made = getComputedStyle(el);
     return { display: made.display, bg: made.backgroundColor, w: el.getBoundingClientRect().width };
   });
   check(looks.bg !== "rgba(0, 0, 0, 0)", `and is a button rather than a line of text: ${looks.bg}`);
   check(looks.w > 200, `across the card: ${looks.w.toFixed(0)}px`);
 }
-await p.click("#linkFind");
+await p.click("#notePlay");
 await p.waitForTimeout(300);
 {
   const went = await whereItWent();
@@ -135,7 +139,7 @@ await p.waitForTimeout(300);
   check(went[0] && went[0].includes("t=72"),
     `at the moment this pin holds, not the top of the video: ${went[0]}`);
 }
-await A(() => window.__autopage.closeLinkCard());
+await A(() => window.__autopage.closeNote());
 
 // --- a note added to a recording does not take the recording away ----------
 
@@ -161,10 +165,10 @@ await A(() => window.__autopage.closeLinkCard());
       .find((x) => (x.getAttribute("aria-label") ?? "").includes("watch the pedal"));
     c.click();
   });
-  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  check((await p.textContent("#linkFind")) === "Play from 2:05",
-    `and the card offers it at the right moment: "${await p.textContent("#linkFind")}"`);
-  await A(() => window.__autopage.closeLinkCard());
+  await p.waitForSelector("#noteCard", { state: "visible", timeout: 5000 });
+  check((await p.textContent("#notePlay")) === "Play from 2:05",
+    `and the card offers it at the right moment: "${await p.textContent("#notePlay")}"`);
+  await A(() => window.__autopage.closeNote());
 }
 
 // --- the one door out ------------------------------------------------------

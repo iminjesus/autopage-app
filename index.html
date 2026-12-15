@@ -705,6 +705,24 @@
     </div>
   </div>
 
+  <!-- A note, read.
+
+       Writing one and reading one are different jobs and were the same screen:
+       tapping a pin to see "left hand too heavy" opened a card with three tabs,
+       a text box, a drawing pad, a recorder and a URL field, and the four words
+       somebody wanted were somewhere inside it. This is the reading half — the
+       note, whatever it is, and a way into the other half when the note needs
+       changing rather than reading. -->
+  <div class="note-card" id="noteCard" hidden>
+    <p class="note-text" id="noteText" hidden></p>
+    <canvas id="noteDraw" class="note-draw" hidden aria-label="The note written here"></canvas>
+    <button type="button" id="notePlay" class="btn btn-secondary btn-block" hidden></button>
+    <div class="note-row">
+      <button type="button" id="noteEdit" class="linkish">Edit</button>
+      <button type="button" id="noteClose" class="linkish">Close</button>
+    </div>
+  </div>
+
   <!-- Photographing a page.
        Two things have to be true of this screen or it is not worth having.
        The first is that the automatic corner-finding is never the last word:

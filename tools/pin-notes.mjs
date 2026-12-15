@@ -159,9 +159,13 @@ await A(() => window.__autopage.closeLinkCard());
 await p.click("#cueLayer .cue");
 await p.waitForTimeout(250);
 wentOut = await A(() => window.__wentOut ?? 0);
-check(await p.isVisible("#linkCard") && wentOut === 0,
+// The reading card, since this pin already carries a note. Which card it is
+// changed; what this is checking did not — the note opens here, on the page,
+// rather than sending anybody to a browser tab, and it arrives showing what
+// was written in the way it was written.
+check(await p.isVisible("#noteCard") && wentOut === 0,
   `tapping a note opens it here, not a browser tab (${wentOut} tabs)`);
-check((await p.inputValue("#memoText")).length > 0 || await p.isVisible("#memoPad"),
+check((await p.textContent("#noteText")).length > 0 || await p.isVisible("#noteDraw"),
   "and it opens showing what was written, in the way it was written");
 
 // --- Nothing is not a note ----------------------------------------------
