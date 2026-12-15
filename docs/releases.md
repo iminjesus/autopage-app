@@ -27,6 +27,24 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-15f the button says what it found` — so the next report is not a guess
+
+- commit `a37f16d134e10066e796fc9da29ccb497421144c`
+- cache `autopage-v161`
+- **73 of 74 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-15f a37f16d -m "the button says what it found" && git push origin v2026-12-15f`
+
+*Check for update* used to reload whatever it found, so a press that correctly
+found nothing new looked exactly like a press that failed. It now ends in one
+of three states and stays there to be read — **Already the newest** (and no
+reload), **Updating… 14/26**, or the reason it failed — and the Setup report
+carries a line saying the running version and the published one:
+
+    last update check: 08:57:45 autopage-v161 → autopage-v161  same
+
+This fixes no update bug. It makes the next report of one answerable.
+
 ### `2026-12-15e one press` — Check for update works the first time
 
 - commit `c8b87cb7528d6642ae4b2bec48244798c8bb2197`
