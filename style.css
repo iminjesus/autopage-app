@@ -169,34 +169,68 @@ body.inking .cue-layer {
   display: none;
 }
 
+/* Small and see-through, because a pin sits on the music it is about.
+
+   At 34px and almost solid these covered a bar, and the answer to that was a
+   switch to hide them — which is no answer: a pin you have turned off tells you
+   nothing. Smaller and translucent is a pin you can leave on.
+
+   The disc shrank; the thing a thumb aims at did not. `::before` reaches nine
+   pixels past the edge in every direction, so what answers a finger is 44px
+   across where it used to be 34 — bigger than before, and invisible. That
+   separation is the whole point of the rule: four releases went on pins that
+   did not answer a tap, and making the mark quieter must not go anywhere near
+   making it harder to hit. */
 .cue {
   position: absolute;
-  width: 34px;
-  height: 34px;
-  margin: -17px 0 0 -17px;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
   display: grid;
   place-items: center;
   pointer-events: auto;
   border: 0;
   border-radius: 50%;
-  background: rgba(47, 111, 235, 0.92);
+  /* The glyph stays solid while the disc under it does not, so the staff shows
+     through the pin and the mark on top of it is still legible. */
+  background: rgba(47, 111, 235, 0.6);
   color: #fff;
-  font-size: 13px;
+  font-size: 11px;
   line-height: 1;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
   cursor: pointer;
   /* The browser must not take the gesture for a scroll: a pin being dragged
      off the notes would otherwise scroll the score out from under it. */
   touch-action: none;
 }
 
+/* What a finger actually hits. Transparent, and larger than the disc. */
+.cue::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+}
+
+/* Under a finger, and under a cursor on the way to one: solid, so there is no
+   doubt which pin is about to be opened or carried. */
+.cue:active,
+.cue:focus-visible,
+.cue:hover {
+  background: rgba(47, 111, 235, 0.95);
+}
+
 /* Picked up. Bigger and brighter so it is visible from under a fingertip,
    which is the one moment it is completely covered. */
 .cue.is-dragging {
   background: rgba(79, 124, 255, 0.98);
-  transform: scale(1.25);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  transform: scale(1.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   cursor: grabbing;
+}
+
+.cue.is-note.is-dragging {
+  background: rgba(240, 180, 41, 0.98);
 }
 
 /* Putting a recording against a place on the score. Centred and over
@@ -1673,8 +1707,14 @@ a.btn-block {
 
 /* A pin carrying a note, told apart from one that plays a recording. */
 .cue.is-note {
-  background: #f0b429;
+  background: rgba(240, 180, 41, 0.62);
   color: #15171c;
+}
+
+.cue.is-note:active,
+.cue.is-note:focus-visible,
+.cue.is-note:hover {
+  background: rgba(240, 180, 41, 0.97);
 }
 
 
@@ -1951,13 +1991,19 @@ a.btn-block {
   position: absolute;
   right: -2px;
   bottom: -2px;
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: rgba(47, 111, 235, 0.97);
-  border: 1.5px solid #f0b429;
+  background: rgba(47, 111, 235, 0.72);
+  border: 1.5px solid rgba(240, 180, 41, 0.8);
   color: #fff;
-  font-size: 7px;
-  line-height: 11px;
+  font-size: 6px;
+  line-height: 9px;
   text-align: center;
+}
+
+.cue.has-rec:active::after,
+.cue.has-rec:hover::after {
+  background: rgba(47, 111, 235, 0.98);
+  border-color: #f0b429;
 }

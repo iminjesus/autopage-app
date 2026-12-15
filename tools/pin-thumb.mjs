@@ -234,6 +234,58 @@ for (const drift of [0, 2, 4, 6, 8, 10]) {
     `the turn column still turns the page where no pin is on it: ${was} -> ${await A(() => window.__autopage.state.page)}`);
 }
 
+// --- small to look at, large to hit ---------------------------------------
+
+// The disc was made smaller and see-through so it stops covering the bar it is
+// about. What a thumb aims at was not made smaller — it was made bigger. Four
+// releases went on pins that did not answer a tap, and quietening the mark must
+// not go anywhere near that.
+{
+  // The turn column test above left us on page two, where no pin is.
+  await p.click("#prevBtn");
+  await p.waitForFunction(() => document.querySelectorAll(".cue").length > 0, { timeout: 10000 });
+
+  const look = await A(() => {
+    const pin = document.querySelector(".cue");
+    const made = getComputedStyle(pin);
+    const reach = getComputedStyle(pin, "::before");
+    const alpha = (css) => {
+      const m = /rgba?\(([^)]*)\)/.exec(css);
+      if (!m) return 1;
+      const parts = m[1].split(",").map((v) => parseFloat(v));
+      return parts.length > 3 ? parts[3] : 1;
+    };
+    return {
+      disc: pin.getBoundingClientRect().width,
+      alpha: alpha(made.backgroundColor),
+      inset: parseFloat(reach.insetBlockStart ?? reach.top ?? "0"),
+    };
+  });
+  check(look.disc <= 28, `the disc is smaller than it was: ${look.disc}px against 34`);
+  check(look.disc >= 22, `and still big enough to read a glyph in: ${look.disc}px`);
+  check(look.alpha < 0.8, `it is see-through, so the staff shows through it: alpha ${look.alpha}`);
+  check(look.alpha > 0.4, `but still reads as a mark on the page: alpha ${look.alpha}`);
+  check(look.inset < 0, `and it reaches past its own edge: inset ${look.inset}px`);
+  check(look.disc - look.inset * 2 >= 40,
+    `so what answers a finger is bigger than the disc ever was: ${look.disc - look.inset * 2}px`);
+}
+{
+  // The measurement that matters: a thumb landing outside the disc but inside
+  // the reach. Eighteen pixels from the centre is well clear of a 26px disc.
+  const pins = await A(() => [...document.querySelectorAll(".cue")]
+    .filter((c) => (c.getAttribute("aria-label") ?? "").includes("margin"))
+    .map((c) => {
+      const r = c.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
+    }));
+  const one = pins[0];
+  check(one && 18 > one.r, `eighteen pixels is outside the disc: radius ${one?.r}px`);
+  await thumb({ x: one.x + 16, y: one.y + 8 }, 0);
+  check(await p.isVisible("#linkCard"),
+    "a thumb landing beside the disc, inside its reach, still opens the pin");
+  await shut();
+}
+
 check(errs.length === 0, `nothing threw: ${errs.join(" | ") || "clean"}`);
 
 await b.close();

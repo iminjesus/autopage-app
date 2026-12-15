@@ -27,6 +27,23 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-15a pins out of the way` — the marks stop covering the music
+
+- commit `2b467dfb75d99dbc747f67c127fa1eebb5686ea0`
+- cache `autopage-v156`
+- **71 of 72 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-15a 2b467df -m "pins out of the way" && git push origin v2026-12-15a`
+
+The note and recording pins were 34px and nearly solid, and sat on the bar they
+were about. They are 26px and see-through now, with the glyph left solid so the
+mark stays readable while the staff shows through the disc.
+
+What a thumb aims at went the other way: 44px, up from 34, through an invisible
+reach around the disc. Smaller to look at, larger to hit — which is the only
+way this change was safe to make after four releases spent on pins that did not
+answer a tap.
+
 ### `2026-12-14e what the phone says` — the pins come out from behind the arrows
 
 - commit `b4abca775cff62b4d61363f67fe60848272e8118`

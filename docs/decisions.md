@@ -4539,3 +4539,43 @@ It cost about forty lines. Three releases cost more than that.
 
 Whether anything else on this app is behind something it should be in front of.
 The report answers that for pins, on demand, and for nothing else.
+
+## 2026-12-15a — pins out of the way
+
+> 메모랑 리코드 아이콘들이 너무 크고 악보를 덮어 버려 안보이게 하는걸
+> 체크할수 있다고 해도 아이콘 있을때도 좀 효과적이었으면 좋겠네
+
+There is a switch to hide the pins, and that was the answer to this before. It
+is not one: a pin you have turned off tells you nothing. The thing worth having
+is a pin you can leave on.
+
+At 34px and 92% opaque they sat on the bar they were about. A screenshot of
+five of them on a page of the fixture makes it plain — one covers a complete
+bar of beamed quavers, and nothing of the music under it survives.
+
+Now 26px at 62%, with the shadow almost gone. The staff runs through the pin
+and the beam under it is readable. The glyph stays solid, so the disc is
+see-through while the mark on top of it is not: you can tell a note from a
+recording without the pin claiming the music.
+
+### The part that must not have happened
+
+**The disc shrank; what a thumb aims at did not.**
+
+`.cue::before` reaches nine pixels past the edge in every direction, so what
+answers a finger is 44px across where it used to be 34. Bigger than before, and
+invisible.
+
+That separation is the whole rule. Four releases went on pins that did not
+answer a tap, and the last of those was a 34px disc hidden behind a page-turn
+column. Making the mark quieter must not go anywhere near making it harder to
+hit, and "smaller" is exactly the change that does that by accident. So the
+test measures both: the disc is at most 28px, the reach is at least 40, and a
+thumb landing sixteen pixels off-centre — well outside a 26px disc — still
+opens the pin.
+
+### And it comes back under a finger
+
+`:active`, `:hover` and `.is-dragging` all go solid. A pin being carried has to
+be visible from under the fingertip covering it, which is the one moment it
+cannot be seen at all.
