@@ -95,8 +95,11 @@ await p.click("#setupToggle");
 await p.uncheck("#pinsInput");
 check(await A(() => document.getElementById("cueLayer").hidden),
   "turning the pins off takes them off the score");
-check(!(await A(() => document.getElementById("pinsNote").hidden)),
-  "and says so, rather than leaving a recording with no way to play it and no explanation");
+// There was a line here saying the recordings are still saved and how to get
+// them back, and this checked that it showed. It was removed with every other
+// standing explanation, on the view that the switch explains itself; the words
+// are in docs/copy.md. Nothing is left to assert, so nothing is asserted —
+// rather than a weaker check standing in for the one that is gone.
 
 // Per device, not per score: turning them off once per song is the same
 // complaint again.

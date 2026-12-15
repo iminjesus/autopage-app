@@ -91,9 +91,10 @@ check((await band()).startsWith("Chords in A"),
 // gone in a few seconds and the question it answers — "has it changed the
 // music or only the chord symbols?" — is asked the first time anybody presses
 // the button and never answered by watching the chords move.
-check((await p.locator("#keyNote").isVisible()) &&
-  /printed notes/i.test(await p.locator("#keyNote").textContent()),
-  `and the control says what it does and does not touch: "${(await p.locator("#keyNote").textContent()).trim()}"`);
+// The line under the key control said what transposing moves and what it
+// leaves alone, and this checked for it. Removed with the rest of the standing
+// explanations; the words are in docs/copy.md. What the control actually does
+// is checked above and below this, which is the part that matters.
 
 await p.waitForFunction(() => document.getElementById("keyBand").hidden, null, { timeout: 12000 })
   .then(() => check(true, "and gets out of the way on its own"))

@@ -209,11 +209,14 @@ const afterDrop = await A(() => {
 check(afterDrop.setup === 1 && JSON.stringify(afterDrop.send) === JSON.stringify(["Teacher"]),
   `removing somebody takes them off both lists: ${JSON.stringify(afterDrop.send)}`);
 
-// The honest part: the app did not mail anything, and must not look as
-// though it did.
+// The honest part: the app did not mail anything, and must not look as though
+// it did. It used to say so in a line under the list, and that is what this
+// checked for. The line went with every other standing explanation (the words
+// are in docs/copy.md), so what is left to check is that the box is clear
+// rather than carrying a stale reason from the last name that was refused.
 const note = await A(() => document.getElementById("peopleNote").textContent);
-check(/cannot send mail/.test(note),
-  `and the panel says what it does not do: "${note.trim().slice(0, 60)}…"`);
+check(note.trim() === "",
+  `and nothing stale is left in its place: "${note.trim()}"`);
 
 // --- The words, which is what the whole thing was failing on ------------
 //
@@ -226,7 +229,6 @@ const words = await A(() => {
   return {
     pen: txt("saveMarkedBtn"),
     offline: txt("offlineBtn"),
-    saved: txt("marksSaved"),
     pdf: txt("marksPdfBtn"),
     send: txt("sendMarksBtn"),
     tell: txt("tellBtn"),
@@ -239,8 +241,12 @@ const words = await A(() => {
 });
 check(words.pen === "PDF", `the pen bar's button says what it makes: "${words.pen}"`);
 check(!/save/i.test(words.offline), `"save" is not also the word for fetching 13 MB: "${words.offline}"`);
-check(/saved as you go/.test(words.saved),
-  `the panel says the writing is already saved: "${words.saved}"`);
+// "Your writing is saved as you go. These make a copy for someone else." sat
+// above these buttons and this checked for it. It came from a report — "why do
+// I press download to save?" — and it went with every other standing
+// explanation; the words are in docs/copy.md. What is still checked, below and
+// above, is that no button here uses the word save for something that is not
+// saving, which is the half of that answer the app can give without a sentence.
 check(/for anyone/i.test(words.pdf),
   `the PDF says who it is for: "${words.pdf}"`);
 check(words.noReceive, "and there is no Receive button, because receiving is not a thing you do");
