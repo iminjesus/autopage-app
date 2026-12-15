@@ -4761,3 +4761,67 @@ Those three were not teaching anybody how to use a control. They were stopping
 a wrong conclusion. The request was clear and they have gone with the rest;
 this is written down so that if one of those three questions comes back, the
 answer to it is one line away rather than a rediscovery.
+
+## 2026-12-15e — one press
+
+> merge하고 계속해서 2번 check for update를 눌러야 update반영되고 있음
+
+Two things, and together they made a press do nothing.
+
+**The worker fetched the shell one file at a time.** Twenty-six of them, in a
+`for` loop with an `await` in it, so twenty-six round trips of latency before a
+byte of the last one arrived.
+
+**And the whole update had one twenty-second budget**, which the install had to
+share with the check that preceded it. The shell is three megabytes.
+
+Past the budget the handler reloaded anyway — into the old worker, tearing
+down the install it had just started. The second press found the work already
+done and looked like the button finally working.
+
+### Reproduced before it was fixed
+
+`update-button.mjs` presses once and the new version arrives, and it had always
+passed. Over localhost, where a request costs nothing. A phone on a church wifi
+is not localhost, and that is the whole of the difference.
+
+`tools/update-slow.mjs` is the same test with latency on every request —
+1.2 seconds, which is a bad wifi rather than a loopback:
+
+    19 of 31 requests served, 20.2s, build unchanged
+    FAIL ONE press is enough on a slow connection
+
+After:
+
+    31 of 31 served, 15.8s, build changed
+    ok   ONE press is enough on a slow connection
+
+**Faster and complete**, because the parallel fetch turned twenty-six round
+trips into roughly one. At 2.5 seconds a request — a connection far worse than
+anything this is for — one press still works, in 29 seconds. The old code
+would have given up at twenty whatever the connection did, which is what makes
+this a fix rather than headroom.
+
+### An install is not a check
+
+They had one clock and they are not the same question. "Has the comparison
+come back yet" is seconds. "Have three megabytes arrived" is however long three
+megabytes takes. `INSTALL_BUDGET_MS` is three minutes and is spent only once
+something is actually installing.
+
+### And it says how far along it is
+
+A button reading *Updating…* for a minute with nothing moving is a button
+somebody presses again — the same complaint wearing a different coat. The
+worker posts `filling:14/26` as each file lands and the button shows it.
+
+`tell()` posts to uncontrolled clients too, which matters here: the page that
+pressed the button still belongs to the *old* worker, so the installing one has
+no claim on it at all.
+
+### Still unmeasured
+
+Bandwidth. The test server adds latency and then serves instantly, so three
+megabytes cost nothing to transfer in it. A real phone pays for both, and the
+parallel fetch helps only the first. What the second costs is a thing only a
+device on a real connection can say.

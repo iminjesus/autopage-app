@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-15d no standing explanations";
+const BUILD = "2026-12-15e one press";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -8729,7 +8729,26 @@ on("copyDiagBtn", "click", async () => {
  * page comes back either way, and on the old version it can be pressed
  * again.
  */
+/**
+ * How long to let the *check* take: fetch the worker script, ask the browser
+ * to compare it, and see something begin to install.
+ */
 const UPDATE_BUDGET_MS = 20000;
+
+/**
+ * And how long to let an install take, which is a different kind of waiting.
+ *
+ * This used to come out of the budget above, and that is what made the button
+ * need pressing twice. The shell is three megabytes in twenty-six files; at
+ * 1.2 seconds a request — a phone on a bad wifi, not a loopback — nineteen of
+ * them had arrived when the twenty seconds ran out. The page then reloaded
+ * anyway, into the old worker, tearing down the install it had just started.
+ * The second press found the work done and looked like the button working.
+ *
+ * Waiting for three megabytes is not the same question as "has the check come
+ * back yet", so it does not share a clock with it.
+ */
+const INSTALL_BUDGET_MS = 180000;
 
 on("reloadBtn", "click", async () => {
   el.reloadBtn.disabled = true;
@@ -8784,10 +8803,16 @@ on("reloadBtn", "click", async () => {
 
       if (pending) {
         el.reloadBtn.textContent = "Updating…";
-        await workerReady(pending, left(20000));
-        // It calls skipWaiting, so it should claim the page within moments.
-        // Reload once it has, or give up waiting and reload anyway.
-        await Promise.race([tookOver, pause(left(3000))]);
+        // On its own clock, and said out loud. A minute of a button reading
+        // "Updating…" with nothing moving is a button somebody presses again.
+        watchFilling(true);
+        await workerReady(pending, INSTALL_BUDGET_MS);
+        watchFilling(false);
+        // It calls skipWaiting, so it should claim the page within moments —
+        // but it has just finished three megabytes, and the moments after that
+        // are not the moments left over from a check that began a minute ago.
+        el.reloadBtn.textContent = "Updating…";
+        await Promise.race([tookOver, pause(10000)]);
       }
     }
   } catch (err) {
@@ -8805,6 +8830,24 @@ on("reloadBtn", "click", async () => {
   }, 25000);
   location.reload();
 });
+
+/**
+ * How far along the worker says it is, on the button that is waiting for it.
+ */
+let fillingHeard = null;
+
+function watchFilling(on) {
+  if (!on) {
+    if (fillingHeard) navigator.serviceWorker?.removeEventListener("message", fillingHeard);
+    fillingHeard = null;
+    return;
+  }
+  fillingHeard = (e) => {
+    if (typeof e.data !== "string" || !e.data.startsWith("filling:")) return;
+    if (el.reloadBtn) el.reloadBtn.textContent = `Updating… ${e.data.slice(8)}`;
+  };
+  navigator.serviceWorker?.addEventListener("message", fillingHeard);
+}
 
 function workerReady(worker, ms) {
   return new Promise((resolve) => {

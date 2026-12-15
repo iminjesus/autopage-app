@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v159";
+const CACHE = "autopage-v160";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -102,11 +102,33 @@ async function fetchFresh(url, tries = 3) {
   throw last ?? new Error(`${url} failed`);
 }
 
+/** Tell whatever pages are open how an install is getting on. Uncontrolled
+ *  ones too: the page that pressed the button is still the old worker's. */
+function tell(what) {
+  self.clients
+    .matchAll({ includeUncontrolled: true })
+    .then((all) => { for (const client of all) client.postMessage(what); })
+    .catch(() => { /* nobody to tell */ });
+}
+
 async function fillCache() {
   // Everything is fetched before anything is stored, so the cache goes from
   // one whole release to the next and is never a mixture of the two.
-  const fresh = [];
-  for (const url of ASSETS) fresh.push([url, await fetchFresh(url)]);
+  //
+  // Together, not one after another. Twenty-six files in a row pay twenty-six
+  // round trips before a byte of the last one arrives, and on a phone that is
+  // most of the wait — measured at 1.2s a request, nineteen of them had been
+  // served when the page gave up on the whole update. The browser caps how
+  // many go at once by itself, so this is not twenty-six connections.
+  let done = 0;
+  tell(`filling:0/${ASSETS.length}`);
+  const fresh = await Promise.all(
+    ASSETS.map(async (url) => {
+      const res = await fetchFresh(url);
+      tell(`filling:${++done}/${ASSETS.length}`);
+      return [url, res];
+    })
+  );
   const c = await caches.open(CACHE);
   await Promise.all(fresh.map(([url, res]) => c.put(url, res)));
 }
