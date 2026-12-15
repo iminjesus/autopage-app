@@ -231,10 +231,9 @@ await closeFind();
     mimeType: "image/jpeg",
     buffer: Buffer.from(url.split(",")[1], "base64"),
   };
-  await p.click("#setupToggle");
-  await p.click("#scoreTab");
-  await p.waitForSelector("#panelScanBtn", { state: "visible", timeout: 8000 });
-  await p.click("#panelScanBtn");
+  // Through the one way in, which takes photographs as well as PDFs.
+  await p.setInputFiles("#fileInput", nextFiles);
+  nextFiles = null;
   await p.waitForFunction(() => !!window.__autopage.scanShot, { timeout: 25000 });
   await p.click("#scanKeep");
   await p.waitForFunction(() => window.__autopage.scanKept.length === 1 && !window.__autopage.scanBusy,

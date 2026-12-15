@@ -86,26 +86,23 @@ const feed = async (corners, { lines = true, name = "page.jpg" } = {}) =>
 const corners = () => A(() => window.__autopage.scanCorners);
 
 /**
- * Open the card the way a person does.
+ * Open the card the way a person does: hand a photograph to the one way in.
  *
- * Not through `evaluate`: opening the card opens a file chooser inside the
- * same call, and an evaluate that is still running when the chooser appears
- * cannot be answered — answering it needs the page that the evaluate is
- * holding, and the two wait for each other until the timeout. A real tap has
- * no such problem, and it is what is being tested anyway.
+ * There is no separate "photograph a score" button any more. Open takes
+ * pictures as well as PDFs — the phone was already offering its camera there —
+ * and what comes back decides which half of the app it belongs to. So this is
+ * also the test of that routing, every time it is called.
  *
- * Whichever of the two ways in is on screen: the start screen before a score
- * is open, and Setup once one is.
+ * `nextFiles` is what the chooser hands over, as it is everywhere else here.
  */
 const openCardByTap = async () => {
-  if (await p.isVisible("#startScanBtn")) {
-    await p.click("#startScanBtn");
-  } else {
+  const input = (await p.isVisible("#fileInput")) ? "#fileInput" : "#swapFileInput";
+  if (input === "#swapFileInput" && !(await p.isVisible("#swapFileInput"))) {
     await p.click("#setupToggle");
     await p.click("#scoreTab");
-    await p.waitForSelector("#panelScanBtn", { state: "visible", timeout: 8000 });
-    await p.click("#panelScanBtn");
   }
+  await p.setInputFiles(input, nextFiles ?? []);
+  nextFiles = null;
   await p.waitForSelector("#scanCard", { state: "visible", timeout: 8000 });
 };
 
@@ -130,13 +127,48 @@ const dragTo = async (i, to) => {
   await p.mouse.up();
 };
 
-// --- the way in ---------------------------------------------------------
+// --- the one way in -------------------------------------------------------
 
-check(await p.isVisible("#startScanBtn"), "the start screen offers to photograph a score");
-await p.click("#startScanBtn");
+// Open takes photographs as well as PDFs, because on Android it was putting up
+// "Choose an action: Camera, Camera, Files" by itself — the phone offered the
+// camera whether this app had a button for it or not. Which app was chosen is
+// not something a page can see; what came back is, and that is enough.
+{
+  const accepts = await A(() => document.getElementById("fileInput")?.accept ?? "");
+  check(accepts.includes("image/"), `the one way in takes pictures too: "${accepts}"`);
+  check(accepts.includes("pdf"), "and still takes PDFs");
+  check((await p.locator("#startScanBtn").count()) === 0,
+    "with no second button for a choice the phone is making anyway");
+}
+{
+  const url = await p.evaluate(
+    ([src]) => new Function("return " + src)()(
+      [{ x: 0.12, y: 0.1 }, { x: 0.9, y: 0.14 }, { x: 0.86, y: 0.9 }, { x: 0.08, y: 0.88 }], true),
+    [PHOTO]
+  );
+  await p.setInputFiles("#fileInput", {
+    name: "stand.jpg", mimeType: "image/jpeg",
+    buffer: Buffer.from(url.split(",")[1], "base64"),
+  });
+  await p.waitForSelector("#scanCard", { state: "visible", timeout: 10000 });
+  check(await A(() => window.__autopage.scanOpen),
+    "a photograph handed to Open goes to the page-straightening");
+  await p.waitForFunction(() => !!window.__autopage.scanShot, { timeout: 15000 });
+  check((await A(() => window.__autopage.scanWhat)).includes("Found the page"),
+    "and is searched for a page straight away, with nothing else pressed");
+  check(await p.isVisible("#scanAddWrap"), "with a way to add another");
+  await A(() => window.__autopage.closeScan());
+}
+{
+  // And a PDF through the same input still just opens.
+  await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
+  await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 25000 });
+  check(!(await A(() => window.__autopage.scanOpen)),
+    "a PDF through the same input opens as a score, with no card in the way");
+}
+
+await A(() => window.__autopage.openScan({ pick: false }));
 await p.waitForSelector("#scanCard", { state: "visible", timeout: 5000 });
-check(await A(() => window.__autopage.scanOpen), "and that opens the card");
-check(await p.isVisible("#scanAddWrap"), "with a way to add a photo when the picker gave nothing");
 check(!(await p.isVisible("#scanKeep")), "and no 'Use this page' before there is a page");
 
 // --- a page on a table ---------------------------------------------------

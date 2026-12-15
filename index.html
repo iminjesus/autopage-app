@@ -60,19 +60,24 @@
              so it names the gesture actually chosen. -->
         <p class="lede" id="lede">Tilt your head to turn the page. No pedal.<br />The camera stays on this device.</p>
 
+        <!-- One way in, because the system already offers both.
+             There were two buttons — Open PDF, and Photograph a paper score —
+             and on Android the first one puts up "Choose an action: Camera,
+             Camera, Files" by itself. The second button was a second route to
+             a choice the phone was making anyway. So the input takes pictures
+             as well as PDFs, and what comes back decides: a PDF opens, a
+             photograph goes to the page-straightening. -->
         <div class="start-row">
           <label class="file-btn">
-            Open PDF
-            <input type="file" id="fileInput" accept="application/pdf,.pdf,application/json,.json" multiple hidden />
+            Open a score
+            <input type="file" id="fileInput"
+                   accept="application/pdf,.pdf,application/json,.json,image/*"
+                   multiple hidden />
           </label>
         </div>
 
-        <!-- The other half of the problem. Most music a worship team plays
-             exists on paper and nowhere else, and "get it scanned first" is
-             the sentence that stops somebody using this app at all. The
-             camera is already in their hand. -->
         <p class="start-note">
-          <button class="linkish" id="startScanBtn">Photograph a paper score</button>
+          A PDF, or photographs of a paper one — the camera makes the PDF.
         </p>
 
         <!-- Below Open PDF and quieter than it, because calibrating before
@@ -170,14 +175,16 @@
         <div class="panel-body">
           <div class="panel-row">
             <label class="btn btn-primary btn-block file-swap">
-              Open PDF
-              <input type="file" id="swapFileInput" accept="application/pdf,.pdf,application/json,.json" multiple hidden />
+              Open a score
+              <input type="file" id="swapFileInput"
+                     accept="application/pdf,.pdf,application/json,.json,image/*"
+                     multiple hidden />
             </label>
           </div>
 
           <p class="field-hint">
-            <button class="linkish" id="panelScanBtn">Photograph a paper score</button>
-            — the camera makes the PDF, so it opens like any other.
+            A PDF, or photographs of a paper one — the camera makes the PDF, so
+            it opens like any other score.
           </p>
 
           <div class="recent recent-panel" id="recentPanel" hidden></div>
