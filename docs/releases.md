@@ -27,6 +27,21 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-15c one way in` — Open takes photographs too
+
+- commit `75d4dca5071707111467406526488b8572428824`
+- cache `autopage-v158`
+- **72 of 73 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-15c 75d4dca -m "one way in" && git push origin v2026-12-15c`
+
+**Open a score** now takes photographs as well as PDFs, and what comes back
+decides where it goes: a PDF opens as a score, a picture goes to the
+page-straightening and comes out as one. Both *Photograph a paper score*
+buttons are gone — on Android, Open was already putting up *Choose an action:
+Camera, Camera, Files* by itself, so the second button was a second route to a
+choice the phone was making anyway.
+
 ### `2026-12-15b read the note` — reading one, rather than opening the thing that writes one
 
 - commit `5428f266e044977abb65d516e82212c177a35977`
