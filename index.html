@@ -467,6 +467,19 @@
           </button>
           <p class="field-hint" id="loopNote"></p>
           <p class="field-hint loop-log" id="loopLog" hidden></p>
+
+          <!-- The week, which is the one thing here worth more the longer it
+               is kept. A plan can be set again in ten seconds; "four days, 55
+               minutes, and bars 8-16 got to 76" cannot be got back, and it is
+               the only record of having got better at something.
+
+               Shut by default, because during practice it is the past and the
+               panel's job is the next ten minutes. Open it in a lesson. -->
+          <button type="button" id="weekToggle" class="linkish week-toggle" hidden></button>
+          <div class="week" id="weekBox" hidden>
+            <div class="week-days" id="weekDays"></div>
+            <p class="field-hint week-log" id="weekLog"></p>
+          </div>
         </div>
       </div>
 

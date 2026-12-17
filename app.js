@@ -26,13 +26,14 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-17g the list is read here";
+const BUILD = "2026-12-17h the week of practice";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
 import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import * as practice from "./practice.js";
+import * as plog from "./practice-log.js";
 import * as wire from "./marks-wire.js";
 import {
   findPage, pageShape, pageMap, warpBand, flatten, pagePoints, convex,
@@ -91,6 +92,7 @@ for (const id of [
   "loopToNow", "loopToUp", "loopToDown",
   "loopRepsNow", "loopRepsUp", "loopRepsDown",
   "loopPlay", "loopLive", "loopNote", "loopLog", "loopName", "loopNames",
+  "weekToggle", "weekBox", "weekDays", "weekLog",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -1191,6 +1193,7 @@ function inkUp() {
   drawing = null;
   // Nothing happened, so nothing to undo either.
   if (done.erasing && !done.changed) inkHistory.pop();
+  playedSeen();
   saveMarksSoon();
 }
 
@@ -1705,6 +1708,20 @@ let recording = null; // the video this score's pins point into
  * reads it through `showAim`, and a `let` below that call is in its dead zone
  * when it runs.
  */
+/**
+ * The sitting being practised right now, if there is one.
+ *
+ * `{ at, last, id, name }` — when the first sign of practice arrived, when
+ * the last one did, and which score. It is held here rather than written down
+ * as it goes, because a sitting is not a sitting until somebody has done more
+ * than open the app.
+ *
+ * Up here with the other state: `playedSeen` is called from a page turn, two
+ * hundred lines above where any of this reads best.
+ */
+let playing = null;
+let playIdle = null;
+
 let shareWaiting = null;
 
 /**
@@ -1734,6 +1751,9 @@ const newPinId = () =>
   `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 function loadCues(id) {
+  // A different score is a different sitting. Without this, opening the next
+  // piece would stretch the last one's minutes across the gap.
+  if (playing && playing.id !== id) endPlaying();
   recording = remembered(REC_OF(id));
   if (!playable(recording)) recording = null;
   cues = [];
@@ -3170,6 +3190,90 @@ function readSessions(id) {
   }
 }
 
+/**
+ * Time at the music, which is most of what practice is.
+ *
+ * The loop records above are the half that shows improvement — this passage,
+ * that many goes, up to that tempo — but almost nobody loops for the whole
+ * sitting. Somebody who plays a piece through eleven times has practised, and
+ * before this the app had no idea it happened.
+ *
+ * What counts is *doing* something: a page turned, a go round the loop, a
+ * mark made, a take kept, the click started. Not the app being open. An iPad
+ * left on a stand all afternoon is not four hours of practice, and a number
+ * that says it is would be worth less than no number — the first week it
+ * flattered somebody it would stop being read by anyone.
+ */
+const PLAYED = "autopage-played";
+const PLAYED_KEEP = 600;
+// Three minutes with no sign of life ends the sitting. Long enough to argue
+// with a fingering; short enough that a cup of tea is not practice.
+const PLAY_IDLE_MS = 180000;
+// Under twenty seconds is opening the app, not practising on it.
+const PLAY_FLOOR_MS = 20000;
+
+function readPlayed() {
+  try {
+    const got = JSON.parse(remembered(PLAYED) ?? "[]");
+    return Array.isArray(got) ? got : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Something happened that only happens when somebody is playing.
+ *
+ * Cheap on purpose: this is called from a page turn and from every go round
+ * the loop, so it does no storage work at all until a sitting ends.
+ */
+function playedSeen() {
+  if (!state.scoreId) return;
+  const now = Date.now();
+  if (playing && playing.id !== state.scoreId) endPlaying();
+  // The name printed on the page when it is known, because this record is
+  // read by somebody else: "Menuet in G" is a piece and
+  // "01_BTMV_Gmaj_FINAL(2).pdf" is a filing accident.
+  const called = (titleSeen.id === state.scoreId && titleSeen.printed) || state.name || "";
+  if (!playing) {
+    playing = { at: now, last: now, id: state.scoreId, name: called };
+  } else {
+    playing.last = now;
+    if (called) playing.name = called;
+  }
+  clearTimeout(playIdle);
+  playIdle = setTimeout(endPlaying, PLAY_IDLE_MS);
+}
+
+/**
+ * The sitting is over: write it down, or forget it.
+ *
+ * Measured from the first sign to the *last* one, not to now. The minutes
+ * after somebody stops playing are not practice, and counting to the idle
+ * timeout would add three minutes to every sitting in the record.
+ */
+function endPlaying() {
+  clearTimeout(playIdle);
+  playIdle = null;
+  const sat = playing;
+  playing = null;
+  if (!sat) return;
+  const ms = sat.last - sat.at;
+  if (ms < PLAY_FLOOR_MS) return;
+  const all = [{ at: sat.at, ms, id: sat.id, name: sat.name }, ...readPlayed()]
+    .slice(0, PLAYED_KEEP);
+  remember(PLAYED, JSON.stringify(all));
+  showWeek();
+}
+
+// The phone going into a pocket, or the app being closed. Without this a
+// sitting that ends by somebody walking away is only written down the next
+// time the app is opened — and on a phone that may be never.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") endPlaying();
+});
+window.addEventListener("pagehide", endPlaying);
+
 function writeSession(session) {
   if (!session || !state.scoreId) return;
   const all = [session, ...readSessions(state.scoreId)].slice(0, SESSIONS_KEEP);
@@ -3293,6 +3397,97 @@ function showLoopLog() {
   el.loopLog.textContent = lines.join("\n");
 }
 
+/**
+ * Every sitting on every score, for the summary.
+ *
+ * Time comes from the played record and the passages come from the loop
+ * records, which are per score — so the loop half is gathered across the
+ * scores that were actually practised this week rather than across every
+ * score ever opened. One that has not been touched has nothing to add and
+ * reading its key is work for nothing.
+ */
+function weekNow(now = Date.now()) {
+  const from = plog.weekStart(now);
+  const until = from + 7 * plog.DAY_MS;
+  const played = readPlayed();
+  const sum = plog.summarise(played, from, until);
+  const loops = [];
+  for (const row of sum.byScore) {
+    if (row.id) loops.push(...readSessions(row.id));
+  }
+  return { from, until, sum, passages: plog.passages(loops, from, until) };
+}
+
+const WEEK_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+
+/**
+ * The week, as seven columns and a few lines.
+ *
+ * Seven columns whatever happened: the empty days are the point. "Four days"
+ * says nothing about whether it was four evenings or everything crammed into
+ * Saturday, and in a lesson those are different conversations.
+ */
+function showWeek() {
+  if (!el.weekToggle) return;
+  const now = Date.now();
+  const { sum, passages } = weekNow(now);
+  const open = !el.weekBox?.hidden;
+
+  el.weekToggle.hidden = false;
+  el.weekToggle.textContent = sum.ms
+    ? `This week: ${sum.days} ${sum.days === 1 ? "day" : "days"}, ${plog.spell(sum.ms)}`
+    : "This week: nothing yet";
+
+  if (!open) return;
+
+  if (el.weekDays) {
+    const days = plog.week(readPlayed(), now);
+    const most = Math.max(...days.map((d) => d.ms), 1);
+    const today = plog.dayStart(now);
+    el.weekDays.replaceChildren(
+      ...days.map((d, i) => {
+        const col = document.createElement("div");
+        col.className = "week-day";
+        col.classList.toggle("is-empty", !d.ms);
+        col.classList.toggle("is-today", d.at === today);
+        const bar = document.createElement("div");
+        bar.className = "week-bar";
+        // Against the busiest day of this week, not against a fixed hour: a
+        // week of twenty-minute sittings should look like a week of practice,
+        // not like seven failures to reach somebody else's number.
+        bar.style.height = `${d.ms ? Math.max(6, Math.round((d.ms / most) * 100)) : 3}%`;
+        bar.title = d.ms ? plog.spell(d.ms) : "nothing";
+        const letter = document.createElement("span");
+        letter.className = "week-letter";
+        letter.textContent = WEEK_LETTERS[i];
+        col.append(bar, letter);
+        return col;
+      })
+    );
+  }
+
+  if (!el.weekLog) return;
+  const lines = [];
+  for (const row of sum.byScore.slice(0, 4)) {
+    lines.push(`${row.name || "a score"} — ${plog.spell(row.ms)} over ${row.days} ` +
+      `${row.days === 1 ? "day" : "days"}`);
+  }
+  for (const p of passages.slice(0, 4)) {
+    if (!p.name) continue;
+    lines.push(`${p.name}: ${p.goes} ${p.goes === 1 ? "go" : "goes"}, up to ${p.best} BPM` +
+      (p.finished ? `, all the way ${p.finished}×` : ""));
+  }
+  el.weekLog.textContent = lines.join("\n");
+  el.weekLog.hidden = !lines.length;
+}
+
+function showWeekBox(open) {
+  if (el.weekBox) el.weekBox.hidden = !open;
+  showWeek();
+}
+
+on("weekToggle", "click", () => showWeekBox(el.weekBox?.hidden ?? true));
+
 function startLoop() {
   /**
    * The order matters, and it caught me out at once.
@@ -3311,6 +3506,7 @@ function startLoop() {
   setTempo(practice.current().fromBpm);
   practice.begin();
   loopPage = state.page;
+  playedSeen();
   // Inside the tap, because this is what opens the audio device.
   if (!metronome.ticking()) metronome.start();
   showLoop();
@@ -3355,6 +3551,9 @@ metronome.onEachBeat(() => {
 // the player on the wrong page after every go, which is the chore this is
 // supposed to be removing rather than adding.
 practice.watchReps(() => {
+  // A go round the loop, which is practice whether or not the page moved —
+  // and on a four-bar passage it never does.
+  playedSeen();
   if (state.page !== loopPage) turnTo(loopPage);
 });
 
@@ -7390,6 +7589,9 @@ function turnTo(n) {
   if (state.turnLog.length > 6) state.turnLog.shift();
   state.turnedBy = null;
   state.page = next;
+  // Turning a page is the one thing that cannot happen by accident for long:
+  // somebody is reading the music.
+  playedSeen();
   rememberPage(next);
   showPage(next);
   render();
@@ -8810,6 +9012,9 @@ function showMenu(name) {
   // Filled when the panel holding it comes up, so the name read off the page
   // is there to be read rather than waiting to be asked for.
   if (name === "score") showFind();
+  // The week's line, so the panel opens with it already said rather than
+  // blank until something is practised.
+  if (name === "tempo") showWeek();
   if (name === "write") {
     if (!inking) setInking(true);
     sayWritingIsKept();
@@ -9251,6 +9456,9 @@ async function keepTake() {
     coolMic();
     return null;
   }
+  // A take is somebody playing into the microphone, which is the least
+  // ambiguous sign of practice there is.
+  playedSeen();
   if (cueEditing && !cueEditing.existing) {
     const [x, y] = cueEditing.at;
     const cue = { id: cueEditing.id, p: state.page, x, y };
@@ -10896,6 +11104,11 @@ window.__autopage = {
   set findWords(v) { if (el.findWords) el.findWords.value = v; },
   get findFrom() { return el.findFrom?.textContent ?? ""; },
   get findHits() { return findHits.map((h) => ({ ...h })); },
+  // Practice, as recorded and as summarised.
+  playedSeen, endPlaying, showWeek, weekNow,
+  get played() { return readPlayed(); },
+  setPlayed(rows) { remember(PLAYED, JSON.stringify(rows ?? [])); showWeek(); },
+  setSessions(id, rows) { remember(SESSIONS_OF(id), JSON.stringify(rows ?? [])); },
   get findSaid() { return el.findSaid?.textContent ?? ""; },
   searchYouTube, ytKey,
   setYouTubeKey(v) { remember(YT_KEY, v ?? ""); },

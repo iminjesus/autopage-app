@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v168";
+const CACHE = "autopage-v169";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -44,6 +44,7 @@ const ASSETS = [
   "./export-pdf.js",
   "./tempo.js",
   "./practice.js",
+  "./practice-log.js",
   "./marks-wire.js",
   "./photo-page.js",
   "./score-title.js",
