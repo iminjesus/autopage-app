@@ -679,6 +679,14 @@
          looked like it had stopped working. -->
     <button type="button" id="linkFind" class="btn btn-secondary btn-block" hidden></button>
 
+    <!-- Where the search goes while this card has its link half open.
+         The box itself lives in Setup -> Score, because a search is about the
+         score rather than about a spot on it. But the moment somebody is
+         looking at an empty "Paste the link to the recording" is the moment
+         they need it, and taking it out of here meant it was reported as
+         simply gone. It is one element, moved in and moved back. -->
+    <div id="findSlot"></div>
+
     <div class="link-row">
       <button type="button" id="linkRemove" class="btn btn-quiet" hidden>Remove</button>
       <button type="button" id="linkCancel" class="btn btn-secondary">Cancel</button>

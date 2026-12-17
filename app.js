@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-17c the search sits above the list";
+const BUILD = "2026-12-17d the search comes to the link card";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -71,7 +71,7 @@ for (const id of [
   "memoPen", "memoErase", "memoUndo", "memoClear", "memoNote", "memoTabRec",
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
-  "findWrap", "findBox", "findWords", "findGo", "findFrom",
+  "findWrap", "findBox", "findWords", "findGo", "findFrom", "findSlot",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
@@ -2888,12 +2888,15 @@ function showLinkBits() {
   if (el.linkUrl) el.linkUrl.hidden = !show || Boolean(recording);
   if (el.linkAt) el.linkAt.hidden = !show;
   if (el.linkSwap) el.linkSwap.hidden = !show || !recording;
-  // Only when there is a recording to open. Searching for one is no longer in
-  // here: it is about the score rather than about a spot on it, and it is in
-  // Setup with the other things that are about the score.
+  // Only when there is a recording to open.
   if (el.linkFind) el.linkFind.hidden = !show || !recording;
   if (el.linkNote) el.linkNote.hidden = !show || !el.linkNote.textContent;
   if (el.linkToggle) el.linkToggle.hidden = show;
+  // And the search comes over while the link half is open, because an empty
+  // "Paste the link to the recording" is the one place somebody needs it most.
+  // It goes back to Setup when the card closes.
+  findGoesIn(show ? el.findSlot : null);
+  if (show) showFind();
 }
 
 /**
@@ -2939,6 +2942,8 @@ function closeLinkCard() {
   if (el.takeStrip) el.takeStrip.replaceChildren();
   if (el.linkSave) el.linkSave.hidden = false;
   if (el.linkCancel) el.linkCancel.textContent = "Cancel";
+  // Back to Setup, so the next person to open the panel finds it there.
+  findGoesIn(null);
   cueEditing = null;
   memoStrokes = [];
   memoHistory = [];
@@ -10211,6 +10216,38 @@ function defaultSearch() {
  * the page: the title arrives from the text layer, gets written down as
  * though a person had chosen it, and the box never improves again.
  */
+/**
+ * The search box is one element in two places.
+ *
+ * It belongs in Setup -> Score: a search is about the score, not about a spot
+ * on it, and it has to be reachable without making a pin first. But the moment
+ * somebody is looking at an empty "Paste the link to the recording" is exactly
+ * the moment they want to go and find one, and when it was moved out of the
+ * pin card the report was that the link had stopped appearing at all — which
+ * is fair, because for the person pasting a link it had.
+ *
+ * So it is moved rather than copied. Two boxes would mean two ids, two sets of
+ * handlers and two values that have to be kept the same; one box that walks
+ * over to the card and walks back has none of that.
+ *
+ * Home is read on the first move rather than written down at module scope: a
+ * `const` up here is in its dead zone for every line above it, and that has
+ * already taken this app down once. Nothing moves the box before the first
+ * call, so the first call still sees where it started.
+ */
+let findHome = null;
+
+function findGoesIn(slot) {
+  if (!el.findWrap) return;
+  if (!findHome) {
+    findHome = { parent: el.findWrap.parentNode, before: el.findWrap.nextSibling };
+  }
+  const want = slot ?? findHome.parent;
+  if (!want || el.findWrap.parentNode === want) return;
+  if (want === findHome.parent) want.insertBefore(el.findWrap, findHome.before);
+  else want.appendChild(el.findWrap);
+}
+
 function keepSearch() {
   if (!state.scoreId) return;
   const words = (el.findWords?.value ?? "").trim();
