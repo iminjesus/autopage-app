@@ -27,8 +27,30 @@
 export const TOP_BAND = 0.42;
 
 /** Two lines count as one title when their type is this close in size. A
- *  wrapped title is set in one size; a subtitle is set smaller. */
+ *  wrapped title is set in one size; a subtitle is set smaller. Between lines
+ *  only — within a line see `BLOCK_GAP`. */
 export const SAME_SIZE = 0.94;
+
+/**
+ * How far apart two runs on one baseline have to be, in multiples of the type
+ * size, before they are different things rather than two words of one thing.
+ *
+ * A word space is about a quarter of the type size and the widest letter
+ * spacing an engraver uses is about half. A title at the left and a composer
+ * at the right of the same line are most of a page apart. Two and a half is
+ * nowhere near either edge of that.
+ */
+export const BLOCK_GAP = 2.5;
+
+/**
+ * And how differently they have to be set, when there is no gap to go on.
+ *
+ * A composer is half the size of the title. A scanner measuring each word of
+ * one title off its own ink disagrees by a few per cent. This sits between
+ * those two and far from both — the rule it replaced sat at 0.94, inside the
+ * scanner's own noise, and split "The Happy Farmer" after the second word.
+ */
+export const BLOCK_SIZE = 0.6;
 
 /** Longer than this and it is not a title, it is a paragraph that happened to
  *  be set large — a licence notice, usually. */
@@ -144,20 +166,41 @@ export function textLines(textContent, pageHeight) {
     }
   }
 
-  // Then by type size within the baseline, because a great many scores set
-  // the title at the left and the composer at the right of the *same* line.
-  // Grouped by position alone that reads as one line called
-  // "Menuet in G J. S. Bach", which is neither the title nor a search
-  // anybody wants. Different sizes on one baseline are different things.
+  // Then into blocks along the baseline, because a great many scores set the
+  // title at the left and the composer at the right of the *same* line, and
+  // "Menuet in G J. S. Bach" is neither the title nor a search anybody wants.
+  //
+  // By the gap, not by the size. Size was the first rule here and it broke
+  // every title that came through a scanner:
+  //
+  //     "The Happy" 26.4pt   "Farmer" 24.1pt   ->  title: "The Happy"
+  //
+  // An OCR text layer measures each word off the ink, so no two words of one
+  // title agree to within a few per cent, and a rule that splits at 6% splits
+  // between words. What actually separates a title from a composer is that
+  // they sit at opposite ends of the page; what separates two words of a title
+  // is one space.
+  //
+  // The size test is kept for the case where there is no gap to go on, at a
+  // threshold no wobble reaches: a composer's name is set at half the title,
+  // and a scanner's disagreement about one word is nowhere near that.
   const grouped = [];
   for (const band of bands) {
-    const sizes = [];
-    for (const run of [...band.parts].sort((a, b) => b.size - a.size)) {
-      const slot = sizes.find((s) => run.size >= s.size * SAME_SIZE);
-      if (slot) slot.parts.push(run);
-      else sizes.push({ top: band.top, size: run.size, parts: [run] });
+    let block = null;
+    for (const run of [...band.parts].sort((a, b) => a.x - b.x)) {
+      const last = block?.parts[block.parts.length - 1];
+      const apart = last ? run.x - last.right : 0;
+      const ratio = last
+        ? Math.min(run.size, last.size) / Math.max(run.size, last.size)
+        : 1;
+      if (!block || apart > last.size * BLOCK_GAP || ratio < BLOCK_SIZE) {
+        block = { top: band.top, size: run.size, parts: [run] };
+        grouped.push(block);
+      } else {
+        block.parts.push(run);
+        block.size = Math.max(block.size, run.size);
+      }
     }
-    for (const slot of sizes) grouped.push(slot);
   }
   grouped.sort((a, b) => a.top - b.top || b.size - a.size);
 
@@ -222,8 +265,13 @@ export function titleFrom(textContent, pageHeight) {
     }
     if (picked.length) {
       const last = picked[picked.length - 1];
-      // A title that wrapped sits on the next line down. Anything further is
-      // a different thing that happens to be set in the same size.
+      // A title that wrapped sits on the next line *down*. A block at the same
+      // height is the other end of the same line — the split a moment ago put
+      // it in its own block on purpose, and joining it back here would undo
+      // that and hand back "Gavotte Gossec".
+      if (line.top <= last.top + 1) break;
+      // And anything further down is a different thing that happens to be set
+      // in the same size.
       if (line.top - last.top > last.size * 2.2) break;
     }
     picked.push(line);
