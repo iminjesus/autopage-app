@@ -27,20 +27,28 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
-### `2026-12-17c the search sits above the list` — the search box is on screen
+### `2026-12-17d the search comes to the link card` — the search is where it is wanted
 
-- commit `e396131b103c5816b93b057376ce9e87ff1f6ae3`
-- cache `autopage-v164`
+- commit `333da13c41c1f0dd87d4698ddcca8f5fc52084a3`
+- cache `autopage-v165`
 - **73 of 74 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-17c e396131 -m "the search sits above the list" && git push origin v2026-12-17c`
+  `git tag -a v2026-12-17d 333da13 -m "the search comes to the link card" && git push origin v2026-12-17d`
 
-**Take this one if the library has more than about ten scores in it.** The
-search box in Setup → Score sat below the list of recent scores, inside a panel
-that scrolls, so the list pushed it down: with twelve scores it was 830 pixels
-below the bottom of what the panel shows. Reported as *링크 찾기 전혀 안됨 …
-아예 아무것도 안뜸* — not a wrong title, no box. It is now above the list, and
-a test holds it there at 8, 12, 24 and 40 scores.
+**Take this one if anybody pins YouTube links to a score.** Two faults, one
+release. `2026-12-17a` had moved the YouTube search out of the pin card into
+Setup → Score; reported as *링크가 안나옴* — an empty "Paste the link to the
+recording" with nothing beside it to go and find one with. The box is one
+element now and it moves: into the pin card while the link half is open, back
+to Setup when the card closes.
+
+And in Setup it sat *below* the list of recent scores, inside a panel that
+scrolls, so with twelve scores it was 830 pixels below the bottom of what the
+panel shows. It is above the list now, and a test holds it there at 8, 12, 24
+and 40 scores.
+
+`2026-12-17c` was this second fix on its own. It was never handed to anybody —
+the first fault was found before it went out — so it has no row of its own.
 
 ### `2026-12-17b a title is not cut at a word` — scanned titles read whole
 
