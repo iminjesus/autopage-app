@@ -2061,3 +2061,42 @@ a.btn-block {
 .find-wrap {
   margin: 10px 0 2px;
 }
+
+/* A recording shared in from another app, waiting for a spot on the music.
+
+   Above the page furniture (the turn columns are 1, the pins 2) and well
+   below the dock and the cards, which must stay reachable: cancelling has to
+   be possible from the layer itself, not from something it has covered. */
+.aim-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: rgba(11, 13, 17, 0.34);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 14px 12px;
+  cursor: crosshair;
+}
+
+/* The instruction sits at the top, where it is not under the hand that is
+   about to tap. It is the one part of the layer that is not a target. */
+.aim-say {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 520px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: rgba(20, 23, 29, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+  line-height: 1.4;
+  cursor: auto;
+}
+
+.aim-say .linkish {
+  flex: none;
+  font-size: 14px;
+}

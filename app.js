@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-17d the search comes to the link card";
+const BUILD = "2026-12-17e share a recording straight in";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -72,6 +72,7 @@ for (const id of [
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
   "findWrap", "findBox", "findWords", "findGo", "findFrom", "findSlot",
+  "aimLayer", "aimWhat", "aimDrop",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
@@ -1687,6 +1688,21 @@ const KEY_OF = (id) => `autopage-key:${id}`;
 const CUES_OF = (id) => `autopage-cues:${id}`;
 const REC_OF = (id) => `autopage-rec:${id}`;
 let recording = null; // the video this score's pins point into
+
+/**
+ * A recording shared in from another app and not yet put anywhere.
+ *
+ * `{ url, second, where }` — the address, the moment it starts at if the
+ * sending app said one, and the cache entry it is still parked in. It stays
+ * parked until it is pinned or waved off, because the trip it saves is the
+ * one made on a phone with the score not yet open: arriving, opening the
+ * score and finding the parcel gone would be worse than the paste.
+ *
+ * Declared up here rather than beside the code that fills it. `renderCues`
+ * reads it through `showAim`, and a `let` below that call is in its dead zone
+ * when it runs.
+ */
+let shareWaiting = null;
 const CUE_NEAR = 0.035; // a press this close to a pin is a press on it
 let cues = [];
 let cueEditing = null;
@@ -1856,6 +1872,30 @@ function atSecond(url, at) {
 }
 
 /**
+ * The same link with the moment taken off it.
+ *
+ * The opposite of `atSecond`, and needed because a share from YouTube carries
+ * the moment in the address when "start at" is ticked. The score's recording
+ * is the video; the moment belongs to the pin and goes in the Start at box,
+ * where it can be read and corrected. Left in the address, the whole score
+ * would point at a recording that is really one bar of one.
+ */
+function bareLink(url) {
+  try {
+    const u = new URL(url);
+    if (MEDIA.test(u.pathname)) {
+      if (/^t=/.test(u.hash.replace(/^#/, ""))) u.hash = "";
+      return u.toString();
+    }
+    u.searchParams.delete("t");
+    u.searchParams.delete("start");
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+/**
  * Services that will open the song but ignore the moment.
  *
  * Spotify has no start time for a track: the old "spotify:...#mm:ss" form
@@ -1972,6 +2012,9 @@ function playable(url) {
 
 /** The pins on the page being shown. */
 function renderCues() {
+  // Here because this runs whenever a score becomes the one on screen, which
+  // is exactly when a parcel that arrived with nothing open becomes placeable.
+  showAim();
   if (!el.cueLayer) return;
   el.cueLayer.replaceChildren();
   for (const cue of cues) {
@@ -2823,8 +2866,17 @@ function micForCard(want) {
 }
 
 let linkBitsOpen = false;
+// A recording handed in from another app and not yet put anywhere: `{ url,
+// second }` while the card is open with it, null otherwise.
+let linkOffer = null;
 
-function openLinkCard(at) {
+/**
+ * @param at    where on the page, as fractions.
+ * @param offer a recording handed in from outside — `{ url, second }` — which
+ *              opens the link half already filled in. Everything else about
+ *              the card is the same; this only saves the typing.
+ */
+function openLinkCard(at, offer) {
   const existing = cueNear(at);
   // A pin needs an identity before anything is filed under it. The cue is
   // not pushed into `cues` until it carries something, so tapping the page
@@ -2854,10 +2906,11 @@ function openLinkCard(at) {
   showMemoKind();
   loadTakes(cueEditing.id).catch(() => {});
 
-  linkBitsOpen = Boolean(existing?.url);
-  el.linkUrl.value = recording ?? "";
-  const was = existing ? startOf(existing.url) : null;
-  el.linkAt.value = was === null ? "" : clock(was);
+  linkOffer = offer ?? null;
+  linkBitsOpen = Boolean(existing?.url) || Boolean(linkOffer);
+  el.linkUrl.value = linkOffer?.url ?? recording ?? "";
+  const was = linkOffer ? linkOffer.second : existing ? startOf(existing.url) : null;
+  el.linkAt.value = was === null || was === undefined ? "" : clock(was);
   el.linkRemove.hidden = !existing;
   showCardWhat();
   // Named by what it does. "Open the recording, to find the moment" describes
@@ -2885,7 +2938,10 @@ function openLinkCard(at) {
  */
 function showLinkBits() {
   const show = linkBitsOpen;
-  if (el.linkUrl) el.linkUrl.hidden = !show || Boolean(recording);
+  // Hidden on a score that already has a recording — "Change the recording"
+  // is the way to a different one — unless something was just handed in, in
+  // which case the whole point is to see what arrived.
+  if (el.linkUrl) el.linkUrl.hidden = !show || (Boolean(recording) && !linkOffer);
   if (el.linkAt) el.linkAt.hidden = !show;
   if (el.linkSwap) el.linkSwap.hidden = !show || !recording;
   // Only when there is a recording to open.
@@ -2944,6 +3000,10 @@ function closeLinkCard() {
   if (el.linkCancel) el.linkCancel.textContent = "Cancel";
   // Back to Setup, so the next person to open the panel finds it there.
   findGoesIn(null);
+  linkOffer = null;
+  // Cancelled rather than pinned: the parcel is still waiting, so the sheet
+  // that says so comes back.
+  showAim();
   cueEditing = null;
   memoStrokes = [];
   memoHistory = [];
@@ -8197,6 +8257,7 @@ window.addEventListener("hashchange", () => {
 });
 
 const SHARED_CACHE = "autopage-shared";
+const SHARED_LINK = "/shared-link/";
 
 async function takeShared() {
   if (!("caches" in window)) return;
@@ -8209,8 +8270,33 @@ async function takeShared() {
   const keys = await cache.keys();
   if (!keys.length) return;
 
+  // Links first, and only the newest of them. A parcel that is never
+  // collected would otherwise pile up one deep per share, and the one
+  // somebody means is always the one they just sent.
+  const links = keys.filter((k) => new URL(k.url).pathname.includes(SHARED_LINK));
+  if (links.length) {
+    links.sort((a, b) => (a.url < b.url ? -1 : 1));
+    const newest = links.pop();
+    for (const stale of links) await cache.delete(stale);
+    const said = (await (await cache.match(newest))?.text()) ?? "";
+    if (playable(said)) {
+      shareWaiting = { url: bareLink(said), second: startOf(said), where: newest.url };
+    } else {
+      await cache.delete(newest);
+      setProgress("That was shared in, but it is not a link this app can open.", "problem");
+    }
+    showAim();
+    // With nothing open there is no music to point at, and the sheet stays
+    // down rather than covering the one button that would help. Say so, or a
+    // share that worked looks like a share that did nothing.
+    if (shareWaiting && !state.doc) {
+      setProgress("A recording was shared in. Open a score and tap where it belongs.");
+    }
+  }
+
   const files = [];
   for (const key of keys) {
+    if (links.includes(key) || key.url === shareWaiting?.where) continue;
     const res = await cache.match(key);
     await cache.delete(key);
     if (!res) continue;
@@ -8957,6 +9043,58 @@ function endPress() {
   pressFrom = null;
 }
 
+/**
+ * The sheet that says a shared recording is waiting for a spot.
+ *
+ * Only while there is a score to put it on. With nothing open the layer would
+ * cover the Open button, which is the one thing that would make it useful.
+ */
+function showAim() {
+  if (!el.aimLayer) return;
+  const on = Boolean(shareWaiting) && Boolean(state.doc);
+  el.aimLayer.hidden = !on;
+  if (!on || !el.aimWhat) return;
+  const second = shareWaiting.second;
+  el.aimWhat.textContent = second === null || second === undefined
+    ? "A recording came in. Tap where it belongs."
+    : `A recording came in, at ${clock(second)}. Tap where it belongs.`;
+}
+
+/**
+ * The parcel has landed, or is not wanted.
+ *
+ * Deleted from the cache rather than only forgotten here: it is kept across
+ * launches on purpose, so forgetting it in this tab would bring it back at
+ * the next one.
+ */
+async function dropShare() {
+  const parcel = shareWaiting;
+  shareWaiting = null;
+  showAim();
+  if (!parcel?.where) return;
+  try {
+    const cache = await caches.open(SHARED_CACHE);
+    await cache.delete(parcel.where);
+  } catch (err) {
+    // Gone from this session either way.
+  }
+}
+
+if (el.aimLayer) {
+  el.aimLayer.addEventListener("click", (ev) => {
+    // The instruction is the one part of the sheet that is not a target.
+    if (ev.target.closest(".aim-say")) return;
+    if (!shareWaiting || !state.doc) return;
+    const at = pageFraction(ev);
+    if (!at) return;
+    const offer = { url: shareWaiting.url, second: shareWaiting.second };
+    el.aimLayer.hidden = true;
+    openLinkCard(at, offer);
+  });
+}
+
+on("aimDrop", "click", () => { dropShare(); });
+
 if (el.pageClip) {
   el.pageClip.addEventListener("pointerdown", (ev) => {
     if (inking || !state.doc || !el.linkCard.hidden) return;
@@ -9230,6 +9368,8 @@ on("linkSave", "click", () => {
   if (!cueEditing.existing) cues.push(cue);
 
   saveCues();
+  // What was handed in has landed somewhere; the parcel can go.
+  if (linkOffer) dropShare();
   closeLinkCard();
   renderCues();
 });

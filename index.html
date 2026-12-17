@@ -47,6 +47,27 @@
           <div class="cue-layer" id="cueLayer"></div>
         </div>
       </div>
+      <!-- A recording shared in from another app, waiting to be put somewhere.
+
+           Getting a YouTube link into a pin used to mean going to YouTube,
+           choosing something, opening the share sheet, copying the address,
+           coming back and pasting it. The share sheet can hand it straight
+           over instead, and then the only thing left to say is where on the
+           music it belongs.
+
+           A sheet over everything rather than a mode on the page itself. The
+           margins turn pages, the middle shuts whatever menu is open, the pen
+           takes the whole page while it is up and the pins are their own
+           layer — and three releases in a row were lost to two of those
+           layers disagreeing about which was on top. A sheet above all of
+           them has no such argument to have. -->
+      <div class="aim-layer" id="aimLayer" hidden>
+        <div class="aim-say">
+          <span id="aimWhat"></span>
+          <button type="button" id="aimDrop" class="linkish">Not now</button>
+        </div>
+      </div>
+
       <!-- Opening a stored score is seconds of work on a tablet. Something has
            to be happening on screen for those seconds. -->
       <div class="loading" id="loading" hidden></div>

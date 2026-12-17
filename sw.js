@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v165";
+const CACHE = "autopage-v166";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -19,6 +19,9 @@ const MODEL_CACHE = "autopage-model";
 // moment would drop it on the floor.
 const SHARED_CACHE = "autopage-shared";
 const SHARED_IN = "./shared-in/";
+// A link shared in rather than a file: the same parcel shelf, a different
+// shelf mark, so the page can tell them apart by the path alone.
+const SHARED_LINK = "./shared-link/";
 const MODEL = /\/vendor\/mediapipe\//;
 
 const ASSETS = [
@@ -299,10 +302,41 @@ async function respond(request) {
  * A body that will not parse is not an error worth showing. The app opens
  * empty, exactly as it does from the home screen.
  */
+/**
+ * The web address inside what another app shared.
+ *
+ * The share sheet hands a link over in whichever field the sending app felt
+ * like using. YouTube on Android sends `text` holding the URL and sometimes a
+ * title with it; the spec has a `url` field and Chromium appends the address
+ * to `text` when a target does not declare one. So all three are looked at,
+ * and the first thing in them that is a web address wins. Nothing here parses
+ * YouTube in particular: a link to a recording is a link.
+ */
+function linkShared(form) {
+  for (const field of ["url", "text", "title"]) {
+    const said = form.get(field);
+    if (typeof said !== "string") continue;
+    const found = said.match(/https?:\/\/[^\s"'<>]+/);
+    if (found) return found[0];
+  }
+  return "";
+}
+
 async function takeShare(request) {
   try {
     const form = await request.formData();
     const files = form.getAll("files").filter((f) => f && f.name && f.size);
+    const link = linkShared(form);
+    if (link) {
+      // Parked rather than put in the address, because the address is the
+      // easiest thing in the world to lose — a reload, a restored tab, a
+      // manifest whose start_url wins — and this is the whole parcel.
+      const cache = await caches.open(SHARED_CACHE);
+      await cache.put(
+        new Request(new URL(`${SHARED_LINK}${Date.now()}`, self.location).href),
+        new Response(link, { headers: { "content-type": "text/plain" } })
+      );
+    }
     if (files.length) {
       const cache = await caches.open(SHARED_CACHE);
       const at = Date.now();
