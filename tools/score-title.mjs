@@ -206,6 +206,42 @@ const page = (...items) => ({ items });
   check(got.title === "Largo", `and neither are an engraver's asterisks: "${got.title}"`);
 }
 
+// --- when the biggest type on the page is not words -----------------------
+
+{
+  // Reported from an iPad, on a scanned Korean score: the box came up holding
+  // "meoh". A scanned page whose font has no character map hands over exactly
+  // that — glyph codes read as Latin letters — and it was the largest type at
+  // the top, so it was the title. The English title was sitting right under it.
+  const got = titleFrom(page(
+    run("meoh", 26, 200, 790),                    // the Korean title, unmapped
+    run("The Happy Farmer", 17, 210, 762),
+    run("Allegro giocoso", 11, 70, 735),
+    run("(R. Schumann)", 11, 440, 735),
+  ), H);
+  check(got.title === "meoh", `the biggest type is still what it picks: "${got.title}"`);
+  check(Array.isArray(got.others) && got.others.length >= 3,
+    `and the rest of the top of the page comes back with it: ${got.others.length} lines`);
+  check(got.others[0].text === "meoh" && got.others[0].size === 26,
+    `biggest first, with its size: ${JSON.stringify(got.others[0])}`);
+  check(got.others.some((l) => l.text === "The Happy Farmer"),
+    `so the readable title is there to be offered: ${JSON.stringify(got.others.map((l) => l.text))}`);
+  check(got.others.every((l) => l.text && l.size > 0 && Number.isFinite(l.top)),
+    "each with the size and position that explain why it lost");
+}
+{
+  const got = titleFrom(page(), H);
+  check(Array.isArray(got.others) && got.others.length === 0,
+    "a page with no text offers no other lines either");
+}
+{
+  // Five at most: this goes in a report somebody reads on a phone.
+  const many = [];
+  for (let i = 0; i < 9; i++) many.push(run(`line ${i}`, 20 - i, 60, 800 - i * 12));
+  const got = titleFrom(page(...many), H);
+  check(got.others.length === 5, `and no more than five of them: ${got.others.length}`);
+}
+
 // --- the notes, which a PDF also calls text -------------------------------
 
 {

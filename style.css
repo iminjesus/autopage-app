@@ -2056,3 +2056,8 @@ a.btn-block {
   justify-content: space-between;
   gap: 12px;
 }
+
+/* The search, now that it lives in the panel rather than in a card. */
+.find-wrap {
+  margin: 10px 0 2px;
+}

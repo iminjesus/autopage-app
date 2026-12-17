@@ -4883,3 +4883,73 @@ to being a button" rather than "it says the right thing".
 
 Which of the two explanations is the real one. That is the point: it is not
 guessable from here, and now it does not have to be.
+
+## 2026-12-17a — the search where the score is, and what the page said
+
+> 제목을 잘 스캔해서 링크를 추천하는지 확인해줘 지금 안되고 있음
+
+Checked, and the scan was fine: `Menuet in G` off the first page, in the box,
+with the composer line offered beside it. What was not fine was **reaching it**.
+
+The box lived inside the pin card, behind a line of small text reading *or pin
+a moment of a recording*. So seeing it meant making a pin first — and since
+`2026-12-15b` a pin carrying a note opens the reading card, where the box is
+not present at all. I had moved it further away two releases earlier without
+noticing.
+
+A search for a recording is about the score, not about a spot on it. It is in
+Setup → Score now, with the key, the markings and the page count: two taps from
+the music, nothing to make first. The pin card keeps the half that really is
+about a spot — *Play from 1:12*, when a recording is pinned there.
+
+### And then a photograph from the iPad
+
+> 지금처럼 제목이 두개여서 못잡은건지, meoh는 어디서 작은건지,
+> 그리고 2페이지에서도 잘잡는건지 잘모르겠어
+
+A Korean score — 즐거운 농부 / The Happy Farmer — with **meoh** in the box.
+
+Two titles is not the problem: the rule is the largest type at the top, so the
+Korean wins and the English becomes the credit. And page two is never read, by
+design: a title is printed on page one.
+
+What the screenshot settles is where "meoh" came from. Under the box sat *From
+the file name* and **no** *From the page* — so the page's answer was already in
+the box. No "picture of a page" sentence either, so there was a text layer. The
+file is `Scan 10 May 2019 at 1.34 PM`: a scan with text in it is a scan
+somebody added text to, and a subsetted font with no character map hands over
+glyph codes that read as Latin letters. The glyph filter here catches control
+codes and private-use points; it cannot catch a glyph that maps to a real `m`.
+
+### So the device says what the page handed over
+
+    title read: "Menuet in G"
+      top of page 1: "Menuet in G" 31.3pt   "oPage test fixture — …" 22.1pt
+
+That line answers "where did meoh come from" from the device rather than from
+me. It is the same move that ended four releases of guessing at pins.
+
+### And the other lines are one tap away
+
+One answer is not enough when the biggest type on a page is a scanner's idea of
+Korean. *Also on the page: The Happy Farmer* sits under the box now, so a
+garbled first choice is a tap rather than a retype.
+
+### Two of my own, caught by the tests
+
+The report came out reading `%22Menuet%20in%20G%22`. `escape` was a `const`
+**inside** `renderDiag`, so the first function written beside it that reached
+for one got the deprecated global that percent-encodes.
+
+Hoisting it to module scope then took the whole app down: the report is drawn
+once while the module is still evaluating, and a `const` at line 10161 is in
+its own dead zone when line 7309 runs. It is a function declaration now.
+
+A third: the offers loop was written with `\u2019` where the file holds `’`, so
+the replacement silently did nothing and the feature simply was not there. The
+patch had no assertion on that one. Every other replacement in that batch did.
+
+### Still unmeasured
+
+Whether "meoh" really is the Korean title's glyphs. The reasoning fits every
+part of the screenshot, and the report now settles it from the device instead.

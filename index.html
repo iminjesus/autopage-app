@@ -195,6 +195,30 @@
             <span>Thumbs up or down to change key</span>
           </label>
 
+          <!-- Finding a recording of the piece.
+               This lived inside the pin card, behind a line of small text
+               reading "or pin a moment of a recording", which meant reaching
+               it required making a pin first — and once a pin carried a note,
+               tapping it opened the reading card and the box was not there at
+               all. The search is about the score, not about a spot on it, so
+               it belongs with the other things that are about the score.
+
+               The box is filled with the name printed at the top of the first
+               page, which is the one place a piece is reliably called by its
+               name. It is a box rather than a button because the right words
+               are sometimes neither what the page says nor what the file is
+               called, and only the person holding the score knows which. -->
+          <div class="find-wrap" id="findWrap" hidden>
+            <div class="find-box" id="findBox">
+              <input type="text" id="findWords" autocomplete="off" enterkeyhint="search"
+                     placeholder="What to search for" aria-label="What to search YouTube for" />
+              <button type="button" id="findGo" class="btn btn-quiet">Search YouTube</button>
+            </div>
+            <!-- The other names this score goes by, each one tap away. Filled
+                 by the app, and empty when they all agree. -->
+            <p class="field-hint find-from" id="findFrom" hidden></p>
+          </div>
+
           <!-- Markings, to and from somebody who has the same score.
                Not the Save button in the pen bar: that one hands over a PDF
                with the writing drawn into it, which is right for anybody
@@ -647,22 +671,6 @@
          looked like it had stopped working. -->
     <button type="button" id="linkFind" class="btn btn-secondary btn-block" hidden></button>
 
-    <!-- Searching for the piece itself.
-         It used to be a button reading `Find "01_BTMV_Gmaj_FINAL(2)" on
-         YouTube`, which is not a search anybody would run. What the engraver
-         printed at the top of the first page is the one place a piece is
-         reliably called by its name, so that is what fills this box — and it
-         is a box rather than a button because the right words are sometimes
-         neither what the page says nor what the file is called, and only the
-         person holding the score knows which. -->
-    <div class="find-box" id="findBox" hidden>
-      <input type="text" id="findWords" autocomplete="off" enterkeyhint="search"
-             placeholder="What to search for" aria-label="What to search YouTube for" />
-      <button type="button" id="findGo" class="btn btn-quiet">Search YouTube</button>
-    </div>
-    <!-- The other names this score goes by, each one tap away. Filled by the
-         app, and empty when they all agree. -->
-    <p class="field-hint find-from" id="findFrom" hidden></p>
     <div class="link-row">
       <button type="button" id="linkRemove" class="btn btn-quiet" hidden>Remove</button>
       <button type="button" id="linkCancel" class="btn btn-secondary">Cancel</button>
