@@ -4953,3 +4953,63 @@ patch had no assertion on that one. Every other replacement in that batch did.
 
 Whether "meoh" really is the Korean title's glyphs. The reasoning fits every
 part of the screenshot, and the report now settles it from the device instead.
+
+## 2026-12-17b — a title is not cut at a word
+
+> 제목을 끊어 읽다가 지금은아예안됨 끊어 읽는건 다 안좋아
+> happy farmer가 happy따로 farmer따로 읽으면 무슨 의미가 있어
+
+Mine, and the reasoning behind it was wrong rather than the code.
+
+A great many scores set the title at the left and the composer at the right of
+the *same* line, so a baseline was split wherever the type size changed by more
+than six per cent. That rule is inside a scanner's own noise. An OCR text layer
+measures each word off its own ink, so no two words of one title agree:
+
+    "The Happy" 26.4pt   "Farmer" 24.1pt   ->  title: "The Happy"
+
+24.1 ÷ 26.4 is 0.913, and the rule split at 0.94. A title cut at a word is not
+a title, and it had been doing it to every scanned score in the library.
+
+### The gap was always the real difference
+
+What separates a title from a composer is that they sit at opposite ends of the
+page. What separates two words of a title is one space. Size was never the
+thing; it only happened to correlate.
+
+`BLOCK_GAP` is 2.5em — ten times a word space, a fraction of a page. The size
+test stays for the case where there is no gap to go on, at `BLOCK_SIZE` 0.6: a
+composer is set at half the title, a scanner's disagreement about one word is
+three per cent, and 0.6 is nowhere near either.
+
+It also catches a case the old rule never could: a composer set in the title's
+own size at the other end of the line.
+
+### And then it was being rejoined anyway
+
+With the blocks split correctly, `titleFrom` put them back together. The join
+that handles a wrapped title looks at size and vertical distance — and two
+blocks on one baseline are zero apart vertically, which reads as "the next line
+down". `"Gavotte Gossec"`.
+
+A wrapped title is on the next line *down*. Same height is the other end of the
+same line, and the split a moment earlier meant it.
+
+### Reverted, it says the complaint back
+
+    FAIL words that disagree about their size are still one title: "The Happy"
+    FAIL a composer set in the title's own size is still not part of it: "Gavotte Gossec"
+
+### On "지금은 아예 안됨"
+
+Not diagnosed, and possibly not a fault: the release before this moved the
+search box out of the pin card and into Setup → Score. Somebody looking where
+it used to be would find nothing at all. Said plainly rather than fixed,
+because there is nothing yet to fix.
+
+### Still unmeasured
+
+Whether a composer at the same size as the title is picked up as the credit —
+it is not, because the credit rule wants something *smaller*. It shows up under
+"Also on the page" instead, which is one tap, so this is noted rather than
+changed.

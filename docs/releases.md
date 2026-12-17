@@ -27,6 +27,24 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17b a title is not cut at a word` — scanned titles read whole
+
+- commit `adc58449137853ce938f24327464e40249d2a693`
+- cache `autopage-v163`
+- **73 of 74 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17b adc5844 -m "a title is not cut at a word" && git push origin v2026-12-17b`
+
+**Take this one if any score in the library is a scan.** The title was being
+split at a word — *The Happy Farmer* came back as *The Happy* — because a line
+was broken wherever the type size changed by more than six per cent, and an OCR
+text layer measures each word off its own ink so no two words of a title agree
+that closely.
+
+A line is broken on the **gap** now, which is what actually separates a title
+from a composer, and two blocks on one baseline are no longer rejoined as if
+one had wrapped onto the other.
+
 ### `2026-12-17a the search where the score is` — and what the page handed over
 
 - commit `908a0aacb03ce27f69d38dd7b5ae64b9ee73f542`

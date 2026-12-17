@@ -20,7 +20,7 @@
 // — rather than the ones that fail loudly. None of it needs a browser.
 import {
   textLines, titleFrom, fromMetadata, fromFileName, pickSearch,
-  TOP_BAND, SAME_SIZE, TITLE_MAX,
+  TOP_BAND, SAME_SIZE, TITLE_MAX, BLOCK_GAP, BLOCK_SIZE,
 } from "../score-title.js";
 
 let bad = 0;
@@ -78,6 +78,75 @@ const page = (...items) => ({ items });
     run("in G", 22, 166, 790, 40),
   ), H);
   check(got.title === "Menuet in G", `two runs of one size on one baseline are one title: "${got.title}"`);
+}
+
+// --- a title read off a scan, word by word --------------------------------
+
+// Reported from the stand:
+//
+//     happy farmer가 happy따로 farmer따로 읽으면 무슨 의미가 있어
+//
+// An OCR text layer measures each word off its own ink, so no two words of one
+// title agree on a size to better than a few per cent. The rule here split a
+// baseline wherever the size changed by more than 6%, which is inside that
+// noise, so it split between the words:
+//
+//     "The Happy" 26.4pt   "Farmer" 24.1pt   ->  title: "The Happy"
+//
+// A title split at a word is not a title. What separates a title from a
+// composer is that they are at opposite ends of the page; what separates two
+// words of a title is one space.
+{
+  const got = titleFrom(page(
+    run("The", 25.8, 180, 790, 42),
+    run("Happy", 26.4, 228, 790, 78),
+    run("Farmer", 24.1, 312, 790, 92),
+  ), H);
+  check(got.title === "The Happy Farmer",
+    `words that disagree about their size are still one title: "${got.title}"`);
+}
+{
+  // The wobble this has to survive, stated as a number.
+  const worst = 24.1 / 26.4;
+  check(worst < SAME_SIZE,
+    `the scanner's disagreement is wider than the between-lines rule: ${worst.toFixed(3)} < ${SAME_SIZE}`);
+  check(worst > BLOCK_SIZE,
+    `and far inside the within-a-line one: ${worst.toFixed(3)} > ${BLOCK_SIZE}`);
+}
+{
+  // And the case the size rule was there for, which the gap now does better.
+  const got = titleFrom(page(
+    run("Menuet in G", 22, 90, 790, 121),
+    run("J. S. Bach", 11, 430, 790, 55),
+  ), H);
+  check(got.title === "Menuet in G", `a composer at the other end is still not the title: "${got.title}"`);
+  check(got.credit === "J. S. Bach", `it is the credit: "${got.credit}"`);
+}
+{
+  // Same size, opposite ends — the case size alone could never have caught.
+  const got = titleFrom(page(
+    run("Gavotte", 20, 70, 790, 80),
+    run("Gossec", 20, 450, 790, 70),
+  ), H);
+  check(got.title === "Gavotte",
+    `a composer set in the title's own size is still not part of it: "${got.title}"`);
+}
+{
+  // Two blocks on one baseline must not be rejoined as a wrapped title. They
+  // were: the join looked at size and vertical distance, and two things on the
+  // same line are zero apart vertically.
+  const got = textLines(page(
+    run("Gavotte", 20, 70, 790, 80),
+    run("Gossec", 20, 450, 790, 70),
+  ), H);
+  check(got.length === 2, `one baseline, two blocks: ${JSON.stringify(got.map((l) => l.text))}`);
+  check(got[0].top === got[1].top, "at the same height, which is what made rejoining them tempting");
+}
+{
+  check(BLOCK_GAP > 1 && BLOCK_GAP < 5,
+    `a block gap is wider than any word space and narrower than a page: ${BLOCK_GAP}em`);
+  const spaceAt = 0.25;
+  check(BLOCK_GAP > spaceAt * 4, `four word spaces still do not split a line: ${BLOCK_GAP}em`);
 }
 
 // --- kerning ------------------------------------------------------------
