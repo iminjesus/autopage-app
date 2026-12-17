@@ -5013,3 +5013,66 @@ Whether a composer at the same size as the title is picked up as the credit —
 it is not, because the credit rule wants something *smaller*. It shows up under
 "Also on the page" instead, which is one tap, so this is noted rather than
 changed.
+
+## 2026-12-17c — the search above the list
+
+> 링크 찾기 전혀 안됨 잘못스캔하는것도 아니고아예 아무것도 안뜸
+
+Nothing at all. Not a wrong title — no box.
+
+The release before this one had just moved the search out of the pin card and
+into Setup → Score, and the note at the end of that entry said so: *somebody
+looking where it used to be would find nothing at all*. That was a guess, and
+it was wrong, which is the useful part. The box was not in the old place and
+it was not in the new place either.
+
+### What the probe missed
+
+A probe at their screen size opened the panel and found the box at y=793,
+holding `"Menuet in G"`. It worked. The probe had one score in it.
+
+Their device has a library. `.panel-body` is `overflow-y: auto`, and `#findWrap`
+sat *after* `#recentPanel`, so every score in the recent list pushed it down:
+
+    one score, empty recent list       box 793..834    panel shows 724..1125   ON SCREEN
+    8 scores in the list               box 793..834    panel shows 724..1125   ON SCREEN
+    12 scores in the list              box 1956..1997  panel shows 319..1125   *** OFF SCREEN ***
+
+Their first screenshot showed nine scores in two dated groups. At twelve the
+box is eight hundred and thirty pixels below the bottom of what the panel
+shows. A panel that scrolls is no help to somebody who has no reason to think
+there is anything down there.
+
+### The fix
+
+`#findWrap` moved above `#recentPanel`. The list is the thing that grows, so
+nothing that has to be found belongs underneath it.
+
+    empty list           box 793..834   ON SCREEN
+    8 scores             box 388..429   ON SCREEN
+    12 scores            box 793..834   ON SCREEN
+    24 scores            box 388..429   ON SCREEN
+    40 scores            box 388..429   ON SCREEN
+
+The test in `score-title-live.mjs` injects 8, 12, 24 and 40 chip-shaped
+children into `#recentPanel` and asserts the box stays inside the visible rect
+of `.panel-body`. Reverted to the old placement it says the complaint back:
+
+    FAIL with  8 other scores in the panel, the search is still on screen (box at 1410, panel shows to 1031)
+    FAIL with 12 other scores in the panel, the search is still on screen (box at 1930, panel shows to 1031)
+    FAIL with 24 other scores in the panel, the search is still on screen (box at 3490, panel shows to 1031)
+    FAIL with 40 other scores in the panel, the search is still on screen (box at 5570, panel shows to 1031)
+
+### A probe with one score in it is not the app
+
+Every panel measurement so far has been taken on an app with nothing in it,
+because that is what a fresh browser profile gives you. A library is not a
+detail of the data — for anything below a list, it *is* the layout. Measure
+panels with a full library, or the measurement is of a screen nobody has.
+
+### Still below the list
+
+`#keyRow` and `#thumbsField` are both still under `#recentPanel` and have
+exactly this exposure. Neither has been reported, so neither is moved; the
+test above covers only the search box. Worth remembering as the same bug
+waiting for its own report.

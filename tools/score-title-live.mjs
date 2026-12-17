@@ -323,6 +323,51 @@ await closeFind();
     `wholly on the screen without scrolling: ${Math.round(where.top)}..${Math.round(where.bottom)} of ${where.h}`);
 }
 
+// --- and still there with a library behind it ------------------------------
+
+// Reported as the search simply not being there at all. It was: below the list
+// of other scores, which on a real library is tall. Twelve scores put the box
+// 830 pixels past the bottom of what the panel shows, and a panel that scrolls
+// is no help to somebody with no reason to think there is anything down there.
+//
+// The list is about the scores that are not open. The box is about the one
+// that is, so it goes first.
+{
+  for (const many of [8, 12, 24, 40]) {
+    await A((count) => {
+      const list = document.getElementById("recentPanel");
+      list.hidden = false;
+      list.replaceChildren();
+      // The shape a real chooser chip has, so this measures the layout rather
+      // than a number made up here.
+      for (let i = 0; i < count; i++) {
+        const chip = document.createElement("div");
+        chip.style.cssText =
+          "width:88px;height:118px;background:#222;display:inline-block;margin:4px";
+        list.appendChild(chip);
+      }
+    }, many);
+    await p.waitForTimeout(120);
+    const fits = await A(() => {
+      const body = document.querySelector("#sheetScore .panel-body");
+      const box = document.getElementById("findBox").getBoundingClientRect();
+      const view = body.getBoundingClientRect();
+      return {
+        inside: box.top >= view.top && box.bottom <= view.bottom,
+        box: Math.round(box.top), view: Math.round(view.bottom),
+      };
+    });
+    check(fits.inside,
+      `with ${String(many).padStart(2)} other scores in the panel, the search is still on screen` +
+      ` (box at ${fits.box}, panel shows to ${fits.view})`);
+  }
+  await A(() => {
+    const list = document.getElementById("recentPanel");
+    list.replaceChildren();
+    list.hidden = true;
+  });
+}
+
 // --- and the pin card keeps the half that is about a spot ------------------
 
 {
