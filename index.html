@@ -220,6 +220,14 @@
                name. It is a box rather than a button because the right words
                are sometimes neither what the page says nor what the file is
                called, and only the person holding the score knows which. -->
+          <!-- What has been said on this score, and by whom.
+
+               The summary, and it is a line rather than a screen: a teacher
+               opening a lesson wants "what happened since last week" in the
+               time it takes to put the iPad down. No tap to reach it, because
+               a summary behind a tap is a summary nobody reads. -->
+          <p class="field-hint score-log" id="scoreLog" hidden></p>
+
           <div class="find-wrap" id="findWrap" hidden>
             <div class="find-box" id="findBox">
               <input type="text" id="findWords" autocomplete="off" enterkeyhint="search"
@@ -762,11 +770,21 @@
        note, whatever it is, and a way into the other half when the note needs
        changing rather than reading. -->
   <div class="note-card" id="noteCard" hidden>
+    <!-- Who said it and when. One line, above the words, because once two
+         people are writing on the same bar "left hand too heavy" means
+         something different depending on which of them wrote it and whether
+         it was today or three weeks ago. -->
+    <p class="note-who" id="noteWho" hidden></p>
     <p class="note-text" id="noteText" hidden></p>
     <canvas id="noteDraw" class="note-draw" hidden aria-label="The note written here"></canvas>
     <button type="button" id="notePlay" class="btn btn-secondary btn-block" hidden></button>
+    <!-- What was said before. Shut, and one tap: the newest is what somebody
+         opened the pin for, and a card that opens as a list is a card nobody
+         reads. -->
+    <button type="button" id="noteEarlier" class="linkish note-earlier" hidden></button>
+    <div class="note-log" id="noteLog" hidden></div>
     <div class="note-row">
-      <button type="button" id="noteEdit" class="linkish">Edit</button>
+      <button type="button" id="noteEdit" class="linkish">Add</button>
       <button type="button" id="noteClose" class="linkish">Close</button>
     </div>
   </div>
