@@ -5013,3 +5013,127 @@ Whether a composer at the same size as the title is picked up as the credit —
 it is not, because the credit rule wants something *smaller*. It shows up under
 "Also on the page" instead, which is one tap, so this is noted rather than
 changed.
+
+## 2026-12-17c — the search above the list
+
+> 링크 찾기 전혀 안됨 잘못스캔하는것도 아니고아예 아무것도 안뜸
+
+Nothing at all. Not a wrong title — no box.
+
+The release before this one had just moved the search out of the pin card and
+into Setup → Score, and the note at the end of that entry said so: *somebody
+looking where it used to be would find nothing at all*. That was a guess, and
+it was wrong, which is the useful part. The box was not in the old place and
+it was not in the new place either.
+
+### What the probe missed
+
+A probe at their screen size opened the panel and found the box at y=793,
+holding `"Menuet in G"`. It worked. The probe had one score in it.
+
+Their device has a library. `.panel-body` is `overflow-y: auto`, and `#findWrap`
+sat *after* `#recentPanel`, so every score in the recent list pushed it down:
+
+    one score, empty recent list       box 793..834    panel shows 724..1125   ON SCREEN
+    8 scores in the list               box 793..834    panel shows 724..1125   ON SCREEN
+    12 scores in the list              box 1956..1997  panel shows 319..1125   *** OFF SCREEN ***
+
+Their first screenshot showed nine scores in two dated groups. At twelve the
+box is eight hundred and thirty pixels below the bottom of what the panel
+shows. A panel that scrolls is no help to somebody who has no reason to think
+there is anything down there.
+
+### The fix
+
+`#findWrap` moved above `#recentPanel`. The list is the thing that grows, so
+nothing that has to be found belongs underneath it.
+
+    empty list           box 793..834   ON SCREEN
+    8 scores             box 388..429   ON SCREEN
+    12 scores            box 793..834   ON SCREEN
+    24 scores            box 388..429   ON SCREEN
+    40 scores            box 388..429   ON SCREEN
+
+The test in `score-title-live.mjs` injects 8, 12, 24 and 40 chip-shaped
+children into `#recentPanel` and asserts the box stays inside the visible rect
+of `.panel-body`. Reverted to the old placement it says the complaint back:
+
+    FAIL with  8 other scores in the panel, the search is still on screen (box at 1410, panel shows to 1031)
+    FAIL with 12 other scores in the panel, the search is still on screen (box at 1930, panel shows to 1031)
+    FAIL with 24 other scores in the panel, the search is still on screen (box at 3490, panel shows to 1031)
+    FAIL with 40 other scores in the panel, the search is still on screen (box at 5570, panel shows to 1031)
+
+### A probe with one score in it is not the app
+
+Every panel measurement so far has been taken on an app with nothing in it,
+because that is what a fresh browser profile gives you. A library is not a
+detail of the data — for anything below a list, it *is* the layout. Measure
+panels with a full library, or the measurement is of a screen nobody has.
+
+### Still below the list
+
+`#keyRow` and `#thumbsField` are both still under `#recentPanel` and have
+exactly this exposure. Neither has been reported, so neither is moved; the
+test above covers only the search box. Worth remembering as the same bug
+waiting for its own report.
+
+## 2026-12-17d — the search comes to the card that asks for a link
+
+> 아까까지는 링크가 떴는데 지금 링크가 안나옴
+
+With a screenshot of the pin card, link half open: *Paste the link to the
+recording*, then *Start at — 1:47*, then Cancel and Pin. Nothing between the
+link field and the buttons.
+
+That gap is exactly where the search box used to be. `2026-12-17a` took it out
+of this card and put it in Setup → Score, and the reasoning still holds — a
+search is about the score, not about a spot on it, and it has to be reachable
+without making a pin first. What the reasoning missed is that somebody looking
+at an empty *Paste the link to the recording* is, at that moment, a person who
+wants to go and find a link. Moving the box to the right place took it away
+from the one moment it is needed.
+
+### The release before this one fixed something else
+
+`2026-12-17c` measured a real fault — the box was 830 pixels below the bottom
+of a scrolling panel once the library had a dozen scores in it — and shipped a
+test that holds it on screen. That measurement stands. It was not their fault.
+They were looking in the pin card the whole time, which is where they had seen
+it before, and no amount of fixing Setup was going to put it there.
+
+Three releases on pins, two on the update button, and now this: **a measured
+fault is still only a candidate until the person says the symptom is gone.**
+The screenshot is what ended it, again.
+
+### One box, two places
+
+Two boxes would mean two ids, two sets of handlers, and two values that have to
+be kept in step — and the value is the point of the box. So the one element
+moves: `findGoesIn(el.findSlot)` when the link half opens, `findGoesIn(null)`
+when the card closes. `findSlot` is an empty div sitting where the box used to
+be, under the link field and above Cancel/Pin.
+
+Home is read on the first move rather than written down at module scope. A
+`const` up at line ten thousand is in its dead zone for every line above it,
+and that has already taken this app down once (`2026-12-17a`). Nothing moves
+the box before the first call, so the first call still sees where it started.
+
+### The test that said the opposite
+
+    check(!(await p.isVisible("#findBox")), "the pin card no longer carries the search");
+
+That line was written two releases ago and it passed every run since. It was
+asserting the complaint. Changing it is not bending a test to go green — the
+decision it encoded is the one being reversed — but it is worth writing down
+that a green suite said this was right for two releases, because a test only
+ever defends the decision that was made when it was written.
+
+What replaces it checks the round trip, which is the part that could go wrong
+quietly: the box is in the card when the link half is open, between the link
+field and the buttons, and back in Setup when the card closes. Without the
+move:
+
+    FAIL unfolding the link half brings the search with it
+    FAIL and it is in the card, not somewhere off behind it: it is in Setup
+    FAIL between the link field and the buttons (link 562, search 0, buttons 666)
+    FAIL and a pin that already holds a link opens with the search beside it

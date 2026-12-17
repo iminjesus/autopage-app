@@ -27,6 +27,29 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17d the search comes to the link card` — the search is where it is wanted
+
+- commit `333da13c41c1f0dd87d4698ddcca8f5fc52084a3`
+- cache `autopage-v165`
+- **73 of 74 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17d 333da13 -m "the search comes to the link card" && git push origin v2026-12-17d`
+
+**Take this one if anybody pins YouTube links to a score.** Two faults, one
+release. `2026-12-17a` had moved the YouTube search out of the pin card into
+Setup → Score; reported as *링크가 안나옴* — an empty "Paste the link to the
+recording" with nothing beside it to go and find one with. The box is one
+element now and it moves: into the pin card while the link half is open, back
+to Setup when the card closes.
+
+And in Setup it sat *below* the list of recent scores, inside a panel that
+scrolls, so with twelve scores it was 830 pixels below the bottom of what the
+panel shows. It is above the list now, and a test holds it there at 8, 12, 24
+and 40 scores.
+
+`2026-12-17c` was this second fix on its own. It was never handed to anybody —
+the first fault was found before it went out — so it has no row of its own.
+
 ### `2026-12-17b a title is not cut at a word` — scanned titles read whole
 
 - commit `adc58449137853ce938f24327464e40249d2a693`

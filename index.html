@@ -179,22 +179,6 @@
           </div>
 
 
-          <div class="recent recent-panel" id="recentPanel" hidden></div>
-
-          <!-- Only for charts that have chord symbols in them. -->
-          <div class="keyrow" id="keyRow" hidden>
-            <span class="keyrow-label">Key</span>
-            <button type="button" id="keyDown" aria-label="Down a semitone">−</button>
-            <span id="keyNow">—</span>
-            <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
-            <button type="button" id="keyReset" class="plain">original</button>
-          </div>
-
-          <label class="field field-check" id="thumbsField" hidden>
-            <input type="checkbox" id="thumbsOn" />
-            <span>Thumbs up or down to change key</span>
-          </label>
-
           <!-- Finding a recording of the piece.
                This lived inside the pin card, behind a line of small text
                reading "or pin a moment of a recording", which meant reaching
@@ -202,6 +186,13 @@
                tapping it opened the reading card and the box was not there at
                all. The search is about the score, not about a spot on it, so
                it belongs with the other things that are about the score.
+
+               Above the list of other scores, not below it. Below, it was off
+               the bottom of a real library: twelve scores put it 830 pixels
+               past what the panel shows, and a panel that scrolls is no help
+               to somebody who has no reason to think there is anything down
+               there. This is about the score that is open; that list is about
+               the ones that are not.
 
                The box is filled with the name printed at the top of the first
                page, which is the one place a piece is reliably called by its
@@ -218,6 +209,23 @@
                  by the app, and empty when they all agree. -->
             <p class="field-hint find-from" id="findFrom" hidden></p>
           </div>
+
+          <div class="recent recent-panel" id="recentPanel" hidden></div>
+
+          <!-- Only for charts that have chord symbols in them. -->
+          <div class="keyrow" id="keyRow" hidden>
+            <span class="keyrow-label">Key</span>
+            <button type="button" id="keyDown" aria-label="Down a semitone">−</button>
+            <span id="keyNow">—</span>
+            <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
+            <button type="button" id="keyReset" class="plain">original</button>
+          </div>
+
+          <label class="field field-check" id="thumbsField" hidden>
+            <input type="checkbox" id="thumbsOn" />
+            <span>Thumbs up or down to change key</span>
+          </label>
+
 
           <!-- Markings, to and from somebody who has the same score.
                Not the Save button in the pen bar: that one hands over a PDF
@@ -670,6 +678,14 @@
          only way to reach it — quiet, it read as a footnote and the recording
          looked like it had stopped working. -->
     <button type="button" id="linkFind" class="btn btn-secondary btn-block" hidden></button>
+
+    <!-- Where the search goes while this card has its link half open.
+         The box itself lives in Setup -> Score, because a search is about the
+         score rather than about a spot on it. But the moment somebody is
+         looking at an empty "Paste the link to the recording" is the moment
+         they need it, and taking it out of here meant it was reported as
+         simply gone. It is one element, moved in and moved back. -->
+    <div id="findSlot"></div>
 
     <div class="link-row">
       <button type="button" id="linkRemove" class="btn btn-quiet" hidden>Remove</button>

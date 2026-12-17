@@ -323,30 +323,125 @@ await closeFind();
     `wholly on the screen without scrolling: ${Math.round(where.top)}..${Math.round(where.bottom)} of ${where.h}`);
 }
 
-// --- and the pin card keeps the half that is about a spot ------------------
+// --- and still there with a library behind it ------------------------------
+
+// Reported as the search simply not being there at all. It was: below the list
+// of other scores, which on a real library is tall. Twelve scores put the box
+// 830 pixels past the bottom of what the panel shows, and a panel that scrolls
+// is no help to somebody with no reason to think there is anything down there.
+//
+// The list is about the scores that are not open. The box is about the one
+// that is, so it goes first.
+{
+  for (const many of [8, 12, 24, 40]) {
+    await A((count) => {
+      const list = document.getElementById("recentPanel");
+      list.hidden = false;
+      list.replaceChildren();
+      // The shape a real chooser chip has, so this measures the layout rather
+      // than a number made up here.
+      for (let i = 0; i < count; i++) {
+        const chip = document.createElement("div");
+        chip.style.cssText =
+          "width:88px;height:118px;background:#222;display:inline-block;margin:4px";
+        list.appendChild(chip);
+      }
+    }, many);
+    await p.waitForTimeout(120);
+    const fits = await A(() => {
+      const body = document.querySelector("#sheetScore .panel-body");
+      const box = document.getElementById("findBox").getBoundingClientRect();
+      const view = body.getBoundingClientRect();
+      return {
+        inside: box.top >= view.top && box.bottom <= view.bottom,
+        box: Math.round(box.top), view: Math.round(view.bottom),
+      };
+    });
+    check(fits.inside,
+      `with ${String(many).padStart(2)} other scores in the panel, the search is still on screen` +
+      ` (box at ${fits.box}, panel shows to ${fits.view})`);
+  }
+  await A(() => {
+    const list = document.getElementById("recentPanel");
+    list.replaceChildren();
+    list.hidden = true;
+  });
+}
+
+// --- and the search comes to the card that asks for a link -----------------
+
+/** Which card the one search box is standing in right now. */
+const findIsIn = () => A(() => {
+  const wrap = document.getElementById("findWrap");
+  if (!wrap) return "nowhere";
+  return wrap.closest("#linkCard") ? "the pin card"
+    : wrap.closest("#sheetScore") ? "Setup"
+    : "somewhere else";
+});
 
 {
-  // Searching for a recording is about the score; opening the one pinned here
-  // is about this spot. They were two halves of one control and are now two
-  // controls in the two places they belong.
+  // The box belongs in Setup -> Score, because a search is about the score and
+  // must be reachable without making a pin first. But it was moved *out* of
+  // the pin card to get there, and the report came back as "링크가 안나옴" —
+  // an empty "Paste the link to the recording" with nothing beside it to go
+  // and find one with. It is one element now, and it walks over and back.
   await closeFind();
   await A(() => window.__autopage.openLinkCard([0.3, 0.25]));
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  check(!(await p.isVisible("#findBox")), "the pin card no longer carries the search");
+  check(!(await p.isVisible("#findBox")),
+    "a pin card with its link half folded away does not show the search");
   check(!(await p.isVisible("#linkFind")), "nor a way to open a recording that is not pinned yet");
 
   await p.click("#linkToggle");
+  await p.waitForSelector("#linkUrl", { state: "visible", timeout: 5000 });
+  check(await p.isVisible("#findBox"),
+    "unfolding the link half brings the search with it");
+  check((await findIsIn()) === "the pin card",
+    `and it is in the card, not somewhere off behind it: it is in ${await findIsIn()}`);
+  check((await A(() => window.__autopage.findWords)) === "Menuet in G",
+    `filled with the name off the page: "${await A(() => window.__autopage.findWords)}"`);
+  {
+    // Under the link field and above Cancel/Pin, which is where it was when it
+    // worked. A box that is in the card but below the buttons is the same
+    // report again.
+    const order = await A(() => {
+      const url = document.getElementById("linkUrl").getBoundingClientRect();
+      const box = document.getElementById("findBox").getBoundingClientRect();
+      const row = document.querySelector("#linkCard .link-row").getBoundingClientRect();
+      return { url: Math.round(url.top), box: Math.round(box.top), row: Math.round(row.top) };
+    });
+    check(order.url < order.box && order.box < order.row,
+      `between the link field and the buttons (link ${order.url}, search ${order.box}, buttons ${order.row})`);
+  }
+
   await p.fill("#linkUrl", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await p.fill("#linkAt", "1:12");
   await p.click("#linkSave");
   await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });
+  check((await findIsIn()) === "Setup",
+    `closing the card sends it home: it is in ${await findIsIn()}`);
 
   await A(() => window.__autopage.openLinkCard([0.3, 0.25]));
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
   check(await p.isVisible("#linkFind"), "with one pinned, the way to open it is there");
   check((await p.textContent("#linkFind")).startsWith("Play from"),
     `saying which bar it plays from: "${await p.textContent("#linkFind")}"`);
+  check((await findIsIn()) === "the pin card",
+    "and a pin that already holds a link opens with the search beside it");
   await A(() => window.__autopage.closeLinkCard());
+  check((await findIsIn()) === "Setup", "home again when that card closes too");
+}
+
+// --- and Setup still has it afterwards -------------------------------------
+
+{
+  // The move is only safe if it is a round trip. A box that goes to the pin
+  // card and stays there would fix one report by causing the other.
+  await openFind();
+  check(await p.isVisible("#findBox"), "Setup -> Score still opens on the search");
+  check((await A(() => window.__autopage.findWords)).length > 0,
+    `with words in it: "${await A(() => window.__autopage.findWords)}"`);
+  await closeFind();
 }
 
 check(errs.length === 0, `nothing threw: ${errs.join(" | ") || "clean"}`);
