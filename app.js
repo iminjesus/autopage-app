@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-17f one tap pastes the link";
+const BUILD = "2026-12-17g the list is read here";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -72,6 +72,7 @@ for (const id of [
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
   "findWrap", "findBox", "findWords", "findGo", "findFrom", "findSlot",
+  "findHits", "findSaid", "ytKey", "ytKeyRow", "ytKeySave", "ytKeyToggle", "ytKeyNote",
   "aimLayer", "aimWhat", "aimDrop",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
@@ -1686,6 +1687,8 @@ const KEY_OF = (id) => `autopage-key:${id}`;
 // ============================================================
 
 const CUES_OF = (id) => `autopage-cues:${id}`;
+// The player's own YouTube key. One per device, not one per score.
+const YT_KEY = "autopage-yt-key";
 const REC_OF = (id) => `autopage-rec:${id}`;
 let recording = null; // the video this score's pins point into
 
@@ -1703,6 +1706,15 @@ let recording = null; // the video this score's pins point into
  * when it runs.
  */
 let shareWaiting = null;
+
+/**
+ * What the last YouTube search came back with.
+ *
+ * Per search, not per score, so there is nothing to remember across one.
+ * Declared up here because `showFind` empties it, and a `let` below that call
+ * is in its dead zone when it runs.
+ */
+let findHits = [];
 const CUE_NEAR = 0.035; // a press this close to a pin is a press on it
 let cues = [];
 let cueEditing = null;
@@ -10473,6 +10485,13 @@ function showFind() {
   const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
   el.findWords.value = stored || defaultSearch().words;
   showFindFrom();
+  // Results belong to the search that fetched them, and the box has just
+  // been refilled. Leaving them up means tapping yesterday's answer to
+  // today's question.
+  findHits = [];
+  showHits();
+  sayFind("");
+  showKeyRow(false);
 }
 
 /**
@@ -10542,17 +10561,181 @@ function showFindFrom() {
   box.hidden = false;
 }
 
-function searchYouTube() {
+/**
+ * The player's own YouTube key, kept on this device.
+ *
+ * Their own, from their own Google account, because a key committed to a
+ * static site is a key anybody can spend — the whole app is three files on
+ * GitHub Pages and there is nowhere in it to hide one. It is sent to
+ * googleapis.com and to nothing else, and it never leaves the device
+ * otherwise: not in a share, not in an export, not in the markings.
+ */
+function ytKey() {
+  return (remembered(YT_KEY) ?? "").trim();
+}
+
+function showKeyRow(open) {
+  if (!el.ytKeyRow || !el.ytKeyToggle) return;
+  const has = Boolean(ytKey());
+  el.ytKeyRow.hidden = !open;
+  el.ytKeyToggle.textContent = open
+    ? "Never mind"
+    : has
+      ? "Change the YouTube key"
+      : "Search without leaving — add a YouTube key";
+  if (el.ytKeyNote) {
+    el.ytKeyNote.hidden = !open;
+    if (open) {
+      el.ytKeyNote.textContent =
+        "A key from your own Google account, at console.cloud.google.com — " +
+        "enable YouTube Data API v3 and make an API key. It stays on this " +
+        "device and goes to Google and nobody else. Without one, searching " +
+        "opens YouTube as before.";
+    }
+  }
+  if (open && el.ytKey) {
+    el.ytKey.value = ytKey();
+    el.ytKey.focus();
+  }
+}
+
+/**
+ * What a search came back with, as rows to aim a thumb at.
+ *
+ * The whole row is the target rather than the title: a thumbnail is a better
+ * thing to hit than a line of text, and at a music stand the thumb is what is
+ * free.
+ */
+function showHits() {
+  if (!el.findHits) return;
+  el.findHits.replaceChildren();
+  el.findHits.hidden = !findHits.length;
+  for (const hit of findHits) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "find-hit";
+    if (hit.thumb) {
+      const img = document.createElement("img");
+      img.src = hit.thumb;
+      img.alt = "";
+      img.loading = "lazy";
+      row.appendChild(img);
+    }
+    const what = document.createElement("span");
+    what.className = "find-hit-what";
+    const title = document.createElement("span");
+    title.className = "find-hit-title";
+    title.textContent = hit.title;
+    const who = document.createElement("span");
+    who.className = "find-hit-who";
+    who.textContent = hit.who;
+    what.append(title, who);
+    row.appendChild(what);
+    row.addEventListener("click", () => useHit(hit));
+    el.findHits.appendChild(row);
+  }
+}
+
+function sayFind(said, bad = false) {
+  if (!el.findSaid) return;
+  el.findSaid.textContent = said;
+  el.findSaid.hidden = !said;
+  el.findSaid.classList.toggle("is-problem", bad);
+}
+
+/**
+ * One of the results, chosen.
+ *
+ * Where it goes depends on where the box is standing. In the pin card it
+ * fills the address, because a spot has already been chosen by opening the
+ * card there. In Setup there is no spot yet, so it goes through the same
+ * sheet a shared recording goes through — "tap where it belongs" — rather
+ * than a second way of asking the same question.
+ */
+function useHit(hit) {
+  const url = `https://www.youtube.com/watch?v=${hit.id}`;
+  findHits = [];
+  showHits();
+  sayFind("");
+  if (el.findWrap?.closest("#linkCard")) {
+    takeLink(url);
+    el.linkWhat.textContent = `Pinning ${hit.title}`;
+    return;
+  }
+  shareWaiting = { url, second: null, where: null };
+  showMenu(null);
+  showAim();
+}
+
+/**
+ * Ask YouTube, or go there.
+ *
+ * With a key the list is read here. Without one this is what it always was: a
+ * search opened over there, which still works and asks nothing of anybody.
+ */
+async function searchYouTube() {
   const words = (el.findWords?.value ?? "").trim();
   if (!words) {
     el.findWords?.focus();
     return;
   }
   keepSearch();
-  leaveFor(`https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`);
+
+  const key = ytKey();
+  if (!key) {
+    leaveFor(`https://www.youtube.com/results?search_query=${encodeURIComponent(words)}`);
+    return;
+  }
+
+  findHits = [];
+  showHits();
+  sayFind("Asking YouTube…");
+  if (el.findGo) el.findGo.disabled = true;
+  try {
+    const where = new URL("https://www.googleapis.com/youtube/v3/search");
+    where.searchParams.set("part", "snippet");
+    where.searchParams.set("type", "video");
+    where.searchParams.set("maxResults", "8");
+    where.searchParams.set("q", words);
+    where.searchParams.set("key", key);
+    const res = await fetch(where, { cache: "no-store" });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      // Google's own words, which say whether the key is wrong, the API is
+      // off, or the day's allowance is spent — three different things to do
+      // about it, and no guess of mine is worth more than the message.
+      const why = body?.error?.message ?? `${res.status}`;
+      sayFind(`YouTube would not answer: ${why}`, true);
+      return;
+    }
+    findHits = (body?.items ?? [])
+      .filter((item) => item?.id?.videoId)
+      .map((item) => ({
+        id: item.id.videoId,
+        title: item.snippet?.title ?? item.id.videoId,
+        who: item.snippet?.channelTitle ?? "",
+        thumb: item.snippet?.thumbnails?.medium?.url
+          ?? item.snippet?.thumbnails?.default?.url ?? "",
+      }));
+    showHits();
+    sayFind(findHits.length ? "" : "Nothing came back for that.");
+  } catch (err) {
+    // Offline, or the request never arrived. Going there by hand still works
+    // when the network comes back, and saying so beats a spinner that stops.
+    sayFind(`Could not reach YouTube — ${err.message}`, true);
+  } finally {
+    if (el.findGo) el.findGo.disabled = false;
+  }
 }
 
 on("findGo", "click", searchYouTube);
+on("ytKeyToggle", "click", () => showKeyRow(el.ytKeyRow?.hidden ?? true));
+on("ytKeySave", "click", () => {
+  const said = (el.ytKey?.value ?? "").trim();
+  remember(YT_KEY, said);
+  showKeyRow(false);
+  sayFind(said ? "Searching will stay in here now." : "The key is gone; searching opens YouTube.");
+});
 on("findWords", "input", showFindFrom);
 on("findWords", "change", keepSearch);
 on("findWords", "keydown", (e) => {
@@ -10712,6 +10895,10 @@ window.__autopage = {
   get findWords() { return el.findWords?.value ?? ""; },
   set findWords(v) { if (el.findWords) el.findWords.value = v; },
   get findFrom() { return el.findFrom?.textContent ?? ""; },
+  get findHits() { return findHits.map((h) => ({ ...h })); },
+  get findSaid() { return el.findSaid?.textContent ?? ""; },
+  searchYouTube, ytKey,
+  setYouTubeKey(v) { remember(YT_KEY, v ?? ""); },
   get findOffers() {
     return [...(el.findFrom?.querySelectorAll("button") ?? [])].map((b) => b.textContent);
   },

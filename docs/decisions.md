@@ -5278,3 +5278,79 @@ the assertion raced `readText`. Waiting for the value to *change* fixed it.
 Worth writing down because the shape of it — a wait that is already satisfied
 — reads exactly like a broken feature, and the fix was in the test, not the
 app. Checking which before changing either is the whole discipline.
+
+## 2026-12-17g — the list is read here
+
+> search YouTube, 여러개 유투브 중 하나 선택, 화면 확대, 가로로 돌리기,
+> share화살표 선택. 링크 카피 여기까지 가는길이 너무 멀어
+
+Seven moves to choose between five results. The last two releases both
+shortened the *return* trip — the share sheet, then the paste button — and
+neither touched the part being complained about, which is the walk over there
+and back through somebody else's app.
+
+The list can be read here instead. Then choosing one is the whole thing.
+
+### Measured before built
+
+    access-control-allow-origin: https://iminjesus.github.io
+
+The YouTube Data API answers a browser directly, for this app's own origin.
+That is the single fact the feature rests on, and it was checked against the
+live service before a line was written rather than remembered from somewhere.
+
+### The key is the player's own
+
+A static site on GitHub Pages has nowhere to hide a key — the whole app is
+three files anybody can read — so a key of mine would be a key anybody can
+spend. It is theirs, from their own Google account, kept in this device's
+storage, sent to googleapis.com and nowhere else. The test checks it does not
+travel in the markings somebody sends their teacher.
+
+That is a one-time chore and most people will never do it, so **nothing
+changes without one**: "Search YouTube" still opens YouTube, exactly as
+before. The offer is a line of small text that says what it buys rather than
+what it is.
+
+### Where a chosen result goes, and why it is not a new question
+
+Chosen from Setup there is no spot yet, so it goes through the sheet a
+*shared* recording goes through — "A recording came in. Tap where it belongs."
+Chosen from inside the pin card the spot was settled by opening the card
+there, so it fills the address instead.
+
+One question, asked once, in the one place it was already being asked. The
+alternative was a second "where does this go" flow that would have drifted
+from the first one by the following week.
+
+### Three ways to say no, and all of them out loud
+
+A wrong key, an API that is switched off and a day's allowance that is spent
+are three different things to do about it, and Google's own message says
+which. So the message is shown rather than replaced with a guess of mine:
+
+    ok   Google's own words, not mine: "YouTube would not answer: API key not valid. Please pass a valid API key."
+    ok   an empty answer is not a silent one: "Nothing came back for that."
+    ok   and neither is a dead network: "Could not reach YouTube — Failed to fetch"
+
+and the button comes back enabled in all three, which is the part a `finally`
+is for.
+
+### Three dead zones in one sitting
+
+`YT_KEY`, `ytKey` and `findHits` were all written beside the code that uses
+them, at the bottom of a ten-thousand-line module, and all three are read by
+`showFind` two hundred lines above. That is the `escape` bug for the fourth
+time. The constant moved up with the other stored-key names, the list up with
+the other module state, and `ytKey` became a function declaration.
+
+Writing state next to its use is the right instinct in a file with modules in
+it. This file has one scope, so the rule here is the opposite: **state goes
+up, behaviour goes where it reads best.**
+
+### What the test cannot see
+
+Whether a real key gets a real answer. googleapis.com is stood in for, in the
+page, so what is checked is this app's half — the question asked, the rows
+made, where a chosen row goes, and each refusal said out loud. The one thing
+measured against the live service is the CORS header above.

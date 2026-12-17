@@ -229,7 +229,31 @@
             <!-- The other names this score goes by, each one tap away. Filled
                  by the app, and empty when they all agree. -->
             <p class="field-hint find-from" id="findFrom" hidden></p>
+
+            <!-- What came back, when a key is set. Searching used to mean
+                 leaving: open YouTube, read a list, pick one, enlarge it,
+                 turn the phone, find the share arrow, copy. Seven moves to
+                 choose between five results. The list can be read here, and
+                 then choosing one is the whole thing. -->
+            <div class="find-hits" id="findHits" hidden></div>
+            <p class="field-hint find-said" id="findSaid" hidden></p>
           </div>
+
+          <!-- The key that makes the list above possible.
+
+               It is the player's own, from their own Google account, and it
+               is kept on this device and sent to nobody but Google. It is not
+               in the repository and must never be: a key committed to a
+               static site is a key anybody can spend. Folded away because it
+               is a one-time chore and most days it is already done. -->
+          <button type="button" id="ytKeyToggle" class="linkish find-key-toggle"></button>
+          <div class="find-key" id="ytKeyRow" hidden>
+            <input type="password" id="ytKey" autocomplete="off" spellcheck="false"
+                   placeholder="YouTube Data API key"
+                   aria-label="Your own YouTube Data API key" />
+            <button type="button" id="ytKeySave" class="btn btn-quiet">Keep</button>
+          </div>
+          <p class="field-hint find-key-note" id="ytKeyNote" hidden></p>
 
           <div class="recent recent-panel" id="recentPanel" hidden></div>
 
