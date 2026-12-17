@@ -27,6 +27,28 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17a the search where the score is` — and what the page handed over
+
+- commit `908a0aacb03ce27f69d38dd7b5ae64b9ee73f542`
+- cache `autopage-v162`
+- **73 of 74 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17a 908a0aa -m "the search where the score is" && git push origin v2026-12-17a`
+
+The YouTube search is in **Setup → Score** now, with the key and the markings —
+two taps from the music, nothing to make first. It was inside the pin card
+behind a line of small text, so seeing it meant creating a pin, and a pin that
+carried a note opened the reading card where it was not present at all.
+
+The box still fills with the name printed at the top of the first page. The
+other lines from up there are offered beside it now, so a title that came
+through a scanner as nonsense is a tap away from the readable one under it.
+
+And Setup says what the page actually handed over:
+
+    title read: "Menuet in G"
+      top of page 1: "Menuet in G" 31.3pt   "…" 22.1pt
+
 ### `2026-12-15f the button says what it found` — so the next report is not a guess
 
 - commit `a37f16d134e10066e796fc9da29ccb497421144c`

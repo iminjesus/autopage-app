@@ -72,13 +72,23 @@ const tapOffer = async (text) => {
 };
 
 /** Open a pin card with the recording half unfolded, which is where the box is. */
+/**
+ * Open the search the way a person reaches it: the dock, then Score.
+ *
+ * It used to be inside a pin card, behind a line of small text, which meant
+ * making a pin before the search for the piece could be seen at all — and once
+ * a pin carried a note, tapping it opened the reading card and the box was not
+ * there. Reported as the recommendation simply not working, which from the
+ * outside it was.
+ */
 const openFind = async () => {
-  await A(() => window.__autopage.openLinkCard([0.3, 0.25]));
-  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  await p.click("#linkToggle");
+  // The tab is a toggle, so tapping it while it is already open closes it —
+  // which nobody does on purpose, and which is not what this is here to test.
+  const already = await A(() => !document.getElementById("sheetScore").hidden);
+  if (!already) await p.click("#scoreTab");
   await p.waitForSelector("#findBox", { state: "visible", timeout: 5000 });
 };
-const closeFind = () => A(() => window.__autopage.closeLinkCard());
+const closeFind = () => A(() => window.__autopage.showMenu(null));
 
 // --- a typeset score ------------------------------------------------------
 
@@ -259,23 +269,84 @@ await closeFind();
     `and the reason is on screen, not just in the log: "${await A(() => window.__autopage.findFrom)}"`);
 }
 
-// --- the box is the only live half ------------------------------------------
+// --- what the page handed over, on the device ------------------------------
+
+// "meoh" came back as the title of a scanned Korean score, and from the
+// outside there was no telling whether the app had misread a page it could see
+// or whether that is genuinely what the page said. The report says which.
+{
+  await open(BADLY_NAMED);
+  await openFind();
+  await p.click("#setupToggle");
+  await p.waitForTimeout(300);
+  const report = await A(() => document.getElementById("diag").textContent);
+  check(/title read: "Menuet in G"/.test(report),
+    `the report says what was read: "${(report.match(/title read: [^\n]*/) || [])[0]}"`);
+  check(/top of page 1: .*pt/.test(report),
+    `and what else was up there, with sizes: "${(report.match(/top of page 1: [^\n]*/) || [])[0]?.slice(0, 90)}…"`);
+  await A(() => window.__autopage.showMenu(null));
+}
+
+// --- the other lines are one tap away --------------------------------------
 
 {
-  await p.fill("#findWords", "something");
-  check(await p.isVisible("#findBox"), "with no recording pinned, the box is there");
-  check(!(await p.isVisible("#linkFind")), "and the open-the-recording button is not");
+  await openFind();
+  const offers = await A(() => window.__autopage.findOffers);
+  check(offers.some((o) => o.startsWith("Also on the page:")),
+    `the rest of the top of the page is offered too: ${JSON.stringify(offers.filter((o) => o.startsWith("Also on the page:")))}`);
+  const also = offers.find((o) => o.startsWith("Also on the page:"));
+  await tapOffer(also);
+  check((await A(() => window.__autopage.findWords)) === also.replace("Also on the page: ", ""),
+    `and tapping one puts it in the box: "${await A(() => window.__autopage.findWords)}"`);
+  // Back to what the page calls it, so the stored override does not follow.
+  await tapOffer("From the page: Menuet in G");
+  await closeFind();
+}
+
+// --- two taps from the score, with no pin in the way -----------------------
+
+{
+  await closeFind();
+  check(!(await p.isVisible("#findBox")), "the search is put away with the panel");
+
+  // The whole of the complaint: it has to be reachable without making
+  // anything first.
+  await p.click("#scoreTab");
+  await p.waitForTimeout(300);
+  check(await p.isVisible("#findBox"),
+    "and comes back from the dock in one tap, with no pin made and none tapped");
+  const where = await A(() => {
+    const box = document.getElementById("findBox").getBoundingClientRect();
+    return { top: box.top, bottom: box.bottom, h: window.innerHeight };
+  });
+  check(where.top > 0 && where.bottom < where.h,
+    `wholly on the screen without scrolling: ${Math.round(where.top)}..${Math.round(where.bottom)} of ${where.h}`);
+}
+
+// --- and the pin card keeps the half that is about a spot ------------------
+
+{
+  // Searching for a recording is about the score; opening the one pinned here
+  // is about this spot. They were two halves of one control and are now two
+  // controls in the two places they belong.
+  await closeFind();
+  await A(() => window.__autopage.openLinkCard([0.3, 0.25]));
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  check(!(await p.isVisible("#findBox")), "the pin card no longer carries the search");
+  check(!(await p.isVisible("#linkFind")), "nor a way to open a recording that is not pinned yet");
+
+  await p.click("#linkToggle");
   await p.fill("#linkUrl", "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await p.fill("#linkAt", "1:12");
   await p.click("#linkSave");
   await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });
+
   await A(() => window.__autopage.openLinkCard([0.3, 0.25]));
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  check(!(await p.isVisible("#findBox")), "with one pinned, the box is gone");
-  check(await p.isVisible("#linkFind"), "and the button is back");
+  check(await p.isVisible("#linkFind"), "with one pinned, the way to open it is there");
   check((await p.textContent("#linkFind")).startsWith("Play from"),
     `saying which bar it plays from: "${await p.textContent("#linkFind")}"`);
-  await closeFind();
+  await A(() => window.__autopage.closeLinkCard());
 }
 
 check(errs.length === 0, `nothing threw: ${errs.join(" | ") || "clean"}`);

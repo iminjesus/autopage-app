@@ -200,7 +200,7 @@ export function textLines(textContent, pageHeight) {
  * page says. Which to search for is a choice, and the choice is offered.
  */
 export function titleFrom(textContent, pageHeight) {
-  const none = (why) => ({ title: null, credit: null, why });
+  const none = (why) => ({ title: null, credit: null, why, others: [] });
   if (!(pageHeight > 0)) return none("the page has no size");
 
   const all = textLines(textContent, pageHeight);
@@ -249,7 +249,21 @@ export function titleFrom(textContent, pageHeight) {
     }
   }
 
-  return { title, credit, size: picked[0].size, top: picked[0].top, why: "" };
+  // What else was up there, biggest first, for the two jobs the one answer
+  // cannot do: offering a second choice when the first is wrong, and saying
+  // on a device what the page actually handed over.
+  //
+  // A Korean score reported "meoh" as its title, which is what a scanned page
+  // with a subsetted font and no character map hands over — and from the
+  // outside there was no way to tell that from the app simply misreading a
+  // page it could see perfectly well.
+  const others = [...near]
+    .sort((a, b) => b.size - a.size)
+    .map((l) => ({ text: tidy(l.text), size: Math.round(l.size * 10) / 10, top: Math.round(l.top) }))
+    .filter((l) => l.text)
+    .slice(0, 5);
+
+  return { title, credit, size: picked[0].size, top: picked[0].top, why: "", others };
 }
 
 /**

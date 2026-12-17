@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-15f the button says what it found";
+const BUILD = "2026-12-17a the search where the score is, and what the page said";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -71,7 +71,7 @@ for (const id of [
   "memoPen", "memoErase", "memoUndo", "memoClear", "memoNote", "memoTabRec",
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
-  "findBox", "findWords", "findGo", "findFrom",
+  "findWrap", "findBox", "findWords", "findGo", "findFrom",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
@@ -2869,7 +2869,6 @@ function openLinkCard(at) {
       ? "Play the recording"
       : `Play from ${clock(at)}`;
   }
-  showFind();
   showLinkNote(recording);
   showLinkBits();
   el.linkCard.hidden = false;
@@ -2889,15 +2888,10 @@ function showLinkBits() {
   if (el.linkUrl) el.linkUrl.hidden = !show || Boolean(recording);
   if (el.linkAt) el.linkAt.hidden = !show;
   if (el.linkSwap) el.linkSwap.hidden = !show || !recording;
-  // The button and the box are the two halves of one question — "where is the
-  // recording" — and only one of them can be the live half. With a recording
-  // pinned there is nothing left to search for; without one there is nothing
-  // to open.
+  // Only when there is a recording to open. Searching for one is no longer in
+  // here: it is about the score rather than about a spot on it, and it is in
+  // Setup with the other things that are about the score.
   if (el.linkFind) el.linkFind.hidden = !show || !recording;
-  const searching = show && !recording && Boolean(state.name);
-  if (el.findBox) el.findBox.hidden = !searching;
-  if (el.findFrom) el.findFrom.hidden = true;
-  if (searching) showFindFrom();
   if (el.linkNote) el.linkNote.hidden = !show || !el.linkNote.textContent;
   if (el.linkToggle) el.linkToggle.hidden = show;
 }
@@ -3907,7 +3901,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // Not awaited. Nothing on screen waits on the title, and a score that opens
   // a beat later because its first page was being read for a name is a worse
   // app than one whose search box fills in a moment.
-  titleSeen = { id: null, printed: null, credit: null, meta: null, why: "" };
+  titleSeen = { id: null, printed: null, credit: null, meta: null, why: "", others: [] };
   readTitle(doc, id).catch(() => {});
 
   el.scoreEmpty.hidden = true;
@@ -7334,7 +7328,6 @@ function watchDiag(on) {
 }
 
 function renderDiag() {
-  const escape = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
   /**
    * What the gesture is seeing, right now.
    *
@@ -7388,6 +7381,7 @@ function renderDiag() {
     lastWinkReport ? escape(lastWinkReport) : "",
     shareReport(),
     lastCheck ? `last update check: ${escape(lastCheck)}` : "",
+    titleReport(),
     pinReport(),
     startLog() ? `starts (newest first):\n${escape(startLog())}` : "",
   ]
@@ -8665,6 +8659,9 @@ function showMenu(name) {
   // minute-old snapshot next to a live turn log — one screenshot, two
   // different moments, and no way to tell from the outside.
   watchDiag(name === "setup");
+  // Filled when the panel holding it comes up, so the name read off the page
+  // is there to be read rather than waiting to be asked for.
+  if (name === "score") showFind();
   if (name === "write") {
     if (!inking) setInking(true);
     sayWritingIsKept();
@@ -10104,7 +10101,7 @@ const SEARCH_OF = (id) => `autopage-search:${id}`;
 
 /** What the last score read came back with. Keyed by score so that a reading
  *  that lands after somebody has moved on is dropped rather than shown. */
-let titleSeen = { id: null, printed: null, credit: null, meta: null, why: "" };
+let titleSeen = { id: null, printed: null, credit: null, meta: null, why: "", others: [] };
 
 /**
  * Ask the PDF what it calls itself.
@@ -10115,7 +10112,7 @@ let titleSeen = { id: null, printed: null, credit: null, meta: null, why: "" };
  */
 async function readTitle(doc, id) {
   const before = defaultSearch().words;
-  let printed = null, credit = null, meta = null, why = "";
+  let printed = null, credit = null, meta = null, why = "", others = [];
 
   try {
     const page = await doc.getPage(1);
@@ -10128,6 +10125,7 @@ async function readTitle(doc, id) {
     printed = got.title;
     credit = got.credit;
     why = got.why;
+    others = got.others ?? [];
   } catch (err) {
     why = `the first page could not be read — ${err.message}`;
   }
@@ -10140,15 +10138,52 @@ async function readTitle(doc, id) {
 
   // Six songs open in a row and this is the fourth one's answer arriving.
   if (state.scoreId !== id) return;
-  titleSeen = { id, printed, credit, meta, why };
+  titleSeen = { id, printed, credit, meta, why, others };
 
-  // If the card is already up it is showing the file name, because that is all
-  // there was a moment ago. Refreshed only while it still shows that — never
-  // over something somebody has typed.
-  if (el.linkCard && !el.linkCard.hidden && el.findWords &&
+  // If the panel is already up it is showing the file name, because that is
+  // all there was a moment ago. Refreshed only while it still shows that —
+  // never over something somebody has typed.
+  if (el.findWrap && !el.findWrap.hidden && el.findWords &&
       el.findWords.value.trim() === before) {
     showFind();
   }
+}
+
+/**
+ * For anything going into the report, which is built as HTML.
+ *
+ * This was a `const` inside `renderDiag`, so the first function written beside
+ * it that reached for `escape` got the deprecated global instead — the one
+ * that percent-encodes — and the report came out reading
+ * `%22Menuet%20in%20G%22`. At module scope it shadows that global, so there is
+ * nothing left to reach by mistake.
+ *
+ * A declaration rather than a `const`, because the report is drawn once while
+ * this module is still being evaluated — and a `const` down here is in its own
+ * dead zone at that moment, which takes the whole app down with it.
+ */
+function escape(s) {
+  return String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+}
+
+/**
+ * What the first page handed over, in the report.
+ *
+ * "meoh" was reported as the title of a Korean score, and from the outside
+ * there was no telling whether the app had misread a page it could see or
+ * whether that really is what the page said. A scanned page whose font has no
+ * character map hands over exactly that sort of thing, and this is the line
+ * that says which it was.
+ */
+function titleReport() {
+  if (!state.scoreId || titleSeen.id !== state.scoreId) return "";
+  const from = searchSources();
+  const lines = (from.others ?? [])
+    .map((l) => `${JSON.stringify(l.text)} ${l.size}pt`)
+    .join("   ");
+  return `title read: ${from.printed ? JSON.stringify(from.printed) : titleSeen.why || "nothing"}` +
+    `${lines ? `\n  top of page 1: ${escape(lines)}` : ""}` +
+    `${from.meta ? `\n  file details: ${escape(JSON.stringify(from.meta))}` : ""}`;
 }
 
 /** Every name this score goes by, from this score. */
@@ -10158,6 +10193,7 @@ function searchSources() {
     printed: mine ? titleSeen.printed : null,
     credit: mine ? titleSeen.credit : null,
     meta: mine ? titleSeen.meta : null,
+    others: mine ? titleSeen.others ?? [] : [],
     file: fromFileName(state.name),
   };
 }
@@ -10182,7 +10218,8 @@ function keepSearch() {
 }
 
 function showFind() {
-  if (!el.findWords) return;
+  if (el.findWrap) el.findWrap.hidden = !state.name;
+  if (!el.findWords || !state.name) return;
   const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
   el.findWords.value = stored || defaultSearch().words;
   showFindFrom();
@@ -10209,6 +10246,17 @@ function showFindFrom() {
     // "Menuet in G" and "Menuet in G J. S. Bach" are different searches, and
     // for anything with more than one setting the second is the useful one.
     offers.push(["With the credit", `${from.printed} ${from.credit}`]);
+  }
+  // The rest of what was at the top of the page, biggest first.
+  //
+  // One answer is not enough when the biggest type on a page is a scanner's
+  // idea of Korean. A score whose title came out as "meoh" has "The Happy
+  // Farmer" sitting right under it, and it should be one tap away rather than
+  // something to type.
+  for (const line of from.others ?? []) {
+    if (!line?.text) continue;
+    if (line.text === from.printed || line.text === from.credit) continue;
+    offers.push(["Also on the page", line.text]);
   }
   if (from.meta && !from.printed) offers.push(["From the file’s details", from.meta]);
   if (from.file) offers.push(["From the file name", from.file]);
