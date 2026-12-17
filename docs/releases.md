@@ -27,6 +27,21 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17c the search sits above the list` — the search box is on screen
+
+- commit `e396131b103c5816b93b057376ce9e87ff1f6ae3`
+- cache `autopage-v164`
+- **73 of 74 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17c e396131 -m "the search sits above the list" && git push origin v2026-12-17c`
+
+**Take this one if the library has more than about ten scores in it.** The
+search box in Setup → Score sat below the list of recent scores, inside a panel
+that scrolls, so the list pushed it down: with twelve scores it was 830 pixels
+below the bottom of what the panel shows. Reported as *링크 찾기 전혀 안됨 …
+아예 아무것도 안뜸* — not a wrong title, no box. It is now above the list, and
+a test holds it there at 8, 12, 24 and 40 scores.
+
 ### `2026-12-17b a title is not cut at a word` — scanned titles read whole
 
 - commit `adc58449137853ce938f24327464e40249d2a693`
