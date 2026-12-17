@@ -27,6 +27,25 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17g the list is read here` — choosing a recording without leaving
+
+- commit `04aed806f3aa9b8a6b8bdb74d59025ec9263dea6`
+- cache `autopage-v168`
+- **74 of 75 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17g 04aed80 -m "the list is read here" && git push origin v2026-12-17g`
+
+**Take this one if finding recordings is a chore.** Searching used to mean
+leaving: open YouTube, read a list, pick one, enlarge it, turn the phone, find
+the share arrow, copy, come back. The results are a list in Setup → Score now,
+and tapping one asks only where on the music it belongs.
+
+It needs a YouTube Data API key, which is the player's own, from their own
+Google account, kept on their device and sent to Google and nobody else — a
+key committed to a static site is a key anybody can spend. The field is in
+Setup → Score, folded behind one line. **Without a key nothing changes:**
+"Search YouTube" opens YouTube exactly as before.
+
 ### `2026-12-17f one tap pastes the link` — the short way, with nothing installed
 
 - commit `13b448851a9e4fd606138e6f3344952bacb04275`
