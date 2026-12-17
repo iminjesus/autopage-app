@@ -27,6 +27,24 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17e share a recording straight in` — the share sheet carries the link
+
+- commit `0fe85e5f67989ed199da6e913997ad6b56f1cf33`
+- cache `autopage-v166`
+- **73 of 74 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17e 0fe85e5 -m "share a recording straight in" && git push origin v2026-12-17e`
+
+**Take this one if anybody pins YouTube links from a phone.** Getting an
+address into a pin took eight moves — leave the app, find the recording, share
+sheet, copy, come back, pin card, unfold the link half, paste. Volti is in the
+share sheet now, so it is: share to Volti, tap where it belongs, Pin. Tick
+"start at" when sharing from YouTube and the moment comes with it, already in
+the Start at box.
+
+Nothing else changes. A link shared in waits, parked, until it is pinned or
+waved off, so it survives arriving before the score is open.
+
 ### `2026-12-17d the search comes to the link card` — the search is where it is wanted
 
 - commit `333da13c41c1f0dd87d4698ddcca8f5fc52084a3`
