@@ -84,6 +84,54 @@ check(takes.includes(".txt") && takes.includes(".pdf"),
 check(/k !== SHARED_CACHE/.test(sw),
   "and the activate sweep leaves a parcel in transit alone");
 
+// --- A link shared in, which is the other thing a share sheet hands over --
+//
+// Getting a YouTube address into a pin meant leaving the app, choosing
+// something, opening the share sheet, copying the address, coming back and
+// pasting it. The share sheet can hand it straight over, and then the only
+// thing left to say is where on the music it belongs.
+//
+// The worker's own `fetch` cannot be driven here, but `linkShared` is a plain
+// function of a FormData, so it is lifted out of sw.js and run — the real
+// code, not a restatement of it.
+{
+  const src = sw.match(/function linkShared\(form\) \{[\s\S]*?\n\}/);
+  check(Boolean(src), "the worker has a function that finds the link in a share");
+  const linkShared = src ? new Function(`${src[0]}; return linkShared;`)() : () => "";
+
+  const share = (fields) => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(fields)) form.append(k, v);
+    return linkShared(form);
+  };
+
+  // What YouTube on Android actually sends: the title, then the address, in
+  // `text`. Chromium puts the address there too when a target declares no
+  // `url` field, so this is the shape that has to work whatever else does.
+  check(share({ text: "Bach Minuet in G\nhttps://youtu.be/abc123?t=123" })
+          === "https://youtu.be/abc123?t=123",
+    "an address inside the shared text is found");
+  check(share({ url: "https://youtu.be/abc123", text: "Bach Minuet in G" })
+          === "https://youtu.be/abc123",
+    "the url field is preferred when the sending app fills it");
+  check(share({ title: "Minuet", text: "no link here" }) === "",
+    "and a share with no address in it yields nothing");
+
+  for (const field of ["url", "text", "title"]) {
+    check(Object.keys(target.params ?? {}).includes(field),
+      `the manifest asks the sheet for "${field}", which the worker reads`);
+  }
+
+  // Two files, two spellings of the same shelf mark, and nothing running to
+  // notice when one of them changes.
+  const parks = sw.match(/const SHARED_LINK = "([^"]+)"/);
+  const collects = readFileSync(new URL("../app.js", import.meta.url), "utf-8")
+    .match(/const SHARED_LINK = "([^"]+)"/);
+  check(Boolean(parks) && Boolean(collects) &&
+        parks[1].replace(/^\.\//, "/") === collects[1],
+    `the worker parks a link where the app looks for one: ${parks?.[1]} vs ${collects?.[1]}`);
+}
+
 // --- The app collects what it finds parked ------------------------------
 await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
@@ -142,6 +190,105 @@ check(!/shared/.test(landed.search), `the address is tidied up after: "${landed.
 // again at every launch for ever, which is worse than never arriving.
 const left = await A(async () => (await (await caches.open("autopage-shared")).keys()).length);
 check(left === 0, `the parcel is not collected twice: ${left} left`);
+
+// --- and a link shared in waits for a spot on the music -------------------
+
+{
+  // Parked exactly as the worker parks it: the address as text, under the
+  // link shelf mark.
+  await A(async () => {
+    const cache = await caches.open("autopage-shared");
+    await cache.put(
+      new Request(new URL(`./shared-link/${Date.now()}`, location.href).href),
+      new Response("https://www.youtube.com/watch?v=abc123&t=123",
+        { headers: { "content-type": "text/plain" } })
+    );
+  });
+
+  await p.goto("http://localhost:8123/index.html?shared=1", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopage?.state?.doc, { timeout: 30000 }).catch(() => {});
+  await p.waitForSelector("#aimLayer", { state: "visible", timeout: 10000 }).catch(() => {});
+
+  check(await p.isVisible("#aimLayer"), "a shared recording puts up the sheet that asks where it goes");
+  const said = (await p.textContent("#aimWhat")) ?? "";
+  check(said.includes("2:03"),
+    `saying the moment the sending app put in the address: "${said}"`);
+
+  // The sheet has to be above the turn columns and the pins, or a tap on the
+  // margin turns the page instead of placing the recording. This app has lost
+  // three releases to two layers disagreeing about which is on top.
+  const onTop = await A(() => {
+    const r = document.getElementById("aimLayer").getBoundingClientRect();
+    const hits = [
+      [r.left + 20, r.top + r.height * 0.6],
+      [r.right - 20, r.top + r.height * 0.6],
+      [r.left + r.width / 2, r.top + r.height * 0.6],
+    ];
+    return hits.map((at) => document.elementFromPoint(at[0], at[1])?.id || "(none)");
+  });
+  check(onTop.every((id) => id === "aimLayer"),
+    `and it is what a tap lands on, margins included: ${onTop.join(", ")}`);
+
+  // Tap a spot, below the instruction.
+  const box = await p.locator("#aimLayer").boundingBox();
+  await p.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.62);
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 8000 });
+
+  check(await p.isVisible("#linkUrl"), "tapping opens the pin card with the link half already open");
+  check((await p.inputValue("#linkUrl")) === "https://www.youtube.com/watch?v=abc123",
+    `the address is in it, without the moment: "${await p.inputValue("#linkUrl")}"`);
+  check((await p.inputValue("#linkAt")) === "2:03",
+    `and the moment is in the box it can be corrected in: "${await p.inputValue("#linkAt")}"`);
+  check(!(await p.isVisible("#aimLayer")), "the sheet is out of the way while the card is up");
+
+  await p.click("#linkSave");
+  await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });
+
+  const pinned = await A(() => {
+    const a = window.__autopage;
+    const cue = a.cues[a.cues.length - 1];
+    return { url: cue?.url ?? "", recording: a.recording, cues: a.cues.length };
+  });
+  check(pinned.url === "https://www.youtube.com/watch?v=abc123&t=123",
+    `the pin points at the moment: "${pinned.url}"`);
+  check(pinned.recording === "https://www.youtube.com/watch?v=abc123",
+    `and the score's recording is the video itself, not one bar of it: "${pinned.recording}"`);
+  check(!(await p.isVisible("#aimLayer")), "the sheet is gone once the recording has landed");
+
+  const over = await A(async () =>
+    (await (await caches.open("autopage-shared")).keys()).length);
+  check(over === 0, `and the parcel with it: ${over} left`);
+}
+
+// --- waving one off -------------------------------------------------------
+
+{
+  await A(async () => {
+    const cache = await caches.open("autopage-shared");
+    await cache.put(
+      new Request(new URL(`./shared-link/${Date.now()}`, location.href).href),
+      new Response("https://example.com/a-recording.mp3",
+        { headers: { "content-type": "text/plain" } })
+    );
+  });
+  await p.goto("http://localhost:8123/index.html?shared=1", { waitUntil: "networkidle" });
+  await p.waitForSelector("#aimLayer", { state: "visible", timeout: 20000 });
+  check(!(await p.textContent("#aimWhat")).includes(":"),
+    `a share with no moment in it does not invent one: "${await p.textContent("#aimWhat")}"`);
+
+  await p.click("#aimDrop");
+  await p.waitForSelector("#aimLayer", { state: "hidden", timeout: 5000 });
+  const left2 = await A(async () =>
+    (await (await caches.open("autopage-shared")).keys()).length);
+  check(left2 === 0, `"Not now" throws the parcel away rather than leaving it to come back: ${left2} left`);
+
+  // And it stays gone across a launch, which is the whole reason it is in a
+  // cache rather than in a variable.
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
+  await p.waitForTimeout(600);
+  check(!(await p.isVisible("#aimLayer")), "and it does not come back at the next launch");
+}
 
 check(errs.length === 0, `no page errors: ${errs.join(" | ") || "none"}`);
 

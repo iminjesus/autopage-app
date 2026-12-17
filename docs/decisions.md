@@ -5137,3 +5137,78 @@ move:
     FAIL and it is in the card, not somewhere off behind it: it is in Setup
     FAIL between the link field and the buttons (link 562, search 0, buttons 666)
     FAIL and a pin that already holds a link opens with the search beside it
+
+## 2026-12-17e — share a recording straight in
+
+> paste link to the recording 까지 가는데 까지 너무 거쳐야할게 많아. 만약에
+> 핸드폰에서 한다면 유투브로 들어가서 하나를 고르고 가로로 돌려서 share를
+> 들어갔다가 거기서 카피하고 가야되는데
+
+Counted, that is: leave the app, find the recording, open the share sheet,
+copy, come back, find the pin card, unfold the link half, paste. Eight moves
+to carry one address across.
+
+The share sheet can carry it instead. `share_target` already put Volti in it
+for files — that is how a phone opens an attachment at all, since Android has
+no file handlers — and a link travels the same way.
+
+### Most of it was already built
+
+The manifest had a share target; the worker already answered the POST and
+parked what it found. It just threw away everything that was not a file. Three
+small things, then:
+
+- the manifest asks for `url` as well as `title` and `text`;
+- the worker pulls the first web address out of whichever of those the sending
+  app filled, and parks it on the same shelf under `./shared-link/`;
+- the app collects it and asks the one question that is left.
+
+YouTube on Android sends the address in `text`, with the title above it, and
+Chromium appends it to `text` anyway for a target that declares no `url`. So
+all three fields are read and the first address wins. Nothing here knows what
+YouTube is: a link to a recording is a link.
+
+### The moment comes free
+
+Tick "start at" when sharing from YouTube and the address carries `?t=123`.
+`startOf` already reads that, so the pin opens with **Start at 2:03** filled
+in. The address itself is stripped of it before it becomes the score's
+recording — the video is the score's, the moment is the pin's — which is what
+`bareLink` is for. Left in, the whole score would point at one bar of one.
+
+### A sheet over everything, not a mode on the page
+
+The question left is *where on the music*. The page already has four things
+that want a tap: the margins turn, the middle shuts menus, the pen takes the
+whole page while it is up, and the pins are their own layer. Three releases in
+a row were lost to two of those disagreeing about which was on top.
+
+So the asking is a sheet above all of them. Nothing underneath has an opinion,
+and the test checks it by tapping the margins:
+
+    ok   and it is what a tap lands on, margins included: aimLayer, aimLayer, aimLayer
+
+With the collection disabled, the same line reads:
+
+    FAIL and it is what a tap lands on, margins included: prevBtn, (none), prevBtn
+
+which is the page turning instead — exactly the bug that would have shipped.
+
+### The parcel stays parked
+
+Files are deleted from the cache as they are read, and the comment there says
+why: a parcel nobody collects is the same markings arriving at every launch for
+ever. A link is kept instead, until it is pinned or waved off. The share being
+made is from a phone, and the score is quite often not open yet; arriving,
+opening the score and finding the parcel gone is worse than the paste it
+saved. "Not now" deletes it, and that is tested across a launch.
+
+### What this test cannot see, still
+
+The worker's own `fetch` does not work in this container — measured, and the
+reason is in the header of `shared-in.mjs`. So the POST half still cannot be
+driven. `linkShared` is a plain function of a FormData, though, so it is
+lifted out of `sw.js` and run against the shapes a share sheet really sends.
+That is the real function, not a restatement of it. The two ends are checked
+for drift as before, and now the shelf mark is checked too: the worker's
+`./shared-link/` against the app's `/shared-link/`.
