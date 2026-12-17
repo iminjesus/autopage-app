@@ -688,6 +688,15 @@
     <button type="button" id="linkToggle" class="linkish link-find">or pin a moment of a recording</button>
     <input type="url" id="linkUrl" inputmode="url" autocomplete="off" hidden
            placeholder="Paste the link to the recording" />
+    <!-- Because pasting on a phone is a long press, a wait, and a small grey
+         menu that lands under your thumb — and because the share sheet, which
+         skips the carrying entirely, only exists for the app once it has been
+         installed to the home screen. In a browser tab this is the short way,
+         and it is the only one. Hidden where the browser will not hand the
+         clipboard over, rather than offered and then apologised for. -->
+    <button type="button" id="linkPaste" class="btn btn-quiet link-paste" hidden>
+      Paste the copied link
+    </button>
     <!-- No inputmode. "numeric" gets a keypad with no colon on it, which is
          how the one thing this field is for became untypeable. -->
     <input type="text" id="linkAt" autocomplete="off" hidden

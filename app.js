@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-17e share a recording straight in";
+const BUILD = "2026-12-17f one tap pastes the link";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -66,7 +66,7 @@ for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
   "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
-  "linkFind", "linkAt", "linkSwap", "linkNote", "linkToggle",
+  "linkFind", "linkAt", "linkSwap", "linkNote", "linkToggle", "linkPaste",
   "memoTabType", "memoTabDraw", "memoText", "memoPad", "memoCanvas",
   "memoPen", "memoErase", "memoUndo", "memoClear", "memoNote", "memoTabRec",
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
@@ -1872,6 +1872,50 @@ function atSecond(url, at) {
 }
 
 /**
+ * The paste button goes wherever the box it fills goes.
+ *
+ * Its own function because the box is un-hidden in two places: here, when the
+ * link half opens, and by "Change the recording", which reveals it on a score
+ * that already has one without going through `showLinkBits` at all. Written
+ * inline the first time, the button simply was not there on that second
+ * route — which is the route somebody takes when they are *replacing* a link,
+ * and so exactly the person who has one on the clipboard.
+ */
+function showPaste() {
+  if (!el.linkPaste) return;
+  el.linkPaste.hidden = (el.linkUrl?.hidden ?? true) || !canPaste();
+}
+
+/**
+ * Whether the browser will hand over what was copied.
+ *
+ * Firefox has never implemented `readText` outside an extension, and Safari
+ * only grants it behind its own paste prompt. There is no point offering a
+ * button that will apologise: where this is false the field is still a field
+ * and the keyboard still pastes into it.
+ */
+function canPaste() {
+  return typeof navigator?.clipboard?.readText === "function";
+}
+
+/**
+ * One address into the two boxes it belongs in.
+ *
+ * Pasted or shared in, a link to a recording tends to carry the moment with
+ * it. The address is the score's and the moment is the pin's, so a link that
+ * arrives whole is split between the two boxes — the same split the share
+ * route makes before the card is ever opened.
+ */
+function takeLink(said) {
+  if (!playable(said)) return false;
+  if (el.linkUrl) el.linkUrl.value = bareLink(said);
+  const second = startOf(said);
+  if (el.linkAt && second !== null) el.linkAt.value = clock(second);
+  showLinkNote(bareLink(said));
+  return true;
+}
+
+/**
  * The same link with the moment taken off it.
  *
  * The opposite of `atSecond`, and needed because a share from YouTube carries
@@ -2942,6 +2986,7 @@ function showLinkBits() {
   // is the way to a different one — unless something was just handed in, in
   // which case the whole point is to see what arrived.
   if (el.linkUrl) el.linkUrl.hidden = !show || (Boolean(recording) && !linkOffer);
+  showPaste();
   if (el.linkAt) el.linkAt.hidden = !show;
   if (el.linkSwap) el.linkSwap.hidden = !show || !recording;
   // Only when there is a recording to open.
@@ -9125,6 +9170,7 @@ on("linkUrl", "input", () => showLinkNote(el.linkUrl.value.trim()));
 
 on("linkSwap", "click", () => {
   el.linkUrl.hidden = false;
+  showPaste();
   el.linkSwap.hidden = true;
   el.linkWhat.textContent = "Change the recording — every pin on this score moves to it";
   el.linkUrl.focus();
@@ -9143,6 +9189,33 @@ on("linkToggle", "click", () => {
   linkBitsOpen = true;
   showLinkBits();
   (recording ? el.linkAt : el.linkUrl)?.focus();
+});
+
+/**
+ * What was copied, read rather than typed.
+ *
+ * The clipboard is taken as a *share* would be taken, not as an address:
+ * copying from a phone often brings the title along with the link, and the
+ * first web address in it is the one meant. The same rule the worker uses on
+ * what the share sheet hands over, for the same reason.
+ */
+on("linkPaste", "click", async () => {
+  let said = "";
+  try {
+    said = (await navigator.clipboard.readText()) ?? "";
+  } catch (err) {
+    // Refused, or dismissed. Not an error: the box is still a box.
+    el.linkWhat.textContent =
+      "The browser would not hand over what was copied — paste it into the box by hand.";
+    return;
+  }
+  const found = said.match(/https?:\/\/[^\s"'<>]+/);
+  if (!found || !takeLink(found[0])) {
+    el.linkWhat.textContent =
+      "What was copied is not a web address. Copy the link from the recording first.";
+    return;
+  }
+  el.linkWhat.textContent = "";
 });
 
 /**

@@ -2100,3 +2100,11 @@ a.btn-block {
   flex: none;
   font-size: 14px;
 }
+
+/* The one-tap paste, under the field it fills. Quiet: it is a shortcut for
+   something the keyboard can already do, not a second way of doing it. */
+.link-paste {
+  display: block;
+  width: 100%;
+  margin: -4px 0 10px;
+}

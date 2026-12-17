@@ -290,6 +290,63 @@ check(left === 0, `the parcel is not collected twice: ${left} left`);
   check(!(await p.isVisible("#aimLayer")), "and it does not come back at the next launch");
 }
 
+// --- and the short way that needs no install ------------------------------
+//
+// A share target only exists for the app once it has been installed to the
+// home screen, and Android re-registers one about once a day. In a browser
+// tab there is no share sheet at all, so the copied link still has to be
+// carried — and pasting on a phone is a long press, a wait, and a small grey
+// menu that lands under the thumb. One button instead.
+{
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"],
+    { origin: "http://localhost:8123" });
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopage?.state?.doc, { timeout: 30000 });
+
+  await A(() => window.__autopage.openLinkCard([0.4, 0.4]));
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  await p.click("#linkToggle");
+  // This score already has a recording from the share above, so the address
+  // box is behind "Change the recording" — which is the route somebody takes
+  // when they are replacing a link, and so exactly the person holding one on
+  // the clipboard. It un-hides the box without going through showLinkBits,
+  // and written inline the button was simply not there.
+  await p.waitForSelector("#linkSwap", { state: "visible", timeout: 5000 });
+  check(!(await p.isVisible("#linkUrl")),
+    "a score that already has a recording keeps its address box folded away");
+  await p.click("#linkSwap");
+  await p.waitForSelector("#linkUrl", { state: "visible", timeout: 5000 });
+  check(await p.isVisible("#linkPaste"),
+    "and changing it offers to paste what was copied");
+
+  // What a phone's clipboard really holds after "copy link" from a video app:
+  // the title, and then the address.
+  await A(() => navigator.clipboard.writeText(
+    "Schumann - The Happy Farmer\nhttps://youtu.be/xyz789?t=95"));
+  // Waiting for the value to *change*, not to be non-empty: the box already
+  // holds the recording this score has, so "non-empty" was true before the
+  // button was ever pressed and the assertion raced the clipboard.
+  const before = await p.inputValue("#linkUrl");
+  await p.click("#linkPaste");
+  await p.waitForFunction((was) => document.getElementById("linkUrl").value !== was,
+    before, { timeout: 5000 }).catch(() => {});
+  check((await p.inputValue("#linkUrl")) === "https://youtu.be/xyz789",
+    `one tap puts the address in, title and all left behind: "${await p.inputValue("#linkUrl")}"`);
+  check((await p.inputValue("#linkAt")) === "1:35",
+    `and the moment in its own box: "${await p.inputValue("#linkAt")}"`);
+
+  // Something that is not a link is said so, rather than pinned as nothing.
+  await A(() => navigator.clipboard.writeText("left hand too heavy here"));
+  await p.click("#linkPaste");
+  await p.waitForTimeout(250);
+  check(/not a web address/i.test(await p.textContent("#linkWhat")),
+    `what was copied is not always a link: "${await p.textContent("#linkWhat")}"`);
+  check((await p.inputValue("#linkUrl")) === "https://youtu.be/xyz789",
+    "and the address already in the box is not wiped by the attempt");
+
+  await A(() => window.__autopage.closeLinkCard());
+}
+
 check(errs.length === 0, `no page errors: ${errs.join(" | ") || "none"}`);
 
 console.log(bad ? `\n${bad} failed` : "\nall good");
