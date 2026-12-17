@@ -27,6 +27,24 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17h a pin is a conversation` — notes that accumulate, with dates
+
+- commit `3bc30cc8bac26b83c47d4ce2cc2eb19ab6371db2`
+- cache `autopage-v169`
+- **76 of 77 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17h 3bc30cc -m "a pin is a conversation" && git push origin v2026-12-17h`
+
+**Take this one if a teacher and a pupil both write on the same score.** A pin
+used to hold one note, and writing replaced it — so every answer overwrote the
+question. Now each pin keeps every entry with the date and the name on it, the
+card opens on the newest with `2 before this` one tap away, and Setup → Score
+shows the line a lesson starts with: *today 선생님 1 · yesterday 지혜 1*.
+
+Nothing already on a device is lost or changed: an older pin reads as one
+entry from *before this was kept*, and everything that draws or exports a pin
+is untouched.
+
 ### `2026-12-17g the list is read here` — choosing a recording without leaving
 
 - commit `04aed806f3aa9b8a6b8bdb74d59025ec9263dea6`
