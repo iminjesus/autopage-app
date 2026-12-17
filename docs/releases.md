@@ -27,6 +27,28 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17f one tap pastes the link` — the short way, with nothing installed
+
+- commit `13b448851a9e4fd606138e6f3344952bacb04275`
+- cache `autopage-v167`
+- **73 of 74 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17f 13b4488 -m "one tap pastes the link" && git push origin v2026-12-17f`
+
+**Take this one if Volti is being used in a browser tab.** The share route
+added in `2026-12-17e` only exists for the app once it is installed to the
+home screen, and Android re-registers it about once a day — so in a tab there
+is no share sheet entry at all, and on a fresh install there is none until the
+next day.
+
+This adds a **Paste the copied link** button under the address box, which
+works in a tab with nothing installed. It reads the clipboard the way a share
+is read — the first web address in it wins, so a copied title above the link
+does not matter — and puts a `?t=` into the Start at box.
+
+Also fixes the button being absent behind "Change the recording", which is the
+route somebody takes when they are replacing a link.
+
 ### `2026-12-17e share a recording straight in` — the share sheet carries the link
 
 - commit `0fe85e5f67989ed199da6e913997ad6b56f1cf33`

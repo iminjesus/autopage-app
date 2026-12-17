@@ -5212,3 +5212,69 @@ lifted out of `sw.js` and run against the shapes a share sheet really sends.
 That is the real function, not a restatement of it. The two ends are checked
 for drift as before, and now the shelf mark is checked too: the worker's
 `./shared-link/` against the app's `/shared-link/`.
+
+## 2026-12-17f — one tap pastes the link
+
+> volti목록 안보임
+
+Volti is not in YouTube's share list. The release before this one put it
+there, and the deployment went out — `7164398`, published — so the code is
+live and the sheet still does not offer it.
+
+### Because a share target is a property of an installed app
+
+Two things were wrong with the last entry's confidence.
+
+The screenshot from the report before it shows `iminjesus.github.io` in an
+address bar, with a tab count of 63. That is Chrome, not the home-screen app.
+**A browser tab has no share target at all**, so there was never going to be
+anything in that list.
+
+And even installed, Android registers a web app's share intents when it builds
+the WebAPK, and re-checks the manifest on its own schedule — about once a day.
+A manifest changed this afternoon is not in this afternoon's share sheet. That
+is not a fault to fix; it is a cost to know about, and it makes the share route
+useless for the first day and useless forever in a tab.
+
+### So the short way, for the case the share route cannot reach
+
+A button under the address box that reads what was copied. It does not save
+the trip to YouTube — nothing can — but it removes the long press, the wait
+and the small grey menu that lands under a thumb, and it works in a tab with
+nothing installed.
+
+What is on a phone's clipboard after copying from a video app is often the
+title *and* the address, so the clipboard is read the way a share is read:
+the first web address in it wins, by the same rule in the same shape. And the
+moment goes into the Start at box, by `takeLink`, which is the same split the
+share route makes before the card is ever opened.
+
+Hidden where `navigator.clipboard.readText` does not exist, rather than
+offered and then apologised for. Firefox has never shipped it outside an
+extension.
+
+### The button was missing on the route that needs it most
+
+`showLinkBits` is not the only thing that un-hides the address box. On a score
+that already has a recording the box is folded behind **Change the recording**,
+whose handler sets `el.linkUrl.hidden = false` directly. Written inline, the
+paste button was not there on that route — the route somebody takes when they
+are *replacing* a link, which is exactly the person holding one on the
+clipboard.
+
+It is `showPaste()` now, called from both. Reverted to inline:
+
+    FAIL and changing it offers to paste what was copied
+
+### A red test that was the test's fault
+
+The first run failed on the paste not landing:
+
+    FAIL one tap puts the address in, title and all left behind: "https://www.youtube.com/watch?v=abc123"
+
+The box already held this score's recording, so the test's
+`waitForFunction(value.length > 0)` was true before the button was pressed and
+the assertion raced `readText`. Waiting for the value to *change* fixed it.
+Worth writing down because the shape of it — a wait that is already satisfied
+— reads exactly like a broken feature, and the fix was in the test, not the
+app. Checking which before changing either is the whole discipline.
