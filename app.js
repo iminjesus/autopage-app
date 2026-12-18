@@ -26,13 +26,14 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-17g the list is read here";
+const BUILD = "2026-12-17h a pin is a conversation";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
 import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import * as practice from "./practice.js";
+import * as dates from "./dates.js";
 import * as wire from "./marks-wire.js";
 import {
   findPage, pageShape, pageMap, warpBand, flatten, pagePoints, convex,
@@ -72,9 +73,11 @@ for (const id of [
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
   "findWrap", "findBox", "findWords", "findGo", "findFrom", "findSlot",
+  "scoreLog",
   "findHits", "findSaid", "ytKey", "ytKeyRow", "ytKeySave", "ytKeyToggle", "ytKeyNote",
   "aimLayer", "aimWhat", "aimDrop",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
+  "noteWho", "noteEarlier", "noteLog",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
   "scanSkip", "scanKeep", "scanMake", "scanHint",
@@ -1750,8 +1753,11 @@ function loadCues(id) {
       // or drew, a link to a recording, or their own takes. Leaving notes
       // off this list is how a pin with nothing but a note would have
       // vanished on the next load without a word.
+      // `log?.length` as well as the mirror: the mirror is always written
+      // beside the log, but a pin that arrived from somewhere else with only
+      // its history is still a pin, and dropping it here would be silent.
       .filter((c) => c && Number.isFinite(c.x) && Number.isFinite(c.y) &&
-        (memoHasAny(c) || playable(c.url) || (c.takes ?? 0) > 0))
+        (memoHasAny(c) || c.log?.length || playable(c.url) || (c.takes ?? 0) > 0))
       .map((c) => {
         if (!playable(c.url)) delete c.url; // a bad address is not a pin's position
         if (!c.id) {
@@ -2068,6 +2074,7 @@ function playable(url) {
 
 /** The pins on the page being shown. */
 function renderCues() {
+  showScoreLog();
   // Here because this runs whenever a score becomes the one on screen, which
   // is exactly when a parcel that arrived with nothing open becomes placeable.
   showAim();
@@ -2652,6 +2659,91 @@ let memoDrawing = null;
 /** Four decimals: a tenth of a pixel on any pad anybody will ever see. */
 const memoRound = (v) => Math.round(v * 10000) / 10000;
 
+/* ======================================================================== *
+ *  A pin is a conversation, not a note
+ *
+ *  A teacher writes on a bar. The pupil answers on the same bar a few days
+ *  later, and the teacher answers that at the next lesson. What is worth
+ *  keeping is not the last thing anybody said — it is the sequence, with the
+ *  dates on it, because the sequence is the only record of a pupil getting
+ *  better at something.
+ *
+ *  A pin used to hold one `memo` and one `draw`, and writing replaced them.
+ *  Every answer overwrote the question.
+ *
+ *  So `cue.log` is the entries, oldest first, each with when and who. And
+ *  `cue.memo` / `cue.draw` stay exactly where they were, mirroring the newest
+ *  entry — every reader of a pin keeps working untouched, which on a feature
+ *  that has already cost this app three releases is worth more than the
+ *  tidiness of one source of truth. The mirror is written in one place.
+ * ======================================================================== */
+
+/**
+ * The entries on a pin, oldest first, whatever shape it was saved in.
+ *
+ * A pin written before this existed has a memo and no log, and its entry is
+ * dated 0 — which `spellDay` says as "before this was kept" rather than
+ * inventing a Thursday in 1970.
+ */
+function logOf(cue) {
+  if (Array.isArray(cue?.log) && cue.log.length) return cue.log;
+  if (!memoHasAny(cue)) return [];
+  return [{ at: 0, by: "", memo: cue.memo, draw: cue.draw }];
+}
+
+/** Whoever this device belongs to, as they have named themselves. */
+const whoAmI = () => (remembered(MARKS_FROM) ?? "").trim();
+
+/**
+ * Keep what is written, rather than replacing what was there.
+ *
+ * Appends, with one exception: the same person on the same day is still
+ * writing the same note. Without that, fixing a typo thirty seconds later
+ * would file two entries and the record would read as a conversation with
+ * yourself.
+ */
+function addEntry(cue, { memo, draw, at = Date.now(), by = whoAmI() }) {
+  const log = [...logOf(cue)];
+  const last = log[log.length - 1];
+  const entry = { at, by, memo: memo || undefined, draw: draw?.length ? draw : undefined };
+  const stillWriting = last && last.at > 0 && (last.by ?? "") === by && dates.sameDay(last.at, at);
+  if (stillWriting) log[log.length - 1] = { ...entry, at: last.at };
+  else log.push(entry);
+  setLog(cue, log);
+  return cue;
+}
+
+/**
+ * The log, and the mirror of its newest entry, written together.
+ *
+ * One place, because two places is where they come apart — and the day they
+ * do, a pin shows one thing and its history says another.
+ */
+/**
+ * Whether opening this pin means carrying on, or answering.
+ *
+ * Mine, and today: still writing it, so the card opens with the words in it.
+ * Anybody else's, or any other day: this is an answer, and an answer that
+ * opens with the other person's words already typed is not an answer — it is
+ * a trap that overwrites the thing being replied to.
+ */
+function amending(cue, now = Date.now()) {
+  const log = logOf(cue);
+  const last = log[log.length - 1];
+  if (!last) return true;
+  if (!last.at) return false;
+  return (last.by ?? "") === whoAmI() && dates.sameDay(last.at, now);
+}
+
+function setLog(cue, log) {
+  const live = log.filter((e) => e && (String(e.memo ?? "").trim() || e.draw?.length));
+  cue.log = live.length ? live : undefined;
+  const newest = live[live.length - 1];
+  cue.memo = newest?.memo || undefined;
+  cue.draw = newest?.draw?.length ? newest.draw : undefined;
+  return cue;
+}
+
 const memoHasText = (cue) => Boolean(String(cue?.memo ?? "").trim());
 const memoHasDraw = (cue) => Array.isArray(cue?.draw) && cue.draw.length > 0;
 const memoHasAny = (cue) => memoHasText(cue) || memoHasDraw(cue);
@@ -2939,7 +3031,10 @@ function openLinkCard(at, offer) {
   // and changing your mind leaves nothing behind.
   cueEditing = { at, existing, id: existing?.id ?? newPinId() };
 
-  memoStrokes = (existing?.draw ?? []).map((st) => ({ ...st, p: [...st.p] }));
+  // Only what this person is still writing. Somebody else's note, or an
+  // older one of mine, is the thing being answered rather than the draft.
+  const carryOn = amending(existing);
+  memoStrokes = ((carryOn && existing?.draw) || []).map((st) => ({ ...st, p: [...st.p] }));
   memoHistory = [];
   memoTool = "pen";
   // Whichever one this note is already written in. A note somebody drew
@@ -2947,10 +3042,10 @@ function openLinkCard(at, offer) {
   // Whichever one this note is already in. A note somebody drew must not
   // open on an empty keyboard, and a pin that is nothing but recordings
   // must not open on an empty pad.
-  memoKind = memoStrokes.length && !memoHasText(existing)
+  memoKind = memoStrokes.length && !(carryOn && memoHasText(existing))
     ? "draw"
     : (!memoHasAny(existing) && (existing?.takes ?? 0) > 0) ? "rec" : "type";
-  if (el.memoText) el.memoText.value = existing?.memo ?? "";
+  if (el.memoText) el.memoText.value = (carryOn && existing?.memo) || "";
   showMemoTool();
   sayMemo("");
   takeList = [];
@@ -9447,8 +9542,9 @@ on("linkSave", "click", () => {
 
   const [x, y] = cueEditing.at;
   const cue = cueEditing.existing ?? { id: cueEditing.id, p: state.page, x, y };
-  cue.memo = memo || undefined;
-  cue.draw = draw.length ? draw : undefined;
+  // Added to what is on this bar, not written over it. The pupil's answer and
+  // the question it answers are both the record.
+  if (memo || draw.length) addEntry(cue, { memo, draw });
   if (url) cue.url = url;
   if (!cueEditing.existing) cues.push(cue);
 
@@ -10479,6 +10575,47 @@ function keepSearch() {
   remember(SEARCH_OF(state.scoreId), words && words !== defaultSearch().words ? words : "");
 }
 
+/**
+ * What has been said on this score, by day.
+ *
+ * Every entry on every pin, newest day first: "today 선생님 2 · yesterday
+ * 지혜 1". It is the answer to the question a lesson starts with, and it is
+ * a line rather than a screen because the iPad is being put down on a stand
+ * while somebody takes their coat off.
+ *
+ * Undated entries — pins written before any of this was kept — are counted
+ * but not dated, under one heading at the end, because inventing a day for
+ * them would be the only wrong thing this line could say.
+ */
+function showScoreLog() {
+  if (!el.scoreLog) return;
+  const now = Date.now();
+  const byDay = new Map();
+  let before = 0;
+  for (const cue of cues) {
+    for (const e of logOf(cue)) {
+      if (!e.at) { before += 1; continue; }
+      const day = dates.dayStart(e.at);
+      const got = byDay.get(day) ?? new Map();
+      const by = (e.by ?? "").trim() || "unsigned";
+      got.set(by, (got.get(by) ?? 0) + 1);
+      byDay.set(day, got);
+    }
+  }
+
+  const said = [...byDay.entries()]
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 4)
+    .map(([day, who]) => {
+      const parts = [...who.entries()].map(([by, n]) => `${by} ${n}`);
+      return `${dates.spellDay(day, now)} ${parts.join(", ")}`;
+    });
+  if (before) said.push(`${before} from before this was kept`);
+
+  el.scoreLog.textContent = said.join(" · ");
+  el.scoreLog.hidden = !said.length;
+}
+
 function showFind() {
   if (el.findWrap) el.findWrap.hidden = !state.name;
   if (!el.findWords || !state.name) return;
@@ -10772,6 +10909,7 @@ on("findWords", "keydown", (e) => {
 const NOTE_ASPECT = 348 / 160;
 
 let noteShown = null;
+let noteLogOpen = false;
 
 /** Where to put the card, given the pin it belongs to. */
 function placeNote(pin) {
@@ -10796,16 +10934,102 @@ function placeNote(pin) {
   card.style.top = `${Math.round(top)}px`;
 }
 
+/**
+ * What was said on this bar before the newest thing.
+ *
+ * Drawn only when somebody asks for it, because a note card is read at a
+ * music stand mid-piece: the thing they tapped the pin for is the newest
+ * entry, and everything above it is in the way until it is wanted.
+ */
+function showNoteLog() {
+  if (!el.noteLog || !el.noteEarlier) return;
+  const cue = noteShown?.cue;
+  const earlier = cue ? logOf(cue).slice(0, -1) : [];
+  el.noteLog.hidden = !noteLogOpen || !earlier.length;
+  el.noteEarlier.textContent = noteLogOpen
+    ? "hide what came before"
+    : earlier.length === 1 ? "1 before this" : `${earlier.length} before this`;
+  if (el.noteLog.hidden) {
+    el.noteLog.replaceChildren();
+    return;
+  }
+  // Newest of the earlier ones first: reading back is how somebody looks for
+  // "what did she say last week", and that is the one just above.
+  el.noteLog.replaceChildren(
+    ...[...earlier].reverse().map((e) => {
+      const row = document.createElement("div");
+      row.className = "note-log-entry";
+      const who = document.createElement("span");
+      who.className = "note-log-who";
+      const when = dates.spellDay(e.at, Date.now());
+      const by = (e.by ?? "").trim();
+      who.textContent = by ? `${by} · ${when}` : when;
+      row.appendChild(who);
+      const said = String(e.memo ?? "").trim();
+      if (said) {
+        const text = document.createElement("p");
+        text.className = "note-log-text";
+        text.textContent = said;
+        row.appendChild(text);
+      }
+      if (e.draw?.length) {
+        const pad = document.createElement("canvas");
+        pad.className = "note-log-draw";
+        const wide = 232;
+        const dpr = Math.min(3, window.devicePixelRatio || 1);
+        pad.width = Math.round(wide * dpr);
+        pad.height = Math.round((wide / NOTE_ASPECT) * dpr);
+        pad.style.height = `${Math.round(wide / NOTE_ASPECT)}px`;
+        paintStrokes(pad.getContext("2d"), pad.width, pad.height, e.draw);
+        row.appendChild(pad);
+      }
+      return row;
+    })
+  );
+}
+
+on("noteEarlier", "click", () => {
+  noteLogOpen = !noteLogOpen;
+  showNoteLog();
+  if (noteShown?.pin) placeNote(noteShown.pin);
+});
+
 function openNote(cue, pin) {
   const card = el.noteCard;
   if (!card || !cue) return;
   closeLinkCard();
   noteShown = { cue, pin };
 
+  const log = logOf(cue);
+  const newest = log[log.length - 1];
   const words = String(cue.memo ?? "").trim();
   if (el.noteText) {
     el.noteText.textContent = words;
     el.noteText.hidden = !words;
+  }
+
+  // Said once, above the words, and only when there is something to say: on
+  // a pin somebody wrote for themselves this morning, a byline is noise.
+  if (el.noteWho) {
+    const when = newest?.at ? dates.spellDay(newest.at, Date.now()) : "";
+    const by = (newest?.by ?? "").trim();
+    const said = by && when ? `${by} · ${when}` : by || when;
+    el.noteWho.textContent = said;
+    el.noteWho.hidden = !said || (log.length === 1 && !by);
+  }
+
+  // The history, shut. One tap, and only when there is one.
+  const earlier = log.slice(0, -1);
+  noteLogOpen = false;
+  if (el.noteEarlier) {
+    el.noteEarlier.hidden = !earlier.length;
+    el.noteEarlier.textContent = earlier.length === 1
+      ? "1 before this"
+      : `${earlier.length} before this`;
+  }
+  if (el.noteLog) {
+    el.noteLog.hidden = true;
+    el.noteLog.replaceChildren();
   }
 
   if (el.noteDraw) {
@@ -10896,6 +11120,10 @@ window.__autopage = {
   set findWords(v) { if (el.findWords) el.findWords.value = v; },
   get findFrom() { return el.findFrom?.textContent ?? ""; },
   get findHits() { return findHits.map((h) => ({ ...h })); },
+  // A pin as a conversation.
+  logOf, amending, whoAmI, showScoreLog,
+  setWhoAmI(name) { remember(MARKS_FROM, name ?? ""); },
+  get noteLogOpen() { return noteLogOpen; },
   get findSaid() { return el.findSaid?.textContent ?? ""; },
   searchYouTube, ytKey,
   setYouTubeKey(v) { remember(YT_KEY, v ?? ""); },

@@ -5354,3 +5354,88 @@ Whether a real key gets a real answer. googleapis.com is stood in for, in the
 page, so what is checked is this app's half — the question asked, the rows
 made, where a chosen row goes, and each refusal said out loud. The one thing
 measured against the live service is the CORS header above.
+
+## 2026-12-17h — a pin is a conversation, not a note
+
+> 몇시간 연습은 별로 의미 없음. 선생님이 악보에 메모하고 학생과 선생님이 서로
+> 피드백하고 날짜별로 그게 쌓여가고 폴더정리까지 해야 진짜 의미임.
+
+The release before this counted minutes practised. It was built, green, and
+pointed at the wrong thing. It is on a branch and not in a pull request.
+
+### What was actually missing
+
+A pin held `{ id, p, x, y, memo, draw, url }`. **No date, no author, and
+writing replaced what was there.** So every answer overwrote the question.
+There was nothing for anything to accumulate in.
+
+### The shape
+
+    cue.log = [{ at, by, memo?, draw? }, ...]   oldest first
+
+and `cue.memo` / `cue.draw` stay exactly where they were, mirroring the newest
+entry. Every reader of a pin — `renderCues`, `memoHasAny`, `openNote`, the
+export, the sharing — keeps working untouched.
+
+That is a duplicated source of truth and it is the right call here. Pins have
+already cost this app three releases to z-index and hit-testing bugs; a
+rewrite of every reader to find the thing that draws a blue disc is a worse
+risk than one mirror written in one function. `setLog` is that function, and
+it is the only place either side is assigned.
+
+### Answering must not open with the other person's words
+
+This is the part that would have been a silent disaster. The card prefilled
+itself from `existing.memo`. With a log, a pupil tapping the teacher's pin
+would get the teacher's sentence already in the box — and saving would file it
+as the pupil's own entry.
+
+So `amending(cue)`: mine, and today → still writing it, open with the words.
+Anyone else's, or any other day → this is an answer, open blank.
+
+The same rule stops a typo fixed thirty seconds later from filing a second
+entry, which would make the record read as a conversation with yourself.
+
+    ok   answering opens on a blank box, not on the teacher's words: ""
+    ok   carrying on opens with the words in it: "Much better. Now the pedal."
+    ok   still three entries, not four: 3
+
+### Who, without asking anybody who they are
+
+`MARKS_FROM` already exists — the name used when sending markings. Entries are
+signed with it. No new setting, no new screen, **no new tap**: the one thing
+asked for over and over is that nothing costs a tap it has not earned.
+
+### Reading it costs one tap, and only if wanted
+
+The card opens on the newest entry, exactly as it did, with one line above it
+saying who and when. Underneath, `2 before this` — shut. A card that opens as
+a list is a card nobody reads at a music stand mid-piece.
+
+The earlier ones are newest-first, because reading back is somebody looking
+for *what did she say last week*, and that is the one just above.
+
+### The summary is a line, not a screen
+
+In Setup → Score, with no tap at all:
+
+    today 선생님 1 · yesterday 지혜 1 · 13 Dec 선생님 1
+
+That is the question a lesson starts with, answered in the time it takes to
+put the iPad down. A summary behind a tap is a summary nobody reads.
+
+### Old pins
+
+Everything already on a device has a memo and no log. `logOf` reads it as one
+entry dated 0, which `spellDay` says as *before this was kept* — never as a
+Thursday in 1970. It is counted in the summary under its own heading and
+never given a day it did not have. And `amending` is false for it: an entry
+whose author is unknown is not mine to overwrite.
+
+### Still to come
+
+Folders by student, which is what was asked for alongside this and is the next
+release. And the entries do not travel yet — markings carry strokes between a
+teacher and a pupil, not pin logs, so today the conversation is real but
+local. That is the piece that makes it worth paying for, and it is next after
+folders.

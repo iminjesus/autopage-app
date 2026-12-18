@@ -2209,3 +2209,62 @@ a.btn-block {
 .find-key-note {
   margin: -4px 0 10px;
 }
+
+/* Who wrote on this bar, and when. */
+.note-who {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--muted, rgba(255, 255, 255, 0.6));
+}
+
+.note-earlier {
+  display: block;
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+/* What was said before, once somebody asks for it. Scrolls rather than
+   growing the card past the page: the card is pinned to a bar, and a card
+   that runs off the screen cannot be read at all. */
+.note-log {
+  max-height: 180px;
+  overflow-y: auto;
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.note-log-entry {
+  margin: 0 0 10px;
+}
+
+.note-log-entry:last-child {
+  margin-bottom: 0;
+}
+
+.note-log-who {
+  display: block;
+  font-size: 11px;
+  color: var(--muted, rgba(255, 255, 255, 0.6));
+}
+
+.note-log-text {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+}
+
+.note-log-draw {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  border-radius: 6px;
+  background: #15171d;
+}
+
+/* What has been said on this score, by day. One line, no tap. */
+.score-log {
+  margin: 2px 0 10px;
+  line-height: 1.5;
+}
