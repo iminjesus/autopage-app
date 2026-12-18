@@ -27,6 +27,25 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-17i a folder is a person` — one iPad, several pupils
+
+- commit `62dc5b545019dd4f360804218af558b6c68cab3b`
+- cache `autopage-v170`
+- **77 of 78 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-17i 62dc5b5 -m "a folder is a person" && git push origin v2026-12-17i`
+
+**Take this one if more than one person writes on the same iPad.** A teacher's
+tablet has one copy of the Czerny and three pupils who play out of it — and
+until this, all three wrote on the same pins. A folder is a person, and it is
+in the storage key, so each pupil's record is their own.
+
+Nothing on a device changes: no folders means no prefix, so every score and
+every note stays exactly where it is, under **Everyone**. A pupil's own iPad
+has one person on it and never sees the row of names at all.
+
+Removing a folder leaves the scores alone and keeps what was written in it.
+
 ### `2026-12-17h a pin is a conversation` — notes that accumulate, with dates
 
 - commit `3bc30cc8bac26b83c47d4ce2cc2eb19ab6371db2`
