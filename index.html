@@ -538,6 +538,26 @@
                    placeholder="on the markings you send" />
           </label>
 
+          <!-- Who else writes on this iPad.
+
+               A teacher's tablet has one copy of the Czerny and three pupils
+               who play out of it, and each of them needs their own record on
+               it. The chooser itself lives in Score, where the music is — but
+               it only appears once there is somebody to choose, so the first
+               name has to be made somewhere, and naming the people who share
+               a device is exactly the kind of thing this panel is for.
+
+               Shipped without this once: the chooser carried the only "add"
+               button, and with no folders the chooser was hidden, so the
+               whole feature had no door. -->
+          <div class="field">
+            <span>Sharing this iPad</span>
+            <p class="field-hint" id="folderWho"></p>
+            <button type="button" id="folderAdd" class="btn btn-secondary btn-block">
+              Add a person
+            </button>
+          </div>
+
           <!-- People you swap markings with. Kept on this device and sent
                nowhere: the app has no server and no account, and this is a
                list so you do not have to find an address every time. -->

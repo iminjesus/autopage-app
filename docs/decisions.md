@@ -5510,3 +5510,40 @@ so that was true whatever the row thought, and it was the file's most
 important early assertion. It asks the element now, not the CSS. A green
 assertion that cannot fail is worse than a missing one: the missing one does
 not tell you it is fine.
+
+## 2026-12-18a — the folder feature had no door
+
+Shipped yesterday, unreachable by hand.
+
+`showFolders` hides the whole row when there are no folders — right, because
+a pupil's own iPad has one person on it and should never see a chooser. But
+the row carried the only `+ name` button. **With no folders there was no way
+to make the first one.**
+
+### The test went round the back of the building
+
+    const jihye = await A(() => window.__autopage.makeFolder("지혜"));
+
+Every assertion in `folders.mjs` was true, and the feature could not be
+started by a person. Calling the function that makes a folder tests the
+folder; it does not test that anybody can get to it.
+
+This is the second one in two days. The other was an assertion that could not
+fail because the panel it looked in was shut. Same family: **a test that
+reaches past the way somebody uses the thing is testing something else.**
+Where a feature begins with a tap, the test taps.
+
+So this one presses the button:
+
+    p.once("dialog", (d) => d.accept("지혜"));
+    await p.click("#folderAdd");
+
+and with the button hidden again it times out rather than passing.
+
+### The door is in Setup
+
+Not a permanent chip in the chooser, which would put a control on every
+single-person device for the one day in its life it might be used. Naming the
+people who share a tablet is set once and then forgotten, which is what that
+panel is for. The chooser still carries `+ name` for the second and third
+person, because by then it is on screen anyway and that is the nearer tap.
