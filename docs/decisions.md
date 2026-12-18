@@ -5547,3 +5547,28 @@ single-person device for the one day in its life it might be used. Naming the
 people who share a tablet is set once and then forgotten, which is what that
 panel is for. The chooser still carries `+ name` for the second and third
 person, because by then it is on screen anyway and that is the nearer tap.
+
+### Three of the same mistake in one week
+
+> jayden2라는 이름으로 바꿨다고 해도 이전의 기록들은 계속 보임
+
+Not a fault — renaming yourself must not rewrite what somebody else wrote.
+But the box you type into must open blank, and the two are one tap apart, so
+the question was fair and the answer had to be measured rather than asserted.
+
+Every assertion about it reached `openLinkCard` directly. It goes through the
+pin, the reading card and the Add button now.
+
+That is the third this week, and they are all one mistake:
+
+| | what it skipped |
+|---|---|
+| `#folderRow` hidden inside a shut panel | asked the CSS, not the element |
+| `makeFolder()` called from the test | skipped the button that makes one |
+| `waitForFunction(folders.length === 1)` | waited for the array, checked the screen |
+
+The last one passed alone and failed in the full suite, which is the only
+reason it was caught at all.
+
+**Wait for the thing you are about to check, and reach it the way a thumb
+reaches it.** Everything else is a test of something adjacent to the feature.
