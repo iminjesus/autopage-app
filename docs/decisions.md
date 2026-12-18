@@ -6007,3 +6007,50 @@ in the same release as a feature, is how the next bug gets made.
 That is the third thing this week that was quiet rather than wrong: two
 messages sharing one element, a guarded click that stopped matching, and now
 this.
+
+## 2026-12-18i — the link first, the search last and blank
+
+> youtube링크를 줄때 링크 먼저, 서치박스는 마지막에 없으면 blank상태로
+> 서치하도록
+
+Measured before changing anything, because half of it was already true: the
+Link tab reads address → paste → moment → search → Pin. The search was
+already last.
+
+Two things were not.
+
+### "Start at" was above the thing it was the start of
+
+On a score that already has a recording the address box is folded behind
+*Change the recording* — and `#linkAt` sat above that button. So the card
+read *Start at 1:47* first and what it was the start of second.
+
+The link is the subject; the time is a detail of it. `#linkSwap` and
+`#linkFind` moved above `#linkAt`. On a score with no recording yet nothing
+moves at all, because those two are hidden there.
+
+### The box opened full
+
+In Setup the box is about the score, so it opens with the score's name in
+it: somebody who went looking for a recording of this piece has already said
+which piece.
+
+In the pin card it is about *this bar*, and what is being searched for is
+usually not the title. It opens empty now, with the title one of the two taps
+underneath — and those search as soon as they are pressed, so nothing is lost
+by starting blank.
+
+    ok   the box in the card opens empty, not full of a name to clear first: ""
+    ok   with the title one tap underneath: ["Just the title: Menuet in G", "The file name: 01 BTMV Gmaj FINAL(2)"]
+    ok   the box in Setup is about the score, so it still opens with it: "Menuet in G"
+
+**A box that opens full is a box to clear before typing.** That is one more
+action than typing into an empty one, and it is paid every single time by
+everybody who wanted to search for something else.
+
+### Order, asserted rather than described
+
+The test reads the positions off the card rather than trusting the markup:
+the address above the search, the moment between them, the search just above
+Pin. Markup order and screen order are the same thing right up until
+something is hidden, and in this card three of the controls usually are.

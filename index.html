@@ -765,17 +765,23 @@
     <button type="button" id="linkPaste" class="btn btn-quiet link-paste" hidden>
       Paste the copied link
     </button>
-    <!-- No inputmode. "numeric" gets a keypad with no colon on it, which is
-         how the one thing this field is for became untypeable. -->
-    <input type="text" id="linkAt" autocomplete="off" hidden
-           placeholder="Start at — 1:47, or just 157" />
-    <p class="field-hint link-note" id="linkNote" hidden></p>
     <button type="button" id="linkSwap" class="linkish link-find" hidden>Change the recording</button>
     <!-- A button, not a line of small text. This is the control that leaves
          for the recording, and on a pin that holds a note as well it is the
          only way to reach it — quiet, it read as a footnote and the recording
          looked like it had stopped working. -->
     <button type="button" id="linkFind" class="btn btn-secondary btn-block" hidden></button>
+
+    <!-- The moment, under the recording it is a moment of.
+         It used to sit above "Change the recording", so a score that already
+         had a recording showed "Start at" first and what it was the start of
+         second. The link is the subject; the time is a detail of it.
+
+         No inputmode. "numeric" gets a keypad with no colon on it, which is
+         how the one thing this field is for became untypeable. -->
+    <input type="text" id="linkAt" autocomplete="off" hidden
+           placeholder="Start at — 1:47, or just 157" />
+    <p class="field-hint link-note" id="linkNote" hidden></p>
 
     <!-- Where the search goes while this card has its link half open.
          The box itself lives in Setup -> Score, because a search is about the
