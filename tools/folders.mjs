@@ -93,7 +93,14 @@ check((await notes()).includes("from before folders existed"), "a note written w
   // Through the button a person actually presses.
   p.once("dialog", (d) => d.accept("지혜"));
   await p.click("#folderAdd");
-  await p.waitForFunction(() => window.__autopage.folders.length === 1, { timeout: 5000 });
+  // Waiting for the line this asserts on, not for the array behind it.
+  // `makeFolder` fills `folders` and returns; the screen is redrawn a moment
+  // later inside `pickFolder`. Waiting on the array passed alone and failed
+  // in the full suite, which is the whole lesson of this week in one line:
+  // wait for the thing you are about to check.
+  await p.waitForFunction(
+    () => /지혜/.test(document.getElementById("folderWho")?.textContent ?? ""),
+    { timeout: 10000 });
   check((await A(() => window.__autopage.folders))[0].name === "지혜",
     "pressing it makes a person");
   check(/지혜/.test(await p.textContent("#folderWho")),
