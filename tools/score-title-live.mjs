@@ -29,6 +29,7 @@ p.on("filechooser", async (fc) => {
   try { await fc.setFiles(files ?? []); } catch (err) {}
 });
 
+let asked = null;
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
 const A = (fn, arg) => p.evaluate(fn, arg);
@@ -110,29 +111,56 @@ await open(BADLY_NAMED);
 await openFind();
 check((await A(() => window.__autopage.findWords)) === "Menuet in G",
   `and it is what the box opens with: "${await A(() => window.__autopage.findWords)}"`);
+// There were six offers under this box — the title, the title with the
+// credit, and one each for "Music by", "George Frederic Handel," and "Words
+// by", which are one credit sawn into pieces by the engraver's right margin.
+// Reported as "리스트가 너무 많이 나오지말고". Two is the number: the ways the
+// box can be wrong are that the names narrowed it too far, and that the page
+// was read as nonsense.
 {
   const offers = await A(() => window.__autopage.findOffers);
-  check(!offers.some((o) => o.startsWith("From the page:")),
-    "the page is not offered as an alternative to itself");
-  check(offers.some((o) => o.startsWith("With the credit:")),
-    `the credit is offered alongside it: ${JSON.stringify(offers.find((o) => o.startsWith("With the credit:")))}`);
-  check(offers.some((o) => o === "From the file name: 01 BTMV Gmaj FINAL(2)"),
-    `and so is the name it was saved under: ${JSON.stringify(offers.find((o) => o.startsWith("From the file name")))}`);
+  check(offers.length <= 2, `at most two alternatives: ${offers.length}`);
+  check(!offers.some((o) => o.includes(": Menuet in G") && o.startsWith("Just the title")),
+    "the title is not offered as an alternative to itself when it is already in the box");
+  check(offers.some((o) => o === "The file name: 01 BTMV Gmaj FINAL(2)"),
+    `the name it was saved under, for when the page was read as nonsense: ${JSON.stringify(offers)}`);
 }
 
 // --- choosing one of the others -------------------------------------------
+//
+// Picking one searches for it. Choosing below and then reaching back up to
+// press Search is two taps for one decision, and the decision was made by
+// the tap that got here — "밑에서 선택하고 위에서 한번더 search하는건 비효율적".
 
 {
-  await tapOffer("From the file name: 01 BTMV Gmaj FINAL(2)");
+  // Stood in for, so the pick can run its search without leaving.
+  await p.route("https://www.googleapis.com/**", (route) => {
+    asked = route.request().url();
+    return route.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify({ items: [] }),
+    });
+  });
+  await A(() => window.__autopage.setYouTubeKey("test-key-not-a-real-one"));
+
+  await tapOffer("The file name: 01 BTMV Gmaj FINAL(2)");
   check((await A(() => window.__autopage.findWords)) === "01 BTMV Gmaj FINAL(2)",
     `tapping one puts it in the box: "${await A(() => window.__autopage.findWords)}"`);
   check((await A(() => window.__autopage.searchStored)) === "01 BTMV Gmaj FINAL(2)",
     "and it is remembered for this score");
+  await p.waitForFunction(() => /Nothing came back|would not answer|Could not reach/
+    .test(window.__autopage.findSaid), { timeout: 10000 }).catch(() => {});
+  check(Boolean(asked) && new URL(asked).searchParams.get("q") === "01 BTMV Gmaj FINAL(2)",
+    `and searches for it there and then, with no second tap: ${asked ? new URL(asked).searchParams.get("q") : "never asked"}`);
+
   const now = await A(() => window.__autopage.findOffers);
-  check(now.some((o) => o === "From the page: Menuet in G"),
-    "the page becomes the alternative it now is");
-  check(!now.some((o) => o.startsWith("From the file name:")),
+  check(now.some((o) => o === "Just the title: Menuet in G"),
+    `the title becomes the alternative it now is: ${JSON.stringify(now)}`);
+  check(!now.some((o) => o.startsWith("The file name:")),
     "and the name it was saved under stops being one");
+
+  await A(() => window.__autopage.setYouTubeKey(""));
+  await p.unroute("https://www.googleapis.com/**");
 }
 
 // --- typing something that is neither --------------------------------------
@@ -143,9 +171,10 @@ check((await A(() => window.__autopage.searchStored)) === "bach minuet g major p
   "a hand-typed search is remembered too");
 {
   const offers = await A(() => window.__autopage.findOffers);
-  check(offers.some((o) => o.startsWith("From the page:")) &&
-        offers.some((o) => o.startsWith("From the file name:")),
-    `with both of the known names offered back: ${offers.length} of them`);
+  check(offers.some((o) => o.startsWith("Just the title:")) &&
+        offers.some((o) => o.startsWith("The file name:")),
+    `with both of the known names offered back: ${JSON.stringify(offers)}`);
+  check(offers.length === 2, `and still only two of them: ${offers.length}`);
 }
 
 // --- and it survives the score being closed and opened again ---------------
@@ -158,8 +187,10 @@ await open("nocturne-in-e-flat.pdf");
     `a second score reads its own title: "${seen.printed}"`);
 }
 await openFind();
-check((await A(() => window.__autopage.findWords)) === "Nocturne in E-flat",
-  "and opens with it, not with the last score's search");
+// Starts with it rather than equals it: the box holds the title and whoever
+// is named with it, and what this is about is that it is *this* score's.
+check((await A(() => window.__autopage.findWords)).startsWith("Nocturne in E-flat"),
+  `and opens with it, not with the last score's search: "${await A(() => window.__autopage.findWords)}"`);
 check((await A(() => window.__autopage.searchStored)) === null,
   "one score's typed search does not follow another");
 await closeFind();
@@ -172,7 +203,7 @@ check((await A(() => window.__autopage.findWords)) === "bach minuet g major pian
 // --- going back to what the page says clears the override ------------------
 
 {
-  await tapOffer("From the page: Menuet in G");
+  await tapOffer("Just the title: Menuet in G");
   check((await A(() => window.__autopage.searchStored)) === null,
     "choosing the answer it would have chosen anyway stores nothing");
 }
@@ -188,16 +219,14 @@ await closeFind();
 await open("nocturne-in-e-flat.pdf");
 await openFind();
 {
-  check((await A(() => window.__autopage.findOffers)).some((o) => o === "From the page: Nocturne in E-flat") === false,
-    "the page is not offered while the box already holds it");
   await p.fill("#findWords", "nocturne in e-flat");
   await A(() => window.__autopage.showFindFrom());
   const offers = await A(() => window.__autopage.findOffers);
-  check(!offers.some((o) => o.startsWith("From the page:")),
-    `nor when the box holds the same words in another case: ${JSON.stringify(offers)}`);
-  await p.fill("#findWords", "nocturne e flat chopin");
+  check(!offers.some((o) => o === "Just the title: Nocturne in E-flat"),
+    `the title is not offered while the box holds it, whatever the case: ${JSON.stringify(offers)}`);
+  await p.fill("#findWords", "something else entirely");
   await A(() => window.__autopage.showFindFrom());
-  check((await A(() => window.__autopage.findOffers)).some((o) => o === "From the page: Nocturne in E-flat"),
+  check((await A(() => window.__autopage.findOffers)).some((o) => o === "Just the title: Nocturne in E-flat"),
     "and it comes back as soon as the words really differ");
 }
 await closeFind();
@@ -292,14 +321,20 @@ await closeFind();
 {
   await openFind();
   const offers = await A(() => window.__autopage.findOffers);
-  check(offers.some((o) => o.startsWith("Also on the page:")),
-    `the rest of the top of the page is offered too: ${JSON.stringify(offers.filter((o) => o.startsWith("Also on the page:")))}`);
-  const also = offers.find((o) => o.startsWith("Also on the page:"));
+  check(offers.length <= 2, `never more than two, whatever is on the page: ${JSON.stringify(offers)}`);
+  // This fixture's second line is "in the style of the Petzold minuet, BWV
+  // Anh. 114" — prose about the edition, not a person, and it is no longer
+  // offered. The case that offer exists for is a title that came out as
+  // nonsense with a real name beside it, and that is nailed down precisely
+  // in tools/score-title.mjs rather than approximately here.
+  const also = offers.find((o) => o.startsWith("Also on the page:")) ??
+               offers.find((o) => o.startsWith("The file name:")) ?? offers[0];
+  check(Boolean(also), `something is offered: ${JSON.stringify(offers)}`);
   await tapOffer(also);
-  check((await A(() => window.__autopage.findWords)) === also.replace("Also on the page: ", ""),
+  check((await A(() => window.__autopage.findWords)) === also.replace(/^[^:]+: /, ""),
     `and tapping one puts it in the box: "${await A(() => window.__autopage.findWords)}"`);
   // Back to what the page calls it, so the stored override does not follow.
-  await tapOffer("From the page: Menuet in G");
+  await tapOffer("Just the title: Menuet in G");
   await closeFind();
 }
 

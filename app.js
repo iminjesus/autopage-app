@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18e the pen belongs to the person too";
+const BUILD = "2026-12-18f two offers, and room to write";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -39,7 +39,7 @@ import {
   findPage, pageShape, pageMap, warpBand, flatten, pagePoints, convex,
 } from "./photo-page.js";
 import {
-  titleFrom, fromMetadata, fromFileName, pickSearch,
+  titleFrom, fromMetadata, fromFileName, pickSearch, creditNames,
 } from "./score-title.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
@@ -10958,7 +10958,12 @@ function searchSources() {
 
 function defaultSearch() {
   const from = searchSources();
-  return pickSearch({ printed: from.printed, meta: from.meta, file: from.file });
+  return pickSearch({
+    printed: from.printed,
+    names: creditNames([from.credit, ...(from.others ?? [])]),
+    meta: from.meta,
+    file: from.file,
+  });
 }
 
 /**
@@ -11070,6 +11075,27 @@ function showFind() {
  * file is already named after the piece shows nothing at all rather than the
  * same words three times over.
  */
+/**
+ * The other things this score could be searched for, and there are two.
+ *
+ * There were six. Every line at the top of the page became an offer — the
+ * title, the title with the credit, and then one each for "Music by",
+ * "George Frederic Handel," and "Words by", which are the same credit sawn
+ * into pieces by the engraver's right margin. Six lines of mostly fragments,
+ * under a box that already held the right answer.
+ *
+ * The box holds the title and whoever is named with it. What is worth
+ * offering beside that is exactly two things, and they are the two ways it
+ * can be wrong:
+ *
+ *   the title alone   — when the names narrow the search to nothing
+ *   another name      — when the title was read as "meoh" and something
+ *                       else on the page is the real one
+ *   the file name     — when the page gave nothing worth having
+ *
+ * Two of those three, whichever apply. Anything equal to what is already in
+ * the box is not an alternative to it.
+ */
 function showFindFrom() {
   const box = el.findFrom;
   if (!box) return;
@@ -11077,29 +11103,24 @@ function showFindFrom() {
 
   const from = searchSources();
   const now = (el.findWords?.value ?? "").trim().toLowerCase();
+  const same = (words) => String(words).trim().toLowerCase() === now;
 
   const offers = [];
-  if (from.printed) offers.push(["From the page", from.printed]);
-  if (from.printed && from.credit) {
-    // "Menuet in G" and "Menuet in G J. S. Bach" are different searches, and
-    // for anything with more than one setting the second is the useful one.
-    offers.push(["With the credit", `${from.printed} ${from.credit}`]);
-  }
-  // The rest of what was at the top of the page, biggest first.
-  //
-  // One answer is not enough when the biggest type on a page is a scanner's
-  // idea of Korean. A score whose title came out as "meoh" has "The Happy
-  // Farmer" sitting right under it, and it should be one tap away rather than
-  // something to type.
-  for (const line of from.others ?? []) {
-    if (!line?.text) continue;
-    if (line.text === from.printed || line.text === from.credit) continue;
-    offers.push(["Also on the page", line.text]);
-  }
-  if (from.meta && !from.printed) offers.push(["From the file’s details", from.meta]);
-  if (from.file) offers.push(["From the file name", from.file]);
+  // Against each other as well as against the box: a page whose second line
+  // repeats its title offered "Just the title: Menuet in G" and "Also on the
+  // page: Menuet in G", which is one answer wearing two labels.
+  const add = (label, words) => {
+    const said = String(words ?? "").trim();
+    if (!said || same(said)) return;
+    if (offers.some(([, had]) => had.toLowerCase() === said.toLowerCase())) return;
+    offers.push([label, said]);
+  };
 
-  const useful = offers.filter(([, words]) => words.trim().toLowerCase() !== now);
+  add("Just the title", from.printed);
+  const names = creditNames([from.credit, ...(from.others ?? [])]);
+  const spare = names.find((n) => !same(n) && !now.includes(n.toLowerCase()));
+  if (spare) add("Also on the page", spare);
+  add("The file name", from.file);
 
   // Why there is nothing from the page, when there is nothing from the page.
   // A photographed score has no text in it, and saying so is the difference
@@ -11108,6 +11129,7 @@ function showFindFrom() {
     ? titleSeen.why
     : "";
 
+  const useful = offers.slice(0, 2);
   if (!useful.length && !said) {
     box.hidden = true;
     return;
@@ -11115,15 +11137,19 @@ function showFindFrom() {
 
   if (said) box.appendChild(document.createTextNode(`${said}. `));
   useful.forEach(([label, words], i) => {
-    if (i) box.appendChild(document.createTextNode(" · "));
+    if (i) box.appendChild(document.createTextNode(" \u00b7 "));
     const pick = document.createElement("button");
     pick.type = "button";
     pick.className = "linkish";
     pick.textContent = `${label}: ${words}`;
+    // Picking one searches for it. Choosing an alternative below and then
+    // reaching back up to press Search is two taps for one decision, and the
+    // decision was made by the tap that got here.
     pick.addEventListener("click", () => {
       el.findWords.value = words;
       keepSearch();
       showFindFrom();
+      searchYouTube();
     });
     box.appendChild(pick);
   });
@@ -11134,10 +11160,8 @@ function showFindFrom() {
  * The player's own YouTube key, kept on this device.
  *
  * Their own, from their own Google account, because a key committed to a
- * static site is a key anybody can spend — the whole app is three files on
- * GitHub Pages and there is nowhere in it to hide one. It is sent to
- * googleapis.com and to nothing else, and it never leaves the device
- * otherwise: not in a share, not in an export, not in the markings.
+ * static site is a key anybody can spend. Sent to googleapis.com and nowhere
+ * else.
  */
 function ytKey() {
   return (remembered(YT_KEY) ?? "").trim();
@@ -11168,13 +11192,6 @@ function showKeyRow(open) {
   }
 }
 
-/**
- * What a search came back with, as rows to aim a thumb at.
- *
- * The whole row is the target rather than the title: a thumbnail is a better
- * thing to hit than a line of text, and at a music stand the thumb is what is
- * free.
- */
 function showHits() {
   if (!el.findHits) return;
   el.findHits.replaceChildren();
@@ -11236,12 +11253,6 @@ function useHit(hit) {
   showAim();
 }
 
-/**
- * Ask YouTube, or go there.
- *
- * With a key the list is read here. Without one this is what it always was: a
- * search opened over there, which still works and asks nothing of anybody.
- */
 async function searchYouTube() {
   const words = (el.findWords?.value ?? "").trim();
   if (!words) {

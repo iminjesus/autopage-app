@@ -27,6 +27,23 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18f two offers, and room to write` — a shorter list and a bigger box
+
+- commit `3d44394d5662b0188296626cffed9116deb508c5`
+- cache `autopage-v176`
+- **79 of 80 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18f 3d44394 -m "two offers, and room to write" && git push origin v2026-12-18f`
+
+**Take this one for the writing box alone.** It was three lines tall, so a
+sentence scrolled out of sight while being typed. It is more than twice that
+now, the drawing pad is bigger too, and the card never grows past the screen.
+
+The search box also changed. It opens with the title *and whoever is named
+with it* — "Joy to the World George Frederic Handel" rather than the title
+alone — and the list underneath went from six lines to at most two. Picking
+one searches for it straight away instead of filling the box for a second tap.
+
 ### `2026-12-18e the pen belongs to the person too` — ink is separated per person
 
 - commit `eae5b81b59a815fa8b54342efb5b9fe626a6f830`
