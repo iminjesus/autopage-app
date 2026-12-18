@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18g four things, one row";
+const BUILD = "2026-12-18h the recording travels beside the markings";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -438,12 +438,27 @@ function readMarksFile(text) {
         (String(e.memo ?? "").trim() || Array.isArray(e.draw) && e.draw.length)
     );
     if (!log.length) continue;
+    // What a take is, without the sound of it. The audio travels as its own
+    // file and may not have come; a reference with nothing behind it is
+    // still worth having, because it says a recording exists and who made
+    // it, which is the difference between "not sent" and "not mentioned".
+    const takes = (Array.isArray(c.takes) ? c.takes : [])
+      .filter((t) => t && typeof t.id === "string" && Number.isFinite(t.at))
+      .map((t) => ({
+        id: t.id,
+        at: t.at,
+        ms: Number.isFinite(t.ms) ? t.ms : 0,
+        by: String(t.by ?? "").slice(0, 40),
+        note: String(t.note ?? "").slice(0, 120),
+        bpm: Number.isFinite(t.bpm) ? t.bpm : 0,
+      }));
     pins.push({
       id: c.id,
       p: Number.isInteger(c.p) && c.p > 0 ? c.p : 1,
       x: c.x, y: c.y,
       url: playable(c.url) ? c.url : undefined,
       log,
+      takes,
     });
   }
   const notes = pins.reduce((n, c) => n + c.log.length, 0);
@@ -788,6 +803,65 @@ function marksLinkMail(from, link) {
  * and the one edited last wins. Anything else quietly loses whichever side
  * typed second.
  */
+/**
+ * Somebody else's recordings, as references, with the sound still on its way.
+ *
+ * Written with no blob. The audio arrives as its own file — through the share
+ * sheet, maybe a moment later, maybe never if the sheet would not carry it —
+ * and `takeAudio` fills it in by id when it does. A take with no sound yet is
+ * drawn as what it is rather than left out, because left out it is a
+ * recording the sender believes they sent.
+ */
+function landTakes(pinId, takes, from) {
+  if (!takes?.length || !state.scoreId) return;
+  (async () => {
+    const here = new Set((await takesFor(state.scoreId, pinId)).map((t) => t.id));
+    for (const t of takes) {
+      if (here.has(t.id)) continue;
+      await putTake({
+        id: t.id, scoreId: state.scoreId, pinId,
+        at: t.at, bpm: t.bpm, blob: null, note: t.note, ms: t.ms,
+        by: t.by || from || "them", star: false,
+      });
+    }
+    const pin = cues.find((c) => c.id === pinId);
+    if (pin) await countTakes(pin);
+    renderCues();
+    if (cueEditing?.id === pinId) await loadTakes(pinId);
+  })().catch(() => {});
+}
+
+/**
+ * The sound for a reference that is already here.
+ *
+ * Matched on the take's own id, out of the file name, because a file name is
+ * the only part of a shared file that survives the trip intact. A file for a
+ * take nobody has a reference to is kept all the same: the two halves can
+ * arrive in either order, and the markings may be in the next message.
+ */
+async function takeAudio(file) {
+  const found = TAKE_FILE.exec(file.name ?? "");
+  if (!found) return false;
+  const id = found[1];
+  try {
+    const had = await dbDo("readonly", (store) => store.get(id), TAKES_STORE);
+    const blob = new Blob([await file.arrayBuffer()], { type: file.type || "audio/webm" });
+    await putTake(had
+      ? { ...had, blob }
+      : { id, scoreId: state.scoreId, pinId: "", at: Date.now(), bpm: 0,
+          blob, note: "", ms: 0, by: "them", star: false });
+    if (had?.pinId) {
+      const pin = cues.find((c) => c.id === had.pinId);
+      if (pin) await countTakes(pin);
+      if (cueEditing?.id === had.pinId) await loadTakes(had.pinId);
+    }
+    renderCues();
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
 function mergeCues(pins, from) {
   let added = 0;
   for (const incoming of pins) {
@@ -812,6 +886,7 @@ function mergeCues(pins, from) {
       setLog(made, incoming.log.map((e) => ({ ...e, by: e.by || from || "them" })));
       cues.push(made);
       added += incoming.log.length;
+      landTakes(made.id, incoming.takes, from);
       continue;
     }
     const log = [...logOf(here)];
@@ -830,6 +905,7 @@ function mergeCues(pins, from) {
     }
     log.sort(dates.byTime);
     setLog(here, log);
+    landTakes(here.id, incoming.takes, from);
   }
   if (added || pins.length) {
     saveCues();
@@ -1053,9 +1129,61 @@ function showMarksSwap(said = "") {
  * sheet takes the tap with it, and a clipboard write afterwards would be
  * racing a dialog for the one gesture the browser allows.
  */
+/**
+ * The markings, and the recordings beside them rather than inside them.
+ *
+ * A take is a few hundred kilobytes of audio. Packed into the markings file
+ * it would be the markings file — two kilobytes of real information wearing
+ * a megabyte, and a share sheet that refuses the lot because of the half
+ * nobody asked about.
+ *
+ * So the file carries what a take *is* — which pin, when, how long, who —
+ * and the audio travels as its own file in the same share. Which means the
+ * two halves can arrive separately, or one without the other, and that is
+ * the point: a pupil on a bad connection gets the record of what was said
+ * and a line saying the sound did not come, rather than nothing at all.
+ *
+ * Named by the take's own id, because the file name is the only part of a
+ * shared file that survives the trip intact, and it is what the other end
+ * matches on.
+ */
+const TAKE_FILE = /^take-([A-Za-z0-9_-]+)\.(webm|ogg|m4a|mp4|mp3|wav)$/i;
+const takeFileName = (take) => `take-${take.id}.${takeExt(take.blob?.type ?? "")}`;
+
+function takeExt(type) {
+  if (/ogg/i.test(type)) return "ogg";
+  if (/mp4|m4a|aac/i.test(type)) return "m4a";
+  if (/mpeg|mp3/i.test(type)) return "mp3";
+  if (/wav/i.test(type)) return "wav";
+  return "webm";
+}
+
+async function marksParcel(from) {
+  const file = marksFile(from);
+  const audio = [];
+  if (!state.scoreId) return { file, audio };
+  const me = String(from ?? "").trim().slice(0, 40);
+  for (const pin of file.cues) {
+    const takes = await takesFor(state.scoreId, pin.id);
+    if (!takes.length) continue;
+    pin.takes = takes.map((t) => ({
+      id: t.id,
+      at: t.at ?? 0,
+      ms: t.ms ?? 0,
+      by: (t.by ?? "").trim() || me,
+      note: String(t.note ?? "").slice(0, 120),
+      bpm: t.bpm || undefined,
+    }));
+    for (const t of takes) {
+      if (t.blob) audio.push(new File([t.blob], takeFileName(t), { type: t.blob.type || "audio/webm" }));
+    }
+  }
+  return { file, audio };
+}
+
 async function sendMarks(to = null) {
   if (!state.scoreId) return;
-  const file = marksFile(remembered(MARKS_FROM) ?? "");
+  const { file, audio } = await marksParcel(remembered(MARKS_FROM) ?? "");
   const count = Object.values(file.pages).reduce((n2, st) => n2 + st.length, 0);
   // Notes count as something written. A teacher who typed three notes and
   // drew nothing was told there was nothing on this score — the refusal
@@ -1064,10 +1192,12 @@ async function sendMarks(to = null) {
   if (!count && !written) return showMarksSwap("Nothing written on this score yet.");
 
   const me = remembered(MARKS_FROM) || "Volti";
+  const heard = file.cues.reduce((n2, c) => n2 + (c.takes?.length ?? 0), 0);
   const marksSaid = [
     count ? `${count} marking${count === 1 ? "" : "s"}` : "",
     written ? `${written} note${written === 1 ? "" : "s"}` : "",
-  ].filter(Boolean).join(" and ");
+    heard ? `${heard} recording${heard === 1 ? "" : "s"}` : "",
+  ].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1");
 
   /**
    * An address we already know: one tap, and the mail is addressed.
@@ -1137,6 +1267,7 @@ async function sendMarks(to = null) {
     // A set of markings is wanted by a person, not by a folder.
     prefer: "share",
     text: `Markings for "${state.name}" from ${me}. Open it in Volti.`,
+    beside: audio,
   });
   if (out.how === "cancelled") return showMarksSwap("");
 
@@ -1154,9 +1285,15 @@ async function sendMarks(to = null) {
 
   const marks2 = marksSaid;
   if (out.how === "shared") {
-    const said = to
+    // When the sheet would not carry the audio, the markings went alone —
+    // and that has to be said, because the other end will show the
+    // recordings as names with no sound and nobody would know why.
+    const short = audio.length && (out.sent ?? 0) < audio.length
+      ? ` The recordings were too much for the share sheet — send them on their own.`
+      : "";
+    const said = (to
       ? `${marks2} sent${copied ? ` — ${to.name}\u2019s address is on the clipboard, paste it in.` : `, for ${to.name}.`}`
-      : `${marks2} sent.`;
+      : `${marks2} sent.`) + short;
     setProgress(said);
     setTimeout(() => setProgress(""), 8000);
     return showMarksSwap(said);
@@ -1516,14 +1653,20 @@ async function handOver(
   bytes,
   name,
   { canPrompt = true, type = "application/pdf", what = "PDF", ext = ".pdf",
-    prefer = "save", text = "" } = {}
+    prefer = "save", text = "", beside = [] } = {}
 ) {
   const sheet = async () => {
     const file = new File([bytes], name, { type });
-    if (!navigator.canShare?.({ files: [file] })) return null;
+    // The recordings go beside the markings, not inside them. If the sheet
+    // will not take the lot — too many files, too many megabytes, a browser
+    // that only does one — the markings go on their own rather than nothing
+    // going at all, and the caller is told which happened.
+    let files = [file, ...beside];
+    if (beside.length && !navigator.canShare?.({ files })) files = [file];
+    if (!navigator.canShare?.({ files })) return null;
     try {
-      await navigator.share({ files: [file], title: name, ...(text ? { text } : {}) });
-      return { how: "shared" };
+      await navigator.share({ files, title: name, ...(text ? { text } : {}) });
+      return { how: "shared", sent: files.length - 1 };
     } catch (err) {
       if (err?.name === "AbortError") return { how: "cancelled" };
       return { how: "downloaded", why: `share ${err?.name ?? "?"}` };
@@ -2613,7 +2756,14 @@ async function addTake({ pinId, at = Date.now(), bpm = 0, blob = null, note = ""
   // `ms` is how long it runs. Read off the recorder rather than off the
   // blob, because an audio element only knows the duration once it has
   // loaded the thing, and the strip has to say "0:08" before anybody taps.
-  const take = { id: newTakeId(), scoreId: state.scoreId, pinId, at, bpm, blob, note, ms, star: false };
+  // Signed, like a note is. A recording that travels to somebody else and
+  // arrives unattributed is a voice on a bar with no name on it, and on a
+  // pin that two people have both played into that is the only thing worth
+  // knowing about it.
+  const take = {
+    id: newTakeId(), scoreId: state.scoreId, pinId, at, bpm, blob, note, ms,
+    by: whoAmI(), star: false,
+  };
   await putTake(take);
 
   const all = await takesFor(state.scoreId, pinId);
@@ -3163,12 +3313,28 @@ function showTakes() {
     chip.className = "take-chip";
     chip.classList.toggle("is-on", take.id === takeShown?.id);
     chip.classList.toggle("is-kept", Boolean(take.star));
-    chip.textContent = `${take.star ? "\u2605 " : ""}${takeLength(take.ms ?? 0)}`;
+    // A take whose sound has not arrived. The reference travelled in the
+    // markings and the audio travels as its own file, so there is a moment —
+    // or a share sheet that refused the megabytes — where this is all there
+    // is. Saying "no sound yet" is the difference between a recording that
+    // is on its way and one the sender only thinks they sent.
+    const silent = !take.blob;
+    chip.classList.toggle("is-silent", silent);
+    const who = (take.by ?? "").trim();
+    chip.textContent = `${take.star ? "\u2605 " : ""}${takeLength(take.ms ?? 0)}` +
+      (silent ? " \u00b7 no sound yet" : "");
     chip.setAttribute("aria-label",
-      `Take ${i + 1} of ${takeList.length}, ${takeLength(take.ms ?? 0)}${take.star ? ", kept" : ""}`);
+      `Take ${i + 1} of ${takeList.length}, ${takeLength(take.ms ?? 0)}` +
+      `${who ? `, from ${who}` : ""}${take.star ? ", kept" : ""}` +
+      `${silent ? ", sound not arrived" : ""}`);
     chip.addEventListener("click", () => {
       takeShown = take;
       showTakes();
+      if (silent) {
+        sayMemo(`${who || "Somebody"} sent this recording, but the sound has not ` +
+          "arrived. Ask them to send the file on its own.", "problem");
+        return;
+      }
       playTake(take);
     });
     return chip;
@@ -8162,6 +8328,25 @@ async function loadFiles(files) {
   for (const f of sent) await receiveMarks(f);
 
   /**
+   * And the recordings that came with them.
+   *
+   * Named `take-<id>.<ext>` by the sender, which is how they find the pin
+   * they belong to. The markings go first, so a reference is usually already
+   * waiting — but either order works, because a file for a take nobody has
+   * heard of is kept until its reference turns up.
+   */
+  const heard = [];
+  for (const f of all) {
+    if (sent.includes(f)) continue;
+    if (!TAKE_FILE.test(f.name ?? "")) continue;
+    if (await takeAudio(f)) heard.push(f);
+  }
+  if (heard.length) {
+    setProgress(`${heard.length} recording${heard.length === 1 ? "" : "s"} arrived.`);
+    setTimeout(() => setProgress(""), 6000);
+  }
+
+  /**
    * And photographs come in the same door too.
    *
    * There used to be a second button for this. On Android the plain one
@@ -8174,17 +8359,17 @@ async function loadFiles(files) {
    * and that is enough: a PDF opens, a picture goes to be straightened.
    */
   const shots = all.filter(
-    (f) => !sent.includes(f) &&
+    (f) => !sent.includes(f) && !heard.includes(f) &&
       (/^image\//.test(f.type || "") || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name))
   );
 
   const picked = all.filter(
-    (f) => !sent.includes(f) && !shots.includes(f) &&
+    (f) => !sent.includes(f) && !heard.includes(f) && !shots.includes(f) &&
       (!f.type || f.type === "application/pdf" || /\.pdf$/i.test(f.name))
   );
 
   if (!picked.length && !shots.length) {
-    if (all.length && !sent.length) showError(`Not a score: ${all[0].name}`);
+    if (all.length && !sent.length && !heard.length) showError(`Not a score: ${all[0].name}`);
     return;
   }
 
@@ -11759,6 +11944,7 @@ window.__autopage = {
   readMarksFile,
   mergeMarks,
   sendMarks,
+  marksParcel, takeAudio, addTake,
   saveCues, renderCues, saveMarksSoon, loadMarks,
   removeMarksFrom,
   marksAuthors,

@@ -5940,3 +5940,70 @@ every card opens on the keyboard.
 
 Four failures, one cause: **a fold forgives being opened twice and a tab does
 not.** The guards had been absorbing that difference for two releases.
+
+## 2026-12-18h — the recording travels beside the markings, not inside them
+
+> 음성녹음도 유투브링크처럼 다른 곳이랑 연결하는 방식이 가능할까 … 실어
+> 보낼때 녹음 위치는 보내되 음성파일은 따로 보내는게 좋겠는데
+
+Right, and for the reason given. A take is a few hundred kilobytes of audio.
+Packed into the markings file it *is* the markings file — two kilobytes of
+real information wearing a megabyte, and a share sheet that refuses the lot
+because of the half nobody asked about.
+
+So the file carries what a take **is** — which pin, when, how long, who — and
+the audio travels as its own file in the same share, named `take-<id>.<ext>`
+because a file name is the only part of a shared file that survives the trip
+intact.
+
+    ok   the take travels as a reference: 1
+    ok   and no audio in the markings at all — 365 bytes
+    ok   the sound goes as its own file: 1
+
+### Either half can be first, and either can be missing
+
+A reference with no sound is drawn as what it is — *0:08 · no sound yet* —
+rather than left out. Left out, it is a recording the sender believes they
+sent. Tapping it says who made it and that the file did not come.
+
+A sound whose reference has not arrived is kept, not dropped: the markings
+may be in the next message.
+
+And when the share sheet will not carry the megabytes, the markings go alone
+and say so, rather than arriving as names with no sound and no explanation.
+
+### One correction
+
+The limit is thirty seconds, not a minute, and it was never a technical
+ceiling: 22 KB a second measured on an iPad, six takes to a pin, so three
+minutes would have been twenty-four megabytes on one pin. That arithmetic is
+about *storage*, and it has not changed. What has changed is the arithmetic
+about *sending*, which is where the ceiling was really felt.
+
+Takes are signed now, like notes are. A recording that arrives unattributed
+is a voice on a bar with no name on it, and on a pin two people have both
+played into that is the only thing worth knowing about it.
+
+### Two hours on a bug that was not there
+
+`takesFor` returned nothing for a take that had just been written. I worked
+it through: a raw index query found it, the app's own call did not, nothing
+threw, and the error path swallows into an empty list. I concluded `dbDo`
+resolved on the request rather than the transaction commit, wrote the fix and
+the paragraph explaining it.
+
+It was my test. The debug surface already exposed
+`takesFor: (pinId) => takesFor(state.scoreId, pinId)` — one argument — and I
+added a second `takesFor` key above it, which a later duplicate key in an
+object literal silently overrides. So `takesFor(scoreId, pinId)` ran as
+`takesFor(scoreId, scoreId)` and correctly found nothing.
+
+The `dbDo` change is reverted. Resolving a write on the request rather than
+the commit may still be worth changing one day, but the evidence for it was
+my own mis-call, and altering how every write in the app settles on a hunch,
+in the same release as a feature, is how the next bug gets made.
+
+**A duplicate key in an object literal is silent, and the later one wins.**
+That is the third thing this week that was quiet rather than wrong: two
+messages sharing one element, a guarded click that stopped matching, and now
+this.
