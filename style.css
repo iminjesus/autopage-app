@@ -2317,3 +2317,11 @@ a.btn-block {
   border-style: dashed;
   color: var(--muted, rgba(255, 255, 255, 0.6));
 }
+
+/* A take whose reference arrived and whose sound did not — yet, or because
+   the share sheet would not carry the megabytes. Drawn as what it is rather
+   than left out: left out, it is a recording the sender believes they sent. */
+.take-chip.is-silent {
+  opacity: 0.7;
+  border-style: dashed;
+}

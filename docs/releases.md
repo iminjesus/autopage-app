@@ -27,6 +27,27 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18h the recording travels beside the markings` — voice notes reach the other person
+
+- commit `c7e9feecafdc22bc5ec0447bba9892d7d310ddec`
+- cache `autopage-v178`
+- **80 of 81 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18h c7e9fee -m "the recording travels beside the markings" && git push origin v2026-12-18h`
+
+**Take this one if anybody records on a pin.** Recordings did not travel at
+all — the markings file left them out, because a take is hundreds of
+kilobytes and the file is two. Now the file carries what each take *is*
+(which pin, when, how long, who) and the audio goes as its own file in the
+same share.
+
+Either half can arrive first, and either can be missing. A recording whose
+sound has not come shows as *0:08 · no sound yet* and says so when tapped,
+rather than vanishing. If the share sheet refuses the megabytes, the markings
+go on their own and the sender is told.
+
+Recordings are signed with your name from now on, like notes are.
+
 ### `2026-12-18g four things, one row` — the link joins the other three
 
 - commit `4f0b05712336df5809b01b6aab874758aa0dc5cb`
