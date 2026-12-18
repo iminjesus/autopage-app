@@ -27,6 +27,25 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18c one list of people` — the two name lists become one
+
+- commit `0495163883ae37831be1b57eef3c52530ea0a17c`
+- cache `autopage-v173`
+- **78 of 79 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18c 0495163 -m "one list of people" && git push origin v2026-12-18c`
+
+**Take this one if Setup has confused anybody.** There were two lists of names
+in it — *Send my markings to* and *Sharing this iPad* — and a name put in one
+was not in the other. There is one list now: a person with an address can be
+sent to, a person picked in Score is whose record is being written, and
+nothing has to be switched on to make either true.
+
+Names already on a device are kept, both kinds. Folders made before this join
+the list by name with their id, so what was written under them is still
+theirs. Removing a person now takes their folder with them; the scores stay,
+and so does what was written.
+
 ### `2026-12-18b the record travels` — the conversation reaches the other person
 
 - commit `f1da4118f8dddca1c6209c629152416ca569264d`
