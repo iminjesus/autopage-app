@@ -27,6 +27,24 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18e the pen belongs to the person too` — ink is separated per person
+
+- commit `eae5b81b59a815fa8b54342efb5b9fe626a6f830`
+- cache `autopage-v175`
+- **78 of 79 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18e eae5b81 -m "the pen belongs to the person too" && git push origin v2026-12-18e`
+
+**Take this one if more than one person writes on the same iPad.** Pins and
+recordings were separated per person in `2026-12-17i`; the pen was not, so a
+teacher's red circle stayed on the page whichever pupil was picked. It is
+separated now, and switching person redraws the page rather than leaving the
+last pupil's ink on it.
+
+Nothing on a device moves: with nobody named there is no prefix, so every
+marking stays exactly where it is. Ink written under a person before this
+release was written under *Everyone* and is still there.
+
 ### `2026-12-18d removing somebody does not put them back` — fixes a one-in-three fault
 
 - commit `331c5dcc3b81a4d098535c09ed379f3df79d05d9`
