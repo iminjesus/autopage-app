@@ -383,15 +383,30 @@ await closeFind();
       }
     }, many);
     await p.waitForTimeout(120);
+    // The key row too, unhidden for the measurement: it is shown only for
+    // charts with chord symbols, and this fixture has none — but where it
+    // lands is about the panel, not about the score. It was reported missing
+    // at eight scores, 583 pixels below the bottom of what the panel shows,
+    // and it had been written down as an exposure two releases before
+    // anybody hit it.
     const fits = await A(() => {
       const body = document.querySelector("#sheetScore .panel-body");
+      const key = document.getElementById("keyRow");
+      const wasHidden = key.hidden;
+      key.hidden = false;
       const box = document.getElementById("findBox").getBoundingClientRect();
+      const k = key.getBoundingClientRect();
       const view = body.getBoundingClientRect();
+      key.hidden = wasHidden;
       return {
         inside: box.top >= view.top && box.bottom <= view.bottom,
-        box: Math.round(box.top), view: Math.round(view.bottom),
+        keyInside: k.top >= view.top && k.bottom <= view.bottom,
+        box: Math.round(box.top), key: Math.round(k.top), view: Math.round(view.bottom),
       };
     });
+    check(fits.keyInside,
+      `with ${String(many).padStart(2)} other scores in the panel, the key is still on screen` +
+      ` (key at ${fits.key}, panel shows to ${fits.view})`);
     check(fits.inside,
       `with ${String(many).padStart(2)} other scores in the panel, the search is still on screen` +
       ` (box at ${fits.box}, panel shows to ${fits.view})`);
@@ -433,8 +448,11 @@ const findIsIn = () => A(() => {
     "unfolding the link half brings the search with it");
   check((await findIsIn()) === "the pin card",
     `and it is in the card, not somewhere off behind it: it is in ${await findIsIn()}`);
-  check((await A(() => window.__autopage.findWords)) === "Menuet in G",
-    `filled with the name off the page: "${await A(() => window.__autopage.findWords)}"`);
+  // Empty, because in here the search is about this bar and not about the
+  // score — the title is one of the taps underneath. This line used to
+  // assert the opposite; the decision it encoded is the one being changed.
+  check((await A(() => window.__autopage.findWords)) === "",
+    `and empty, with the title a tap below: "${await A(() => window.__autopage.findWords)}"`);
   {
     // Under the link field and above Cancel/Pin, which is where it was when it
     // worked. A box that is in the card but below the buttons is the same
@@ -476,6 +494,69 @@ const findIsIn = () => A(() => {
   check(await p.isVisible("#findBox"), "Setup -> Score still opens on the search");
   check((await A(() => window.__autopage.findWords)).length > 0,
     `with words in it: "${await A(() => window.__autopage.findWords)}"`);
+  await closeFind();
+}
+
+// --- the link first, and the box blank behind it --------------------------
+//
+//     youtube링크를 줄때 링크 먼저, 서치박스는 마지막에 없으면 blank상태로
+//     서치하도록
+//
+// In Setup the box is about the score, so it opens with the score's name in
+// it: somebody who went looking for a recording of this piece has already
+// said which piece. In the pin card it is about this bar, and what is being
+// searched for is usually not the title — so it opens empty, with the title
+// one of the two taps underneath, and those search as soon as they are
+// pressed.
+
+{
+  await closeFind();
+  await A(() => window.__autopage.openLinkCard([0.42, 0.42]));
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  await p.click("#memoTabLink");
+  await p.waitForSelector("#linkBits", { state: "visible", timeout: 5000 });
+
+  check((await A(() => window.__autopage.findWords)) === "",
+    `the box in the card opens empty, not full of a name to clear first: ` +
+    `${JSON.stringify(await A(() => window.__autopage.findWords))}`);
+  const offers = await A(() => window.__autopage.findOffers);
+  check(offers.some((o) => o.startsWith("Just the title:")),
+    `with the title one tap underneath: ${JSON.stringify(offers)}`);
+
+  // The link comes first and the search last. Pasting an address somebody
+  // already has is the common case; searching for one is the fallback.
+  const order = await A(() => {
+    const bits = document.getElementById("linkBits");
+    const at = (id) => {
+      const el = document.getElementById(id);
+      const r = el?.getBoundingClientRect();
+      return el && !el.hidden && r.height ? Math.round(r.top) : null;
+    };
+    return {
+      link: at("linkUrl") ?? at("linkSwap"),
+      when: at("linkAt"),
+      find: at("findBox"),
+      pin: Math.round(document.querySelector("#linkCard .link-row").getBoundingClientRect().top),
+      bits: Math.round(bits.getBoundingClientRect().top),
+    };
+  });
+  check(order.link !== null && order.link < order.find,
+    `the address is above the search, not below it (${order.link} then ${order.find})`);
+  check(order.when > order.link && order.when < order.find,
+    `and the moment sits between them (${order.when})`);
+  check(order.find < order.pin,
+    `with the search last, just above Pin (${order.find} then ${order.pin})`);
+
+  await A(() => window.__autopage.closeLinkCard());
+}
+
+// --- and Setup still opens on the score's own name ------------------------
+
+{
+  await openFind();
+  check((await A(() => window.__autopage.findWords)).length > 0,
+    `the box in Setup is about the score, so it still opens with it: ` +
+    `${JSON.stringify(await A(() => window.__autopage.findWords))}`);
   await closeFind();
 }
 

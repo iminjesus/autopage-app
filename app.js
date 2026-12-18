@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18h the recording travels beside the markings";
+const BUILD = "2026-12-18j the key is on the screen";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -3483,7 +3483,7 @@ function showLinkBits() {
   // "Paste the link to the recording" is the one place somebody needs it most.
   // It goes back to Setup when the card closes.
   findGoesIn(show ? el.findSlot : null);
-  if (show) showFind();
+  if (show) showFind(true);
 }
 
 /**
@@ -11257,11 +11257,21 @@ function showScoreLog() {
   el.scoreLog.hidden = !said.length;
 }
 
-function showFind() {
+/**
+ * @param blank  Open with an empty box.
+ *
+ * In Setup the box is about the score, so it opens with the score's name in
+ * it: somebody who went looking for a recording of this piece has already
+ * said which piece. In the pin card it is about this bar, and the thing
+ * being searched for is usually not the title — so it opens empty and the
+ * title is one of the two taps underneath, which search as soon as they are
+ * pressed. A box that opens full is a box to clear before typing.
+ */
+function showFind(blank = false) {
   if (el.findWrap) el.findWrap.hidden = !state.name;
   if (!el.findWords || !state.name) return;
   const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
-  el.findWords.value = stored || defaultSearch().words;
+  el.findWords.value = blank ? "" : (stored || defaultSearch().words);
   showFindFrom();
   // Results belong to the search that fetched them, and the box has just
   // been refilled. Leaving them up means tapping yesterday's answer to

@@ -27,6 +27,41 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18j the key is on the screen` — the key control stops hiding below the list
+
+- commit `4d244e5ddd866a44632c45217bdb4e51483e8887`
+- cache `autopage-v180`
+- **80 of 81 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18j 4d244e5 -m "the key is on the screen" && git push origin v2026-12-18j`
+
+**Take this one if the library has more than about eight scores in it.** The
+Key row and the thumbs toggle sat under the list of recent scores, inside a
+panel that scrolls — so with eight scores they were 583 pixels below the
+bottom of what the panel shows, and with more they were further.
+
+Setup → Score now reads: who is at the stand, what has been said on this
+score, the key, the search, then the other scores. Everything about the score
+in front of you comes before the list of the ones that are not.
+
+### `2026-12-18i the link first, the search blank` — the Link tab reads in order
+
+- commit `83dfe902dfb67450dfa546f9706569fe18b6eda4`
+- cache `autopage-v179`
+- **80 of 81 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18i 83dfe90 -m "the link first, the search blank" && git push origin v2026-12-18i`
+
+Two small things in the pin card's **Link** tab. *Start at* sat above
+*Change the recording*, so a score that already had a recording showed the
+moment before the thing it was a moment of; the link controls are above it
+now. And the search box opened pre-filled with the score's name, which is a
+box to clear before typing — it opens empty, with the title one tap below,
+and that tap searches straight away.
+
+Setup → Score is unchanged: there the box is about the score, so it still
+opens with the score's name in it.
+
 ### `2026-12-18h the recording travels beside the markings` — voice notes reach the other person
 
 - commit `c7e9feecafdc22bc5ec0447bba9892d7d310ddec`

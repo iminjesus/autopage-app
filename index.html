@@ -200,6 +200,48 @@
           </div>
 
 
+          <!-- Who is at the stand.
+
+               Not filing: a teacher's iPad has one copy of the Czerny and
+               three pupils who play out of it, and without this all three
+               write on the same pins. The folder is the scope of the
+               conversation, so picking one has to be a tap and nothing more.
+
+               Hidden until there is a second person, because a pupil's own
+               iPad has one person on it and should never see this at all. -->
+          <div class="folders" id="folderRow" hidden></div>
+
+          <!-- What has been said on this score, and by whom.
+
+               The summary, and it is a line rather than a screen: a teacher
+               opening a lesson wants "what happened since last week" in the
+               time it takes to put the iPad down. No tap to reach it, because
+               a summary behind a tap is a summary nobody reads. -->
+          <p class="field-hint score-log" id="scoreLog" hidden></p>
+
+          <!-- The key, and the gesture that changes it.
+
+               Above the list, because the list is the thing that grows: with
+               eight scores in it these two were 583 pixels below the bottom
+               of what the panel shows, and the panel scrolls, which is no
+               help to somebody who has no reason to think there is anything
+               down there. Reported as "키바꾸는거가 안보이는데?" — and
+               written down as an exposure when the search box was moved up
+               for exactly this reason, two releases before anybody hit it. -->
+          <!-- Shown only for charts that have chord symbols in them. -->
+          <div class="keyrow" id="keyRow" hidden>
+            <span class="keyrow-label">Key</span>
+            <button type="button" id="keyDown" aria-label="Down a semitone">−</button>
+            <span id="keyNow">—</span>
+            <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
+            <button type="button" id="keyReset" class="plain">original</button>
+          </div>
+
+          <label class="field field-check" id="thumbsField" hidden>
+            <input type="checkbox" id="thumbsOn" />
+            <span>Thumbs up or down to change key</span>
+          </label>
+
           <!-- Finding a recording of the piece.
                This lived inside the pin card, behind a line of small text
                reading "or pin a moment of a recording", which meant reaching
@@ -220,25 +262,6 @@
                name. It is a box rather than a button because the right words
                are sometimes neither what the page says nor what the file is
                called, and only the person holding the score knows which. -->
-          <!-- Who is at the stand.
-
-               Not filing: a teacher's iPad has one copy of the Czerny and
-               three pupils who play out of it, and without this all three
-               write on the same pins. The folder is the scope of the
-               conversation, so picking one has to be a tap and nothing more.
-
-               Hidden until there is a second person, because a pupil's own
-               iPad has one person on it and should never see this at all. -->
-          <div class="folders" id="folderRow" hidden></div>
-
-          <!-- What has been said on this score, and by whom.
-
-               The summary, and it is a line rather than a screen: a teacher
-               opening a lesson wants "what happened since last week" in the
-               time it takes to put the iPad down. No tap to reach it, because
-               a summary behind a tap is a summary nobody reads. -->
-          <p class="field-hint score-log" id="scoreLog" hidden></p>
-
           <div class="find-wrap" id="findWrap" hidden>
             <div class="find-box" id="findBox">
               <input type="text" id="findWords" autocomplete="off" enterkeyhint="search"
@@ -276,19 +299,7 @@
 
           <div class="recent recent-panel" id="recentPanel" hidden></div>
 
-          <!-- Only for charts that have chord symbols in them. -->
-          <div class="keyrow" id="keyRow" hidden>
-            <span class="keyrow-label">Key</span>
-            <button type="button" id="keyDown" aria-label="Down a semitone">−</button>
-            <span id="keyNow">—</span>
-            <button type="button" id="keyUp" aria-label="Up a semitone">+</button>
-            <button type="button" id="keyReset" class="plain">original</button>
-          </div>
 
-          <label class="field field-check" id="thumbsField" hidden>
-            <input type="checkbox" id="thumbsOn" />
-            <span>Thumbs up or down to change key</span>
-          </label>
 
 
           <!-- Markings, to and from somebody who has the same score.
@@ -765,17 +776,23 @@
     <button type="button" id="linkPaste" class="btn btn-quiet link-paste" hidden>
       Paste the copied link
     </button>
-    <!-- No inputmode. "numeric" gets a keypad with no colon on it, which is
-         how the one thing this field is for became untypeable. -->
-    <input type="text" id="linkAt" autocomplete="off" hidden
-           placeholder="Start at — 1:47, or just 157" />
-    <p class="field-hint link-note" id="linkNote" hidden></p>
     <button type="button" id="linkSwap" class="linkish link-find" hidden>Change the recording</button>
     <!-- A button, not a line of small text. This is the control that leaves
          for the recording, and on a pin that holds a note as well it is the
          only way to reach it — quiet, it read as a footnote and the recording
          looked like it had stopped working. -->
     <button type="button" id="linkFind" class="btn btn-secondary btn-block" hidden></button>
+
+    <!-- The moment, under the recording it is a moment of.
+         It used to sit above "Change the recording", so a score that already
+         had a recording showed "Start at" first and what it was the start of
+         second. The link is the subject; the time is a detail of it.
+
+         No inputmode. "numeric" gets a keypad with no colon on it, which is
+         how the one thing this field is for became untypeable. -->
+    <input type="text" id="linkAt" autocomplete="off" hidden
+           placeholder="Start at — 1:47, or just 157" />
+    <p class="field-hint link-note" id="linkNote" hidden></p>
 
     <!-- Where the search goes while this card has its link half open.
          The box itself lives in Setup -> Score, because a search is about the

@@ -6007,3 +6007,97 @@ in the same release as a feature, is how the next bug gets made.
 That is the third thing this week that was quiet rather than wrong: two
 messages sharing one element, a guarded click that stopped matching, and now
 this.
+
+## 2026-12-18i — the link first, the search last and blank
+
+> youtube링크를 줄때 링크 먼저, 서치박스는 마지막에 없으면 blank상태로
+> 서치하도록
+
+Measured before changing anything, because half of it was already true: the
+Link tab reads address → paste → moment → search → Pin. The search was
+already last.
+
+Two things were not.
+
+### "Start at" was above the thing it was the start of
+
+On a score that already has a recording the address box is folded behind
+*Change the recording* — and `#linkAt` sat above that button. So the card
+read *Start at 1:47* first and what it was the start of second.
+
+The link is the subject; the time is a detail of it. `#linkSwap` and
+`#linkFind` moved above `#linkAt`. On a score with no recording yet nothing
+moves at all, because those two are hidden there.
+
+### The box opened full
+
+In Setup the box is about the score, so it opens with the score's name in
+it: somebody who went looking for a recording of this piece has already said
+which piece.
+
+In the pin card it is about *this bar*, and what is being searched for is
+usually not the title. It opens empty now, with the title one of the two taps
+underneath — and those search as soon as they are pressed, so nothing is lost
+by starting blank.
+
+    ok   the box in the card opens empty, not full of a name to clear first: ""
+    ok   with the title one tap underneath: ["Just the title: Menuet in G", "The file name: 01 BTMV Gmaj FINAL(2)"]
+    ok   the box in Setup is about the score, so it still opens with it: "Menuet in G"
+
+**A box that opens full is a box to clear before typing.** That is one more
+action than typing into an empty one, and it is paid every single time by
+everybody who wanted to search for something else.
+
+### Order, asserted rather than described
+
+The test reads the positions off the card rather than trusting the markup:
+the address above the search, the moment between them, the search just above
+Pin. Markup order and screen order are the same thing right up until
+something is hidden, and in this card three of the controls usually are.
+
+## 2026-12-18j — the key is on the screen
+
+> 잠깐 키바꾸는거가 안보이는데?
+
+Measured, at a phone's width, with the key row unhidden:
+
+     0 scores → key  582.. 624   panel shows 440..846   ON SCREEN
+     8 scores → key 1429..1471   panel shows 241..846   *** OFF SCREEN ***
+    12 scores → key 1949..1991   panel shows 241..846   *** OFF SCREEN ***
+
+Off the bottom from **eight** scores — 583 pixels past what the panel shows,
+where the search box took twelve to get there.
+
+### This was written down two releases before it happened
+
+`2026-12-17c` moved the search box above the list for exactly this reason,
+and that entry ends:
+
+> `#keyRow` and `#thumbsField` are both still under `#recentPanel` and have
+> exactly this exposure. Neither has been reported, so neither is moved.
+
+That was the wrong call. The reasoning — do not move what nobody has
+complained about — is right for a *guess* about what somebody might want. It
+is wrong for a measurement that has already been taken. The cost of moving
+two elements was a line of markup; the cost of not moving them was somebody
+losing the key control for a day and a half.
+
+**A fault you have measured is a fault, whether or not anybody has reported
+it yet.** Report-driven is the right way to find them and the wrong way to
+decide which to fix.
+
+### Reading order
+
+The panel now reads: who is at the stand → what has been said on this score →
+the key → the search → the other scores. Everything about the score in front
+of you comes before the list of the ones that are not.
+
+The key is above the search because it is reached while playing, where the
+search is occasional.
+
+### Three comments had come unstuck from their elements
+
+Moving blocks around over several releases left the "Finding a recording"
+comment sitting above the folder row, describing an element thirty lines
+further down. They travel with what they describe now. A comment that has
+drifted is worse than none: it is a confident description of the wrong thing.
