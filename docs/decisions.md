@@ -5439,3 +5439,74 @@ release. And the entries do not travel yet — markings carry strokes between a
 teacher and a pupil, not pin logs, so today the conversation is real but
 local. That is the piece that makes it worth paying for, and it is next after
 folders.
+
+## 2026-12-17i — a folder is a person, and it is the scope
+
+> 폴더정리까지 해야 진짜 의미임
+
+Filing, it sounded like. It is not.
+
+A teacher's iPad has one copy of the Czerny and three pupils who play out of
+it. The pins are keyed on the score, so **all three write on the same pins**:
+지혜's question and 민준's answer land on the same bar of the same score, and
+the record that was the whole point of the release before this becomes a
+muddle nobody can untangle afterwards.
+
+So a folder is not a tidy-up. It is the scope of the conversation, and it
+belongs in the storage key:
+
+    no folder   autopage-cues:<scoreId>
+    a folder    autopage-cues:<folderId>:<scoreId>
+
+Which means every device that exists today — no folders, no prefix — keeps
+reading exactly what it already has, and a pupil's own iPad never needs a
+folder at all. Reverted to one key for everybody, the suite says what would
+have shipped:
+
+    FAIL 지혜's score opens with her own record, which is empty: ["from before folders existed"]
+    FAIL 민준 cannot see 지혜's notes: ["지혜: 왼손 너무 세"]
+    FAIL and coming back to 지혜 brings hers back untouched: ["민준: 페달"]
+
+### What is scoped, and what is not
+
+The pins, and the recording the pins point into — a pin that says *play from
+1:12* is meaningless against somebody else's video. Not the search words: what
+a piece is called is not personal.
+
+### Not a set
+
+Sets already exist and group scores. A set is a Sunday's running order: a
+score can be in two of them and the set holds only the order. A folder owns
+notes. Making a folder a kind of set would mean *remove this Sunday* could
+reach a pupil's record, which is not a thing to leave lying around.
+
+### Two dead ends, one found by a test and one by thinking about it
+
+**Picking somebody while a score is open left their list empty.** Their notes
+piled up on a piece that never appeared in their folder — and the list is the
+only way back to it next week. So picking a folder files the score that is
+open. The piece on the stand is the piece the lesson is about.
+
+**A filtered list with nothing in it has no way out.** With a folder picked
+and no scores filed, the only route in would be opening the file off the disk
+again — with the score already sitting in the list behind them. An empty
+folder shows everything instead.
+
+### Removing a folder takes nothing with it
+
+The scores are shared: the same Czerny is in three pupils' folders, so
+deleting them with a folder would take two other people's music. And the
+notes stay under their own keys, unreachable but not destroyed, because a
+mis-tap that silently burns a term of lesson notes is the one failure this app
+must not have. The button says there is no way back to the folder, which is
+true, rather than implying the notes are gone, which is not.
+
+### A test that passed for the wrong reason
+
+    check(await p.isHidden("#folderRow"), "with nobody named, there is no chooser");
+
+`#folderRow` lives inside the Score panel, which is shut most of the time —
+so that was true whatever the row thought, and it was the file's most
+important early assertion. It asks the element now, not the CSS. A green
+assertion that cannot fail is worse than a missing one: the missing one does
+not tell you it is fine.

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-17h a pin is a conversation";
+const BUILD = "2026-12-17i a folder is a person";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -73,7 +73,7 @@ for (const id of [
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
   "findWrap", "findBox", "findWords", "findGo", "findFrom", "findSlot",
-  "scoreLog",
+  "scoreLog", "folderRow",
   "findHits", "findSaid", "ytKey", "ytKeyRow", "ytKeySave", "ytKeyToggle", "ytKeyNote",
   "aimLayer", "aimWhat", "aimDrop",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
@@ -1689,10 +1689,43 @@ const KEY_OF = (id) => `autopage-key:${id}`;
 // or three per song, put in once, and nothing between them is guessed at.
 // ============================================================
 
-const CUES_OF = (id) => `autopage-cues:${id}`;
+/* ======================================================================== *
+ *  Folders, which are people
+ *
+ *  A teacher's iPad has one copy of the Czerny and three pupils who play out
+ *  of it. Without folders all three write on the same pins: 지혜's question
+ *  and 민준's answer land on the same bar of the same score, and the record
+ *  that was the whole point becomes a muddle nobody can untangle afterwards.
+ *
+ *  So a folder is not filing. It is the scope of the conversation, and it is
+ *  in the storage key:
+ *
+ *      no folder   autopage-cues:<scoreId>
+ *      a folder    autopage-cues:<folderId>:<scoreId>
+ *
+ *  Which means every device that exists today — no folders, no prefix — keeps
+ *  reading exactly what it already has. A pupil's own iPad has one person on
+ *  it and never needs a folder at all.
+ *
+ *  The pins are scoped and so is the recording the pins point into, because a
+ *  pin holding "play from 1:12" is meaningless against somebody else's video.
+ *  The search words for a piece are not scoped: what a piece is called is not
+ *  personal.
+ * ======================================================================== */
+
+// The folder in hand, or "" for none. Not remembered per score: it is who is
+// sitting at the stand, and that changes between pupils, not between pieces.
+const FOLDER_NOW = "autopage.folder";
+let folderNow = "";
+let folders = [];
+
+const folderKey = (folderId) => `folder:${folderId}`;
+const inFolder = () => (folderNow ? `${folderNow}:` : "");
+
+const CUES_OF = (id) => `autopage-cues:${inFolder()}${id}`;
 // The player's own YouTube key. One per device, not one per score.
 const YT_KEY = "autopage-yt-key";
-const REC_OF = (id) => `autopage-rec:${id}`;
+const REC_OF = (id) => `autopage-rec:${inFolder()}${id}`;
 let recording = null; // the video this score's pins point into
 
 /**
@@ -4113,6 +4146,9 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // marks — the strokes are the one thing here that must not outlive its PDF.
   await loadMarks(id);
   loadCues(id);
+  // Filed by being opened, which is the only filing anybody will do at a
+  // music stand. Not awaited: nothing on screen is waiting for it.
+  fileInFolder(id).catch(() => {});
   setInking(false);
 
   // Not awaited. Nothing on screen waits on the title, and a score that opens
@@ -6909,6 +6945,166 @@ async function recentScores() {
   return (await allRecords()).filter((r) => r && r.bytes && r.id).sort(byNewest);
 }
 
+/**
+ * The folders, which are people.
+ *
+ * A record of its own in the same store as the scores and the sets, holding
+ * a name and which scores have been opened under it. Separate from a set
+ * because a set is a Sunday's running order and a folder is whose notes
+ * these are — and because "remove this Sunday" must never be able to reach a
+ * pupil's record.
+ */
+/**
+ * The row of names.
+ *
+ * Shown once there is a second person to be, and never before: a pupil's own
+ * iPad has one person on it, and a chooser with one choice on it is a control
+ * that costs a glance and buys nothing.
+ *
+ * "Everyone" is a real place, not an absence — it is where every score opened
+ * before folders existed still lives, and nothing has moved out of it.
+ */
+function showFolders() {
+  const row = el.folderRow;
+  if (!row) return;
+  row.replaceChildren();
+  row.hidden = !folders.length;
+  if (row.hidden) return;
+
+  const chip = (name, on, go, extra = "") => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `folder-chip${extra}`;
+    b.textContent = name;
+    b.setAttribute("aria-pressed", String(on));
+    b.addEventListener("click", go);
+    row.appendChild(b);
+    return b;
+  };
+
+  chip("Everyone", !folderNow, () => { pickFolder(""); });
+  for (const f of folders) {
+    const b = chip(f.name, f.folderId === folderNow, () => { pickFolder(f.folderId); });
+    // Renaming and removing live on the one that is already selected, so the
+    // row stays a row of names rather than a row of names and two icons each.
+    if (f.folderId === folderNow) {
+      b.addEventListener("dblclick", () => askRename(f));
+      b.title = "Press and hold to rename or remove";
+      let hold = null;
+      b.addEventListener("pointerdown", () => {
+        hold = setTimeout(() => { hold = null; askRename(f); }, 600);
+      });
+      for (const kind of ["pointerup", "pointercancel", "pointerleave"]) {
+        b.addEventListener(kind, () => { clearTimeout(hold); hold = null; });
+      }
+    }
+  }
+  chip("+ name", false, () => { askNewFolder(); }, " is-add");
+}
+
+async function askNewFolder() {
+  const said = window.prompt("Whose folder is this?");
+  if (said === null) return;
+  const id = await makeFolder(said);
+  if (id) await pickFolder(id);
+}
+
+async function askRename(folder) {
+  const said = window.prompt(
+    `Rename "${folder.name}", or clear it to remove the folder.\n\n` +
+      "Removing a folder leaves its scores alone and keeps what was written " +
+      "in it, but there is no way back to it from here.",
+    folder.name
+  );
+  if (said === null) return;
+  if (!said.trim()) await removeFolder(folder.folderId);
+  else await renameFolder(folder.folderId, said);
+}
+
+async function allFolders() {
+  const records = await allRecords();
+  return records
+    .filter((r) => r?.folderId && typeof r.name === "string")
+    .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+}
+
+async function loadFolders() {
+  folders = await allFolders();
+  // A folder that was removed while it was the one in hand leaves nobody
+  // selected, rather than a prefix pointing at a person who is not there.
+  if (folderNow && !folders.some((f) => f.folderId === folderNow)) await pickFolder("");
+  return folders;
+}
+
+async function makeFolder(name) {
+  const said = String(name ?? "").trim();
+  if (!said) return null;
+  const folderId = `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const rec = { folderId, name: said, order: [], at: Date.now() };
+  await dbDo("readwrite", (store) => store.put(rec, folderKey(folderId)));
+  await loadFolders();
+  return folderId;
+}
+
+async function renameFolder(folderId, name) {
+  const said = String(name ?? "").trim();
+  const was = folders.find((f) => f.folderId === folderId);
+  if (!was || !said) return;
+  await dbDo("readwrite", (store) => store.put({ ...was, name: said }, folderKey(folderId)));
+  await loadFolders();
+}
+
+/**
+ * Remove the folder, not the scores and not what was written in it.
+ *
+ * The scores are shared — the same Czerny is in three pupils' folders — so
+ * deleting them with a folder would take two other people's music with it.
+ * The notes stay under their own keys, unreachable but not destroyed, because
+ * a mis-tap that silently burns a term of lesson notes is the one failure
+ * this app must not have. Making the folder again by the same name does not
+ * bring them back; that is honest and it is said on the button.
+ */
+async function removeFolder(folderId) {
+  await dbDo("readwrite", (store) => store.delete(folderKey(folderId)));
+  await loadFolders();
+  await renderRecent();
+}
+
+/** Who is at the stand now. */
+async function pickFolder(folderId) {
+  const next = folders.some((f) => f.folderId === folderId) ? folderId : "";
+  if (next === folderNow) return;
+  // The sitting being written belongs to the person who was here a moment
+  // ago, and the keys are about to change under it.
+  folderNow = next;
+  remember(FOLDER_NOW, folderNow);
+  // The pins on screen belong to whoever was selected before. Reloaded from
+  // the new scope rather than left showing the last pupil's record.
+  if (state.scoreId) {
+    loadCues(state.scoreId);
+    renderCues();
+  }
+  // The piece on the stand is the piece this lesson is about, so picking
+  // somebody files it to them. Without this, opening a score and then saying
+  // who is playing it leaves their list empty while their notes pile up on
+  // it — and the list is the only way back to the piece next week.
+  if (state.scoreId) await fileInFolder(state.scoreId);
+  showFolders();
+  await renderRecent();
+}
+
+/** The scores opened under a folder, so its list is its own. */
+async function fileInFolder(scoreId) {
+  if (!folderNow || !scoreId) return;
+  const was = folders.find((f) => f.folderId === folderNow);
+  if (!was) return;
+  const order = Array.isArray(was.order) ? was.order : [];
+  if (order.includes(scoreId)) return;
+  const rec = { ...was, order: [...order, scoreId], at: Date.now() };
+  await dbDo("readwrite", (store) => store.put(rec, folderKey(folderNow)));
+  await loadFolders();
+}
+
 const setKey = (setId) => `set:${setId}`;
 
 /**
@@ -7089,8 +7285,25 @@ async function removeSet(setId) {
  * written twice and drifting.
  */
 async function renderRecent() {
-  const sets = await allSets();
-  const loose = await looseScores();
+  let sets = await allSets();
+  let loose = await looseScores();
+
+  // Whose list this is. A folder shows the scores opened under it and
+  // nothing else — the point of picking a pupil is not to then read past
+  // everybody else's pieces to find theirs.
+  const mine = folders.find((f) => f.folderId === folderNow);
+  // An empty folder shows everything rather than nothing. A filtered list
+  // with no way to add to it is a dead end: the only route into a new pupil's
+  // folder would be opening the file off the disk again, with the score
+  // already sitting in the list behind them.
+  if (mine && (mine.order ?? []).length) {
+    const has = new Set(mine.order ?? []);
+    sets = sets
+      .map((set) => ({ ...set, scores: set.scores.filter((r) => has.has(r.id)) }))
+      .filter((set) => set.scores.length);
+    loose = loose.filter((r) => has.has(r.id));
+  }
+
   const total = sets.reduce((n, s) => n + s.scores.length, 0) + loose.length;
 
   for (const box of [el.recent, el.recentPanel]) {
@@ -9813,6 +10026,14 @@ loadHold();
 showCalibrationState();
 showMenu(null); // nothing but the score, until someone asks for more
 render();
+// Before the first list is drawn, so a device with folders does not show
+// everybody's scores for a frame and then the right ones.
+folderNow = remembered(FOLDER_NOW) ?? "";
+loadFolders().then(() => {
+  showFolders();
+  return renderRecent();
+}).catch(() => {});
+
 restoreLastScore().then(async (restored) => {
   // The camera — and the 13MB behind it — waits for a reason to exist. A score
   // being open is one. Being installed to the home screen is another: nobody
@@ -11122,6 +11343,11 @@ window.__autopage = {
   get findHits() { return findHits.map((h) => ({ ...h })); },
   // A pin as a conversation.
   logOf, amending, whoAmI, showScoreLog,
+  // Folders, which are people.
+  makeFolder, pickFolder, renameFolder, removeFolder, loadFolders, showFolders,
+  get folders() { return folders.map((f) => ({ ...f })); },
+  get folderNow() { return folderNow; },
+  cuesKey: (id) => CUES_OF(id),
   setWhoAmI(name) { remember(MARKS_FROM, name ?? ""); },
   get noteLogOpen() { return noteLogOpen; },
   get findSaid() { return el.findSaid?.textContent ?? ""; },

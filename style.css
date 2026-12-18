@@ -2268,3 +2268,35 @@ a.btn-block {
   margin: 2px 0 10px;
   line-height: 1.5;
 }
+
+/* Who is at the stand. A row of names, one tap each, that wraps rather than
+   scrolls sideways — a horizontal scroller hides the name you want behind an
+   edge, and the one thing this row must never be is a search. */
+.folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 10px;
+}
+
+.folder-chip {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.folder-chip[aria-pressed="true"] {
+  background: var(--accent, #2f6feb);
+  border-color: transparent;
+  color: #fff;
+}
+
+.folder-chip.is-add {
+  border-style: dashed;
+  color: var(--muted, rgba(255, 255, 255, 0.6));
+}
