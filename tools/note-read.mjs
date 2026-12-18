@@ -53,7 +53,7 @@ const write = async (at, { note = "", draw = false, url = "", from = "" } = {}) 
     await p.mouse.up();
   }
   if (url) {
-    if (await p.isVisible("#linkToggle")) await p.click("#linkToggle");
+    await p.click("#memoTabLink");
     if (await p.isVisible("#linkUrl")) await p.fill("#linkUrl", url);
     if (from) await p.fill("#linkAt", from);
   }
@@ -87,7 +87,7 @@ await tapPin(0);
   check(!(await p.isVisible("#linkCard")), "and not the writing one");
   check((await p.textContent("#noteText")) === NOTE,
     `the note is simply there: "${await p.textContent("#noteText")}"`);
-  for (const id of ["memoTabType", "memoTabDraw", "memoTabRec", "memoText", "linkToggle"]) {
+  for (const id of ["memoTabType", "memoTabDraw", "memoTabRec", "memoTabLink", "memoText"]) {
     check(!(await p.isVisible(`#${id}`)), `  and #${id} is not on it`);
   }
 }

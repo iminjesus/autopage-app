@@ -5876,3 +5876,67 @@ at startup and `window.__autopage` came back half-built.
 Replacing a span between two landmarks assumes nothing lives between them.
 Three things did. The syntax check passed both times — a file missing a
 function is still a valid file, and only running it says otherwise.
+
+## 2026-12-18g — four things, one row
+
+> 메모랑 잉크랑 음성녹음, 링크까지 에디트 하는걸 한자리에 넣어서 일괄성을
+> 살리고 싶어
+
+Four things can be left on a spot: a sentence, a shape, a few seconds of
+playing, and a recording to listen to. Three of them were a row of tabs. The
+fourth was behind a line of small text reading *or pin a moment of a
+recording*.
+
+So three were a choice and the fourth was a secret — and the card said, by
+its shape, that pinning a link was a different kind of act from the others.
+It is not. **Link** is the fourth tab.
+
+Two were offered — {memo, ink} and {voice, link} — if four would not fit. They
+fit: 84 pixels each on a 412px phone, one row at every size measured.
+
+### What the shape was hiding
+
+`linkBitsOpen` was a flag with its own control. It is `memoKind === "link"`
+now, which is the same thing every other panel already was, and one less
+piece of state that could disagree with what is on screen.
+
+### An address typed on one tab survives finishing on another
+
+The save read the link only while the link half was showing. With a fold that
+was almost true — the fold stayed open. With tabs it is plainly false:
+somebody types an address, goes back to Type to add a sentence, presses Pin,
+and the address was never read.
+
+    saved: { url: 'https://www.youtube.com/watch?v=zzz', memo: 'and a sentence' }
+
+Going back to add a sentence is not changing your mind about the address.
+
+### A pin opens on what it holds
+
+A pin carrying only a link opens on Link, the way one carrying only a drawing
+opens on Write. It used to open on Type with the link folded away below.
+
+### Seven test files reached for the control that moved
+
+Every one of them clicked `#linkToggle`, four of them behind
+`if (await p.isVisible(...))` — a guard for a control that came and went.
+The tab is always there, so the guards went with the thing they guarded.
+A guarded click is a click that silently does nothing on the day the
+selector stops matching.
+
+### And three of them were wrong in a way the guard had been hiding
+
+Not just the selector. With a fold, "open the link half" was safe to call
+twice — the fold stayed open. With a tab it is not: pressing the tab again
+redraws the panel, which puts *Change the recording* back in front of the
+address box and undoes what the caller just did. One helper now checks
+whether the panel is showing before it presses anything.
+
+Two more were order, not repetition: a test pressed *Change the recording*
+and then picked the tab, which redrew over it. And `pinIt` typed a note into
+a card that had opened on Link, because the pin it was editing held only a
+link — which is the new behaviour working, landing on a test that assumed
+every card opens on the keyboard.
+
+Four failures, one cause: **a fold forgives being opened twice and a tab does
+not.** The guards had been absorbing that difference for two releases.

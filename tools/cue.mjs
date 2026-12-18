@@ -66,7 +66,12 @@ const pins = () => p.evaluate(() => [...document.querySelectorAll(".cue")].map((
  * unchanged in what it asserts; it just has to ask for them first.
  */
 const linkBits = async () => {
-  if (await p.locator("#linkToggle").isVisible()) await p.click("#linkToggle");
+  // Only if it is not already showing. Pressing the tab again redraws the
+  // panel, which puts "Change the recording" back in front of the address
+  // box — so a helper that means "make sure this is open" would undo the
+  // thing the caller just did.
+  if (await p.isVisible("#linkBits")) return;
+  await p.click("#memoTabLink");
 };
 
 await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
@@ -248,8 +253,12 @@ await p.waitForTimeout(250);
 // whole point of a pin — so it is said while the address is being typed,
 // not after five of them are in.
 await press(0.5, 0.45);
-await p.click("#linkSwap");
+// The tab first, then "Change the recording". The other way round, picking
+// the tab redraws the panel and puts the address field away again — which is
+// right: on a score that already has a recording the Link tab leads with
+// "Change the recording" rather than with an address box.
 await linkBits();
+await p.click("#linkSwap");
 await p.fill("#linkUrl", "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT");
 await p.waitForTimeout(150);
 check(await p.locator("#linkNote").isVisible() &&
@@ -285,13 +294,13 @@ check(JSON.stringify(built) === JSON.stringify([
 // somebody put them there by listening and the times are the part worth
 // keeping even when they need nudging after.
 await press(0.5, 0.45);
+await linkBits();
 check(await p.locator("#linkUrl").isHidden() && await p.locator("#linkSwap").isVisible(),
   "a pin offers to change the recording rather than hiding it for ever");
 await p.click("#linkSwap");
 check(await p.locator("#linkUrl").isVisible() &&
   (await p.inputValue("#linkUrl")) === "https://youtu.be/dQw4w9WgXcQ",
   "which brings the address back, as it stands");
-await linkBits();
 await p.fill("#linkUrl", "https://youtu.be/JGwWNGJdvx8");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
@@ -307,8 +316,8 @@ check(moved.length === 1 && moved[0].includes("JGwWNGJdvx8") && /[?&]t=107\b/.te
 
 // Back, so the rest of the file reads as it did.
 await press(0.5, 0.45);
-await p.click("#linkSwap");
 await linkBits();
+await p.click("#linkSwap");
 await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
 await p.click("#linkSave");
 await p.waitForTimeout(250);

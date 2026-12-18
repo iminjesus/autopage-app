@@ -72,6 +72,46 @@ for (const [what, size] of [
   check(pad.rowBottom <= pad.view,
     `${what}: with Pin still reachable under it — ${pad.rowBottom} of ${pad.view}`);
 
+  // --- four things, one row ----------------------------------------------
+  //
+  // Typed, written, played, linked. For two releases the fourth was not in
+  // the row: the link sat behind a line of small text reading "or pin a
+  // moment of a recording", which made three of them a choice and the
+  // fourth a secret.
+  {
+    const tabs = await p.locator(".memo-tab").allTextContents();
+    check(tabs.join(",") === "Type,Write,Record,Link",
+      `${what}: four ways to leave something, in one row — ${tabs.join(" ")}`);
+    const row = await A(() => {
+      const r = document.querySelector(".memo-kind").getBoundingClientRect();
+      const card = document.getElementById("linkCard").getBoundingClientRect();
+      const t = [...document.querySelectorAll(".memo-tab")].map((b) =>
+        Math.round(b.getBoundingClientRect().width));
+      return { tops: new Set([...document.querySelectorAll(".memo-tab")]
+        .map((b) => Math.round(b.getBoundingClientRect().top))).size,
+        widths: t, height: Math.round(r.height), card: Math.round(card.width) };
+    });
+    check(row.tops === 1,
+      `${what}: on one line, not wrapped onto two — ${row.tops} row(s)`);
+    check(Math.min(...row.widths) >= 56,
+      `${what}: each wide enough for a thumb — ${row.widths.join("/")}px in a ${row.card}px card`);
+
+    // Each one shows its own thing and nothing else's.
+    for (const [tab, mine, theirs] of [
+      ["memoTabType", "#memoText", ["#memoPad", "#takeBox", "#linkBits"]],
+      ["memoTabDraw", "#memoPad", ["#memoText", "#takeBox", "#linkBits"]],
+      ["memoTabLink", "#linkBits", ["#memoText", "#memoPad", "#takeBox"]],
+    ]) {
+      await p.click(`#${tab}`);
+      await p.waitForTimeout(150);
+      check(await p.isVisible(mine), `${what}: ${tab} shows ${mine}`);
+      for (const other of theirs) {
+        check(!(await p.isVisible(other)), `${what}: ${tab} hides ${other}`);
+      }
+    }
+    await p.click("#memoTabType");
+  }
+
   check(errs.length === 0, `${what}: nothing threw — ${errs.join(" | ") || "clean"}`);
   await ctx.close();
 }

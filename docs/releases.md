@@ -27,6 +27,22 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18g four things, one row` — the link joins the other three
+
+- commit `4f0b05712336df5809b01b6aab874758aa0dc5cb`
+- cache `autopage-v177`
+- **79 of 80 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18g 4f0b057 -m "four things, one row" && git push origin v2026-12-18g`
+
+**Take this one if anybody has asked where the YouTube link went.** Four
+things can be left on a spot — Type, Write, Record and a **Link** — and until
+now only three of them were on the card's row of tabs. The fourth sat behind
+a line of small text reading *or pin a moment of a recording*.
+
+A pin now opens on whatever it already holds, and an address typed on one tab
+is kept when the pin is finished on another.
+
 ### `2026-12-18f two offers, and room to write` — a shorter list and a bigger box
 
 - commit `3d44394d5662b0188296626cffed9116deb508c5`

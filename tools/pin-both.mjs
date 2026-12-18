@@ -47,10 +47,17 @@ await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout
 const pinIt = async (at, { note = "", url = "", from = "" } = {}) => {
   await A((spot) => window.__autopage.openLinkCard(spot), at);
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  if (note) await p.fill("#memoText", note);
+  // The tab for each, because a pin opens on what it already holds: one that
+  // carries only a link opens on Link, and typing a note into it means
+  // asking for the keyboard first.
+  if (note) {
+    await p.click("#memoTabType");
+    await p.fill("#memoText", note);
+  }
   if (url) {
-    if (await p.isVisible("#linkToggle")) await p.click("#linkToggle");
-    if (await p.isVisible("#linkUrl")) await p.fill("#linkUrl", url);
+    await p.click("#memoTabLink");
+    if (await p.isVisible("#linkSwap")) await p.click("#linkSwap");
+    await p.fill("#linkUrl", url);
     if (from) await p.fill("#linkAt", from);
   }
   await p.click("#linkSave");

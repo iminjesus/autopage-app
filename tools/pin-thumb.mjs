@@ -72,7 +72,7 @@ const shut = async () => {
 await A(() => window.__autopage.openLinkCard([0.4, 0.35]));
 await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
 await p.fill("#memoText", "left hand too heavy");
-await p.click("#linkToggle");
+await p.click("#memoTabLink");
 await p.fill("#linkUrl", VIDEO);
 await p.fill("#linkAt", "1:12");
 await p.click("#linkSave");
@@ -149,7 +149,7 @@ for (const drift of [0, 2, 4, 6, 8, 10]) {
 {
   await A(() => window.__autopage.openLinkCard([0.25, 0.8]));
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  if (await p.isVisible("#linkToggle")) await p.click("#linkToggle");
+  await p.click("#memoTabLink");
   await p.fill("#linkAt", "0:30");
   await p.click("#linkSave");
   await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });

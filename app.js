@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18f two offers, and room to write";
+const BUILD = "2026-12-18g four things, one row";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -67,9 +67,10 @@ for (const id of [
   "score", "scoreCanvas", "scoreEmpty", "fileInput", "scoreError", "loading",
   "pageStack", "pageClip", "inkCanvas", "inkBar", "saveMarkedBtn",
   "cueLayer", "linkCard", "linkWhat", "linkUrl", "linkSave", "linkCancel", "linkRemove",
-  "linkFind", "linkAt", "linkSwap", "linkNote", "linkToggle", "linkPaste",
+  "linkFind", "linkAt", "linkSwap", "linkNote", "linkPaste", "linkBits",
   "memoTabType", "memoTabDraw", "memoText", "memoPad", "memoCanvas",
   "memoPen", "memoErase", "memoUndo", "memoClear", "memoNote", "memoTabRec",
+  "memoTabLink",
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
   "findWrap", "findBox", "findWords", "findGo", "findFrom", "findSlot",
@@ -3065,9 +3066,15 @@ function showCardWhat() {
 function showMemoKind() {
   const drawing = memoKind === "draw";
   const taping = memoKind === "rec";
-  if (el.memoText) el.memoText.hidden = drawing || taping;
+  const linking = memoKind === "link";
+  if (el.memoText) el.memoText.hidden = drawing || taping || linking;
   if (el.memoPad) el.memoPad.hidden = !drawing;
   if (el.takeBox) el.takeBox.hidden = !taping;
+  // The fourth panel, shown the way the other three are. It used to be
+  // behind a line of small text, which made three of these a choice and the
+  // fourth a secret.
+  linkBitsOpen = linking;
+  showLinkBits();
   // Pin saves a note or an address. The first take has already made the
   // pin, so on this tab there is nothing left for it to do and a button
   // that does nothing is worse than no button.
@@ -3078,7 +3085,8 @@ function showMemoKind() {
   // a sentence never asks for it at all.
   micForCard(taping);
   if (!taping) stopTakePlayer();
-  for (const [id, kind] of [["memoTabType", "type"], ["memoTabDraw", "draw"], ["memoTabRec", "rec"]]) {
+  for (const [id, kind] of [["memoTabType", "type"], ["memoTabDraw", "draw"],
+                            ["memoTabRec", "rec"], ["memoTabLink", "link"]]) {
     if (!el[id]) continue;
     el[id].classList.toggle("is-on", memoKind === kind);
     el[id].setAttribute("aria-pressed", String(memoKind === kind));
@@ -3242,9 +3250,16 @@ function openLinkCard(at, offer) {
   // Whichever one this note is already in. A note somebody drew must not
   // open on an empty keyboard, and a pin that is nothing but recordings
   // must not open on an empty pad.
+  // Before the tab is chosen, because the tab is chosen partly by it: a
+  // recording handed in from outside opens the card on Link, and reading
+  // last card's value here opened it on Type with the address below.
+  linkOffer = offer ?? null;
+  // Whichever one this pin is already in, so it opens on what is there.
   memoKind = memoStrokes.length && !(carryOn && memoHasText(existing))
     ? "draw"
-    : (!memoHasAny(existing) && (existing?.takes ?? 0) > 0) ? "rec" : "type";
+    : (!memoHasAny(existing) && (existing?.takes ?? 0) > 0) ? "rec"
+    : (!memoHasAny(existing) && (playable(existing?.url) || linkOffer)) ? "link"
+    : "type";
   if (el.memoText) el.memoText.value = (carryOn && existing?.memo) || "";
   showMemoTool();
   sayMemo("");
@@ -3257,8 +3272,6 @@ function openLinkCard(at, offer) {
   showMemoKind();
   loadTakes(cueEditing.id).catch(() => {});
 
-  linkOffer = offer ?? null;
-  linkBitsOpen = Boolean(existing?.url) || Boolean(linkOffer);
   el.linkUrl.value = linkOffer?.url ?? recording ?? "";
   const was = linkOffer ? linkOffer.second : existing ? startOf(existing.url) : null;
   el.linkAt.value = was === null || was === undefined ? "" : clock(was);
@@ -3289,6 +3302,7 @@ function openLinkCard(at, offer) {
  */
 function showLinkBits() {
   const show = linkBitsOpen;
+  if (el.linkBits) el.linkBits.hidden = !show;
   // Hidden on a score that already has a recording — "Change the recording"
   // is the way to a different one — unless something was just handed in, in
   // which case the whole point is to see what arrived.
@@ -3299,7 +3313,6 @@ function showLinkBits() {
   // Only when there is a recording to open.
   if (el.linkFind) el.linkFind.hidden = !show || !recording;
   if (el.linkNote) el.linkNote.hidden = !show || !el.linkNote.textContent;
-  if (el.linkToggle) el.linkToggle.hidden = show;
   // And the search comes over while the link half is open, because an empty
   // "Paste the link to the recording" is the one place somebody needs it most.
   // It goes back to Setup when the card closes.
@@ -9716,9 +9729,9 @@ on("linkFind", "click", () => {
   leaveFor(playable(here) ? here : recording);
 });
 
-on("linkToggle", "click", () => {
-  linkBitsOpen = true;
-  showLinkBits();
+on("memoTabLink", "click", () => {
+  memoKind = "link";
+  showMemoKind();
   (recording ? el.linkAt : el.linkUrl)?.focus();
 });
 
@@ -9919,16 +9932,22 @@ on("linkSave", "click", () => {
   const draw = memoStrokes.map((st) => ({ ...st, p: [...st.p] }));
 
   /**
-   * The link half, only when it is open.
+   * The link, when there is one to think about.
    *
-   * It used to be the only half, so an empty address was a refusal. Now a
-   * note is reason enough for a pin to exist and the address is optional —
-   * but a *wrong* address still has to be refused, or it is pinned as
-   * nothing and read later as a pin that stopped working.
+   * It used to be the only half of this card, so an empty address was a
+   * refusal. Now a note is reason enough for a pin to exist and the address
+   * is optional — but a *wrong* address still has to be refused, or it is
+   * pinned as nothing and read later as a pin that stopped working.
+   *
+   * Considered whichever tab is in front when Pin is pressed, not only while
+   * the Link tab is showing: somebody who types an address and then goes
+   * back to add a sentence to it has not changed their mind about the
+   * address.
    */
+  const typed = el.linkUrl.value.trim();
   let url = null;
-  if (linkBitsOpen) {
-    const base = el.linkUrl.hidden ? recording : el.linkUrl.value.trim();
+  if (linkBitsOpen || typed) {
+    const base = typed || recording;
     if (base || !memo && !draw.length) {
       if (!playable(base)) {
         el.linkWhat.textContent = "That is not a web address the app can open.";
