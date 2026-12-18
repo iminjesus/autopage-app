@@ -27,6 +27,19 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18a the folder feature gets a door` — fixes the release above
+
+- commit `cc827733a87f55b9d2f5620774976650b250f846`
+- cache `autopage-v171`
+- **77 of 78 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18a cc82773 -m "the folder feature gets a door" && git push origin v2026-12-18a`
+
+**Take this one if you took `2026-12-17i`.** That release's folders could not
+be started by hand: the chooser carried the only *add* button and the chooser
+is hidden until a folder exists. The first person is made in Setup →
+**Sharing this iPad** now; the chooser keeps *+ name* for the rest.
+
 ### `2026-12-17i a folder is a person` — one iPad, several pupils
 
 - commit `62dc5b545019dd4f360804218af558b6c68cab3b`
