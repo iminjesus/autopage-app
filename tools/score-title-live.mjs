@@ -383,15 +383,30 @@ await closeFind();
       }
     }, many);
     await p.waitForTimeout(120);
+    // The key row too, unhidden for the measurement: it is shown only for
+    // charts with chord symbols, and this fixture has none — but where it
+    // lands is about the panel, not about the score. It was reported missing
+    // at eight scores, 583 pixels below the bottom of what the panel shows,
+    // and it had been written down as an exposure two releases before
+    // anybody hit it.
     const fits = await A(() => {
       const body = document.querySelector("#sheetScore .panel-body");
+      const key = document.getElementById("keyRow");
+      const wasHidden = key.hidden;
+      key.hidden = false;
       const box = document.getElementById("findBox").getBoundingClientRect();
+      const k = key.getBoundingClientRect();
       const view = body.getBoundingClientRect();
+      key.hidden = wasHidden;
       return {
         inside: box.top >= view.top && box.bottom <= view.bottom,
-        box: Math.round(box.top), view: Math.round(view.bottom),
+        keyInside: k.top >= view.top && k.bottom <= view.bottom,
+        box: Math.round(box.top), key: Math.round(k.top), view: Math.round(view.bottom),
       };
     });
+    check(fits.keyInside,
+      `with ${String(many).padStart(2)} other scores in the panel, the key is still on screen` +
+      ` (key at ${fits.key}, panel shows to ${fits.view})`);
     check(fits.inside,
       `with ${String(many).padStart(2)} other scores in the panel, the search is still on screen` +
       ` (box at ${fits.box}, panel shows to ${fits.view})`);

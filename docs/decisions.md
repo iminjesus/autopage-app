@@ -6054,3 +6054,50 @@ The test reads the positions off the card rather than trusting the markup:
 the address above the search, the moment between them, the search just above
 Pin. Markup order and screen order are the same thing right up until
 something is hidden, and in this card three of the controls usually are.
+
+## 2026-12-18j — the key is on the screen
+
+> 잠깐 키바꾸는거가 안보이는데?
+
+Measured, at a phone's width, with the key row unhidden:
+
+     0 scores → key  582.. 624   panel shows 440..846   ON SCREEN
+     8 scores → key 1429..1471   panel shows 241..846   *** OFF SCREEN ***
+    12 scores → key 1949..1991   panel shows 241..846   *** OFF SCREEN ***
+
+Off the bottom from **eight** scores — 583 pixels past what the panel shows,
+where the search box took twelve to get there.
+
+### This was written down two releases before it happened
+
+`2026-12-17c` moved the search box above the list for exactly this reason,
+and that entry ends:
+
+> `#keyRow` and `#thumbsField` are both still under `#recentPanel` and have
+> exactly this exposure. Neither has been reported, so neither is moved.
+
+That was the wrong call. The reasoning — do not move what nobody has
+complained about — is right for a *guess* about what somebody might want. It
+is wrong for a measurement that has already been taken. The cost of moving
+two elements was a line of markup; the cost of not moving them was somebody
+losing the key control for a day and a half.
+
+**A fault you have measured is a fault, whether or not anybody has reported
+it yet.** Report-driven is the right way to find them and the wrong way to
+decide which to fix.
+
+### Reading order
+
+The panel now reads: who is at the stand → what has been said on this score →
+the key → the search → the other scores. Everything about the score in front
+of you comes before the list of the ones that are not.
+
+The key is above the search because it is reached while playing, where the
+search is occasional.
+
+### Three comments had come unstuck from their elements
+
+Moving blocks around over several releases left the "Finding a recording"
+comment sitting above the folder row, describing an element thirty lines
+further down. They travel with what they describe now. A comment that has
+drifted is worse than none: it is a confident description of the wrong thing.
