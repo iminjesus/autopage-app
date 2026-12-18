@@ -5644,3 +5644,62 @@ anywhere saying why.
 Said to a teacher who had typed three notes and drawn nothing, because
 "no strokes" and "nothing here" were the same sentence before this. They are
 not any more.
+
+## 2026-12-18c — one list of people
+
+There were nearly two, in the same panel:
+
+    Send my markings to      christina · caleb
+    Sharing this iPad        (folders)
+
+Both lists of names, both in Setup. The first person to see them put a name
+in one and expected it in the other — reported as *caleb 추가함* on a device
+where caleb was now a mail recipient and not a folder, which is not a thing
+anybody meant to express.
+
+A teacher's pupils are both. So there is one list.
+
+### No switch, because a switch is the same question asked twice
+
+The obvious shape was a person with a tick for "keeps notes here". That is a
+control somebody has to understand and then set, on a panel whose whole job
+is to be set once and forgotten.
+
+Instead both uses are implied by what is already true:
+
+- **a person with an address** can be sent to;
+- **a person picked in Score** is whose record is being written.
+
+Most people are one or the other and never find out there was a choice.
+
+### A folder is made on the first pick
+
+Not when the person is added. Most names on a pupil's list are their teacher
+— somebody who is only ever sent to — and a folder for each of them would be
+a storage prefix nothing ever writes under. `pickPerson` makes it the first
+time somebody is actually at the stand, and the person carries the id from
+then on.
+
+### Yesterday's folders join the list
+
+Folders were their own records for two releases. A teacher who named three
+pupils yesterday must not open today with the chooser empty and their records
+apparently gone. `loadFolders` matches them into the list by name, keeping
+their id, so what was written under them is still theirs. Removed:
+
+    FAIL removing the person in hand leaves nobody selected
+    FAIL their folder goes with them — one list, one removal
+
+### One removal
+
+The × on a person takes their folder with them. The scores stay — they are
+shared — and so does what was written, unreachable but not destroyed.
+
+### Two messages were about to share one element
+
+`#peopleNote` carries the reason a name was refused. The standing line about
+what the list is for was written into the same element, so each wiped the
+other depending on which ran last. It has its own line now.
+
+That is the quiet kind: nothing throws, nothing is red, and a refusal simply
+does not appear on the one occasion somebody needed to read it.
