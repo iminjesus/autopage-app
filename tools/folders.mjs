@@ -84,33 +84,43 @@ check((await notes()).includes("from before folders existed"), "a note written w
 {
   const already = await A(() => !document.getElementById("sheetSetup").hidden);
   if (!already) await p.click("#setupToggle");
-  await p.waitForSelector("#folderAdd", { state: "visible", timeout: 5000 });
-  check(await p.isVisible("#folderAdd"),
-    "with no folders at all, there is still a way to make the first one");
-  check(/Just you/.test(await p.textContent("#folderWho")),
-    `and it says what it is for: "${await p.textContent("#folderWho")}"`);
+  await p.waitForSelector("#addPersonBtn", { state: "visible", timeout: 5000 });
+  check(await p.isVisible("#addPersonBtn"),
+    "with nobody named at all, there is still a way to name the first person");
+  check(/share this iPad/.test(await p.textContent("#peopleWho")),
+    `and it says what the list is for: "${await p.textContent("#peopleWho")}"`);
 
-  // Through the button a person actually presses.
-  p.once("dialog", (d) => d.accept("지혜"));
-  await p.click("#folderAdd");
-  // Waiting for the line this asserts on, not for the array behind it.
-  // `makeFolder` fills `folders` and returns; the screen is redrawn a moment
-  // later inside `pickFolder`. Waiting on the array passed alone and failed
-  // in the full suite, which is the whole lesson of this week in one line:
-  // wait for the thing you are about to check.
+  // Through the form a person actually fills in. No address: most people on
+  // a teacher's list are pupils whose notes live here, not addresses.
+  await p.fill("#personName", "지혜");
+  await p.click("#addPersonBtn");
   await p.waitForFunction(
-    () => /지혜/.test(document.getElementById("folderWho")?.textContent ?? ""),
+    () => (window.__autopage.readPeople() ?? []).some((x) => x.name === "지혜"),
     { timeout: 10000 });
-  check((await A(() => window.__autopage.folders))[0].name === "지혜",
-    "pressing it makes a person");
-  check(/지혜/.test(await p.textContent("#folderWho")),
-    `and Setup lists them: "${await p.textContent("#folderWho")}"`);
+  check((await A(() => window.__autopage.readPeople())).length === 1,
+    "filling it in makes a person");
+  check((await p.locator(".person-send").first().textContent()).includes("지혜"),
+    "who is listed");
+  check((await A(() => window.__autopage.folders)).length === 0,
+    "and no folder yet — most people in this list are only ever sent to, and " +
+    "a prefix nothing writes under is not worth making");
   await A(() => window.__autopage.showMenu(null));
 }
 
-const jihye = await A(() => window.__autopage.folders[0].folderId);
-const minjun = await A(() => window.__autopage.makeFolder("민준"));
-check(Boolean(jihye) && Boolean(minjun) && jihye !== minjun, "two folders, two ids");
+// Picking them at the stand is what makes the folder.
+await A(() => window.__autopage.pickPerson("지혜"));
+await p.waitForFunction(() => window.__autopage.folderNow !== "", { timeout: 5000 });
+const jihye = await A(() => window.__autopage.folderNow);
+check(Boolean(jihye), "picking somebody at the stand is what makes their folder");
+check((await A(() => window.__autopage.readPeople()))[0].folderId === jihye,
+  "and the person carries it from then on");
+
+await A(() => { window.__autopage.writePeople([
+  ...window.__autopage.readPeople(), { name: "민준", mail: "" }]); });
+await A(() => window.__autopage.pickPerson("민준"));
+await p.waitForFunction(() => window.__autopage.folderNow !== "", { timeout: 5000 });
+const minjun = await A(() => window.__autopage.folderNow);
+check(Boolean(minjun) && jihye !== minjun, "two people, two records");
 
 await A(() => window.__autopage.showFolders());
 await openScorePanel();
@@ -120,10 +130,12 @@ await p.waitForSelector("#folderRow", { state: "visible", timeout: 5000 });
   check(names.includes("지혜") && names.includes("민준"), `a row of names: ${names.join(" ")}`);
   check(names[0] === "Everyone",
     "with Everyone first, because that is where everything already is — not an absence");
-  check(names[names.length - 1] === "+ name", "and one way to add another");
+  check(!names.includes("+ name"),
+    "and no add button in it — there is one list of people and it is in Setup, " +
+    "so the row at the music stays a row of names");
 }
 
-await A((id) => window.__autopage.pickFolder(id), jihye);
+await A(() => window.__autopage.pickPerson("지혜"));
 await p.waitForFunction((id) => window.__autopage.folderNow === id, jihye, { timeout: 5000 });
 check((await A(() => window.__autopage.cuesKey("abc"))).startsWith(`autopage-cues:${jihye}:`),
   `picking somebody scopes the key: ${await A(() => window.__autopage.cuesKey("abc"))}`);
@@ -135,13 +147,13 @@ check((await notes()).length === 0,
 await write("지혜: 왼손 너무 세");
 check((await notes()).join() === "지혜: 왼손 너무 세", "and what she writes is hers");
 
-await A((id) => window.__autopage.pickFolder(id), minjun);
+await A(() => window.__autopage.pickPerson("민준"));
 await p.waitForFunction((id) => window.__autopage.folderNow === id, minjun, { timeout: 5000 });
 check((await notes()).length === 0,
   `민준 cannot see 지혜's notes: ${JSON.stringify(await notes())}`);
 await write("민준: 페달");
 
-await A((id) => window.__autopage.pickFolder(id), jihye);
+await A(() => window.__autopage.pickPerson("지혜"));
 await p.waitForFunction((id) => window.__autopage.folderNow === id, jihye, { timeout: 5000 });
 check((await notes()).join() === "지혜: 왼손 너무 세",
   `and coming back to 지혜 brings hers back untouched: ${JSON.stringify(await notes())}`);
@@ -202,14 +214,58 @@ check((await notes()).join() === "from before folders existed",
 // --- a folder that goes while it is in hand ------------------------------
 
 {
-  await A((id) => window.__autopage.pickFolder(id), jihye);
+  await A(() => window.__autopage.pickPerson("지혜"));
   await p.waitForFunction((id) => window.__autopage.folderNow === id, jihye, { timeout: 5000 });
-  await A((id) => window.__autopage.removeFolder(id), jihye);
-  await p.waitForFunction(() => window.__autopage.folderNow === "", { timeout: 5000 });
+
+  // Through the × a person actually presses, in Setup, which is the only
+  // removal there is now: one list, one way to take somebody off it.
+  const already = await A(() => !document.getElementById("sheetSetup").hidden);
+  if (!already) await p.click("#setupToggle");
+  await p.waitForSelector(".person-drop", { state: "visible", timeout: 5000 });
+  await p.locator(".person-drop").first().click();
+  await p.waitForFunction(
+    () => !(window.__autopage.readPeople() ?? []).some((x) => x.name === "지혜"),
+    { timeout: 5000 });
+
   check((await A(() => window.__autopage.folderNow)) === "",
-    "removing the folder in hand leaves nobody selected, not a prefix pointing at nobody");
-  check(await rowHidden(),
-    "and with the last name gone the chooser goes with it");
+    "removing the person in hand leaves nobody selected, not a prefix pointing at nobody");
+  check(!(await A(() => window.__autopage.folders)).some((f) => f.name === "지혜"),
+    "their folder goes with them — one list, one removal");
+  await A(() => window.__autopage.showMenu(null));
+  check(!(await p.locator(".folder-chip").allTextContents()).includes("지혜"),
+    "and the row at the music no longer offers them");
+}
+
+// --- a device that named people before there was one list ----------------
+//
+// Folders were their own thing for two releases. A teacher who named three
+// pupils yesterday must not open today with the chooser empty and their
+// records apparently gone — they are not gone, and nothing but the migration
+// would say so.
+
+{
+  await A(() => window.__autopage.writePeople([]));
+  // A folder record with nobody in the people list: exactly what yesterday's
+  // build left behind.
+  const old = await A(() => window.__autopage.makeFolder("서연"));
+  await A(() => window.__autopage.writePeople([]));
+  check((await A(() => window.__autopage.readPeople())).length === 0,
+    "the people list is empty, and a folder record is not");
+
+  await A(() => window.__autopage.loadFolders());
+  await p.waitForFunction(
+    () => (window.__autopage.readPeople() ?? []).some((x) => x.name === "서연"),
+    { timeout: 5000 });
+  const got = await A(() => window.__autopage.readPeople());
+  check(got.length === 1 && got[0].name === "서연",
+    `yesterday's folder joins the one list by name: ${JSON.stringify(got.map((x) => x.name))}`);
+  check(got[0].folderId === old,
+    "carrying the same id, so what was written under it is still theirs");
+  check(got[0].mail === "", "with no address invented for them");
+
+  await A(() => window.__autopage.showMenu(null));
+  check((await p.locator(".folder-chip").allTextContents()).includes("서연"),
+    "and they are at the stand again");
 }
 
 check(errs.length === 0, `nothing threw: ${errs.join(" | ") || "clean"}`);

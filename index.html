@@ -538,34 +538,34 @@
                    placeholder="on the markings you send" />
           </label>
 
-          <!-- Who else writes on this iPad.
+          <!-- People.
 
-               A teacher's tablet has one copy of the Czerny and three pupils
-               who play out of it, and each of them needs their own record on
-               it. The chooser itself lives in Score, where the music is — but
-               it only appears once there is somebody to choose, so the first
-               name has to be made somewhere, and naming the people who share
-               a device is exactly the kind of thing this panel is for.
+               One list, because there was nearly two. A teacher's pupils are
+               both the people who keep their own notes on this iPad and the
+               people markings get sent to, and two lists of names in one
+               panel is a question nobody should have to answer — the first
+               person to see them put a name in one and expected it in the
+               other.
 
-               Shipped without this once: the chooser carried the only "add"
-               button, and with no folders the chooser was hidden, so the
-               whole feature had no door. -->
-          <div class="field">
-            <span>Sharing this iPad</span>
-            <p class="field-hint" id="folderWho"></p>
-            <button type="button" id="folderAdd" class="btn btn-secondary btn-block">
-              Add a person
-            </button>
-          </div>
+               So there is no switch to set either. A person with an address
+               can be sent to. A person picked in Score is whose record is
+               being written. Most people are one or the other and never
+               notice there was a choice.
 
-          <!-- People you swap markings with. Kept on this device and sent
-               nowhere: the app has no server and no account, and this is a
-               list so you do not have to find an address every time. -->
+               Kept on this device and sent nowhere: the app has no server and
+               no account, and this is a list so an address does not have to
+               be found again every time. -->
           <div class="panel-group">People</div>
           <div class="people" id="peopleList"></div>
+          <!-- What this list is for, and which record is being written.
+               Its own line: #peopleNote carries the reason a name was
+               refused, and two messages sharing one element means one of
+               them is wiped by whichever ran last. -->
+          <p class="field-hint" id="peopleWho"></p>
           <div class="panel-row">
             <input type="text" id="personName" maxlength="40" placeholder="name" autocomplete="off" />
-            <input type="email" id="personMail" maxlength="80" placeholder="email" autocomplete="off" />
+            <input type="email" id="personMail" maxlength="80" placeholder="email, if you send to them"
+                   autocomplete="off" />
             <button type="button" id="addPersonBtn" class="btn btn-secondary">Add</button>
           </div>
           <p class="field-hint" id="peopleNote"></p>

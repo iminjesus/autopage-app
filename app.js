@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18b the record travels";
+const BUILD = "2026-12-18c one list of people";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -73,7 +73,7 @@ for (const id of [
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
   "findWrap", "findBox", "findWords", "findGo", "findFrom", "findSlot",
-  "scoreLog", "folderRow", "folderAdd", "folderWho",
+  "scoreLog", "folderRow",
   "findHits", "findSaid", "ytKey", "ytKeyRow", "ytKeySave", "ytKeyToggle", "ytKeyNote",
   "aimLayer", "aimWhat", "aimDrop",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
@@ -105,6 +105,7 @@ for (const id of [
   "dropMarksBtn", "marksTo", "marksToLabel",
   "marksPdfRow", "marksPdfBtn", "marksSendNote", "tellBtn",
   "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
+  "peopleWho",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
   "watch", "calibStatus",
   "holdField", "holdInput", "holdLabel", "swapField", "swapInput",
@@ -880,6 +881,8 @@ function readPeople() {
 function writePeople(list) {
   remember(PEOPLE_KEY, list.length ? JSON.stringify(list.slice(0, MAX_PEOPLE)) : null);
   showPeople();
+  // The row of names in Score is this same list, so it is redrawn with it.
+  showFolders();
 }
 
 function addPerson(name, mail) {
@@ -897,6 +900,8 @@ function addPerson(name, mail) {
   const people = readPeople();
   const already = people.findIndex((x) => x.name === person.name);
   if (already >= 0) {
+    // Their folder is theirs, whatever else is corrected about them.
+    if (people[already].folderId) person.folderId = people[already].folderId;
     // Replaced where they stand. Adding a name that is already there is a
     // corrected address, not a second person — and somebody fixing a typo
     // did not ask for their teacher to move to the end of the list.
@@ -930,7 +935,13 @@ function showPeople() {
       drop.textContent = "\u00d7";
       drop.setAttribute("aria-label", `Remove ${who.name}`);
       drop.addEventListener("click", () => {
+        // Their folder goes with them: one list, one removal. The scores are
+        // shared and stay, and what was written under them stays too —
+        // unreachable, not destroyed, because a mis-tap that silently burns
+        // a term of lesson notes is the one failure this app must not have.
+        if (who.folderId) removeFolder(who.folderId).catch(() => {});
         writePeople(readPeople().filter((x) => x.name !== who.name));
+        showFolders();
       });
       chip.append(label, drop);
       return chip;
@@ -7100,12 +7111,28 @@ async function recentScores() {
  * "Everyone" is a real place, not an absence — it is where every score opened
  * before folders existed still lives, and nothing has moved out of it.
  */
+/**
+ * The row of names in Score: everybody on this iPad.
+ *
+ * Drawn from the people list, not from the folder records, because there is
+ * one list of people now. A folder is made the first time somebody is picked,
+ * so a person who only ever receives markings never grows one and the storage
+ * stays exactly as it was for them.
+ *
+ * Shown once there is a second person to be, and never before: a pupil's own
+ * iPad has one person on it, and a chooser with one choice costs a glance and
+ * buys nothing.
+ *
+ * "Everyone" is a real place, not an absence — it is where every score opened
+ * before any of this still lives, and nothing has moved out of it.
+ */
 function showFolders() {
   showFolderSetup();
   const row = el.folderRow;
   if (!row) return;
+  const list = readPeople();
   row.replaceChildren();
-  row.hidden = !folders.length;
+  row.hidden = !list.length;
   if (row.hidden) return;
 
   const chip = (name, on, go, extra = "") => {
@@ -7119,59 +7146,48 @@ function showFolders() {
     return b;
   };
 
-  chip("Everyone", !folderNow, () => { pickFolder(""); });
-  for (const f of folders) {
-    const b = chip(f.name, f.folderId === folderNow, () => { pickFolder(f.folderId); });
-    // Renaming and removing live on the one that is already selected, so the
-    // row stays a row of names rather than a row of names and two icons each.
-    if (f.folderId === folderNow) {
-      b.addEventListener("dblclick", () => askRename(f));
-      b.title = "Press and hold to rename or remove";
-      let hold = null;
-      b.addEventListener("pointerdown", () => {
-        hold = setTimeout(() => { hold = null; askRename(f); }, 600);
-      });
-      for (const kind of ["pointerup", "pointercancel", "pointerleave"]) {
-        b.addEventListener(kind, () => { clearTimeout(hold); hold = null; });
-      }
-    }
+  chip("Everyone", !folderNow, () => { pickPerson(""); });
+  for (const who of list) {
+    chip(who.name, Boolean(who.folderId) && who.folderId === folderNow,
+      () => { pickPerson(who.name); });
   }
-  chip("+ name", false, () => { askNewFolder(); }, " is-add");
+}
+
+/** Names, in Setup, beside the list they are managed in. */
+function showFolderSetup() {
+  if (!el.peopleWho) return;
+  const list = readPeople();
+  const here = list.find((x) => x.folderId && x.folderId === folderNow);
+  el.peopleWho.textContent = list.length
+    ? (here ? `Writing as ${here.name}'s record. Tap Everyone in Score to come back out.`
+            : "Pick a name in Score to keep that person's notes separately.")
+    : "Add the people who share this iPad, or who you send markings to. An address is only needed for sending.";
 }
 
 /**
- * The same names, in Setup, where the first one has to be made.
+ * Somebody is at the stand.
  *
- * The chooser in Score only appears once there is somebody to choose — which
- * is right for a pupil's own iPad, and which shipped as a feature with no
- * door, because the chooser carried the only button that could make the first
- * person. This is the door.
+ * Their folder is made here, on the first pick, rather than when they were
+ * added: most people in this list are only ever sent to, and a folder for
+ * each of them would be a storage prefix that nothing ever writes under.
  */
-function showFolderSetup() {
-  if (el.folderWho) {
-    el.folderWho.textContent = folders.length
-      ? folders.map((f) => f.name).join(" · ")
-      : "Just you. Add a name for each person who keeps their own notes here.";
+async function pickPerson(name) {
+  if (!name) return pickFolder("");
+  const list = readPeople();
+  const at = list.findIndex((x) => x.name === name);
+  if (at < 0) return;
+  let { folderId } = list[at];
+  if (!folderId || !folders.some((f) => f.folderId === folderId)) {
+    folderId = await makeFolder(name);
+    if (!folderId) return;
+    const now = readPeople();
+    const mine = now.findIndex((x) => x.name === name);
+    if (mine >= 0) {
+      now[mine] = { ...now[mine], folderId };
+      writePeople(now);
+    }
   }
-}
-
-async function askNewFolder() {
-  const said = window.prompt("Whose folder is this?");
-  if (said === null) return;
-  const id = await makeFolder(said);
-  if (id) await pickFolder(id);
-}
-
-async function askRename(folder) {
-  const said = window.prompt(
-    `Rename "${folder.name}", or clear it to remove the folder.\n\n` +
-      "Removing a folder leaves its scores alone and keeps what was written " +
-      "in it, but there is no way back to it from here.",
-    folder.name
-  );
-  if (said === null) return;
-  if (!said.trim()) await removeFolder(folder.folderId);
-  else await renameFolder(folder.folderId, said);
+  await pickFolder(folderId);
 }
 
 async function allFolders() {
@@ -7183,6 +7199,23 @@ async function allFolders() {
 
 async function loadFolders() {
   folders = await allFolders();
+  // Folders made before there was one list of people join it, by name. A
+  // device that named three pupils yesterday must not open today with the
+  // chooser empty and their records apparently gone — they are not gone, and
+  // nothing but this line would say so.
+  const list = readPeople();
+  let gained = false;
+  for (const f of folders) {
+    const at = list.findIndex((x) => x.name === f.name);
+    if (at < 0) {
+      list.push({ name: f.name, mail: "", folderId: f.folderId });
+      gained = true;
+    } else if (list[at].folderId !== f.folderId) {
+      list[at] = { ...list[at], folderId: f.folderId };
+      gained = true;
+    }
+  }
+  if (gained) writePeople(list);
   // A folder that was removed while it was the one in hand leaves nobody
   // selected, rather than a prefix pointing at a person who is not there.
   if (folderNow && !folders.some((f) => f.folderId === folderNow)) await pickFolder("");
@@ -11362,8 +11395,6 @@ function showNoteLog() {
   );
 }
 
-on("folderAdd", "click", () => { askNewFolder(); });
-
 on("noteEarlier", "click", () => {
   noteLogOpen = !noteLogOpen;
   showNoteLog();
@@ -11499,8 +11530,8 @@ window.__autopage = {
   // A pin as a conversation.
   logOf, amending, whoAmI, showScoreLog,
   // Folders, which are people.
-  makeFolder, pickFolder, renameFolder, removeFolder, loadFolders, showFolders,
-  askNewFolder,
+  makeFolder, pickFolder, pickPerson, renameFolder, removeFolder, loadFolders, showFolders,
+  readPeople, writePeople,
   get folders() { return folders.map((f) => ({ ...f })); },
   get folderNow() { return folderNow; },
   cuesKey: (id) => CUES_OF(id),
