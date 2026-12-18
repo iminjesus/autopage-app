@@ -222,10 +222,18 @@ check((await notes()).join() === "from before folders existed",
   const already = await A(() => !document.getElementById("sheetSetup").hidden);
   if (!already) await p.click("#setupToggle");
   await p.waitForSelector(".person-drop", { state: "visible", timeout: 5000 });
-  await p.locator(".person-drop").first().click();
+  // Theirs, not whichever is first: other blocks in this file leave people
+  // of their own in the list, and `.first()` was removing somebody else.
+  await p.locator(".person", { hasText: "지혜" }).locator(".person-drop").click();
+  // Waiting for the folder, not for the people list. The handler empties the
+  // list synchronously and then awaits the folder removal, so a wait on the
+  // list is satisfied while the half being checked is still in flight — the
+  // same mistake as waiting on `folders.length` and reading the screen, and
+  // it made this block fail about one run in three.
   await p.waitForFunction(
-    () => !(window.__autopage.readPeople() ?? []).some((x) => x.name === "지혜"),
-    { timeout: 5000 });
+    () => !(window.__autopage.folders ?? []).some((f) => f.name === "지혜") &&
+          window.__autopage.folderNow === "",
+    { timeout: 10000 });
 
   check((await A(() => window.__autopage.folderNow)) === "",
     "removing the person in hand leaves nobody selected, not a prefix pointing at nobody");
@@ -234,6 +242,67 @@ check((await notes()).join() === "from before folders existed",
   await A(() => window.__autopage.showMenu(null));
   check(!(await p.locator(".folder-chip").allTextContents()).includes("지혜"),
     "and the row at the music no longer offers them");
+}
+
+// --- and all of it again, by tapping -------------------------------------
+//
+// Everything above drives the chooser from code. Reported from a device:
+// pick caleb, write a note, tap Everyone, and the note is still there. Three
+// times this week a test that reached past the way somebody uses the thing
+// was testing something else, so this one taps the chip.
+
+{
+  await A(() => {
+    const a = window.__autopage;
+    a.writePeople([{ name: "caleb", mail: "" }]);
+    a.pickFolder("");
+  });
+  await p.waitForFunction(() => window.__autopage.folderNow === "", { timeout: 5000 });
+  await A(() => {
+    const a = window.__autopage;
+    a.cues.length = 0;
+    a.saveCues();
+    a.renderCues();
+  });
+
+  const openScore = async () => {
+    const open = await A(() => !document.getElementById("sheetScore").hidden);
+    if (!open) await p.click("#scoreTab");
+    await p.waitForSelector("#sheetScore", { state: "visible", timeout: 5000 });
+  };
+  const tapChip = async (name) => {
+    await openScore();
+    await p.locator(".folder-chip", { hasText: new RegExp(`^${name}$`) }).first().click();
+    await p.waitForTimeout(400);
+  };
+  const say = async (words) => {
+    await A(() => window.__autopage.showMenu(null));
+    await A(() => window.__autopage.openLinkCard([0.45, 0.45]));
+    await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+    await p.fill("#memoText", words);
+    await p.click("#linkSave");
+    await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });
+  };
+
+  await say("everyone's own note");
+
+  await tapChip("caleb");
+  check((await A(() => window.__autopage.folderNow)) !== "",
+    "tapping the chip picks them");
+  check((await notes()).length === 0,
+    `and their record opens empty: ${JSON.stringify(await notes())}`);
+
+  await say("caleb's note");
+  check((await notes()).join() === "caleb's note", "what is written there is theirs");
+
+  await tapChip("Everyone");
+  check((await A(() => window.__autopage.folderNow)) === "", "tapping Everyone comes back out");
+  const back = await notes();
+  check(!back.includes("caleb's note"),
+    `and caleb's note does not come with it: ${JSON.stringify(back)}`);
+  check(back.includes("everyone's own note"),
+    `while what was always here still is — which is what this looks like from ` +
+    `the outside, and why the text has to be read rather than the count: ${JSON.stringify(back)}`);
 }
 
 // --- a device that named people before there was one list ----------------
@@ -256,12 +325,16 @@ check((await notes()).join() === "from before folders existed",
   await p.waitForFunction(
     () => (window.__autopage.readPeople() ?? []).some((x) => x.name === "서연"),
     { timeout: 5000 });
+  // Found by name rather than by position: an earlier block in this file
+  // leaves somebody of its own in the list, and a test that counts entries
+  // breaks on whatever is added above it next.
   const got = await A(() => window.__autopage.readPeople());
-  check(got.length === 1 && got[0].name === "서연",
+  const mine = got.find((x) => x.name === "서연");
+  check(Boolean(mine),
     `yesterday's folder joins the one list by name: ${JSON.stringify(got.map((x) => x.name))}`);
-  check(got[0].folderId === old,
+  check(mine.folderId === old,
     "carrying the same id, so what was written under it is still theirs");
-  check(got[0].mail === "", "with no address invented for them");
+  check(mine.mail === "", "with no address invented for them");
 
   await A(() => window.__autopage.showMenu(null));
   check((await p.locator(".folder-chip").allTextContents()).includes("서연"),

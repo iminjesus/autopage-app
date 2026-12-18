@@ -27,6 +27,22 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18d removing somebody does not put them back` — fixes a one-in-three fault
+
+- commit `331c5dcc3b81a4d098535c09ed379f3df79d05d9`
+- cache `autopage-v174`
+- **78 of 79 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18d 331c5dc -m "removing somebody does not put them back" && git push origin v2026-12-18d`
+
+**Take this one if you took `2026-12-18c`.** Removing a person from the list
+failed about one run in three and put them straight back — the folder removal
+was not waited for, and the reload inside it is where a folder with nobody in
+the list is matched back in by name.
+
+Nothing else changes. The chooser is now driven by tapping its chips in the
+tests, which is how the fault was found at all.
+
 ### `2026-12-18c one list of people` — the two name lists become one
 
 - commit `0495163883ae37831be1b57eef3c52530ea0a17c`

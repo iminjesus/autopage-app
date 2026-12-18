@@ -5703,3 +5703,52 @@ other depending on which ran last. It has its own line now.
 
 That is the quiet kind: nothing throws, nothing is red, and a refusal simply
 does not appear on the one occasion somebody needed to read it.
+
+## 2026-12-18d — removing somebody could put them back
+
+> 3번 caleb고르고 메모 everyone으로 돌아오면 메모남아있음
+
+The scoping was sound — but every test of it drove the chooser from code, and
+the fourth time that is the same mistake there is no excuse left. So the
+chooser is tapped now:
+
+    ok   tapping the chip picks them
+    ok   and their record opens empty: []
+    ok   what is written there is theirs
+    ok   tapping Everyone comes back out
+    ok   and caleb's note does not come with it: ["everyone's own note"]
+
+It passes. The likely reading of the report is the last line: what is under
+Everyone afterwards is **Everyone's own earlier note**, which from the outside
+is indistinguishable from a leak unless the text is read rather than counted.
+That is why the assertion says so in as many words.
+
+### But the tapping found something else
+
+Removing a person failed about one run in three. The handler fired
+`removeFolder` without waiting and emptied the people list synchronously —
+and `removeFolder` reloads the folders, which is where a folder with nobody
+in the list is matched back in by name. So a removal could see the person
+gone, the record not yet deleted, and **put them back**.
+
+One in three is the worst rate there is: often enough to happen to somebody,
+rare enough to be called a glitch and never reported.
+
+### And then I made the test flaky in a new way
+
+With the list emptied first and the folder removed after, the test's wait —
+on the people list — was satisfied while the half being checked was still in
+flight. Same failure, opposite cause, and it looked identical from the
+outside.
+
+Four this week, all one mistake:
+
+| | what it skipped |
+|---|---|
+| `#folderRow` hidden inside a shut panel | asked the CSS, not the element |
+| `makeFolder()` called from the test | skipped the button that makes one |
+| waited on `folders.length`, checked the screen | waited for something near it |
+| waited on the people list, checked the folder | waited for the half that finishes first |
+
+**Wait for the thing you are about to check.** Not for something that
+happens near it, not for something that happens before it.

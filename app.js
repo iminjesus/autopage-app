@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18c one list of people";
+const BUILD = "2026-12-18d removing somebody does not put them back";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -934,13 +934,20 @@ function showPeople() {
       drop.className = "person-drop";
       drop.textContent = "\u00d7";
       drop.setAttribute("aria-label", `Remove ${who.name}`);
-      drop.addEventListener("click", () => {
+      drop.addEventListener("click", async () => {
         // Their folder goes with them: one list, one removal. The scores are
         // shared and stay, and what was written under them stays too —
         // unreachable, not destroyed, because a mis-tap that silently burns
         // a term of lesson notes is the one failure this app must not have.
-        if (who.folderId) removeFolder(who.folderId).catch(() => {});
+        //
+        // The list first, and the folder after it, awaited. The other way
+        // round these two race: `removeFolder` reloads the folders, and that
+        // reload is where a folder with nobody in the list is matched back
+        // in by name — so a removal fired without waiting could see the
+        // person gone, the record not yet deleted, and **put them back**.
+        // It failed about one run in three, which is the worst rate there is.
         writePeople(readPeople().filter((x) => x.name !== who.name));
+        if (who.folderId) await removeFolder(who.folderId).catch(() => {});
         showFolders();
       });
       chip.append(label, drop);
