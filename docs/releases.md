@@ -27,6 +27,24 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18i the link first, the search blank` — the Link tab reads in order
+
+- commit `83dfe902dfb67450dfa546f9706569fe18b6eda4`
+- cache `autopage-v179`
+- **80 of 81 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18i 83dfe90 -m "the link first, the search blank" && git push origin v2026-12-18i`
+
+Two small things in the pin card's **Link** tab. *Start at* sat above
+*Change the recording*, so a score that already had a recording showed the
+moment before the thing it was a moment of; the link controls are above it
+now. And the search box opened pre-filled with the score's name, which is a
+box to clear before typing — it opens empty, with the title one tap below,
+and that tap searches straight away.
+
+Setup → Score is unchanged: there the box is about the score, so it still
+opens with the score's name in it.
+
 ### `2026-12-18h the recording travels beside the markings` — voice notes reach the other person
 
 - commit `c7e9feecafdc22bc5ec0447bba9892d7d310ddec`
