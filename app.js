@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18a the folder feature gets a door";
+const BUILD = "2026-12-18b the record travels";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -343,9 +343,22 @@ function marksFile(from) {
   for (const [page, strokes] of marks) {
     if (strokes.length) pages[page] = strokes;
   }
+  // The pins, and the conversation on each one.
+  //
+  // Without this the record stops at the edge of the device it was written
+  // on: a teacher writes on a bar, and the pupil never sees it. Only what a
+  // pin *is* and what was said on it — never the voice takes, which are
+  // megabytes and live in their own store, and never which folder it came
+  // from, because that is who is holding this iPad and not a fact about the
+  // music.
+  const pins = cues
+    .map((c) => ({ id: c.id, p: c.p, x: c.x, y: c.y, url: c.url, log: logOf(c) }))
+    .filter((c) => c.id && c.log.length);
+
   return {
     volti: MARKS_FORMAT,
     kind: "marks",
+    cues: pins,
     // Everything a server would need to route this later is already here, so
     // the same object can be posted instead of saved without changing shape.
     score: { id: state.scoreId, name: state.name ?? "", pages: state.pageCount },
@@ -388,8 +401,38 @@ function readMarksFile(text) {
       count += clean.length;
     }
   }
-  if (!count) return { ok: false, why: "There are no markings in that file." };
-  return { ok: true, from: String(got.from ?? "").slice(0, 40), at: got.at, pages, count };
+  // The pins, cleaned the same way. Anything missing a position or an empty
+  // log is dropped rather than trusted: this file came off somebody else's
+  // phone through a share sheet, and a pin with no `x` would be drawn in the
+  // corner of the page for ever.
+  const pins = [];
+  for (const c of Array.isArray(got.cues) ? got.cues : []) {
+    if (!c || typeof c.id !== "string") continue;
+    if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) continue;
+    const log = (Array.isArray(c.log) ? c.log : []).filter(
+      (e) => e && Number.isFinite(e.at) &&
+        (String(e.memo ?? "").trim() || Array.isArray(e.draw) && e.draw.length)
+    );
+    if (!log.length) continue;
+    pins.push({
+      id: c.id,
+      p: Number.isInteger(c.p) && c.p > 0 ? c.p : 1,
+      x: c.x, y: c.y,
+      url: playable(c.url) ? c.url : undefined,
+      log,
+    });
+  }
+  const notes = pins.reduce((n, c) => n + c.log.length, 0);
+
+  // A send can be all notes and no ink. Before pins travelled, "no strokes"
+  // and "nothing in it" were the same sentence; they are not any more, and
+  // refusing a teacher's three notes because they drew nothing would be the
+  // feature failing at exactly the moment it works.
+  if (!count && !notes) return { ok: false, why: "There are no markings in that file." };
+  return {
+    ok: true, from: String(got.from ?? "").slice(0, 40), at: got.at,
+    pages, count, pins, notes,
+  };
 }
 
 /**
@@ -708,7 +751,70 @@ function marksLinkMail(from, link) {
  * from a teacher are a second opinion on the pupil's own work, and throwing
  * that work away to accept them would be a trade nobody agreed to.
  */
-function mergeMarks({ from, pages }) {
+/**
+ * Somebody else's pins, added to the ones already here.
+ *
+ * Append-only, like the strokes above and for the same reason: what arrives
+ * is a second voice on the pupil's own work, and replacing their record with
+ * it would be a trade nobody agreed to.
+ *
+ * An entry is identified by when it was started and who wrote it. That pair
+ * is the same entry on both devices — a note amended on one of them keeps
+ * its `at` — so a collision is not two notes, it is one note in two states,
+ * and the one edited last wins. Anything else quietly loses whichever side
+ * typed second.
+ */
+function mergeCues(pins, from) {
+  let added = 0;
+  for (const incoming of pins) {
+    // By id first: once a pin has travelled, both devices call it the same
+    // thing and a reply lands on the question.
+    //
+    // Then by where it is, because two people can mark the same bar before
+    // either has sent anything, and then the ids differ. `CUE_NEAR` is this
+    // app's own idea of "the same spot" — it is what decides which pin a
+    // long press opens — so a second pin inside it is not just untidy, it is
+    // a note that cannot be tapped at all. Its words go on the pin that is
+    // already there.
+    const here = cues.find((c) => c.id === incoming.id)
+      ?? cues.find((c) => c.p === incoming.p &&
+        Math.abs(c.x - incoming.x) < CUE_NEAR &&
+        Math.abs((c.y - incoming.y) * inkAspect) < CUE_NEAR);
+    if (!here) {
+      // A pin that does not exist on this device yet — a teacher's new note
+      // on a bar the pupil never marked. It arrives whole.
+      const made = { id: incoming.id, p: incoming.p, x: incoming.x, y: incoming.y };
+      if (incoming.url) made.url = incoming.url;
+      setLog(made, incoming.log.map((e) => ({ ...e, by: e.by || from || "them" })));
+      cues.push(made);
+      added += incoming.log.length;
+      continue;
+    }
+    const log = [...logOf(here)];
+    const seen = new Map(log.map((e, i) => [`${e.at}|${e.by ?? ""}`, i]));
+    for (const e of incoming.log) {
+      const by = e.by || from || "them";
+      const key = `${e.at}|${by}`;
+      const at = seen.get(key);
+      if (at === undefined) {
+        log.push({ ...e, by });
+        seen.set(key, log.length - 1);
+        added += 1;
+      } else if ((e.ed ?? e.at) > (log[at].ed ?? log[at].at)) {
+        log[at] = { ...e, by };
+      }
+    }
+    log.sort(dates.byTime);
+    setLog(here, log);
+  }
+  if (added || pins.length) {
+    saveCues();
+    renderCues();
+  }
+  return added;
+}
+
+function mergeMarks({ from, pages, pins = [] }) {
   // Every page it is about to touch, so one undo really does take the whole
   // import back off — the claim this comment used to make while recording
   // only the page that happened to be on screen.
@@ -717,6 +823,7 @@ function mergeMarks({ from, pages }) {
     const have = marks.get(page) ?? [];
     marks.set(page, [...have, ...strokes.map((st) => ({ ...st, s: from || "them" }))]);
   }
+  if (pins.length) mergeCues(pins, from);
   saveMarksSoon();
   redrawInk();
   render();
@@ -909,10 +1016,17 @@ async function sendMarks(to = null) {
   if (!state.scoreId) return;
   const file = marksFile(remembered(MARKS_FROM) ?? "");
   const count = Object.values(file.pages).reduce((n2, st) => n2 + st.length, 0);
-  if (!count) return showMarksSwap("Nothing written on this score yet.");
+  // Notes count as something written. A teacher who typed three notes and
+  // drew nothing was told there was nothing on this score — the refusal
+  // arriving at exactly the moment the feature works.
+  const written = file.cues.reduce((n2, c) => n2 + c.log.length, 0);
+  if (!count && !written) return showMarksSwap("Nothing written on this score yet.");
 
   const me = remembered(MARKS_FROM) || "Volti";
-  const marksSaid = `${count} marking${count === 1 ? "" : "s"}`;
+  const marksSaid = [
+    count ? `${count} marking${count === 1 ? "" : "s"}` : "",
+    written ? `${written} note${written === 1 ? "" : "s"}` : "",
+  ].filter(Boolean).join(" and ");
 
   /**
    * An address we already know: one tap, and the mail is addressed.
@@ -924,7 +1038,14 @@ async function sendMarks(to = null) {
    * so the markings travel in the link instead of beside it.
    */
   let tooBig = 0;
-  if (to?.mail) {
+  // The link carries ink and nothing else. `marks-wire.js` is a hand-built
+  // binary format that knows about strokes, so a pin's conversation packed
+  // into it would simply not come out the other end — and markings that
+  // arrive with the notes missing, saying nothing, are worse than a file
+  // somebody has to tap twice. The precedent is four lines below this: too
+  // much ink already falls back to the file and says so.
+  const carries = file.cues?.length ?? 0;
+  if (to?.mail && !carries) {
     const link = await marksLink(file);
     const href = marksMailto(to, me, link);
     if (href.length <= LINK_LIMIT) {
@@ -949,6 +1070,9 @@ async function sendMarks(to = null) {
   }
   if (tooBig) {
     noteStart(`markings too big for a link (${tooBig} chars) — sending the file`);
+  }
+  if (carries) {
+    noteStart(`${carries} pin${carries === 1 ? "" : "s"} to carry — the link cannot, sending the file`);
   }
   /**
    * `.txt`, not `.json`.
@@ -1045,7 +1169,15 @@ async function receiveMarks(file) {
   }
   mergeMarks(got);
   const who = got.from || "someone";
-  const said = `${got.count} marking${got.count === 1 ? "" : "s"} from ${who} added. Undo takes them back off.`;
+  // Both halves counted, because they are different things to have received
+  // and "3 markings" said of three written notes reads as nothing arriving.
+  // Undo is named only for the ink, which is the only half it takes back:
+  // notes on a pin are a record and are removed from the pin.
+  const bits = [];
+  if (got.count) bits.push(`${got.count} marking${got.count === 1 ? "" : "s"}`);
+  if (got.notes) bits.push(`${got.notes} note${got.notes === 1 ? "" : "s"}`);
+  const said = `${bits.join(" and ")} from ${who} added.` +
+    (got.count ? " Undo takes the markings back off." : "");
   setProgress(said);
   setTimeout(() => setProgress(""), 8000);
   showMarksSwap(said);
@@ -2740,7 +2872,11 @@ function addEntry(cue, { memo, draw, at = Date.now(), by = whoAmI() }) {
   const last = log[log.length - 1];
   const entry = { at, by, memo: memo || undefined, draw: draw?.length ? draw : undefined };
   const stillWriting = last && last.at > 0 && (last.by ?? "") === by && dates.sameDay(last.at, at);
-  if (stillWriting) log[log.length - 1] = { ...entry, at: last.at };
+  // `ed` is when this entry was last changed, which is the only way two
+  // people who both amended the same note can be told apart when one of them
+  // sends it to the other. Set only on an amendment: a first writing is
+  // already dated by `at`.
+  if (stillWriting) log[log.length - 1] = { ...entry, at: last.at, ed: at };
   else log.push(entry);
   setLog(cue, log);
   return cue;
@@ -11536,6 +11672,8 @@ window.__autopage = {
   marksFile,
   readMarksFile,
   mergeMarks,
+  sendMarks,
+  saveCues, renderCues,
   removeMarksFrom,
   marksAuthors,
   loadFiles,
