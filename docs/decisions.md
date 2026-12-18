@@ -5572,3 +5572,75 @@ reason it was caught at all.
 
 **Wait for the thing you are about to check, and reach it the way a thumb
 reaches it.** Everything else is a test of something adjacent to the feature.
+
+## 2026-12-18b — the record travels
+
+The pin log was real and local. A teacher wrote on a bar and the pupil never
+saw it, which made the two releases before this a diary rather than a
+conversation.
+
+Markings already travel. The pins go in the same file, through the same share
+sheet, and merge the same way the strokes do — added to what is there, never
+replacing it.
+
+### What travels, and what does not
+
+The pins and their entries. **Not** the voice takes, which are megabytes and
+live in their own store. **Not** the folder, because which pupil's record this
+came out of is a fact about who is holding the iPad, not about the music — and
+a file that carried it would file a teacher's notes into whichever pupil the
+receiving device happened to have selected.
+
+### An entry is `at` plus `by`
+
+An amendment keeps its `at`, so the same entry exists in two states on two
+devices and a collision is not two notes. The one edited last wins, which
+needs `ed` — set only when an entry is amended, because a first writing is
+already dated.
+
+Without that the older copy wins, and somebody's correction disappears when
+they reopen last week's mail:
+
+    FAIL the edited wording survives an older copy arriving: "Left hand too heavy"
+
+Without the dedupe at all, tapping the same attachment twice is two
+conversations:
+
+    FAIL and still two entries, not four: 3
+
+### Two people marking the same bar
+
+Matching by id is right once a pin has travelled: both devices call it the
+same thing and a reply lands on the question. Before anything has travelled
+the ids differ, and the teacher's note would arrive as a second pin on top of
+the pupil's.
+
+That is not untidy, it is unreachable. `cueNear` is what decides which pin a
+long press opens, so the second pin inside that radius **cannot be tapped at
+all**. So an arriving pin with no id match looks for one within `CUE_NEAR` on
+the same page and joins it. The app's own idea of "the same spot" is the one
+used, rather than a new number invented here.
+
+### In the order it happened
+
+The merged log sorts by time, not by whose device it is on. The teacher wrote
+before the pupil did, so the teacher's line is first on both devices. A record
+that reorders itself around who is reading it is not a record of anything.
+
+My own test asserted "mine first" and was wrong. So was its first premise —
+that the same bar means the same pin on two devices.
+
+### The link carries ink only, and says so
+
+`marks-wire.js` is a hand-built binary format that knows about strokes. A
+pin's conversation packed into it would not come out the other end. Rather
+than extend an encoder whose corners are somebody's lesson, a send with pins
+on it takes the file route, exactly as too much ink already does. Silence
+would have been the bug: markings arriving with the notes missing, and nothing
+anywhere saying why.
+
+### "Nothing written on this score yet"
+
+Said to a teacher who had typed three notes and drawn nothing, because
+"no strokes" and "nothing here" were the same sentence before this. They are
+not any more.

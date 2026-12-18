@@ -27,6 +27,29 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-18b the record travels` — the conversation reaches the other person
+
+- commit `f1da4118f8dddca1c6209c629152416ca569264d`
+- cache `autopage-v172`
+- **78 of 79 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-18b f1da411 -m "the record travels" && git push origin v2026-12-18b`
+
+**Take this one if a teacher and a pupil are on different devices.** The notes
+on a pin were real and local — a teacher wrote on a bar and the pupil never
+saw it. They go in the markings file now, through the same *Send as a file*
+that already carries the ink, and merge on arrival: added to what is there,
+in the order things were said, never replacing anybody's own words.
+
+Sending the same file twice adds nothing twice. A note corrected on one device
+stays corrected when an older copy of it arrives. A send that is all notes and
+no ink is no longer refused as empty.
+
+Voice takes do not travel (megabytes), and neither does the folder — that is
+who is holding the iPad, not a fact about the music. The *mail a link* route
+carries ink only and now falls back to the file when there are notes, rather
+than dropping them silently.
+
 ### `2026-12-18a the folder feature gets a door` — fixes the release above
 
 - commit `cc827733a87f55b9d2f5620774976650b250f846`
