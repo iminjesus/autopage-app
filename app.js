@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18d removing somebody does not put them back";
+const BUILD = "2026-12-18e the pen belongs to the person too";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -168,7 +168,29 @@ const pageCache = new Map(); // "page@layout@key" -> {canvas, cssW, cssH}
 // page never rewrites the megabytes of PDF it sits on.
 // ============================================================
 
-const INK_OF = (id) => `ink:${id}`;
+/**
+ * Where this score's ink lives — for whoever is at the stand.
+ *
+ * Scoped like the pins, and for a reason that is more obvious than the pins
+ * were: a teacher circling a bar in red is the commonest thing that happens
+ * to a score in a lesson, and on a shared tablet that circle belongs to the
+ * pupil it was drawn for. Reported as "펜으로 메모한건 사람에 관계없이 계속
+ * 남음", which it did, because scoping the pins and leaving the ink was half
+ * a feature wearing the other half's name.
+ *
+ * `inFolder()` is empty when nobody is picked, so every device that has
+ * never named anybody reads exactly the key it always has.
+ */
+// The folder in hand, or "" for none. Not remembered per score: it is who is
+// sitting at the stand, and that changes between pupils, not between pieces.
+const FOLDER_NOW = "autopage.folder";
+let folderNow = "";
+let folders = [];
+
+const folderKey = (folderId) => `folder:${folderId}`;
+const inFolder = () => (folderNow ? `${folderNow}:` : "");
+
+const INK_OF = (id) => `ink:${inFolder()}${id}`;
 const INK_SAVE_MS = 500;
 const INK_HISTORY = 24;
 // Both in page widths, so ink thickens with the page instead of becoming a
@@ -1862,15 +1884,6 @@ const KEY_OF = (id) => `autopage-key:${id}`;
  *  The search words for a piece are not scoped: what a piece is called is not
  *  personal.
  * ======================================================================== */
-
-// The folder in hand, or "" for none. Not remembered per score: it is who is
-// sitting at the stand, and that changes between pupils, not between pieces.
-const FOLDER_NOW = "autopage.folder";
-let folderNow = "";
-let folders = [];
-
-const folderKey = (folderId) => `folder:${folderId}`;
-const inFolder = () => (folderNow ? `${folderNow}:` : "");
 
 const CUES_OF = (id) => `autopage-cues:${inFolder()}${id}`;
 // The player's own YouTube key. One per device, not one per score.
@@ -7271,11 +7284,16 @@ async function pickFolder(folderId) {
   // ago, and the keys are about to change under it.
   folderNow = next;
   remember(FOLDER_NOW, folderNow);
-  // The pins on screen belong to whoever was selected before. Reloaded from
-  // the new scope rather than left showing the last pupil's record.
+  // Everything on screen belongs to whoever was selected before. Reloaded
+  // from the new scope rather than left showing the last pupil's record —
+  // the ink as well as the pins, because the ink is the half somebody
+  // notices first.
   if (state.scoreId) {
     loadCues(state.scoreId);
     renderCues();
+    await loadMarks(state.scoreId);
+    redrawInk();
+    render();
   }
   // The piece on the stand is the piece this lesson is about, so picking
   // somebody files it to them. Without this, opening a score and then saying
@@ -11711,7 +11729,7 @@ window.__autopage = {
   readMarksFile,
   mergeMarks,
   sendMarks,
-  saveCues, renderCues,
+  saveCues, renderCues, saveMarksSoon, loadMarks,
   removeMarksFrom,
   marksAuthors,
   loadFiles,

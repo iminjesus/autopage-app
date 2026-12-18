@@ -284,7 +284,18 @@ check((await notes()).join() === "from before folders existed",
     await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });
   };
 
+  /** A stroke of ink on page 1, as the pen leaves one. */
+  const draw = (colour) => A((c) => {
+    const a = window.__autopage;
+    a.marks.set(1, [...(a.marks.get(1) ?? []),
+      { c, w: 0.004, p: [0.2, 0.3, 0.5, 0.35] }]);
+    a.saveMarksSoon();
+  }, colour);
+  const ink = () => A(() => (window.__autopage.marks.get(1) ?? []).map((st) => st.c));
+
   await say("everyone's own note");
+  await draw("#111111");
+  await p.waitForTimeout(900);          // past the ink save delay
 
   await tapChip("caleb");
   check((await A(() => window.__autopage.folderNow)) !== "",
@@ -292,14 +303,29 @@ check((await notes()).join() === "from before folders existed",
   check((await notes()).length === 0,
     `and their record opens empty: ${JSON.stringify(await notes())}`);
 
+  // The pen is the half somebody notices first: a teacher circling a bar in
+  // red is the commonest thing that happens to a score in a lesson. Scoping
+  // the pins and leaving the ink was half a feature wearing the other half's
+  // name — reported as "펜으로 메모한건 사람에 관계없이 계속 남음".
+  check((await ink()).length === 0,
+    `and no ink of anybody else's on their copy: ${JSON.stringify(await ink())}`);
+
   await say("caleb's note");
+  await draw("#d4303a");
+  await p.waitForTimeout(900);
   check((await notes()).join() === "caleb's note", "what is written there is theirs");
+  check((await ink()).join() === "#d4303a", "and so is what is drawn there");
 
   await tapChip("Everyone");
   check((await A(() => window.__autopage.folderNow)) === "", "tapping Everyone comes back out");
   const back = await notes();
   check(!back.includes("caleb's note"),
     `and caleb's note does not come with it: ${JSON.stringify(back)}`);
+  const backInk = await ink();
+  check(!backInk.includes("#d4303a"),
+    `nor does caleb's red: ${JSON.stringify(backInk)}`);
+  check(backInk.includes("#111111"),
+    `while the ink that was always here still is: ${JSON.stringify(backInk)}`);
   check(back.includes("everyone's own note"),
     `while what was always here still is — which is what this looks like from ` +
     `the outside, and why the text has to be read rather than the count: ${JSON.stringify(back)}`);

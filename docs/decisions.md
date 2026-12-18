@@ -5752,3 +5752,42 @@ Four this week, all one mistake:
 
 **Wait for the thing you are about to check.** Not for something that
 happens near it, not for something that happens before it.
+
+## 2026-12-18e — the pen belongs to the person too
+
+> 펜으로 메모한건 사람에 관계없이 계속 남음
+
+It did. `2026-12-17i` scoped the pins and the recording, and said so in a
+section headed *what is scoped, and what is not* — which listed the search
+words as the thing deliberately left out and **never mentioned the ink at
+all**. Not a decision made and lost; a decision never made.
+
+And the ink is the half somebody notices first. A teacher circling a bar in
+red is the commonest thing that happens to a score in a lesson. Scoping the
+pins and leaving the ink was half a feature wearing the other half's name.
+
+    FAIL and no ink of anybody else's on their copy: ["#111111"]
+    FAIL nor does caleb's red: ["#111111","#d4303a"]
+
+`INK_OF` takes the folder prefix now, exactly as `CUES_OF` does, and a device
+that has never named anybody reads the key it always read.
+
+### Switching person redraws
+
+`pickFolder` reloaded the pins and left the ink on screen. Two scopes, one
+page, and the stale half is the visible one — the pins are small blue discs
+and the ink is a red circle across the stave.
+
+### The folder state moved to the top of the file
+
+`INK_OF` is two hundred lines from the top and `inFolder` was at eighteen
+hundred. It is only called at runtime, so nothing was broken — but this is
+the fifth dead-zone-shaped thing this week, and the rule written down after
+the third one says state goes up. It went up.
+
+### What is still not scoped, on purpose
+
+The search words for a piece. What a score is *called* is not personal, and
+two pupils searching for the same Menuet should not each have to retype it.
+Written here because the last time this list was incomplete, the gap was the
+whole bug.
