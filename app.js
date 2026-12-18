@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-17i a folder is a person";
+const BUILD = "2026-12-18a the folder feature gets a door";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -73,7 +73,7 @@ for (const id of [
   "takeBox", "takeBtn", "takeBtnLabel", "takeStrip", "takeKeepRow", "takeKeep",
   "takePlayer",
   "findWrap", "findBox", "findWords", "findGo", "findFrom", "findSlot",
-  "scoreLog", "folderRow",
+  "scoreLog", "folderRow", "folderAdd", "folderWho",
   "findHits", "findSaid", "ytKey", "ytKeyRow", "ytKeySave", "ytKeyToggle", "ytKeyNote",
   "aimLayer", "aimWhat", "aimDrop",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
@@ -6965,6 +6965,7 @@ async function recentScores() {
  * before folders existed still lives, and nothing has moved out of it.
  */
 function showFolders() {
+  showFolderSetup();
   const row = el.folderRow;
   if (!row) return;
   row.replaceChildren();
@@ -7000,6 +7001,22 @@ function showFolders() {
     }
   }
   chip("+ name", false, () => { askNewFolder(); }, " is-add");
+}
+
+/**
+ * The same names, in Setup, where the first one has to be made.
+ *
+ * The chooser in Score only appears once there is somebody to choose — which
+ * is right for a pupil's own iPad, and which shipped as a feature with no
+ * door, because the chooser carried the only button that could make the first
+ * person. This is the door.
+ */
+function showFolderSetup() {
+  if (el.folderWho) {
+    el.folderWho.textContent = folders.length
+      ? folders.map((f) => f.name).join(" · ")
+      : "Just you. Add a name for each person who keeps their own notes here.";
+  }
 }
 
 async function askNewFolder() {
@@ -11209,6 +11226,8 @@ function showNoteLog() {
   );
 }
 
+on("folderAdd", "click", () => { askNewFolder(); });
+
 on("noteEarlier", "click", () => {
   noteLogOpen = !noteLogOpen;
   showNoteLog();
@@ -11345,6 +11364,7 @@ window.__autopage = {
   logOf, amending, whoAmI, showScoreLog,
   // Folders, which are people.
   makeFolder, pickFolder, renameFolder, removeFolder, loadFolders, showFolders,
+  askNewFolder,
   get folders() { return folders.map((f) => ({ ...f })); },
   get folderNow() { return folderNow; },
   cuesKey: (id) => CUES_OF(id),

@@ -73,7 +73,42 @@ check((await notes()).includes("from before folders existed"), "a note written w
 
 // --- two pupils, one score ------------------------------------------------
 
-const jihye = await A(() => window.__autopage.makeFolder("지혜"));
+// --- there has to be a door -----------------------------------------------
+//
+// This shipped once with none. The chooser in Score carries the only "add"
+// button, and with no folders the chooser is hidden — so the whole feature
+// was unreachable by hand, and this file did not notice because it called
+// makeFolder() directly. A test that goes round the front of the building is
+// not a test of the front door.
+
+{
+  const already = await A(() => !document.getElementById("sheetSetup").hidden);
+  if (!already) await p.click("#setupToggle");
+  await p.waitForSelector("#folderAdd", { state: "visible", timeout: 5000 });
+  check(await p.isVisible("#folderAdd"),
+    "with no folders at all, there is still a way to make the first one");
+  check(/Just you/.test(await p.textContent("#folderWho")),
+    `and it says what it is for: "${await p.textContent("#folderWho")}"`);
+
+  // Through the button a person actually presses.
+  p.once("dialog", (d) => d.accept("지혜"));
+  await p.click("#folderAdd");
+  // Waiting for the line this asserts on, not for the array behind it.
+  // `makeFolder` fills `folders` and returns; the screen is redrawn a moment
+  // later inside `pickFolder`. Waiting on the array passed alone and failed
+  // in the full suite, which is the whole lesson of this week in one line:
+  // wait for the thing you are about to check.
+  await p.waitForFunction(
+    () => /지혜/.test(document.getElementById("folderWho")?.textContent ?? ""),
+    { timeout: 10000 });
+  check((await A(() => window.__autopage.folders))[0].name === "지혜",
+    "pressing it makes a person");
+  check(/지혜/.test(await p.textContent("#folderWho")),
+    `and Setup lists them: "${await p.textContent("#folderWho")}"`);
+  await A(() => window.__autopage.showMenu(null));
+}
+
+const jihye = await A(() => window.__autopage.folders[0].folderId);
 const minjun = await A(() => window.__autopage.makeFolder("민준"));
 check(Boolean(jihye) && Boolean(minjun) && jihye !== minjun, "two folders, two ids");
 

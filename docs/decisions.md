@@ -5510,3 +5510,65 @@ so that was true whatever the row thought, and it was the file's most
 important early assertion. It asks the element now, not the CSS. A green
 assertion that cannot fail is worse than a missing one: the missing one does
 not tell you it is fine.
+
+## 2026-12-18a — the folder feature had no door
+
+Shipped yesterday, unreachable by hand.
+
+`showFolders` hides the whole row when there are no folders — right, because
+a pupil's own iPad has one person on it and should never see a chooser. But
+the row carried the only `+ name` button. **With no folders there was no way
+to make the first one.**
+
+### The test went round the back of the building
+
+    const jihye = await A(() => window.__autopage.makeFolder("지혜"));
+
+Every assertion in `folders.mjs` was true, and the feature could not be
+started by a person. Calling the function that makes a folder tests the
+folder; it does not test that anybody can get to it.
+
+This is the second one in two days. The other was an assertion that could not
+fail because the panel it looked in was shut. Same family: **a test that
+reaches past the way somebody uses the thing is testing something else.**
+Where a feature begins with a tap, the test taps.
+
+So this one presses the button:
+
+    p.once("dialog", (d) => d.accept("지혜"));
+    await p.click("#folderAdd");
+
+and with the button hidden again it times out rather than passing.
+
+### The door is in Setup
+
+Not a permanent chip in the chooser, which would put a control on every
+single-person device for the one day in its life it might be used. Naming the
+people who share a tablet is set once and then forgotten, which is what that
+panel is for. The chooser still carries `+ name` for the second and third
+person, because by then it is on screen anyway and that is the nearer tap.
+
+### Three of the same mistake in one week
+
+> jayden2라는 이름으로 바꿨다고 해도 이전의 기록들은 계속 보임
+
+Not a fault — renaming yourself must not rewrite what somebody else wrote.
+But the box you type into must open blank, and the two are one tap apart, so
+the question was fair and the answer had to be measured rather than asserted.
+
+Every assertion about it reached `openLinkCard` directly. It goes through the
+pin, the reading card and the Add button now.
+
+That is the third this week, and they are all one mistake:
+
+| | what it skipped |
+|---|---|
+| `#folderRow` hidden inside a shut panel | asked the CSS, not the element |
+| `makeFolder()` called from the test | skipped the button that makes one |
+| `waitForFunction(folders.length === 1)` | waited for the array, checked the screen |
+
+The last one passed alone and failed in the full suite, which is the only
+reason it was caught at all.
+
+**Wait for the thing you are about to check, and reach it the way a thumb
+reaches it.** Everything else is a test of something adjacent to the feature.

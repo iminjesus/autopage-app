@@ -145,6 +145,45 @@ await write("선생님", "Much better. Now the pedal.");
   await A(() => window.__autopage.closeNote());
 }
 
+// --- renaming yourself, and then tapping the pin -------------------------
+//
+// Reported from a device: "jayden2라는 이름으로 바꿨다고 해도 이전의 기록들은
+// 계속 보임". The history staying visible is the whole point — but the box
+// you type into must not be, and the two are one tap apart. Everything above
+// reaches openLinkCard directly; this goes the way a thumb goes, because a
+// test that reaches past the way somebody uses the thing is testing
+// something else. That mistake has already shipped twice this week.
+
+{
+  await A(() => window.__autopage.setWhoAmI("jayden2"));
+
+  await A(() => {
+    const a = window.__autopage;
+    a.openNote(a.cues[a.cues.length - 1], document.querySelector(".cue"));
+  });
+  await p.waitForSelector("#noteCard", { state: "visible", timeout: 5000 });
+  check((await p.textContent("#noteText")).length > 0,
+    "under a new name the record is still there to read — renaming yourself " +
+    "does not rewrite what somebody else wrote");
+  check(/선생님/.test(await p.textContent("#noteWho")),
+    `and it still says who wrote it: "${await p.textContent("#noteWho")}"`);
+
+  // The tap that matters.
+  await p.click("#noteEdit");
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  check((await p.inputValue("#memoText")) === "",
+    `but Add opens on a blank box, not on their words: ${JSON.stringify(await p.inputValue("#memoText"))}`);
+  await p.fill("#memoText", "jayden2 here");
+  await p.click("#linkSave");
+  await p.waitForSelector("#linkCard", { state: "hidden", timeout: 8000 });
+
+  const got = await pin();
+  check(got.log.length === 4, `a fourth entry, not a fourth rewrite: ${got.log.length}`);
+  check(got.log[2].memo === "Much better. Now the pedal, bar 12.",
+    "and the entry before it is exactly as it was");
+  check(got.log[3].by === "jayden2", `signed with the new name: ${got.log[3].by}`);
+}
+
 // --- a pin written before any of this existed ----------------------------
 //
 // Everything already on a device has a memo and no log. It must read as one
