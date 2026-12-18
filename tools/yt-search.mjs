@@ -158,7 +158,7 @@ await p.waitForSelector(".find-hit", { timeout: 10000 });
 {
   await A(() => window.__autopage.openLinkCard([0.7, 0.7]));
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  await p.click("#linkToggle");
+  await p.click("#memoTabLink");
   await p.waitForSelector("#findBox", { state: "visible", timeout: 5000 });
   await p.click("#linkSwap");
   await p.fill("#findWords", "happy farmer");

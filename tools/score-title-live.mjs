@@ -427,7 +427,7 @@ const findIsIn = () => A(() => {
     "a pin card with its link half folded away does not show the search");
   check(!(await p.isVisible("#linkFind")), "nor a way to open a recording that is not pinned yet");
 
-  await p.click("#linkToggle");
+  await p.click("#memoTabLink");
   await p.waitForSelector("#linkUrl", { state: "visible", timeout: 5000 });
   check(await p.isVisible("#findBox"),
     "unfolding the link half brings the search with it");

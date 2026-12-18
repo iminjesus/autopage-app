@@ -305,7 +305,7 @@ check(left === 0, `the parcel is not collected twice: ${left} left`);
 
   await A(() => window.__autopage.openLinkCard([0.4, 0.4]));
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  await p.click("#linkToggle");
+  await p.click("#memoTabLink");
   // This score already has a recording from the share above, so the address
   // box is behind "Change the recording" — which is the route somebody takes
   // when they are replacing a link, and so exactly the person holding one on

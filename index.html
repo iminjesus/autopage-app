@@ -685,14 +685,21 @@
   <div class="link-card" id="linkCard" hidden>
     <p class="link-what" id="linkWhat">A note here</p>
 
-    <!-- A note left on a spot. Typed or written, because in a lesson both
-         happen: "left hand too heavy" is a sentence, and a fingering is a
-         shape. One or the other, not both at once — a card that offers two
-         empty boxes asks a question nobody wanted. -->
-    <div class="memo-kind" role="group" aria-label="How to write this note">
+    <!-- What can be left on a spot, and there are four of them.
+         Typed or written, because in a lesson both happen: "left hand too
+         heavy" is a sentence and a fingering is a shape. Played, because a
+         teacher's own hands say some things no sentence does. And a
+         recording, because the answer is sometimes "listen to this bit".
+
+         One row, because they are one question — and for two releases the
+         fourth was not in it: the link sat behind a line of small text
+         reading "or pin a moment of a recording", which made three of them
+         a choice and the fourth a secret. -->
+    <div class="memo-kind" role="group" aria-label="What to leave here">
       <button type="button" id="memoTabType" class="memo-tab is-on" aria-pressed="true">Type</button>
       <button type="button" id="memoTabDraw" class="memo-tab" aria-pressed="false">Write</button>
       <button type="button" id="memoTabRec" class="memo-tab" aria-pressed="false">Record</button>
+      <button type="button" id="memoTabLink" class="memo-tab" aria-pressed="false">Link</button>
     </div>
 
     <!-- Recording a passage, and then recording it again.
@@ -745,10 +752,8 @@
     </div>
     <p class="field-hint memo-note" id="memoNote" hidden></p>
 
-    <!-- The older way, folded away. Pinning a moment of a recording is still
-         right for "listen to this bit"; it is just not what happens most of
-         the time at a music stand. -->
-    <button type="button" id="linkToggle" class="linkish link-find">or pin a moment of a recording</button>
+    <!-- The fourth panel, shown like the other three. -->
+    <div id="linkBits" hidden>
     <input type="url" id="linkUrl" inputmode="url" autocomplete="off" hidden
            placeholder="Paste the link to the recording" />
     <!-- Because pasting on a phone is a long press, a wait, and a small grey
@@ -779,6 +784,7 @@
          they need it, and taking it out of here meant it was reported as
          simply gone. It is one element, moved in and moved back. -->
     <div id="findSlot"></div>
+    </div>
 
     <div class="link-row">
       <button type="button" id="linkRemove" class="btn btn-quiet" hidden>Remove</button>
