@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-19c the key, from the chords` — the chart's key stops being a guess
 
-- commit `PENDING`
+- commit `904c76073f9847ea5e1f7007aa8b4237fa6f1a33`
 - cache `autopage-v183`
 - **81 of 82 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-19c PENDING -m "the key, from the chords" && git push origin v2026-12-19c`
+  `git tag -a v2026-12-19c 904c760 -m "the key, from the chords" && git push origin v2026-12-19c`
 
 **Take this one if a chart has ever shown the wrong key.** A Joy to the World
 printed in C reported F. The key was never being worked out: it was whichever
