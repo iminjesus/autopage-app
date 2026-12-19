@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-19a the hand loop, measured";
+const BUILD = "2026-12-19b finding the hand";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -101,7 +101,7 @@ for (const id of [
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "toast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
-  "thumbsField", "thumbsOn",
+  "thumbsField", "thumbsOn", "thumbsHint",
   "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
   "dropMarksBtn", "marksTo", "marksToLabel",
   "marksPdfRow", "marksPdfBtn", "marksSendNote", "tellBtn",
@@ -4159,6 +4159,16 @@ let thumbWhich = 0;
 let thumbSince = 0;
 let thumbLatched = false;
 let thumbLastSeen = -Infinity; // when a thumb was last read at full confidence
+/**
+ * When any hand at all was last found, thumb or not.
+ *
+ * "no hand" answers one question and raises another: a thumb held up for ten
+ * seconds and a camera nobody is in front of read exactly the same. The age
+ * of the last hand tells them apart — it is the difference between a hand the
+ * detector cannot find and a hand it found but did not call a thumb, and that
+ * is the difference between moving your hand and giving up on the feature.
+ */
+let handSeenAt = -Infinity;
 
 /**
  * What the hand is doing, in words, for the diagnostics line.
@@ -4207,6 +4217,22 @@ async function startHands() {
     baseOptions: { modelAssetPath: "./vendor/mediapipe/gesture_recognizer.task" },
     runningMode: "VIDEO",
     numHands: 1,
+    // Below MediaPipe's own 0.5 defaults, on purpose.
+    //
+    // Those defaults assume a hand that somebody is holding up to a webcam.
+    // This one is on a music stand: the camera is framed for a face at arm's
+    // length, and the thumb arrives at the edge of that picture, small and
+    // often half out of it. The phone reported "no hand" — not a weak thumb,
+    // no hand at all — while a thumb was being held up, which is the palm
+    // detector declining to fire rather than the classifier being unsure.
+    //
+    // Whether a hand is a hand is not the judgement this app needs to be
+    // strict about: THUMB_CONFIDENCE still wants 0.7 on the gesture itself,
+    // and the third of a second of holding is still the real guard. Finding
+    // the hand in the first place is where being generous costs nothing.
+    minHandDetectionConfidence: 0.3,
+    minHandPresenceConfidence: 0.3,
+    minTrackingConfidence: 0.3,
   });
   handReport = "watching";
 }
@@ -4284,12 +4310,24 @@ function gestureLine() {
 }
 
 function handLine() {
-  if (thumbsOn) return `\nhand  ${handReport}`;
+  if (thumbsOn) return `\nhand  ${handReport}${handAge()}`;
   if (!firstChord) return "\nhand  off — no chord symbols on this score";
   return '\nhand  off — tick "Thumbs up or down to change key" in the score menu';
 }
 
+/**
+ * How long it has been since the camera found a hand, and how much it has
+ * looked. Both are the questions "no hand" cannot answer by itself.
+ */
+function handAge() {
+  if (!handFrames) return " — nothing read yet";
+  if (handSeenAt === -Infinity) return `, none yet in ${handFrames} reads`;
+  const ago = Math.round((performance.now() - handSeenAt) / 1000);
+  return ago < 1 ? `, in frame now (${handFrames} reads)` : `, last seen ${ago}s ago`;
+}
+
 function handSignal(gesture, now) {
+  if (gesture) handSeenAt = now;
   const seen = gesture ? `${gesture.categoryName} ${gesture.score.toFixed(2)}` : "no hand";
   const name = gesture && gesture.score >= THUMB_CONFIDENCE ? gesture.categoryName : null;
   const want =
@@ -4350,6 +4388,9 @@ function handSignal(gesture, now) {
 async function setThumbs(on) {
   thumbsOn = on;
   remember(THUMBS_KEY, on ? "1" : null);
+  // The hint under the box appears with the box being ticked, and nothing
+  // else here redraws the panel.
+  if (el.thumbsHint) el.thumbsHint.hidden = !on || !firstChord;
   if (!on) {
     stopHands();
     return;
@@ -4433,6 +4474,9 @@ function showKey() {
   const has = Boolean(firstChord);
   el.keyRow.hidden = !has;
   if (el.thumbsField) el.thumbsField.hidden = !has;
+  // Only once it is on: it is an answer to "I ticked it and nothing happens",
+  // not another paragraph in front of somebody deciding whether to tick it.
+  if (el.thumbsHint) el.thumbsHint.hidden = !has || !thumbsOn;
   if (has) {
     el.keyNow.textContent = transposeBy
       ? `${keyName(firstChord, transposeBy)} (${transposeBy > 0 ? "+" : ""}${transposeBy})`

@@ -27,6 +27,31 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-19b finding the hand` — the camera stops missing the thumb
+
+- commit `PENDING`
+- cache `autopage-v182`
+- **80 of 81 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-19b PENDING -m "finding the hand" && git push origin v2026-12-19b`
+
+**Take this one if the thumb has ever reported "no hand" at a thumb.** The
+phone said `hand no hand` the whole time one was being held up — not a weak
+thumb, no hand at all, which is the palm detector declining to fire rather
+than the classifier being unsure. Three things come of that:
+
+- the detector is asked less strictly (0.3 where MediaPipe defaults to 0.5).
+  Those defaults assume a hand held up to a webcam; this camera is framed for
+  a face at arm's length on a stand, and the thumb arrives at the edge of
+  that picture. Whether a hand is a hand is not the judgement to be strict
+  about — the gesture still needs 0.7 and still has to be held.
+- the setting now says where to hold it: beside your face, about where your
+  head is in the picture.
+- the `hand` line says how long it has been since it saw a hand at all —
+  `no hand, none yet in 183 reads` against `last seen 4s ago`. A thumb held
+  up for ten seconds and a camera nobody is in front of used to read the
+  same.
+
 ### `2026-12-19a the hand loop, measured` — the thumb stops starving the page turn
 
 - commit `f1b3a2112302829f97398da34c39b20cdae7cafb`

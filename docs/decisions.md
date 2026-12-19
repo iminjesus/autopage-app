@@ -6191,3 +6191,64 @@ A load-time fault nearly went out with it: the new derived constant read
 temporal dead zone on the first line of the file. `node --check` passes
 that — it is a syntax check — and only opening the page shows it. Third time
 this week that `node --check` has said yes to a file that cannot load.
+
+## 2026-12-19b — "no hand" was the answer, and it was not enough
+
+"한번됐었는데 그 이후로 안됨", with a full diagnostic dump. The decisive line:
+
+```
+hand  no hand
+```
+
+The loop was running on the phone and reaching the decision every frame, so
+the release above had done its job. Two hypotheses died on that one line:
+
+- **the latch is stuck.** It is not: the `"no hand"` path is the path that
+  sets `thumbWhich = 0; thumbLatched = false`, so the latch clears on every
+  frame with no hand in it. Worked-once-then-never is the classic signature
+  of a latch that cannot clear, and this time it was not one.
+- **the key hit a limit.** `setKeyShift` wraps mod 12 and deliberately has no
+  edge to stop at.
+
+And `"no hand"` is specific: a hand found but not called a thumb reports
+`None 0.90`, and a weak thumb reports `Thumb_Up 0.42 — needs 0.7`. Plain "no
+hand" means zero hands detected. The recogniser was looking and finding
+nothing where a thumb was being held.
+
+### The reading that could not be taken
+
+What the line could not say was *how long* it had been finding nothing. A
+thumb held up for ten seconds and a camera nobody is sitting in front of read
+exactly the same, so the one number that separates "move your hand" from
+"this feature is broken" was the one number missing. It now reports the age
+of the last hand and how many frames it has read.
+
+**A readout that cannot distinguish the two explanations for itself is half a
+readout.** This one was built, two releases ago, precisely so that "I ticked
+it and nothing happens" would be answerable — and it answered it down to the
+last question and then stopped.
+
+### Framed for a face, not for a hand
+
+The camera is positioned for a face at arm's length on a music stand. A thumb
+raised at chest height, where a thumb naturally goes, is not in that picture
+at all — and nothing anywhere said it had to be. The setting now says where
+to hold it, under the box and only once the box is ticked: that sentence is an
+answer to a feature doing nothing, not another paragraph in front of somebody
+deciding whether to switch it on.
+
+MediaPipe's 0.5 detection defaults assume a hand held up to a webcam, so they
+are loosened to 0.3 here. Being generous about *finding* a hand costs nothing:
+the gesture itself still needs 0.7 and still has to be held for a third of a
+second, and those are the guards that stop a hand passing through the frame
+from rewriting every chord on the stand.
+
+### If it is still blind
+
+The phone is SamsungBrowser 31, and `baseOptions` names no delegate, so
+MediaPipe takes the GPU where it can. A GPU path that serves the face graph
+and silently returns nothing for the gesture graph would look exactly like
+this. If the next reading still says `none yet in N reads` with a thumb well
+inside the frame, `delegate: "CPU"` for the hand is the next thing to try —
+written down here so the next person does not have to re-derive it from a
+dump.
