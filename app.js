@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-18j the key is on the screen";
+const BUILD = "2026-12-19a the hand loop, measured";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord } from "./transpose.js";
@@ -4105,6 +4105,9 @@ const THUMBS_KEY = "autopage-thumbs";
 // and that is the work that must not be disturbed, so the cost is measured
 // in thumbs-cost rather than assumed.
 const HAND_FPS = 10;
+
+// How often that is taken, and from where, is set with GESTURE_FPS below.
+
 // A third of a second, held.
 //
 // Short enough not to be a wait and long enough that a hand passing through
@@ -4152,7 +4155,6 @@ function thumbUpSteps() {
 
 let thumbsOn = false;
 let recognizer = null;
-let handTimer = null;
 let thumbWhich = 0;
 let thumbSince = 0;
 let thumbLatched = false;
@@ -4167,6 +4169,18 @@ let thumbLastSeen = -Infinity; // when a thumb was last read at full confidence
  * produced was "I ticked the box and nothing happens", which is unanswerable.
  */
 let handReport = "off";
+
+/**
+ * Frames the hand recogniser actually read.
+ *
+ * Not for the diagnostics line — `handReport` says all a player needs. This
+ * exists because `thumbsOn` being true proves only that the box is ticked,
+ * and the cost test spent a release measuring a recogniser that was created
+ * and then never asked to look at anything, on a score with no chords to
+ * move. A count of frames is the one thing that cannot be true while the
+ * loop is idle.
+ */
+let handFrames = 0;
 
 /**
  * The model is 8MB and most people will never ask for this.
@@ -4194,15 +4208,11 @@ async function startHands() {
     runningMode: "VIDEO",
     numHands: 1,
   });
-  clearInterval(handTimer);
   handReport = "watching";
-  handTimer = setInterval(onHandFrame, Math.round(1000 / HAND_FPS));
 }
 
 function stopHands() {
   handReport = "off";
-  clearInterval(handTimer);
-  handTimer = null;
   recognizer?.close();
   recognizer = null;
   thumbWhich = 0;
@@ -4219,6 +4229,7 @@ function onHandFrame() {
   }
   try {
     const result = recognizer.recognizeForVideo(el.camPreview, performance.now());
+    handFrames++;
     handSignal(result?.gestures?.[0]?.[0], performance.now());
   } catch (err) {
     // Same reasoning as the face loop: this runs on a timer and would
@@ -4346,7 +4357,12 @@ async function setThumbs(on) {
   try {
     setProgress("Getting the hand model…");
     await startHands();
-    setProgress("");
+    // `startHands` returns quietly when the camera is not up yet, and
+    // clearing the line here left the player with a ticked box and no word
+    // of any kind — the same "I ticked it and nothing happens" this feature
+    // has produced twice. It says which it is now. The camera starting later
+    // turns it on by itself, so this is a wait, not a failure.
+    setProgress(recognizer ? "" : "Thumbs are on — they start when the camera does.");
   } catch (err) {
     setProgress(`Could not start hand detection — ${err.message}`, "problem");
     thumbsOn = false;
@@ -4724,6 +4740,26 @@ async function readPage(doc, n) {
 // setting rather than a constant, and a run of two frames is kept as the floor
 // so a single glitched frame can never fire a turn.
 const GESTURE_FPS = 30;
+
+/**
+ * One frame of vision per tick, with the hand taking every third.
+ *
+ * It used to have a timer of its own, which meant two MediaPipe graphs
+ * reading the same video on the same thread whenever they happened to fire
+ * together. Measured, once the cost was measured on a score that actually
+ * has chords: the face loop fell from 29 frames a second to between 13 and
+ * 17 — it roughly halved the work this app exists to do, and it did so
+ * invisibly, because the test that was watching for exactly this ran on a
+ * score with no chord symbols and so timed a recogniser that was never asked
+ * to look at anything.
+ *
+ * Taking a face slot instead of adding to it bounds the total at one pass per
+ * tick: the face is read 20 times a second rather than 13, the hand 10 times
+ * as before, and neither waits on the other. 20 is enough to turn pages and
+ * is a number chosen here rather than whatever contention leaves behind.
+ */
+const HAND_EVERY = Math.max(1, Math.round(GESTURE_FPS / HAND_FPS));
+let visionTick = 0;
 const GESTURE_COOLDOWN_S = 0.6;
 // Bumped so the new default applies: a stored 70ms from when the goal was
 // catching quick winks would defeat the point of asking for a deliberate one.
@@ -6482,6 +6518,20 @@ function onGestureFrame() {
   if (!triedBlindRestart && cameraOnAt && sinceFace > NO_FACE_RESTART_MS) {
     triedBlindRestart = true;
     restartCamera(`no face for ${NO_FACE_RESTART_MS / 1000}s — the picture may be dead`);
+    return;
+  }
+
+  // Every third tick is the hand's, and it is taken from the face rather than
+  // added alongside it. Only when there is something for it to do: a score
+  // with no chords to move would cost a face frame for a report nobody is
+  // waiting on.
+  // Not while calibrating: that counts itself down a frame at a time against
+  // GESTURE_FPS, so taking one tick in three would quietly make it half again
+  // as long, and it is a thing somebody is sitting still for.
+  visionTick++;
+  if (thumbsOn && recognizer && firstChord && !calibrating
+      && visionTick % HAND_EVERY === 0) {
+    onHandFrame();
     return;
   }
 
@@ -11834,6 +11884,11 @@ window.__autopage = {
   get thumbHoldMs() { return THUMB_HOLD_MS; },
   get keyShift() { return transposeBy; },
   get faceFrames() { return faceFrames; },
+  get handFrames() { return handFrames; },
+  // The one gate the key row and the hand loop share. A score with no chord
+  // symbols hides the row and idles the loop, and both are right to; what a
+  // test needs is to know which kind of score it is holding.
+  get firstChord() { return firstChord; },
   get running() { return Boolean(gestureTimer); },
   get gestureWanted() { return gestureWanted; },
   get touchRetryArmed() { return touchRetryArmed; },

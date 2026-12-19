@@ -6101,3 +6101,93 @@ Moving blocks around over several releases left the "Finding a recording"
 comment sitting above the folder row, describing an element thirty lines
 further down. They travel with what they describe now. A comment that has
 drifted is worse than none: it is a confident description of the wrong thing.
+
+## 2026-12-19 — the hand loop was never measured
+
+"여기서 thums up안 먹는데?", then "코드만 있는 악보도 안되고 있음", then
+"체크되어 있음". A thumb that did nothing on two kinds of score with the
+setting already on.
+
+The pipeline turned out to be wired correctly: ticking the box loads the
+model, arms the loop, and frames travel from the camera to the decision —
+checked end to end in a real browser, including the path everybody takes on
+every day after the first, where the box is remembered as checked and so
+fires no `change` event and the camera opening is the only thing that can
+start it.
+
+What was wrong was underneath. The hand recogniser had a timer of its own,
+so two MediaPipe graphs read the same video on the same thread whenever they
+fired together, and the face loop — the work this app exists to do — fell
+from 29 frames a second to between 13 and 17.
+
+### The measurement that was watching for exactly this had been empty
+
+`thumbs-cost.mjs` existed to catch this. Its comment said the right thing:
+"a second vision model on the same video could quietly halve it". It then
+loaded `menuet-in-g.pdf`, which has no chord symbols — and the hand loop
+returns at its own `!firstChord` guard before the recogniser is ever asked
+to look. It measured, truthfully and for three releases, the cost of a
+recogniser that was created and never used. It reported almost nothing.
+
+The comment beside `HAND_FPS` said "the cost is measured in thumbs-cost
+rather than assumed". It was assumed. The sentence was the kind that stops
+anybody checking.
+
+**A test that sets something up and never makes it work measures the setup.**
+The fix was to run it on a score that has chords, and to count the frames the
+recogniser actually read — `thumbsOn` says only that the box is ticked, and
+`watching` says only that a timer was armed. A count of frames is the one
+thing that cannot be true while the loop sits idle.
+
+### One pass per tick
+
+The hand now takes every third face slot instead of adding a pass alongside
+it. Total vision work is bounded at one frame per tick; the face is read
+about 17 times a second rather than 13, the hand 8 to 10 as before, and
+neither waits on the other.
+
+The test asserts the ratio, not the rate. The hand rate over the face rate is
+one half when the hand takes a slot and 0.60 to 0.75 when it has its own
+timer — and a ratio reads the same on a busy machine and an idle one, where
+the same build measured twice on this one came back 23 points apart.
+
+### What is still owed
+
+Interleaving got the face loop to about 17 frames a second, not the 20 the
+arithmetic promises: a hand pass costs roughly twice a face pass, so it
+overruns its share of the tick. The page turn counts its hold in *frames*
+against a hard-coded 30, so at 17 a tilt held for 300ms needs 530ms of
+standing still. Counting that hold in time rather than in frames is the real
+fix and is left for its own release, because it is the core of the page turn
+and this one was chasing a thumb.
+
+Recorded here rather than left in a terminal, by the rule two entries up: a
+fault you have measured is a fault whether or not anybody has reported it.
+
+### The ticked box that said nothing
+
+`setThumbs` cleared the progress line on success, and `startHands` returns
+quietly when the camera is not up yet. Between them, ticking the box before
+opening the camera gave a ticked box and no word of any kind — the third
+outing for "I ticked it and nothing happens". It now says the thumbs are on
+and start when the camera does, which is true and is a wait rather than a
+failure.
+
+### The fifth and sixth of these
+
+Every thumb assertion in the suite hands readings to `handSignal` directly,
+which is right for testing the holding and the latching — a thumb cannot be
+held up to a headless camera. But it meant nothing had ever gone the way a
+player goes, and that is now two faults found in that gap. Added to the table
+of tests that reach past the way somebody uses the thing:
+
+| what the test did | what nobody was testing |
+| --- | --- |
+| handed readings to `handSignal` | the camera ever reaching it |
+| set the thumb loop up on a chordless score | the loop doing any work at all |
+
+A load-time fault nearly went out with it: the new derived constant read
+`GESTURE_FPS` from 600 lines above where it is declared, which throws in the
+temporal dead zone on the first line of the file. `node --check` passes
+that — it is a syntax check — and only opening the page shows it. Third time
+this week that `node --check` has said yes to a file that cannot load.
