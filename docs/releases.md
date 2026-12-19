@@ -27,6 +27,28 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-19a the hand loop, measured` — the thumb stops starving the page turn
+
+- commit `PENDING`
+- cache `autopage-v181`
+- **TESTS**
+- tag it with:
+  `git tag -a v2026-12-19a PENDING -m "the hand loop, measured" && git push origin v2026-12-19a`
+
+**Take this one if you have ever ticked "Thumbs up or down to change key".**
+Watching for a hand had a timer of its own, so on any score with chord symbols
+two vision models read the camera at once and the face loop — the one that
+turns the pages — dropped from about 29 frames a second to between 13 and 17.
+The hand now takes every third face frame instead of adding one, which bounds
+the work at one frame per tick.
+
+Nothing about using it changes: the thumb is still held for the same third of
+a second and read ten times a second. Page turning on a score with chords and
+the setting on should be steadier than it was.
+
+Ticking the box before the camera is running used to tick the box and say
+nothing at all. It now says the thumbs are on and start when the camera does.
+
 ### `2026-12-18j the key is on the screen` — the key control stops hiding below the list
 
 - commit `4d244e5ddd866a44632c45217bdb4e51483e8887`
