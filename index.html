@@ -237,10 +237,21 @@
             <button type="button" id="keyReset" class="plain">original</button>
           </div>
 
+          <!-- The thumb has to be in the camera's picture, and nothing said so.
+               The camera is framed for a face at arm's length on a stand, and
+               a thumb raised at chest height is simply not in that frame: the
+               phone reported "no hand" the whole time one was being held up.
+               That is not something a player can be expected to work out from
+               a feature that does nothing. -->
           <label class="field field-check" id="thumbsField" hidden>
             <input type="checkbox" id="thumbsOn" />
             <span>Thumbs up or down to change key</span>
           </label>
+          <p class="hint" id="thumbsHint" hidden>
+            Hold the thumb up beside your face, where the camera can see it —
+            about where your head is in the picture. Hold it for a moment:
+            a hand passing through is not a request.
+          </p>
 
           <!-- Finding a recording of the piece.
                This lived inside the pin card, behind a line of small text

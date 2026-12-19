@@ -89,6 +89,10 @@ await p.waitForFunction(() => window.__autopage.handReport === "watching",
   null, { timeout: 60000 });
 console.log(`      hand model ready in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 check(await at("thumbsOn"), "ticking the box starts the hand watch");
+// Where to hold the thumb, which nothing said until a phone spent a morning
+// reporting "no hand" at a thumb held up outside the frame.
+check(await p.locator("#thumbsHint").isVisible(),
+  "and says where to hold the thumb");
 
 // --- And frames travel from the camera to handSignal -----------------------
 //
@@ -105,6 +109,18 @@ check(seen > 0, `the recogniser reads the camera: ${seen} frames`);
 await p.waitForFunction(() => window.__autopage.handReport === "no hand",
   null, { timeout: 20000 });
 check(true, 'and what it reads reaches the decision: "no hand"');
+
+// "no hand" alone reads the same for a thumb held up for ten seconds and a
+// camera nobody is in front of. The line has to separate them.
+const line = await p.evaluate(() => (document.getElementById("gestureAsym").textContent
+  .split("\n").find((l) => l.trim().startsWith("hand")) ?? ""));
+check(/reads|last seen/.test(line), `and says how much it has looked: "${line.trim()}"`);
+
+// Unticking takes the hint away with it.
+await p.click("#thumbsOn");
+check(!(await p.locator("#thumbsHint").isVisible()), "unticking takes the hint with it");
+await p.click("#thumbsOn");
+await p.waitForFunction(() => window.__autopage.thumbsOn, null, { timeout: 30000 });
 
 // --- What that costs the thing this app exists to do -----------------------
 const before = await at("handFrames");
