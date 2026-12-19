@@ -28,7 +28,23 @@ LINES = [
 ]
 
 
-def build(rows=None, step=36) -> bytes:
+# A carol in C, with the text runs emitted out of page order.
+#
+# This is the shape of the chart that reported the wrong key: its first
+# printed chord is C, but the generator wrote an F into the content stream
+# first, so whatever read "the first chord" read F. The chords are Joy to the
+# World's — C F G Am7 Dm, which is all of C major and is not F major, where
+# the G would have to be a Gm.
+JOY = [
+    (("C", 72), ("F", 180), ("G", 300), ("Am7", 420)),
+    (("Joy", 72), ("to", 150), ("the", 215), ("world", 300)),
+    (("F", 72), ("C", 180), ("Dm", 300), ("G", 420)),
+    (("Let", 72), ("earth", 150), ("re-ceive", 215), ("her", 330), ("King", 400)),
+    (("C", 72), ("Am7", 180), ("F", 300), ("C", 420)),
+]
+
+
+def build(rows=None, step=36, scramble=False) -> bytes:
     parts = []
     y = 700
     for row in (rows if rows is not None else LINES):
@@ -36,6 +52,10 @@ def build(rows=None, step=36) -> bytes:
         for text, x in row:
             parts.append(f"BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET")
         y -= step
+    if scramble:
+        # Second row first, then the rest. Enough to put a chord from further
+        # down the page at the head of the stream, which is the whole point.
+        parts = parts[len(parts) // 3:] + parts[: len(parts) // 3]
     content = ("\n".join(parts) + "\n").encode("latin-1")
 
     objects = [
@@ -65,7 +85,11 @@ def build(rows=None, step=36) -> bytes:
 
 if __name__ == "__main__":
     tight = "--tight" in sys.argv
+    joy = "--joy" in sys.argv
     # A real hymn sheet stacks chord row on lyric row with almost nothing
     # between them, which is what puts a lyric's descender exactly where a
     # patch looks for the colour of the paper.
-    open(sys.argv[1], "wb").write(build(TIGHT if tight else None, 17 if tight else 36))
+    if joy:
+        open(sys.argv[1], "wb").write(build(JOY, 36, scramble=True))
+    else:
+        open(sys.argv[1], "wb").write(build(TIGHT if tight else None, 17 if tight else 36))

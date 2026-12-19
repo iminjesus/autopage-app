@@ -28,6 +28,23 @@ export function findChords(textContent) {
       size: Math.abs(item.transform[3]) || 10,
     });
   }
+  // Reading order, not the order the PDF happens to emit its text in.
+  //
+  // Nothing that paints cares — every chord is drawn at its own x and y — but
+  // the chart's key was being read off the first entry, and the first entry
+  // was whatever the generator wrote first. On a Joy to the World whose first
+  // printed chord is C, that was an F from further down the page.
+  //
+  // A line of chords does not share one exact y, so a row is a band rather
+  // than a value: half the glyph height, which is wide enough to hold a row
+  // and far narrower than the gap to the next stave.
+  found.sort((a, b) => {
+    const band = Math.max(a.size, b.size) * 0.5;
+    // PDF y counts up from the bottom of the page, so higher y is nearer the
+    // top and sorts first.
+    if (Math.abs(a.y - b.y) > band) return b.y - a.y;
+    return a.x - b.x;
+  });
   return found;
 }
 

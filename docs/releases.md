@@ -27,6 +27,30 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-19c the key, from the chords` — the chart's key stops being a guess
+
+- commit `PENDING`
+- cache `autopage-v183`
+- **81 of 82 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-19c PENDING -m "the key, from the chords" && git push origin v2026-12-19c`
+
+**Take this one if a chart has ever shown the wrong key.** A Joy to the World
+printed in C reported F. The key was never being worked out: it was whichever
+chord the PDF wrote into its text stream first — not even the first chord on
+the page, let alone the key.
+
+It is now read from all the chords on page one. The twenty-four keys are
+scored on how much of the chart each explains, and the best explanation wins:
+C F G Am7 Dm is every chord of C major and is not F major, where that G would
+have to be a Gm. A key and its relative minor own the same chords, so those
+two are settled by where the chart starts and ends.
+
+This also settles how a transposed chart is **spelled** — F major takes Bb,
+D major takes F#m — because the spelling was being taken from that same first
+chord. Charts already moved to another key keep the shift they were given;
+only the name at the top and the choice of sharps or flats can change.
+
 ### `2026-12-19b finding the hand` — the camera stops missing the thumb
 
 - commit `73718a3e9a443cef841649a2941a9b7b90230559`
