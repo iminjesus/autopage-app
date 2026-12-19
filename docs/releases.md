@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-19b finding the hand` — the camera stops missing the thumb
 
-- commit `PENDING`
+- commit `73718a3e9a443cef841649a2941a9b7b90230559`
 - cache `autopage-v182`
 - **80 of 81 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-19b PENDING -m "finding the hand" && git push origin v2026-12-19b`
+  `git tag -a v2026-12-19b 73718a3 -m "finding the hand" && git push origin v2026-12-19b`
 
 **Take this one if the thumb has ever reported "no hand" at a thumb.** The
 phone said `hand no hand` the whole time one was being held up — not a weak
