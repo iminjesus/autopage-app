@@ -86,3 +86,142 @@ export function keyName(firstChord, semitones) {
   const minor = /^(m|min)(?!aj)/.test(chord.quality);
   return `${name(chord.pitch + semitones, flats)}${minor ? "m" : ""}`;
 }
+
+/**
+ * Which key a chart is in, from the chords printed on it.
+ *
+ * The first chord was being called the key. It is the key often enough that
+ * the gamble looked fine for a year, and then a Joy to the World whose first
+ * chord is C reported F — because the chord nearest the top of the *text
+ * stream* is not the chord nearest the top of the *page*, and because even
+ * the right first chord is only a guess. Songs open on IV and on vi all the
+ * time.
+ *
+ * The honest signal is the key signature, and it cannot be read: it is drawn
+ * as glyphs in a music font, and a music font in a PDF arrives in the text
+ * layer as private-use codepoints with no ToUnicode map. The title scan hit
+ * the same wall.
+ *
+ * But the chords carry the same information the key signature does — they are
+ * what the accidentals are *for*. Joy to the World prints C F G Am7 Dm, which
+ * is every chord of C major and is not F major, where the G would be a Gm.
+ * So each of the twenty-four keys is scored on how much of the chart it
+ * explains, and the best explanation wins.
+ */
+
+// Scale degrees of a major key, and the quality each one takes.
+const MAJOR_KEY = [
+  [0, "maj"], [2, "min"], [4, "min"], [5, "maj"], [7, "maj"], [9, "min"], [11, "dim"],
+];
+// A minor key, with both the natural seventh and the raised one a cadence
+// uses: a chart in Am prints Em and E7 for the same bar on different pages.
+const MINOR_KEY = [
+  [0, "min"], [2, "dim"], [3, "maj"], [5, "min"], [7, "min"], [7, "maj"],
+  [8, "maj"], [10, "maj"], [11, "dim"],
+];
+
+/**
+ * Major, minor, diminished — or neither, which is not a failure.
+ *
+ * A sus chord and a bare fifth name no third, so they belong to a major key
+ * and its relative minor equally and must not be made to vote for one.
+ */
+function chordColour(quality) {
+  const q = String(quality ?? "");
+  if (/^(dim|°|ø)/.test(q) || /^m\d*b5/.test(q) || /^m7b5/.test(q)) return "dim";
+  if (/^(m|min)(?!aj)/.test(q)) return "min";
+  if (/^(sus|5$)/.test(q) || q === "5") return null;
+  return "maj";
+}
+
+/**
+ * How well one key explains one chord.
+ *
+ * A chord the key owns outright is worth most. A chord whose root is in the
+ * scale but whose quality is not — the borrowed major IV of a minor key, the
+ * secondary dominant every second chorus has — is worth something, because a
+ * key that gets the root right is still closer than one that does not. A
+ * chord from outside the scale is worth nothing rather than counting against
+ * it: real charts borrow, and a key should not be ruled out by one bar.
+ */
+function fit(chord, tonic, degrees) {
+  const step = ((chord.pitch - tonic) % 12 + 12) % 12;
+  const colour = chordColour(chord.quality);
+  let best = 0;
+  for (const [interval, wants] of degrees) {
+    if (interval !== step) continue;
+    if (colour === null || colour === wants) return 1;
+    best = 0.4;
+  }
+  return best;
+}
+
+/**
+ * The chord that names the key, as a chart would write it: "C", "Am".
+ *
+ * Takes the chord symbols in reading order and returns one of them in spirit
+ * — the tonic — or null when there is nothing to go on.
+ */
+export function keyFromChords(texts) {
+  const chords = [];
+  for (const text of texts ?? []) {
+    const chord = parseChord(text);
+    if (chord) chords.push(chord);
+  }
+  if (!chords.length) return null;
+
+  // What is printed most is what the song is built from, so a chord repeated
+  // through four pages is not outvoted by a passing one.
+  const weight = new Map();
+  for (const chord of chords) {
+    const key = `${chord.pitch}:${chordColour(chord.quality) ?? "none"}`;
+    const at = weight.get(key) ?? { chord, n: 0 };
+    at.n += 1;
+    weight.set(key, at);
+  }
+
+  /**
+   * A chart tends to start and end at home, and this is the only evidence
+   * that can tell a key from its relative minor.
+   *
+   * It has to be credited to the *candidate* rather than to the chord, which
+   * is what the first attempt got wrong: weighting the Am in "Am F C G Am"
+   * made it heavier in C major and in A minor alike — both own that chord
+   * outright — so the thing that was supposed to break the tie fed both sides
+   * of it equally and the tie stood. Asking instead whether the chart begins
+   * and ends on *this* key's own tonic is a question the two answer
+   * differently.
+   */
+  const ends = [chords[0], chords[chords.length - 1]];
+  const HOME = chords.length * 0.25;
+  const home = (tonic, minor) =>
+    ends.reduce((sum, chord) => {
+      if (chord.pitch !== tonic) return sum;
+      const colour = chordColour(chord.quality);
+      if (colour === null) return sum + HOME * 0.5; // sus names no third
+      return colour === (minor ? "min" : "maj") ? sum + HOME : sum;
+    }, 0);
+
+  let bestScore = -1;
+  let best = null;
+  for (let tonic = 0; tonic < 12; tonic++) {
+    for (const minor of [false, true]) {
+      const degrees = minor ? MINOR_KEY : MAJOR_KEY;
+      let score = home(tonic, minor);
+      for (const { chord, n } of weight.values()) score += fit(chord, tonic, degrees) * n;
+      // A major key and its relative minor own the same seven chords, so this
+      // is decided by where the chart sits rather than by the set: nothing
+      // else can tell C from Am. Major is preferred on a true tie because
+      // most charts are, and the tonic bias above is what usually breaks it.
+      if (minor) score -= 0.01;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { tonic, minor };
+      }
+    }
+  }
+  if (!best) return null;
+
+  const flats = !SHARP_KEYS.has((best.tonic + (best.minor ? 3 : 0)) % 12);
+  return `${name(best.tonic, flats)}${best.minor ? "m" : ""}`;
+}

@@ -6252,3 +6252,61 @@ this. If the next reading still says `none yet in N reads` with a thumb well
 inside the frame, `delegate: "CPU"` for the hand is the next thing to try —
 written down here so the next person does not have to re-derive it from a
 dump.
+
+## 2026-12-19c — the key was never being found
+
+"이걸왜원키를 F로알고있지? 샵이나 플랫을 가지고 키 찾을수있나?" — about a
+Joy to the World printed in C, reported as F.
+
+The app was not finding the key. It was taking `found[0].text` — the first
+chord symbol in the PDF's **text stream** — and calling it the key. Two
+separate faults sat on top of each other:
+
+- `findChords` never sorted. The chord nearest the top of the content stream
+  is not the chord nearest the top of the page, and on this carol the
+  generator wrote an F from further down before it wrote the printed first C.
+- Even the right first chord is a guess. `spelling()` said so in as many
+  words: "the first chord of a worship chart is the key often enough to be
+  worth more than asking." Songs open on IV and on vi constantly.
+
+### The key signature cannot be read, and does not need to be
+
+The question was the right one — sharps and flats *are* the key — but a key
+signature is drawn as glyphs in a music font, and a music font in a PDF
+arrives in the text layer as private-use codepoints with no ToUnicode map.
+The title scan hit the same wall months ago.
+
+The chords carry the same information, because they are what the accidentals
+are **for**. This carol prints C F G Am7 Dm: every chord of C major, and not
+F major, where that G would have to be a Gm. So all twenty-four keys are
+scored on how much of the chart each explains, and the best explanation wins.
+
+A chord from outside the scale scores nothing rather than scoring against the
+key — real charts borrow, and one bar should not rule a key out. A root in
+the scale with the wrong quality still scores something, because a key that
+gets the root right is closer than one that does not. Sus chords and bare
+fifths name no third and are made to vote for neither.
+
+### The tie that fed both sides of itself
+
+A major key and its relative minor own the same seven chords, so nothing in
+the set can tell C from Am; only where the chart starts and ends can.
+
+The first attempt weighted the first and last chords more heavily and did not
+work, for a reason worth keeping: in "Am F C G Am" that made the Am heavier
+in C major and in A minor **alike**, since both own it outright. The evidence
+meant to break the tie was being fed to both sides equally, and the tie
+stood.
+
+It is credited to the candidate instead — does the chart begin and end on
+*this* key's own tonic — which is a question the two answer differently.
+
+**Evidence that both hypotheses explain equally well is not evidence.** It has
+to be asked in a form they disagree about.
+
+### `firstChord` is now `keyChord`
+
+Seventeen uses, renamed. It had stopped being the first chord, and by the rule
+written down two days ago — a drifted comment is worse than none, being a
+confident description of the wrong thing — a drifted *name* is worse still,
+because every reader meets it before they meet the comment.

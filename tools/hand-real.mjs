@@ -63,7 +63,7 @@ await p.waitForTimeout(900); // the chord scan runs off the rendered page
 // Checked here and not taken on trust: the report the player reads when the
 // thumb does nothing says "no chords on this score to move", and whether
 // that sentence is the truth is the first question to settle.
-check(await p.evaluate(() => Boolean(window.__autopage.firstChord)),
+check(await p.evaluate(() => Boolean(window.__autopage.keyChord)),
   "the chord chart really does register a chord to transpose");
 
 await p.evaluate(() => window.__autopage.startGesture());

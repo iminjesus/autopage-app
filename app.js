@@ -26,10 +26,10 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-19b finding the hand";
+const BUILD = "2026-12-19c the key, from the chords";
 
 import * as pdfjsLib from "./vendor/pdf.js";
-import { spelling, keyName, parseChord } from "./transpose.js";
+import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
 import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import * as practice from "./practice.js";
@@ -1619,7 +1619,7 @@ async function markedCopy() {
     pdfDoc: state.doc,
     marks,
     transposeBy,
-    flats: spelling(firstChord, transposeBy),
+    flats: spelling(keyChord, transposeBy),
   });
   return { bytes: out, name: markedName(state.name), from: rec.from ?? null, report };
 }
@@ -3835,7 +3835,7 @@ practice.watchReps(() => {
 practice.watch(() => showLoop());
 let transposeBy = 0;
 let chordsByPage = new Map();
-let firstChord = null;
+let keyChord = null;
 const pending = new Map();
 let showToken = 0; // guards against a slow render landing after a newer turn
 
@@ -4026,7 +4026,7 @@ async function rasterize(n) {
   // transposed page is the same blit as any other and costs nothing extra.
   if (transposeBy) {
     if (!chordsByPage.has(n)) chordsByPage.set(n, findChords(await page.getTextContent()));
-    placeChords(ctx, chordsByPage.get(n), transposeBy, spelling(firstChord, transposeBy), scale);
+    placeChords(ctx, chordsByPage.get(n), transposeBy, spelling(keyChord, transposeBy), scale);
   }
   page.cleanup();
 
@@ -4144,7 +4144,7 @@ const SEMITONE_FROM = new Set([4, 11]); // E and B
 
 /** Where the chords are now, as a pitch class. */
 function keyPitch() {
-  const chord = parseChord(firstChord ?? "");
+  const chord = parseChord(keyChord ?? "");
   return chord === null ? null : (chord.pitch + transposeBy + 144) % 12;
 }
 
@@ -4249,7 +4249,7 @@ function onHandFrame() {
   if (!recognizer || el.camPreview.readyState < 2) return;
   // Nothing to move on a score with no chord symbols, so do not pay to look.
   // This is most of the cost on most scores.
-  if (!firstChord) {
+  if (!keyChord) {
     handReport = "no chords on this score to move";
     return;
   }
@@ -4311,7 +4311,7 @@ function gestureLine() {
 
 function handLine() {
   if (thumbsOn) return `\nhand  ${handReport}${handAge()}`;
-  if (!firstChord) return "\nhand  off — no chord symbols on this score";
+  if (!keyChord) return "\nhand  off — no chord symbols on this score";
   return '\nhand  off — tick "Thumbs up or down to change key" in the score menu';
 }
 
@@ -4376,7 +4376,7 @@ function handSignal(gesture, now) {
 
   thumbLatched = true;
   handReport = `${seen} — ${want > 0 ? "+" : ""}${want}`;
-  if (!firstChord) {
+  if (!keyChord) {
     setProgress("No chord symbols on this score to move.", "problem");
     return 0;
   }
@@ -4390,7 +4390,7 @@ async function setThumbs(on) {
   remember(THUMBS_KEY, on ? "1" : null);
   // The hint under the box appears with the box being ticked, and nothing
   // else here redraws the panel.
-  if (el.thumbsHint) el.thumbsHint.hidden = !on || !firstChord;
+  if (el.thumbsHint) el.thumbsHint.hidden = !on || !keyChord;
   if (!on) {
     stopHands();
     return;
@@ -4426,10 +4426,12 @@ async function scanForChords() {
     const found = findChords(await page.getTextContent());
     page.cleanup();
     chordsByPage.set(1, found);
-    firstChord = found[0]?.text ?? null;
+    // Not found[0]. The first chord on a chart is the key often enough that
+    // the gamble stood for a year, and then a C-major carol reported F.
+    keyChord = keyFromChords(found.map((f) => f.text)) ?? found[0]?.text ?? null;
   } catch (err) {
     console.warn("no chords read:", err.message);
-    firstChord = null;
+    keyChord = null;
   }
   showKey();
 }
@@ -4471,7 +4473,7 @@ function showKey() {
   showSaveMarked(); // a transposed chart is worth exporting even unmarked
   prepareMarkedSoon();
   if (!el.keyRow) return;
-  const has = Boolean(firstChord);
+  const has = Boolean(keyChord);
   el.keyRow.hidden = !has;
   if (el.thumbsField) el.thumbsField.hidden = !has;
   // Only once it is on: it is an answer to "I ticked it and nothing happens",
@@ -4479,8 +4481,8 @@ function showKey() {
   if (el.thumbsHint) el.thumbsHint.hidden = !has || !thumbsOn;
   if (has) {
     el.keyNow.textContent = transposeBy
-      ? `${keyName(firstChord, transposeBy)} (${transposeBy > 0 ? "+" : ""}${transposeBy})`
-      : (keyName(firstChord, 0) ?? "—");
+      ? `${keyName(keyChord, transposeBy)} (${transposeBy > 0 ? "+" : ""}${transposeBy})`
+      : (keyName(keyChord, 0) ?? "—");
   }
   if (!el.keyBand) return;
 
@@ -4488,7 +4490,7 @@ function showKey() {
   const on = has && transposeBy !== 0;
   el.keyBand.hidden = !on;
   if (!on) return;
-  el.keyBand.textContent = `Chords in ${keyName(firstChord, transposeBy)}  ·  tap to undo`;
+  el.keyBand.textContent = `Chords in ${keyName(keyChord, transposeBy)}  ·  tap to undo`;
   bandTimer = setTimeout(() => {
     el.keyBand.hidden = true;
   }, BAND_FOR_MS);
@@ -4518,7 +4520,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // A key belongs to a score, not to the app: the next song in the set is a
   // different chart and starts where it was printed.
   chordsByPage = new Map();
-  firstChord = null;
+  keyChord = null;
   transposeBy = Number(remembered(KEY_OF(id))) || 0;
   showKey();
 
@@ -6573,7 +6575,7 @@ function onGestureFrame() {
   // GESTURE_FPS, so taking one tick in three would quietly make it half again
   // as long, and it is a thing somebody is sitting still for.
   visionTick++;
-  if (thumbsOn && recognizer && firstChord && !calibrating
+  if (thumbsOn && recognizer && keyChord && !calibrating
       && visionTick % HAND_EVERY === 0) {
     onHandFrame();
     return;
@@ -11932,7 +11934,7 @@ window.__autopage = {
   // The one gate the key row and the hand loop share. A score with no chord
   // symbols hides the row and idles the loop, and both are right to; what a
   // test needs is to know which kind of score it is holding.
-  get firstChord() { return firstChord; },
+  get keyChord() { return keyChord; },
   get running() { return Boolean(gestureTimer); },
   get gestureWanted() { return gestureWanted; },
   get touchRetryArmed() { return touchRetryArmed; },
