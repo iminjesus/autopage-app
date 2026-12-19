@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-19a the hand loop, measured` — the thumb stops starving the page turn
 
-- commit `PENDING`
+- commit `f1b3a2112302829f97398da34c39b20cdae7cafb`
 - cache `autopage-v181`
-- **TESTS**
+- **80 of 81 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-19a PENDING -m "the hand loop, measured" && git push origin v2026-12-19a`
+  `git tag -a v2026-12-19a f1b3a21 -m "the hand loop, measured" && git push origin v2026-12-19a`
 
 **Take this one if you have ever ticked "Thumbs up or down to change key".**
 Watching for a hand had a timer of its own, so on any score with chord symbols
