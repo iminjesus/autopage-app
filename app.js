@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-20e nothing after the button";
+const BUILD = "2026-12-20f the PDF goes to the sheet";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -1670,6 +1670,24 @@ async function handOver(
   // not the folder you wanted, but a file you have.
   if (!canPrompt) return { how: "downloaded", why: "tap spent" };
 
+  /**
+   * The sheet first, even when the caller asked to save.
+   *
+   * It used to be the save picker first, and the sheet only if there was no
+   * picker. That was written when a save picker meant a desktop — where
+   * there is usually no sheet at all, so the order never showed. Android
+   * browsers have the picker now, and the order started to show: tapping
+   * "PDF with my writing, for anyone" opened a Save-to-Drive dialog and
+   * never offered to hand the file to anyone. Reported as "pdf copy를 했으면
+   * pdf를 보내야하는데 저장이 나오고".
+   *
+   * A sheet can save — every share sheet on a phone has Files and Drive in
+   * it — and a save dialog cannot send. So where there is a choice, the one
+   * that can do both goes first.
+   */
+  const shared = await sheet();
+  if (shared) return shared;
+
   if (window.showSaveFilePicker) {
     try {
       const handle = await window.showSaveFilePicker({
@@ -1686,14 +1704,9 @@ async function handOver(
     }
   }
 
-  // Called with nothing awaited before it, on purpose — see saveMarked.
-  // Cancelling is an answer, not a failure, and must not then shove a
-  // download at somebody who has just said no. Any other refusal and the
-  // sheet is simply not going to open — twice in a row on the phone this
-  // was reported from, with the copy already burned and nothing awaited
-  // before the call, so the activation rule is not the whole story. A file
-  // the player can find beats a message explaining why there isn't one.
-  return (await sheet()) ?? { how: "downloaded", why: "no sheet" };
+  // The sheet was tried above and there was none. A file the player can find
+  // beats a message explaining why there isn't one.
+  return { how: "downloaded", why: "no sheet" };
 }
 
 function downloadTo(bytes, name, type = "application/pdf") {
@@ -1821,9 +1834,15 @@ const saveMarkedLabel = () => "PDF";
  * sheet is what reaches anyone else now. The upload, the folder picker and
  * still here and still tested; nothing calls them until that is worked out.
  */
-async function saveMarked() {
+async function saveMarked(ev) {
   if (!state.doc) return;
-  const button = el.saveMarkedBtn;
+  // Whichever button this was: the pen bar's and Setup's both call it, and
+  // the feedback used to go to the pen bar's whichever had been pressed —
+  // so pressing the one in Setup looked like pressing nothing at all.
+  const button = ev?.currentTarget instanceof HTMLButtonElement
+    ? ev.currentTarget
+    : el.saveMarkedBtn;
+  const wasLabel = button?.textContent;
 
   // Nothing awaited before handOver when the copy is already burned: the save
   // dialog and the share sheet may only open while the browser still counts
@@ -1860,7 +1879,8 @@ async function saveMarked() {
   } finally {
     if (button) {
       button.disabled = false;
-      button.textContent = saveMarkedLabel();
+      // Its own label back, not the pen bar's: the two say different things.
+      button.textContent = wasLabel ?? saveMarkedLabel();
     }
   }
 }

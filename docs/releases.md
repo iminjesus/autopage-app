@@ -27,6 +27,27 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-20f the PDF goes to the sheet` — sending a PDF offers to send it
+
+- commit `b76bb74192da345ee1ce1835c5c7bd3d762a99d8`
+- cache `autopage-v189`
+- **82 of 83 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-20f b76bb74 -m "the PDF goes to the sheet" && git push origin v2026-12-20f`
+
+**Take this one if the PDF button has ever offered to save instead of send.**
+On Android it opened a Save-to-Drive dialog and never offered to hand the file
+to anybody. The app asked for a save dialog first and a share sheet only if
+there was none — an order written when a save dialog meant a desktop, where
+there is no share sheet to lose. Android browsers have both now.
+
+The share sheet comes first. It can save too — Files and Drive are in every
+one of them — while a save dialog cannot send.
+
+Pressing the PDF button in Setup also showed no sign of anything happening:
+the "Saving…" went onto the pen bar's button instead of the one that was
+pressed.
+
 ### `2026-12-20e nothing after the button` — the Setup panel ends where it ends
 
 - commit `349a086f72ecb84810ed2e7d4a08f4a1a705cb96`

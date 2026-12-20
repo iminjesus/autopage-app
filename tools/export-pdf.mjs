@@ -384,6 +384,43 @@ const explained = await p.evaluate(async () => {
 check(/Saving/.test(explained) && /NotAllowedError/.test(explained),
   `and a refused sheet explains itself on screen: ${JSON.stringify(explained)}`);
 
+// --- A device with both a sheet and a save dialog -------------------------
+//
+// The case nothing covered, because the two tests above each take one of
+// them away. A save picker used to mean a desktop, where there is no sheet,
+// so which went first never showed. Android browsers have the picker now and
+// it started showing: "pdf copy를 했으면 pdf를 보내야하는데 저장이 나오고".
+//
+// A sheet can save — Files and Drive are in every one of them — and a save
+// dialog cannot send. So where a device has both, the sheet goes first.
+const bothOffered = await p.evaluate(async () => {
+  const canShare = navigator.canShare;
+  const share = navigator.share;
+  const picker = window.showSaveFilePicker;
+  let pickerAsked = false;
+  const shared = [];
+  // Both present, which is the whole point of this one.
+  window.showSaveFilePicker = async () => {
+    pickerAsked = true;
+    throw Object.assign(new Error("no"), { name: "AbortError" });
+  };
+  navigator.canShare = () => true;
+  navigator.share = async (data) => { shared.push(data.files?.[0]?.name); };
+  try {
+    await window.__autopage.saveMarked();
+    return { pickerAsked, shared };
+  } finally {
+    navigator.canShare = canShare;
+    navigator.share = share;
+    if (picker) window.showSaveFilePicker = picker;
+    else delete window.showSaveFilePicker;
+  }
+});
+check(bothOffered.shared.length === 1,
+  `with both on offer the copy goes to the sheet: ${JSON.stringify(bothOffered.shared)}`);
+check(!bothOffered.pickerAsked,
+  "and the save dialog is not opened over it");
+
 // Cancelling the share sheet is an answer, not a failure to work around.
 const cancelled = await p.evaluate(async () => {
   const canShare = navigator.canShare;
