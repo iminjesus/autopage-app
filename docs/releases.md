@@ -27,6 +27,30 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-20e nothing after the button` — the Setup panel ends where it ends
+
+- commit `PENDING`
+- cache `autopage-v188`
+- **82 of 83 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-20e PENDING -m "nothing after the button" && git push origin v2026-12-20e`
+
+**Take this one if Setup has had a stray line at the bottom.** "2 pages. No
+staves found — this looks like a scan." sat after **Send as a file**, which is
+the last thing in the panel. The page count is answered by turning the page,
+and that a score is a scan is already said where it changes what you can do —
+the search offers explain there is no title to read off a picture of a page.
+
+The diagnostics block is not affected.
+
+The two sending buttons are renamed, because with the explanation gone the
+labels had to carry the difference and "Send as a file" did not — both of them
+are a file. **PDF with my writing, for anyone** is the score with your pen
+marks drawn in, flat, openable by anybody and impossible to reply to. **My
+markings, for Volti** is the marks, notes and pin conversations on their own:
+a small file that lands on the other person's copy of the same score, which
+they can write back on.
+
 ### `2026-12-20d the loop panel says less` — the practice loop stops explaining itself
 
 - commit `d1b30caaeb004d42ee81f13cc126a12dcccbea01`

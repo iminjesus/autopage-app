@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-20d the loop panel says less";
+const BUILD = "2026-12-20e nothing after the button";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -111,7 +111,7 @@ for (const id of [
   "watch", "calibStatus",
   "holdField", "holdInput", "holdLabel", "swapField", "swapInput",
   "pinsField", "pinsInput",
-  "modeField", "modeTilt", "modeWink", "gestureHelp", "setupStatus",
+  "modeField", "modeTilt", "modeWink", "gestureHelp",
 ]) el[id] = document.getElementById(id);
 
 /**
@@ -4504,17 +4504,12 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   for (let n = 1; n <= doc.numPages; n++) {
     state.measures.set(n, await readPage(doc, n));
   }
-  // The bar counts themselves are not printed. Nothing reads them — they are
-  // groundwork for turning on time — and "measures: 49, 63" on the panel is a
-  // number a player has to work out the meaning of and then has no use for.
-  // What the count is good for is knowing when there was nothing to count.
-  const counts = [...state.measures.values()];
-  const pages = `${doc.numPages} page${doc.numPages === 1 ? "" : "s"}`;
-  setStatus(
-    counts.every((c) => c === null)
-      ? `${pages}. No staves found — this looks like a scan.`
-      : `${pages}.`
-  );
+  // The bar counts are not printed, and nor is the page count any more. They
+  // are groundwork for turning on time; "measures: 49, 63" is a number a
+  // player has to work out the meaning of and then has no use for, and "2
+  // pages" is answered by turning the page. That a score is a scan is said
+  // where it changes what somebody can do — the search offers say so when
+  // there is no title to be read off the page.
   render();
 }
 
@@ -8210,10 +8205,6 @@ function renderDiag() {
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-function setStatus(text) {
-  el.setupStatus.textContent = text;
 }
 
 function showError(message) {

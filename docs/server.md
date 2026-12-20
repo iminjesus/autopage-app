@@ -11,7 +11,7 @@ exactly two ways to carry them, and each is bad at the opposite end:
 | | The sender | The recipient |
 |---|---|---|
 | **Link** (tap a name) | Address filled in, but **ten lines of characters** in the body | **One tap** and it opens |
-| **File** (Send as a file) | A clean email | **Four steps**: download, open Files, share, pick Volti |
+| **File** (My markings, for Volti) | A clean email | **Four steps**: download, open Files, share, pick Volti |
 
 Both were built and both were reported as bad, in that order. They are not
 implementation failures. A browser can address a mail or attach to it, never
