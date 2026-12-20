@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-20d the loop panel says less` — the practice loop stops explaining itself
 
-- commit `PENDING`
+- commit `d1b30caaeb004d42ee81f13cc126a12dcccbea01`
 - cache `autopage-v187`
 - **82 of 83 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-20d PENDING -m "the loop panel says less" && git push origin v2026-12-20d`
+  `git tag -a v2026-12-20d d1b30ca -m "the loop panel says less" && git push origin v2026-12-20d`
 
 **Take this one if the practice loop has felt like a form.** Two things go:
 
