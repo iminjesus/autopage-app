@@ -85,8 +85,10 @@ if (!(await p.locator("#sheetScore").isVisible())) {
 check(await p.locator("#thumbsField").isVisible(),
   "the thumbs setting is on screen for a score that has chords");
 await p.click("#thumbsOn"); // the checkbox, not setThumbs — the handler is part of the path
+// Generous, because this is an 8MB fetch over whatever network the machine
+// has: measured at 1.0s and at 20.2s on the same container within an hour.
 await p.waitForFunction(() => window.__autopage.handReport === "watching",
-  null, { timeout: 60000 });
+  null, { timeout: 120000 });
 console.log(`      hand model ready in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 check(await at("thumbsOn"), "ticking the box starts the hand watch");
 // Where to hold the thumb, which nothing said until a phone spent a morning
@@ -120,7 +122,13 @@ check(/reads|last seen/.test(line), `and says how much it has looked: "${line.tr
 await p.click("#thumbsOn");
 check(!(await p.locator("#thumbsHint").isVisible()), "unticking takes the hint with it");
 await p.click("#thumbsOn");
-await p.waitForFunction(() => window.__autopage.thumbsOn, null, { timeout: 30000 });
+// thumbsOn is set before the model is asked for, so waiting on it would start
+// measuring a recogniser that is still being built — unticking closed the
+// last one, and this is a second download of the same 8MB. The cost figures
+// below would come out of eight seconds in which the hand did nothing.
+await p.waitForFunction(() => window.__autopage.handReport === "watching",
+  null, { timeout: 120000 });
+await p.waitForFunction(() => window.__autopage.handFrames > 0, null, { timeout: 30000 });
 
 // --- What that costs the thing this app exists to do -----------------------
 const before = await at("handFrames");

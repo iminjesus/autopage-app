@@ -6330,13 +6330,27 @@ alternatives, and everything under it is a way of saying "no, narrower" or
 
 ### What the box is for now
 
-Nothing to tap, or a pin card. That is the whole rule. In the pin card the
-player came to find one particular moment of one particular recording, so
-typing is the point and the box opens empty with the offers above it; in
-Setup, a box repeating the row above it is one answer in two costumes.
+It stays, at the bottom, under whatever there is to tap — and it is empty.
+
+The first attempt hid it whenever there were offers, reading "모든게 없으면
+맨밑에 서치박스" as a condition on the box existing. "맨밑에 서치박스는?" came
+back, and the plainer reading is the right one: the offers first, and under
+them the box, for when none of them is what you wanted.
+
+Hiding it was wrong on its own terms anyway. A score whose title did not come
+out right is exactly the score somebody needs to type for — and that is also
+the only score the hiding rule would have shown the box on. Every score that
+scanned well, which is most of them, would have lost the ability to search for
+anything else.
+
+What was actually wrong was never that the box existed. It was that the box
+was *pre-filled* with the app's own recommendation, which made it an answer
+dressed as a question, and sat *above* the alternatives, which made them
+corrections to something not yet proposed. Empty and underneath, it is a
+question again.
 
 **A control whose value you already chose is not an input.** It is output with
-a cursor in it.
+a cursor in it. Emptying it was the fix; removing it was overshooting.
 
 ### The key went with the box
 
@@ -6359,15 +6373,129 @@ choice — which is exactly how it looked in the report. They are a column now,
 and tall enough to hit without aiming, being the main way into a search rather
 than a footnote under one.
 
-### Four tests were testing the box
+### Sixteen tests were testing the box
 
 `#findBox` was standing in for "the search is on screen" in six places, and
 for "a search can be typed" in four more. The first six now ask about
 `#findWrap`, which is the thing that is actually shown and hidden; the other
 four moved into the pin card, which is where a typed search now happens.
 
+Six more asked what the box *opened with* — "and it is what the box opens
+with", "tapping one puts it in the box" — which was the whole of the old
+design stated six times over. They ask for the first offer now. That these
+were the assertions that broke is a fair sign the change was the real one:
+what the player is shown first is the thing that moved.
+
 That is the same lesson again, from the other side: these tests were not
 reaching *past* the way somebody uses the thing, they were pinned to the way
 somebody used to. A test that names the element rather than the intent has to
 be rewritten every time the intent finds a better element — which is a cost
 worth paying for, not a reason to leave the element where it was.
+
+### A test that raced the thing it was measuring
+
+`hand-real` went red once in a suite run and passed every time it was run on
+its own, which is the shape of a thing worth not calling flaky. Tracing its
+timeouts found a real race, and one I had written: the test unticks the
+thumbs box to check the hint goes away, and unticking *closes the
+recogniser*. Re-ticking is therefore a second 8MB download — and the test
+then waited on `thumbsOn`, which `setThumbs` assigns before it asks for the
+model at all. The eight seconds of cost measurement that follow could be
+eight seconds of a hand loop that had not started.
+
+It waits for `watching` and for a frame now. The same download has been timed
+at 1.0s and at 20.2s on this container within the hour, so the waits that are
+genuinely network-bound are given two minutes rather than one.
+
+**A wait on the flag that starts the work is not a wait for the work.**
+`thumbsOn` means somebody asked; `handReport === "watching"` means it is
+happening.
+
+## 2026-12-20b — two things that said more than they needed to
+
+"Hold the thumb up beside your face까지만 넣어도 충분" and "send as s file밑에
+설명등 싹 삭제. 그게맨마지막줄에 오도록".
+
+The thumbs note was three sentences: where to hold the thumb, why (the
+camera's framing), and that a hand passing through is not a request. Only the
+first is an instruction. The second explains a mechanism to somebody who can
+simply be told where to put their hand, and the third describes a guard that
+works whether or not it is read — the hold is enforced in code, so saying it
+only warns people about a thing that cannot happen to them.
+
+Under **Send as a file** were two sentences on why a file has no link in it
+and an email can only carry markings as a long line of characters. That is
+the reasoning *behind* having two buttons, written out underneath one of
+them. It belongs in this file, where it already is.
+
+**The reason a thing is built that way is not instructions for using it.**
+Both notes were explaining a decision to the person living with the result.
+
+The button is last in Setup now, and the only thing under it is the line that
+says what just happened — which is empty until something has.
+
+## 2026-12-20c — a third of the page could not take a hold
+
+"2페이지 왼쪽부근에서 홀드 해도 메모가 안올라옴 어떻게 위치에따라 메모가
+안올라올수있지"
+
+The second half of that is the right question to ask of it. From the outside
+there is nothing in the left margin to explain it: the paper is as blank there
+as anywhere else, and a feature that works in one patch of identical-looking
+page and not in another has no honest story to tell.
+
+The margins that turn pages are `<button>`s — 15% of the width each and never
+less than 64px — and they sit *beside* `#pageClip` rather than inside it. The
+long press was listening on `#pageClip`. A press in a margin was therefore
+never seen by it at all, and nothing anywhere said so.
+
+On the phone this was reported from, 412px wide, that is 64px a side: **128
+pixels, nearly a third of the width, in which holding did nothing.** The
+middle worked, which is why it took this long to notice — and why it was
+reported as being about page two, which had nothing to do with it.
+
+### Both halves of the fix
+
+A long press in a margin is still a click on that button when the finger comes
+up, so the page would have turned out from under the card that had just
+opened. That failure is quieter than the first one: the pin is made, on the
+right spot, on a page you are no longer looking at. The click is suppressed
+when the press has already opened something.
+
+### The assertion that would have caught a half-fix
+
+`press-margins.mjs` checks the card opens at 0.02 and 0.98 of the width, that
+the page does not turn, and — the one that matters — that the pin lands at
+x=0.04 rather than clamped to the edge of the part that used to listen. A
+margin press quietly snapped to 0.15 would satisfy every other check in the
+file while putting the pin in the wrong place.
+
+**A region that is invisible is a region nobody will think to mention.** The
+report could only say "near the left of page 2", because that is all there was
+to see; the explanation was a button with no face on it, sitting where the
+paper looked like paper.
+
+### It had been written down in a test for two months
+
+`cue.mjs` asserted the opposite of this fix, under a comment that said why:
+
+> The page-turn zones are full-height columns down both edges, so a press
+> there belongs to them and a pin cannot be put in the outer sixth of the
+> width. **Worth knowing rather than discovering:** a label hard against the
+> left margin has to be pinned a little inboard of itself.
+
+It was discovered. The test was not asserting that the behaviour was right —
+it was pinning down a limitation so that it would not change by accident, and
+it did that job perfectly while the limitation sat there.
+
+Two months ago the key row was found to be off-screen from eight scores up,
+having been *measured and recorded two releases earlier*, and the rule written
+then was that a fault you have measured is a fault whether or not anybody has
+reported it. This is the same rule with a sharper edge on it: the fault was
+not merely measured, it was **encoded in a passing test**, which is the most
+authoritative-looking place in the repository to leave something broken.
+
+A test that records a limitation should name it as one. "Does not ask for a
+recording" reads like a decision; "cannot be put in the outer sixth of the
+width" is the same sentence admitting it is a defect, and it was sitting in
+the comment directly above.

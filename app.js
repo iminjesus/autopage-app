@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-20a the offers come first";
+const BUILD = "2026-12-20c the margins take a hold";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -104,7 +104,7 @@ for (const id of [
   "thumbsField", "thumbsOn", "thumbsHint",
   "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
   "dropMarksBtn", "marksTo", "marksToLabel",
-  "marksPdfRow", "marksPdfBtn", "marksSendNote", "tellBtn",
+  "marksPdfRow", "marksPdfBtn", "tellBtn",
   "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
   "peopleWho",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
@@ -1089,27 +1089,12 @@ function showMarksSwap(said = "") {
     [el.marksGroup, open],
     [el.marksToLabel, open && anyone],
     [el.marksRow, open],
-    [el.marksSendNote, open],
     [el.marksPdfRow, worthPdf],
   ]) if (node) node.hidden = !on;
-  /**
-   * Two ways to send, and the honest difference between them.
-   *
-   * A name sends an email that is already addressed, and an email can only
-   * carry markings as a long line of characters in its body — `mailto:`
-   * takes plain text and cannot attach anything, so there is nowhere else
-   * to put them. Reported, twice, as looking terrible, and it does.
-   *
-   * The file has no link in it at all. It cannot be addressed, but it does
-   * not need to be: a chat with the person is one tap in the share sheet,
-   * and there is nothing to type and nothing to read.
-   */
-  if (el.marksSendNote) {
-    el.marksSendNote.textContent = anyone
-      ? "No link, nothing to read \u2014 just the markings as a small file. " +
-        "Pick a chat with them and it is one tap."
-      : "Opens the share sheet. Add people in Setup to send by email instead.";
-  }
+  // The standing explanation of the difference between sending by name and
+  // sending as a file has gone from under the button. It was two sentences
+  // of file-format reasoning in front of somebody who is sending their
+  // markings to one person, and both buttons say what they do.
   if (el.marksNote) {
     el.marksNote.hidden = !said;
     el.marksNote.textContent = said;
@@ -9248,14 +9233,17 @@ on("score", "drop", (e) => {
 // Named apart from the keyboard on purpose: a stray click on the tap zone and a
 // stray keypress look identical in a log that calls both "manual", and telling
 // them apart is the whole point of the log.
-on("nextBtn", "click", () => {
+/** A tap turns; a hold has already done something else. */
+const tapTurn = (go) => () => {
+  if (pressOpened) {
+    pressOpened = false;
+    return;
+  }
   state.turnedBy = "tap zone";
-  nextPage();
-});
-on("prevBtn", "click", () => {
-  state.turnedBy = "tap zone";
-  prevPage();
-});
+  go();
+};
+on("nextBtn", "click", tapTurn(nextPage));
+on("prevBtn", "click", tapTurn(prevPage));
 /**
  * Start the camera as soon as the app opens.
  *
@@ -9900,6 +9888,15 @@ const LONG_PRESS_MS = 600;
 const LONG_PRESS_SLOP = 10; // px of drift still counts as holding still
 let pressTimer = null;
 let pressFrom = null;
+/**
+ * Whether the press that is ending opened a card.
+ *
+ * A long press in a turning margin is still a click on that button when the
+ * finger comes up, and turning the page underneath a card that was just
+ * opened for the page before it is the kind of thing nobody reports clearly:
+ * the pin is made, correctly, on a page you are no longer looking at.
+ */
+let pressOpened = false;
 
 function pageFraction(ev) {
   const r = el.inkCanvas.getBoundingClientRect();
@@ -9966,25 +9963,44 @@ if (el.aimLayer) {
 on("aimDrop", "click", () => { dropShare(); });
 
 if (el.pageClip) {
-  el.pageClip.addEventListener("pointerdown", (ev) => {
+  const startPress = (ev) => {
     if (inking || !state.doc || !el.linkCard.hidden) return;
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     const at = pageFraction(ev);
     if (!at) return;
+    pressOpened = false;
     pressFrom = { x: ev.clientX, y: ev.clientY };
     pressTimer = setTimeout(() => {
       pressTimer = null;
+      pressOpened = true;
       openLinkCard(at);
     }, LONG_PRESS_MS);
-  });
+  };
   // Anything that is not still is a drag, a turn or a scroll, not a press.
-  el.pageClip.addEventListener("pointermove", (ev) => {
+  const movedTooFar = (ev) => {
     if (!pressFrom) return;
     if (Math.abs(ev.clientX - pressFrom.x) > LONG_PRESS_SLOP ||
         Math.abs(ev.clientY - pressFrom.y) > LONG_PRESS_SLOP) endPress();
-  });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
-    el.pageClip.addEventListener(type, endPress);
+  };
+
+  /**
+   * The turning margins take a long press too.
+   *
+   * They are buttons, 15% of the width each and never less than 64px, and
+   * they sit beside the page rather than inside it — so a press in them was
+   * never seen by the page at all. On a 412px phone that is 128px, nearly a
+   * third of the width, in which holding did nothing and nothing said why.
+   * Reported as "어떻게 위치에따라 메모가 안올라올수있지", which is the right
+   * question to ask of it: from the outside there is nothing there to explain
+   * it, the margins being as blank as the rest of the paper.
+   */
+  for (const node of [el.pageClip, el.nav]) {
+    if (!node) continue;
+    node.addEventListener("pointerdown", startPress);
+    node.addEventListener("pointermove", movedTooFar);
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+      node.addEventListener(type, endPress);
+    }
   }
 }
 
@@ -11363,18 +11379,26 @@ function showScoreLog() {
  * title is one of the two taps underneath, which search as soon as they are
  * pressed. A box that opens full is a box to clear before typing.
  */
-/** Whether the search was opened to be typed in, rather than tapped. */
-let findBlank = false;
+/**
+ * Whether the search is sitting in a pin card rather than in Setup.
+ *
+ * The only thing left that turns on: the YouTube key. In the card, finding a
+ * recording without leaving is the whole point, because you are choosing a
+ * moment of it; in Setup the key was a standing chore above the offers and
+ * was asked to go.
+ */
+let findInCard = false;
 
-function showFind(blank = false) {
+function showFind(inCard = false) {
   if (el.findWrap) el.findWrap.hidden = !state.name;
   if (!el.findWords || !state.name) return;
   const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
-  // Blank is the pin card, where the player came to find one particular
-  // moment of one particular recording and the box is the point. The offers
-  // still sit above it, because the piece is usually the same piece.
-  findBlank = blank;
-  el.findWords.value = blank ? "" : (stored || defaultSearch().words);
+  findInCard = inCard;
+  // Always empty, everywhere. What used to be in here is the first offer
+  // above it now, and putting the same words back in the box would restore
+  // the thing this list replaced: one answer in two costumes, the second of
+  // them asking to be read and edited first.
+  el.findWords.value = "";
   showFindFrom();
   // Results belong to the search that fetched them, and the box has just
   // been refilled. Leaving them up means tapping yesterday's answer to
@@ -11450,11 +11474,14 @@ function showFindFrom() {
 
   const useful = offers.slice(0, 3);
 
-  // The box, and the key that goes with it, are the fallback: shown when
-  // there is nothing to tap, and in the pin card where typing is the point.
-  const typing = findBlank || !useful.length;
-  if (el.findBox) el.findBox.hidden = !typing;
-  if (el.ytKeyToggle) el.ytKeyToggle.hidden = !typing;
+  // The box stays, at the bottom, under whatever there is to tap. It is the
+  // last resort rather than the first thing asked, and that is a question of
+  // order and emptiness rather than of whether it exists: a score whose title
+  // did not come out right is exactly the one somebody needs to type for, and
+  // hiding the box on the scores that scanned well would leave it missing
+  // from most of them.
+  if (el.findBox) el.findBox.hidden = false;
+  if (el.ytKeyToggle) el.ytKeyToggle.hidden = !findInCard;
 
   if (!useful.length && !said) {
     box.hidden = true;
@@ -11478,8 +11505,13 @@ function showFindFrom() {
     pick.addEventListener("click", () => {
       el.findWords.value = words;
       keepSearch();
-      showFindFrom();
+      // searchYouTube reads the box on its first line, so it has the words
+      // before this empties it again. Leaving them in there would put the
+      // tapped offer back into the box underneath itself, which is the one
+      // thing this list was rearranged to stop.
       searchYouTube();
+      el.findWords.value = "";
+      showFindFrom();
     });
     box.appendChild(pick);
   });
@@ -11886,6 +11918,11 @@ window.__autopage = {
   pinReport,
   get pinLog() { return [...pinLog]; },
   dragSlop: DRAG_SLOP,
+  // How long a hold has to be, and where the one being edited landed. The
+  // second is what tells a pin made in the margin from one quietly clamped to
+  // the edge of the part that used to listen — both of which open a card.
+  get pressMs() { return LONG_PRESS_MS; },
+  get cueSpot() { return cueEditing ? [...cueEditing.at] : null; },
   // What the score is called, and what will be searched for.
   readTitle, showFind, showFindFrom, searchSources, defaultSearch, keepSearch,
   get titleSeen() { return { ...titleSeen }; },
