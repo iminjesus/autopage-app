@@ -6595,3 +6595,46 @@ Volti, landing on the other person's own copy of the score, and answerable.
 
 **A label that names the mechanism is not a label.** "File" is true of both;
 "for anyone" and "for Volti" is the choice being made.
+
+## 2026-12-20f — the save dialog was standing in front of the share sheet
+
+"pdf copy를 했으면 pdf를 보내야하는데 저장이 나오고 아무것도 작동을 안함"
+
+Tapping **PDF with my writing, for anyone** opened a Save-to-Drive dialog and
+never offered to hand the file to anybody.
+
+`handOver` tried `showSaveFilePicker` first and the share sheet only if there
+was no picker. That order was written when a save picker meant a desktop —
+where there is usually no Web Share at all, so which went first never showed.
+Android browsers have the picker now, and the order started to show.
+
+A sheet can save: Files and Drive are in every share sheet on a phone. A save
+dialog cannot send. **Where a device offers both, the one that can do both
+goes first.**
+
+### The test had arranged for the bug to be impossible
+
+Two tests covered this call, and each of them takes one of the two routes
+away:
+
+```js
+const picker = window.showSaveFilePicker;
+delete window.showSaveFilePicker;   // "the route an iPad takes"
+```
+
+With the picker deleted the sheet is reached and the assertion passes. With
+the picker present — which is every Android browser now, and was the thing
+being reported — it never gets there. Neither test was wrong about what it
+checked; between them they left the only configuration that matters on real
+devices untested, which is the configuration where *both* exist.
+
+**Two tests that each remove one of the two things cannot see which one
+wins.** The new assertion offers both and checks the sheet takes it.
+
+### And the button it was pressed on said nothing
+
+`saveMarked` is bound to the pen bar's PDF button and to Setup's. It put
+"Saving…" on `el.saveMarkedBtn` whichever had been pressed — so pressing the
+one in Setup looked like pressing nothing at all, which is half of "아무것도
+작동을 안함". It uses the button from the event now, and puts that button's own
+label back afterwards rather than the pen bar's.
