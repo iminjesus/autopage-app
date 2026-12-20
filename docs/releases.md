@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-20a the offers come first` — the search becomes a list of taps
 
-- commit `PENDING`
+- commit `849e5c6f05b17ce02c5b2d5e3d70e0d64475a07e`
 - cache `autopage-v184`
 - **81 of 82 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-20a PENDING -m "the offers come first" && git push origin v2026-12-20a`
+  `git tag -a v2026-12-20a 849e5c6 -m "the offers come first" && git push origin v2026-12-20a`
 
 **Take this one if finding a recording has ever felt like filling in a form.**
 Setup → Score now shows the searches as a short column of one-tap rows: the
