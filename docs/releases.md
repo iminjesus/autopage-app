@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-20c the margins take a hold` — holding near an edge makes a pin
 
-- commit `PENDING`
+- commit `9f487fb5199ac300d2f0948083e5f80e00d2c8af`
 - cache `autopage-v186`
 - **82 of 83 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-20c PENDING -m "the margins take a hold" && git push origin v2026-12-20c`
+  `git tag -a v2026-12-20c 9f487fb -m "the margins take a hold" && git push origin v2026-12-20c`
 
 **Take this one if holding on the music has ever done nothing.** The strips
 down each side that turn pages are buttons, and they sit beside the page
