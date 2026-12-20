@@ -27,6 +27,30 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-20b the box comes back, shorter` — fixes the release below
+
+- commit `PENDING`
+- cache `autopage-v185`
+- **81 of 82 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-20b PENDING -m "the box comes back, shorter" && git push origin v2026-12-20b`
+
+**Take this one if you took `2026-12-20a`.** That release hid the search box
+on any score that had something to offer, which read "모든게 없으면 맨밑에
+서치박스" as a condition on the box existing at all. It is back, at the bottom
+under the offers, and empty — which was the actual fix. A pre-filled box is an
+answer dressed as a question; an empty one under the answers is the place to
+type when none of them is what you wanted.
+
+Two things said less:
+
+- the thumbs setting's note is one line — "Hold the thumb up beside your
+  face." The rest of it explained the camera's framing to somebody who could
+  simply be told where to put their hand.
+- **Send as a file** is the last thing in Setup, with the two sentences of
+  file-format reasoning under it gone. Nobody at a music stand is choosing
+  between formats; both buttons say what they do.
+
 ### `2026-12-20a the offers come first` — the search becomes a list of taps
 
 - commit `849e5c6f05b17ce02c5b2d5e3d70e0d64475a07e`
@@ -42,13 +66,15 @@ name. Tapping one is the whole search.
 
 The text box has gone from above them. It was holding the app's own
 recommendation, which is output with a cursor in it rather than a question,
-and it now appears only where it is really needed: in a pin card, where you
-came to find one particular moment and typing is the point, and on a score
-with nothing to offer.
+and in this release it appears only in a pin card and on a score with nothing
+to offer. **`2026-12-20b` puts it back at the bottom of every score**, which
+is where it should have gone in the first place.
 
-"Search without leaving — add a YouTube key" goes with it, appearing beside
-the box rather than above the offers. Nothing breaks without a key: tapping an
-offer opens YouTube exactly as before.
+"Search without leaving — add a YouTube key" has gone from Setup. It is a
+one-time chore and it was standing in front of somebody who only wanted to tap
+the title; it now appears in the pin card, where finding a recording without
+leaving is the whole point. Nothing breaks without a key: tapping an offer
+opens YouTube exactly as before.
 
 ### `2026-12-19c the key, from the chords` — the chart's key stops being a guess
 

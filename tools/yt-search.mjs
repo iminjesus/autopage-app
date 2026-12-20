@@ -94,10 +94,21 @@ await openFind();
 check((await A(() => window.__autopage.ytKey())) === "",
   "a fresh device has no key");
 check(!(await p.isVisible("#findHits")), "with no results list in the way");
-check(!(await p.isVisible("#findBox")),
-  "and no box asking to be read and edited over the offers it repeats");
+check(await p.isVisible("#findBox"),
+  "the box is there, at the bottom, for when none of the offers is right");
+check((await p.inputValue("#findWords")) === "",
+  "and empty, what used to fill it being the first offer above it now");
+{
+  const order = await A(() => {
+    const f = document.getElementById("findFrom").getBoundingClientRect();
+    const x = document.getElementById("findBox").getBoundingClientRect();
+    return { offers: Math.round(f.top), box: Math.round(x.top) };
+  });
+  check(order.offers < order.box,
+    `under the offers rather than over them (offers ${order.offers}, box ${order.box})`);
+}
 check(!(await p.isVisible("#ytKeyToggle")),
-  "nor a standing chore in front of somebody who only wanted to tap the title");
+  "with no standing chore in front of somebody who only wanted to tap the title");
 
 // The key is a chore, and it belongs with the box: both are for the search
 // the offers could not make. That is the pin card, and anywhere with nothing

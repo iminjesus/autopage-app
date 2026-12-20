@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-20a the offers come first";
+const BUILD = "2026-12-20b the box comes back, shorter";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -104,7 +104,7 @@ for (const id of [
   "thumbsField", "thumbsOn", "thumbsHint",
   "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
   "dropMarksBtn", "marksTo", "marksToLabel",
-  "marksPdfRow", "marksPdfBtn", "marksSendNote", "tellBtn",
+  "marksPdfRow", "marksPdfBtn", "tellBtn",
   "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
   "peopleWho",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
@@ -1089,27 +1089,12 @@ function showMarksSwap(said = "") {
     [el.marksGroup, open],
     [el.marksToLabel, open && anyone],
     [el.marksRow, open],
-    [el.marksSendNote, open],
     [el.marksPdfRow, worthPdf],
   ]) if (node) node.hidden = !on;
-  /**
-   * Two ways to send, and the honest difference between them.
-   *
-   * A name sends an email that is already addressed, and an email can only
-   * carry markings as a long line of characters in its body — `mailto:`
-   * takes plain text and cannot attach anything, so there is nowhere else
-   * to put them. Reported, twice, as looking terrible, and it does.
-   *
-   * The file has no link in it at all. It cannot be addressed, but it does
-   * not need to be: a chat with the person is one tap in the share sheet,
-   * and there is nothing to type and nothing to read.
-   */
-  if (el.marksSendNote) {
-    el.marksSendNote.textContent = anyone
-      ? "No link, nothing to read \u2014 just the markings as a small file. " +
-        "Pick a chat with them and it is one tap."
-      : "Opens the share sheet. Add people in Setup to send by email instead.";
-  }
+  // The standing explanation of the difference between sending by name and
+  // sending as a file has gone from under the button. It was two sentences
+  // of file-format reasoning in front of somebody who is sending their
+  // markings to one person, and both buttons say what they do.
   if (el.marksNote) {
     el.marksNote.hidden = !said;
     el.marksNote.textContent = said;
@@ -11363,18 +11348,26 @@ function showScoreLog() {
  * title is one of the two taps underneath, which search as soon as they are
  * pressed. A box that opens full is a box to clear before typing.
  */
-/** Whether the search was opened to be typed in, rather than tapped. */
-let findBlank = false;
+/**
+ * Whether the search is sitting in a pin card rather than in Setup.
+ *
+ * The only thing left that turns on: the YouTube key. In the card, finding a
+ * recording without leaving is the whole point, because you are choosing a
+ * moment of it; in Setup the key was a standing chore above the offers and
+ * was asked to go.
+ */
+let findInCard = false;
 
-function showFind(blank = false) {
+function showFind(inCard = false) {
   if (el.findWrap) el.findWrap.hidden = !state.name;
   if (!el.findWords || !state.name) return;
   const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
-  // Blank is the pin card, where the player came to find one particular
-  // moment of one particular recording and the box is the point. The offers
-  // still sit above it, because the piece is usually the same piece.
-  findBlank = blank;
-  el.findWords.value = blank ? "" : (stored || defaultSearch().words);
+  findInCard = inCard;
+  // Always empty, everywhere. What used to be in here is the first offer
+  // above it now, and putting the same words back in the box would restore
+  // the thing this list replaced: one answer in two costumes, the second of
+  // them asking to be read and edited first.
+  el.findWords.value = "";
   showFindFrom();
   // Results belong to the search that fetched them, and the box has just
   // been refilled. Leaving them up means tapping yesterday's answer to
@@ -11450,11 +11443,14 @@ function showFindFrom() {
 
   const useful = offers.slice(0, 3);
 
-  // The box, and the key that goes with it, are the fallback: shown when
-  // there is nothing to tap, and in the pin card where typing is the point.
-  const typing = findBlank || !useful.length;
-  if (el.findBox) el.findBox.hidden = !typing;
-  if (el.ytKeyToggle) el.ytKeyToggle.hidden = !typing;
+  // The box stays, at the bottom, under whatever there is to tap. It is the
+  // last resort rather than the first thing asked, and that is a question of
+  // order and emptiness rather than of whether it exists: a score whose title
+  // did not come out right is exactly the one somebody needs to type for, and
+  // hiding the box on the scores that scanned well would leave it missing
+  // from most of them.
+  if (el.findBox) el.findBox.hidden = false;
+  if (el.ytKeyToggle) el.ytKeyToggle.hidden = !findInCard;
 
   if (!useful.length && !said) {
     box.hidden = true;
@@ -11478,8 +11474,13 @@ function showFindFrom() {
     pick.addEventListener("click", () => {
       el.findWords.value = words;
       keepSearch();
-      showFindFrom();
+      // searchYouTube reads the box on its first line, so it has the words
+      // before this empties it again. Leaving them in there would put the
+      // tapped offer back into the box underneath itself, which is the one
+      // thing this list was rearranged to stop.
       searchYouTube();
+      el.findWords.value = "";
+      showFindFrom();
     });
     box.appendChild(pick);
   });

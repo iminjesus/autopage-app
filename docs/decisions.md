@@ -6330,13 +6330,27 @@ alternatives, and everything under it is a way of saying "no, narrower" or
 
 ### What the box is for now
 
-Nothing to tap, or a pin card. That is the whole rule. In the pin card the
-player came to find one particular moment of one particular recording, so
-typing is the point and the box opens empty with the offers above it; in
-Setup, a box repeating the row above it is one answer in two costumes.
+It stays, at the bottom, under whatever there is to tap — and it is empty.
+
+The first attempt hid it whenever there were offers, reading "모든게 없으면
+맨밑에 서치박스" as a condition on the box existing. "맨밑에 서치박스는?" came
+back, and the plainer reading is the right one: the offers first, and under
+them the box, for when none of them is what you wanted.
+
+Hiding it was wrong on its own terms anyway. A score whose title did not come
+out right is exactly the score somebody needs to type for — and that is also
+the only score the hiding rule would have shown the box on. Every score that
+scanned well, which is most of them, would have lost the ability to search for
+anything else.
+
+What was actually wrong was never that the box existed. It was that the box
+was *pre-filled* with the app's own recommendation, which made it an answer
+dressed as a question, and sat *above* the alternatives, which made them
+corrections to something not yet proposed. Empty and underneath, it is a
+question again.
 
 **A control whose value you already chose is not an input.** It is output with
-a cursor in it.
+a cursor in it. Emptying it was the fix; removing it was overshooting.
 
 ### The key went with the box
 
@@ -6359,15 +6373,63 @@ choice — which is exactly how it looked in the report. They are a column now,
 and tall enough to hit without aiming, being the main way into a search rather
 than a footnote under one.
 
-### Four tests were testing the box
+### Sixteen tests were testing the box
 
 `#findBox` was standing in for "the search is on screen" in six places, and
 for "a search can be typed" in four more. The first six now ask about
 `#findWrap`, which is the thing that is actually shown and hidden; the other
 four moved into the pin card, which is where a typed search now happens.
 
+Six more asked what the box *opened with* — "and it is what the box opens
+with", "tapping one puts it in the box" — which was the whole of the old
+design stated six times over. They ask for the first offer now. That these
+were the assertions that broke is a fair sign the change was the real one:
+what the player is shown first is the thing that moved.
+
 That is the same lesson again, from the other side: these tests were not
 reaching *past* the way somebody uses the thing, they were pinned to the way
 somebody used to. A test that names the element rather than the intent has to
 be rewritten every time the intent finds a better element — which is a cost
 worth paying for, not a reason to leave the element where it was.
+
+### A test that raced the thing it was measuring
+
+`hand-real` went red once in a suite run and passed every time it was run on
+its own, which is the shape of a thing worth not calling flaky. Tracing its
+timeouts found a real race, and one I had written: the test unticks the
+thumbs box to check the hint goes away, and unticking *closes the
+recogniser*. Re-ticking is therefore a second 8MB download — and the test
+then waited on `thumbsOn`, which `setThumbs` assigns before it asks for the
+model at all. The eight seconds of cost measurement that follow could be
+eight seconds of a hand loop that had not started.
+
+It waits for `watching` and for a frame now. The same download has been timed
+at 1.0s and at 20.2s on this container within the hour, so the waits that are
+genuinely network-bound are given two minutes rather than one.
+
+**A wait on the flag that starts the work is not a wait for the work.**
+`thumbsOn` means somebody asked; `handReport === "watching"` means it is
+happening.
+
+## 2026-12-20b — two things that said more than they needed to
+
+"Hold the thumb up beside your face까지만 넣어도 충분" and "send as s file밑에
+설명등 싹 삭제. 그게맨마지막줄에 오도록".
+
+The thumbs note was three sentences: where to hold the thumb, why (the
+camera's framing), and that a hand passing through is not a request. Only the
+first is an instruction. The second explains a mechanism to somebody who can
+simply be told where to put their hand, and the third describes a guard that
+works whether or not it is read — the hold is enforced in code, so saying it
+only warns people about a thing that cannot happen to them.
+
+Under **Send as a file** were two sentences on why a file has no link in it
+and an email can only carry markings as a long line of characters. That is
+the reasoning *behind* having two buttons, written out underneath one of
+them. It belongs in this file, where it already is.
+
+**The reason a thing is built that way is not instructions for using it.**
+Both notes were explaining a decision to the person living with the result.
+
+The button is last in Setup now, and the only thing under it is the line that
+says what just happened — which is empty until something has.

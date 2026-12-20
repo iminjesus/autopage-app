@@ -111,8 +111,10 @@ await open(BADLY_NAMED);
 }
 
 await openFind();
-check((await A(() => window.__autopage.findWords)) === "Menuet in G",
-  `and it is what the box opens with: "${await A(() => window.__autopage.findWords)}"`);
+// The first offer, not the box: the box is the empty one at the bottom for
+// when none of these is right, and what used to fill it leads the list.
+check((await A(() => window.__autopage.findOffers))[0] === "Menuet in G",
+  `and it is what the score opens on: "${(await A(() => window.__autopage.findOffers))[0]}"`);
 // There were six offers under this box — the title, the title with the
 // credit, and one each for "Music by", "George Frederic Handel," and "Words
 // by", which are one credit sawn into pieces by the engraver's right margin.
@@ -146,8 +148,8 @@ check((await A(() => window.__autopage.findWords)) === "Menuet in G",
   await A(() => window.__autopage.setYouTubeKey("test-key-not-a-real-one"));
 
   await tapOffer("The file name: 01 BTMV Gmaj FINAL(2)");
-  check((await A(() => window.__autopage.findWords)) === "01 BTMV Gmaj FINAL(2)",
-    `tapping one puts it in the box: "${await A(() => window.__autopage.findWords)}"`);
+  check((await A(() => window.__autopage.findOffers))[0] === "01 BTMV Gmaj FINAL(2)",
+    `tapping one makes it the one on top: "${(await A(() => window.__autopage.findOffers))[0]}"`);
   check((await A(() => window.__autopage.searchStored)) === "01 BTMV Gmaj FINAL(2)",
     "and it is remembered for this score");
   await p.waitForFunction(() => /Nothing came back|would not answer|Could not reach/
@@ -192,8 +194,8 @@ await openFind();
         offers.some((o) => o.startsWith("The file name:")),
     `with both of the known names offered under it: ${JSON.stringify(offers)}`);
   check(offers.length === 3, `and three in all: ${offers.length}`);
-  check(!(await p.isVisible("#findBox")),
-    "and no box, there being three things to tap");
+  check(await p.isVisible("#findBox"),
+    "with the box still underneath them, for when none of the three is right");
 }
 
 // --- and it survives the score being closed and opened again ---------------
@@ -216,8 +218,8 @@ await closeFind();
 
 await open(BADLY_NAMED);
 await openFind();
-check((await A(() => window.__autopage.findWords)) === "bach minuet g major piano",
-  `coming back to the first score brings its search back: "${await A(() => window.__autopage.findWords)}"`);
+check((await A(() => window.__autopage.findOffers))[0] === "bach minuet g major piano",
+  `coming back to the first score brings its search back: "${(await A(() => window.__autopage.findOffers))[0]}"`);
 
 // --- going back to what the page says clears the override ------------------
 
@@ -326,8 +328,8 @@ await closeFind();
     `so the name given when it was made is searched for: "${chose.words}" from ${chose.from}`);
 
   await openFind();
-  check((await A(() => window.__autopage.findWords)) === "Hymn from the folder",
-    "which is what the box opens with");
+  check((await A(() => window.__autopage.findOffers))[0] === "Hymn from the folder",
+    "which is what the score opens on");
   check((await A(() => window.__autopage.findFrom)).includes("picture of a page"),
     `and the reason is on screen, not just in the log: "${await A(() => window.__autopage.findFrom)}"`);
 }
@@ -365,8 +367,8 @@ await closeFind();
                offers.find((o) => o.startsWith("The file name:")) ?? offers[0];
   check(Boolean(also), `something is offered: ${JSON.stringify(offers)}`);
   await tapOffer(also);
-  check((await A(() => window.__autopage.findWords)) === also.replace(/^[^:]+: /, ""),
-    `and tapping one puts it in the box: "${await A(() => window.__autopage.findWords)}"`);
+  check((await A(() => window.__autopage.findOffers))[0] === also.replace(/^[^:]+: /, ""),
+    `and tapping one makes it the one on top: "${(await A(() => window.__autopage.findOffers))[0]}"`);
   // Back to what the page calls it, so the stored override does not follow.
   await tapOffer("Just the title: Menuet in G");
   await closeFind();
@@ -472,7 +474,7 @@ const findIsIn = () => A(() => {
   await closeFind();
   await A(() => window.__autopage.openLinkCard([0.3, 0.25]));
   await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
-  check(!(await p.isVisible("#findBox")),
+  check(!(await p.isVisible("#findWrap")),
     "a pin card with its link half folded away does not show the search");
   check(!(await p.isVisible("#linkFind")), "nor a way to open a recording that is not pinned yet");
 
@@ -590,9 +592,9 @@ const findIsIn = () => A(() => {
 
 {
   await openFind();
-  check((await A(() => window.__autopage.findWords)).length > 0,
-    `the box in Setup is about the score, so it still opens with it: ` +
-    `${JSON.stringify(await A(() => window.__autopage.findWords))}`);
+  check((await A(() => window.__autopage.findOffers))[0]?.length > 0,
+    `Setup is about the score, so it still opens on its own name: ` +
+    `${JSON.stringify((await A(() => window.__autopage.findOffers))[0])}`);
   await closeFind();
 }
 
