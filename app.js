@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-20c the margins take a hold";
+const BUILD = "2026-12-20d the loop panel says less";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -94,7 +94,7 @@ for (const id of [
   "loopFromNow", "loopFromUp", "loopFromDown",
   "loopToNow", "loopToUp", "loopToDown",
   "loopRepsNow", "loopRepsUp", "loopRepsDown",
-  "loopPlay", "loopLive", "loopNote", "loopLog", "loopName", "loopNames",
+  "loopPlay", "loopLive",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
@@ -3633,7 +3633,6 @@ function writeSession(session) {
   if (!session || !state.scoreId) return;
   const all = [session, ...readSessions(state.scoreId)].slice(0, SESSIONS_KEEP);
   remember(SESSIONS_OF(state.scoreId), JSON.stringify(all));
-  showLoopLog();
 }
 
 /**
@@ -3643,12 +3642,6 @@ function writeSession(session) {
 function showLoop() {
   const plan = practice.current();
   const st = practice.status();
-  // Not while it is being typed in: a field that rewrites itself under the
-  // cursor is unusable, and the trimming would eat a space the moment it
-  // was typed.
-  if (el.loopName && document.activeElement !== el.loopName && el.loopName.value !== plan.name) {
-    el.loopName.value = plan.name;
-  }
   if (el.loopBarsNow) el.loopBarsNow.textContent = String(plan.bars);
   if (el.loopFromNow) el.loopFromNow.textContent = String(plan.fromBpm);
   if (el.loopToNow) el.loopToNow.textContent = String(plan.toBpm);
@@ -3670,87 +3663,17 @@ function showLoop() {
     }
   }
 
-  if (el.loopNote) {
-    const steps = Math.max(1, Math.ceil((plan.toBpm - plan.fromBpm) / plan.step) + 1);
-    const goes = steps * plan.repsPerStep;
-    el.loopNote.textContent = st.finished
-      ? `Done — ${plan.toBpm} BPM reached.`
-      : `${plan.bars} bars, ${plan.fromBpm} to ${plan.toBpm} BPM in steps of ` +
-        `${plan.step}: ${goes} goes. Kept with this score.`;
-  }
 }
-
-const UNNAMED = "Unnamed passage";
-const passageOf = (x) => (x.name || "").trim() || UNNAMED;
-const dayOf = (at) =>
-  new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 /**
- * What was done before, by passage.
+ * The per-passage history used to be shown under the button, and is not any
+ * more: "passage필요없음 start the loop버튼 밑에는 아무말도 쓰지마".
  *
- * It used to be by score, and that made it wrong rather than merely coarse.
- * Loop an easy run at 140, then start the hard passage at 60, and the panel
- * went on saying "Best so far: 140 BPM" — a number belonging to a different
- * piece of music, offered as this one's result. One name field fixes the
- * display and the record together.
- *
- * Sessions written before the name existed group under "Unnamed passage"
- * rather than being hidden or silently folded into whatever is being worked
- * on now.
+ * The sessions themselves are still written. A plan can be set again in ten
+ * seconds; what tempo a passage was got to over a year cannot be got back,
+ * and nothing about taking the display away is a reason to stop keeping it.
+ * `loopSessions` on the debug surface still reads them.
  */
-function showLoopLog() {
-  if (!el.loopLog) return;
-  const all = state.scoreId ? readSessions(state.scoreId) : [];
-  if (!all.length) {
-    el.loopLog.hidden = true;
-    el.loopLog.textContent = "";
-    if (el.loopNames) el.loopNames.replaceChildren();
-    return;
-  }
-
-  const byName = new Map();
-  for (const x of all) {
-    const key = passageOf(x);
-    const got = byName.get(key) ?? { name: key, best: 0, goes: 0, last: 0 };
-    got.best = Math.max(got.best, x.reached ?? 0);
-    got.goes += x.reps ?? 0;
-    got.last = Math.max(got.last, x.at ?? 0);
-    byName.set(key, got);
-  }
-
-  // The names already used on this score, so the same passage is not typed
-  // three slightly different ways and counted as three.
-  if (el.loopNames) {
-    el.loopNames.replaceChildren(
-      ...[...byName.keys()].filter((k) => k !== UNNAMED).map((k) => {
-        const o = document.createElement("option");
-        o.value = k;
-        return o;
-      })
-    );
-  }
-
-  const here = passageOf({ name: practice.current().name });
-  const mine = byName.get(here);
-  const others = [...byName.values()]
-    .filter((g) => g.name !== here)
-    .sort((a, b) => b.last - a.last)
-    .slice(0, 3);
-
-  const lines = [];
-  if (mine) {
-    // The one number that decides where today starts.
-    lines.push(`${mine.name}: best ${mine.best} BPM, ${mine.goes} goes, last ${dayOf(mine.last)}`);
-  } else if (practice.current().name) {
-    lines.push(`${here}: nothing yet.`);
-  }
-  for (const g of others) {
-    lines.push(`${g.name}: best ${g.best} BPM, last ${dayOf(g.last)}`);
-  }
-
-  el.loopLog.hidden = !lines.length;
-  el.loopLog.textContent = lines.join("\n");
-}
 
 function startLoop() {
   /**
@@ -4530,7 +4453,6 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   }
   practice.reset(storedPlan ?? undefined);
   showLoop();
-  showLoopLog();
   showTempo();
   pageCache.clear();
   pending.clear();
@@ -10382,14 +10304,6 @@ holdToRepeat("loopToDown", (by) => planBy({ toBpm: practice.current().toBpm - by
 on("loopRepsUp", "click", () => planBy({ repsPerStep: practice.current().repsPerStep + 1 }));
 on("loopRepsDown", "click", () => planBy({ repsPerStep: practice.current().repsPerStep - 1 }));
 on("loopPlay", "click", toggleLoop);
-// On every keystroke, so the history below follows what is being typed —
-// that is what makes the field a selector rather than only a label. The plan
-// is saved as it goes, like every other control here.
-on("loopName", "input", () => {
-  practice.setPlan({ name: el.loopName.value });
-  loopPlan();
-  showLoopLog();
-});
 on("tapTempo", "click", () => {
   const got = metronome.tap();
   if (got !== null && state.scoreId) remember(BPM_OF(state.scoreId), String(got));
