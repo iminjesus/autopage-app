@@ -477,21 +477,11 @@
                work on a passage rather than play through. -->
           <div class="panel-group">Practice loop</div>
 
-          <!-- Which passage. First, because it decides what the history
-               below means: without it a record says "four bars" and not
-               *which* four, and the best tempo shown was whichever passage
-               of this piece happened to be fastest.
-               The datalist makes the field a selector as well as a label —
-               type a name used before and its history comes back, with no
-               list to manage. -->
-          <label class="field" for="loopName">
-            <span>Passage</span>
-            <input type="text" id="loopName" list="loopNames" maxlength="40"
-                   placeholder="bars 33-40, bridge, left hand…"
-                   autocomplete="off" autocapitalize="none" />
-          </label>
-          <datalist id="loopNames"></datalist>
-
+          <!-- There was a Passage field here, to name what was being worked
+               on so the history below could say which four bars it meant.
+               The history below is gone, so the name had nothing left to
+               label — and typing one was a question asked before any sound
+               came out, of somebody who had come to the panel to practise. -->
           <div class="keyrow">
             <span class="keyrow-label">Bars</span>
             <button type="button" id="loopBarsDown" aria-label="Fewer bars">−</button>
@@ -517,11 +507,16 @@
             <button type="button" id="loopRepsUp" aria-label="More goes at each tempo">+</button>
           </div>
 
+          <!-- Nothing under this button. It carried a restatement of the four
+               numbers directly above it — "4 bars, 60 to 100 BPM in steps of
+               4: 44 goes" — and under that a history of other passages. The
+               numbers are on the screen already, and the arithmetic between
+               them is not a thing anybody needs read back before they start.
+               What the loop is doing while it runs is said above, where the
+               tempo is. -->
           <button type="button" id="loopPlay" class="btn btn-primary btn-block">
             Start the loop
           </button>
-          <p class="field-hint" id="loopNote"></p>
-          <p class="field-hint loop-log" id="loopLog" hidden></p>
         </div>
       </div>
 

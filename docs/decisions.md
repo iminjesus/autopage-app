@@ -6499,3 +6499,39 @@ A test that records a limitation should name it as one. "Does not ask for a
 recording" reads like a decision; "cannot be put in the outer sixth of the
 width" is the same sentence admitting it is a defect, and it was sitting in
 the comment directly above.
+
+## 2026-12-20d — the loop panel explained itself to itself
+
+"passage필요없음 start the loop버튼 밑에는 아무말도 쓰지마"
+
+Under **Start the loop** sat this:
+
+> 4 bars, 60 to 100 BPM in steps of 4: 44 goes. Kept with this score.
+
+Every number in it is one of the four rows directly above it. The only thing
+it added was the multiplication, and nobody has come to this panel to be told
+how many goes 44 is before they have played a note. It was the plan, read
+back, in a form that has to be checked rather than seen.
+
+Under *that* was the history of other passages, and above everything a
+**Passage** field to name what was being worked on. The name existed to label
+that history — without it a record said "four bars" and not *which* four. With
+the history gone the name labels nothing, and asking somebody to type one
+before any sound comes out is a form to fill in on the way to practising.
+
+### The record is not the display
+
+The sessions are still written. The comment above the storage makes the case
+and it still holds: a plan is set again in ten seconds, and what tempo a
+passage was got to over a year cannot be got back.
+
+**Taking a display away is not the same decision as throwing the data away**,
+and conflating them is how a feature removal quietly becomes a data loss.
+`loopSessions` still reads them, the test still checks a finished loop and an
+abandoned one are both recorded, and a session written back when passages had
+names still reads back with its name on it.
+
+What went with the display: `showLoopLog`, `passageOf`, `UNNAMED`, `dayOf`,
+the datalist of names used before, and the `loopName` handler. Leaving them
+would be a history nothing can show and a selector for a field that is not
+there.

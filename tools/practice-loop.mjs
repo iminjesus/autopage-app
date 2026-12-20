@@ -40,11 +40,22 @@ const shown = await A(() => ({
   from: document.getElementById("loopFromNow")?.textContent,
   to: document.getElementById("loopToNow")?.textContent,
   reps: document.getElementById("loopRepsNow")?.textContent,
-  note: document.getElementById("loopNote")?.textContent ?? "",
 }));
 check(shown.bars === "4" && shown.from === "60" && shown.to === "100" && shown.reps === "4",
   `the plan is on the panel: ${JSON.stringify(shown).slice(0, 90)}`);
-check(/60 to 100/.test(shown.note), `and spelled out in words: "${shown.note.slice(0, 60)}"`);
+// "start the loop버튼 밑에는 아무말도 쓰지마". The four numbers are on the
+// screen already; a sentence restating them underneath is the same plan
+// again, in a form that has to be read to be checked.
+const under = await A(() => {
+  const out = [];
+  let n = document.getElementById("loopPlay").nextElementSibling;
+  while (n) {
+    if (!n.hidden && n.textContent.trim()) out.push(n.textContent.trim());
+    n = n.nextElementSibling;
+  }
+  return out;
+});
+check(under.length === 0, `and nothing at all under the button: ${JSON.stringify(under)}`);
 
 // --- The buttons move it, and it survives a reload -----------------------
 await p.click("#loopBarsUp");
@@ -110,11 +121,10 @@ const log = await A(() => window.__autopage.loopSessions());
 check(log.length === 1, `the session is written down: ${log.length} entry`);
 check(log[0]?.reached === 72 && log[0]?.reps === 8 && log[0]?.finished === true,
   `with what was actually done: ${JSON.stringify(log[0] ?? null)}`);
-// Shown back under a heading, not as a bare "best" for the whole score —
-// this run set no name, so it is the unnamed passage, and it says so rather
-// than quietly claiming the number belongs to everything in the piece.
-const onPanel = await A(() => document.getElementById("loopLog")?.textContent ?? "");
-check(/Unnamed passage: best 72 BPM/.test(onPanel), `and shown back: "${onPanel.split("\n")[0]}"`);
+// Written, and not shown back: the history under the button has gone with
+// the rest of what was under it. Keeping the record was never the same
+// decision as displaying it, and this is the half worth keeping — a plan is
+// set again in ten seconds, a year of sessions cannot be got back.
 
 // A completed plan that was never stopped by hand still has to be recorded —
 // practice.js clears `running` from inside the beat, so asking "is it
@@ -134,76 +144,47 @@ const halfWay = await A(() => {
 check(halfWay?.reps === 4 && halfWay?.reached === 80 && halfWay?.finished === false,
   `an abandoned session is still history: ${JSON.stringify(halfWay)}`);
 
-// --- The passage name, and the number that used to be a lie --------------
+// --- The passage name is gone, and the record is not ----------------------
 //
-// Without a name a session said "four bars" and not *which* four, so two
-// passages of one piece were indistinguishable — and the panel did not merely
-// lack detail, it lied. Loop an easy run fast, then start the hard passage
-// slowly, and "Best so far" still showed the easy one's tempo: a number
-// belonging to different music, offered as this passage's result.
-const twoPassages = await A(async () => {
+// "passage필요없음". Naming what was being worked on existed so the history
+// under the button could say which four bars it meant; with that history
+// gone the name had nothing left to label, and typing one was a question
+// asked before any sound came out, of somebody who came here to practise.
+//
+// What is checked is that taking the label away did not take the records
+// away with it, which is the mistake this would be.
+const kept = await A(async () => {
   const { __autopage: a } = window;
   const id = a.state.scoreId;
   localStorage.removeItem(`autopage-practice:${id}`);
-
-  // The easy run, fast.
-  a.setLoopPlan({ name: "easy run", bars: 1, fromBpm: 130, toBpm: 138, step: 4, repsPerStep: 2 });
+  a.setLoopPlan({ bars: 1, fromBpm: 130, toBpm: 138, step: 4, repsPerStep: 2 });
   a.startLoop();
   let g = 0;
   while (a.loopStatus().running && g++ < 400) a.loopBeat();
-
-  // The hard passage, slowly, and nowhere near finished.
-  a.setLoopPlan({ name: "bars 33-40", bars: 1, fromBpm: 60, toBpm: 120, step: 4, repsPerStep: 4 });
+  a.setLoopPlan({ bars: 1, fromBpm: 60, toBpm: 120, step: 4, repsPerStep: 4 });
   a.startLoop();
   for (let i = 0; i < 4 * 5; i++) a.loopBeat(); // five goes, one step up
   a.stopLoop();
-
-  return { log: document.getElementById("loopLog").textContent, sessions: a.loopSessions() };
+  return a.loopSessions();
 });
+check(kept.length === 2, `both sessions are kept: ${kept.length}`);
+check(kept[0]?.reached === 64 && kept[0]?.finished === false,
+  `the newest is the one just abandoned: ${JSON.stringify(kept[0])}`);
+check(kept[1]?.reached === 138 && kept[1]?.finished === true,
+  `and the finished one before it: ${JSON.stringify(kept[1])}`);
 
-check(twoPassages.sessions.every((x) => x.name),
-  `each session says which passage it was: ${twoPassages.sessions.map((x) => x.name).join(", ")}`);
-check(/bars 33-40: best 64 BPM/.test(twoPassages.log),
-  `the passage being worked on reports its own best: "${twoPassages.log.split("\n")[0]}"`);
-check(!/^bars 33-40: best 1\d\d/m.test(twoPassages.log),
-  "and not the easy run's, which is the lie this replaces");
-check(/easy run: best 138 BPM/.test(twoPassages.log),
-  "the other passages are still listed, under their own names");
-
-// The field is a selector as well as a label: typing a name used before
-// brings its history back, with no list to manage.
-const switched = await A(() => {
-  const a = window.__autopage;
-  a.setLoopPlan({ name: "easy run" });
-  document.getElementById("loopName").dispatchEvent(new Event("input", { bubbles: true }));
-  return document.getElementById("loopLog").textContent;
-});
-check(/^easy run: best 138 BPM/.test(switched),
-  `typing a name brings that passage's history up: "${switched.split("\n")[0]}"`);
-
-// And the names already used are offered, so one passage is not typed three
-// slightly different ways and counted as three.
-const offered = await A(() =>
-  [...document.getElementById("loopNames").options].map((o) => o.value).sort());
-check(JSON.stringify(offered) === JSON.stringify(["bars 33-40", "easy run"]),
-  `with the names already used offered back: ${JSON.stringify(offered)}`);
-
-// Records written before the name existed must not vanish, and must not be
-// folded into whatever is being practised now.
-const old = await A(() => {
+// Records written before, under a name, are not thrown away either.
+const older = await A(() => {
   const a = window.__autopage;
   const id = a.state.scoreId;
   const was = JSON.parse(localStorage.getItem(`autopage-practice:${id}`));
   localStorage.setItem(`autopage-practice:${id}`, JSON.stringify(
-    [{ at: Date.now() - 864e5, ms: 1000, bars: 4, reps: 9, fromBpm: 60, reached: 77, finished: false }, ...was]));
-  a.setLoopPlan({ name: "bars 33-40" });
-  document.getElementById("loopName").dispatchEvent(new Event("input", { bubbles: true }));
-  return document.getElementById("loopLog").textContent;
+    [{ at: Date.now() - 864e5, ms: 1000, bars: 4, reps: 9, fromBpm: 60,
+       reached: 77, finished: false, name: "bars 33-40" }, ...was]));
+  return a.loopSessions();
 });
-check(/Unnamed passage: best 77 BPM/.test(old),
-  `a session from before names is kept, under its own heading: ${JSON.stringify(old.split("\n").find((l) => /Unnamed/.test(l)))}`);
-check(/bars 33-40: best 64 BPM/.test(old),
-  "and is not folded into the passage being worked on now");
+check(older.length === 3 && older[0]?.name === "bars 33-40",
+  `a session written when passages had names still reads back: ${JSON.stringify(older[0]?.name)}`);
 
 // --- The transport's own Stop ends the loop ------------------------------
 //

@@ -27,6 +27,26 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-20d the loop panel says less` — the practice loop stops explaining itself
+
+- commit `PENDING`
+- cache `autopage-v187`
+- **82 of 83 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-20d PENDING -m "the loop panel says less" && git push origin v2026-12-20d`
+
+**Take this one if the practice loop has felt like a form.** Two things go:
+
+- the **Passage** field at the top, which asked for a name before any sound
+  came out. It existed to label the history underneath, and that has gone too.
+- everything under **Start the loop** — "4 bars, 60 to 100 BPM in steps of 4:
+  44 goes", which is the four rows directly above it read back, and the list
+  of other passages below that.
+
+Your practice sessions are still recorded exactly as before. Taking the
+display away is not the same thing as throwing the records away, and nothing
+stored has been touched.
+
 ### `2026-12-20c the margins take a hold` — holding near an edge makes a pin
 
 - commit `9f487fb5199ac300d2f0948083e5f80e00d2c8af`
