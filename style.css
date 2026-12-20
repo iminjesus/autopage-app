@@ -1987,13 +1987,30 @@ a.btn-block {
 
 /* The other names, as a run of quiet text rather than a row of controls:
    they are there to be read first and tapped second. */
+/* A column of one-tap searches, not a sentence of them.
+   They used to be run together with middle dots on one wrapping line, which
+   on a phone put the separator at the end of a line and the next offer at the
+   start of the one below, reading as a stray mark rather than as a choice. */
 .find-from {
   margin: -4px 0 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   line-height: 1.5;
 }
 
-.find-from .linkish {
+.find-from .field-hint {
+  margin: 0 0 4px;
+}
+
+/* Tall enough to hit without aiming. These are the main way into a search
+   now, so they are targets rather than footnotes. */
+.find-offer {
   font-size: inherit;
+  text-align: left;
+  padding: 7px 0;
+  min-height: 34px;
 }
 
 /* A pin holding a note *and* a moment of a recording.

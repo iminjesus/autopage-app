@@ -274,14 +274,45 @@
                are sometimes neither what the page says nor what the file is
                called, and only the person holding the score knows which. -->
           <div class="find-wrap" id="findWrap" hidden>
-            <div class="find-box" id="findBox">
+            <!-- The names this score goes by, each one tap straight into a
+                 search. Above the box, because they are the answer and the
+                 box is the fallback: the words already in the box were only
+                 ever the first of these offers, sitting in a text field that
+                 asked to be read and edited before anything would happen.
+                 Filled by the app, and empty when it has nothing to go on. -->
+            <div class="find-from" id="findFrom" hidden></div>
+
+            <!-- For when none of them is right, or there are none. Hidden
+                 while there are offers: a box holding the same words as the
+                 row above it is one answer wearing two costumes, and reaching
+                 past three one-tap links to retype what they say is not a
+                 thing anybody does. -->
+            <div class="find-box" id="findBox" hidden>
               <input type="text" id="findWords" autocomplete="off" enterkeyhint="search"
                      placeholder="What to search for" aria-label="What to search YouTube for" />
               <button type="button" id="findGo" class="btn btn-quiet">Search YouTube</button>
             </div>
-            <!-- The other names this score goes by, each one tap away. Filled
-                 by the app, and empty when they all agree. -->
-            <p class="field-hint find-from" id="findFrom" hidden></p>
+
+            <!-- The key that makes the results below appear in here at all.
+
+                 It is the player's own, from their own Google account, and it
+                 is kept on this device and sent to nobody but Google. It is
+                 not in the repository and must never be: a key committed to a
+                 static site is a key anybody can spend.
+
+                 It keeps the box company, which is where it belongs: both are
+                 for the search that the one-tap offers could not make. Above
+                 the offers it was a standing chore in front of somebody who
+                 only wanted to tap the title. Without a key nothing breaks —
+                 a tap opens YouTube, as it always did. -->
+            <button type="button" id="ytKeyToggle" class="linkish find-key-toggle" hidden></button>
+            <div class="find-key" id="ytKeyRow" hidden>
+              <input type="password" id="ytKey" autocomplete="off" spellcheck="false"
+                     placeholder="YouTube Data API key"
+                     aria-label="Your own YouTube Data API key" />
+              <button type="button" id="ytKeySave" class="btn btn-quiet">Keep</button>
+            </div>
+            <p class="field-hint find-key-note" id="ytKeyNote" hidden></p>
 
             <!-- What came back, when a key is set. Searching used to mean
                  leaving: open YouTube, read a list, pick one, enlarge it,
@@ -291,22 +322,6 @@
             <div class="find-hits" id="findHits" hidden></div>
             <p class="field-hint find-said" id="findSaid" hidden></p>
           </div>
-
-          <!-- The key that makes the list above possible.
-
-               It is the player's own, from their own Google account, and it
-               is kept on this device and sent to nobody but Google. It is not
-               in the repository and must never be: a key committed to a
-               static site is a key anybody can spend. Folded away because it
-               is a one-time chore and most days it is already done. -->
-          <button type="button" id="ytKeyToggle" class="linkish find-key-toggle"></button>
-          <div class="find-key" id="ytKeyRow" hidden>
-            <input type="password" id="ytKey" autocomplete="off" spellcheck="false"
-                   placeholder="YouTube Data API key"
-                   aria-label="Your own YouTube Data API key" />
-            <button type="button" id="ytKeySave" class="btn btn-quiet">Keep</button>
-          </div>
-          <p class="field-hint find-key-note" id="ytKeyNote" hidden></p>
 
           <div class="recent recent-panel" id="recentPanel" hidden></div>
 

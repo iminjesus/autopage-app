@@ -6310,3 +6310,64 @@ Seventeen uses, renamed. It had stopped being the first chord, and by the rule
 written down two days ago — a drifted comment is worse than none, being a
 confident description of the wrong thing — a drifted *name* is worse still,
 because every reader meets it before they meet the comment.
+
+## 2026-12-20 — the box was the first offer, wearing a text field
+
+"현재 박스에 채워져있는거가 제일먼저 / 링크에 title 파일네임이 그다음에 /
+search without leaving 필요없고 / 모든게 없으면 맨밑에 서치박스"
+
+The search had three parts stacked in the wrong order: a text box holding the
+app's own recommendation, a line of one-tap alternatives under it, and under
+*those* a standing offer to go and make a YouTube API key.
+
+The box was never a question. It was the first answer, put in a field that
+asks to be read and edited before anything will happen — and the alternatives
+beneath it were offered as corrections to a thing that had not yet been
+proposed. So the recommendation becomes the first row of the same list,
+unlabelled because it is the recommendation rather than one of the
+alternatives, and everything under it is a way of saying "no, narrower" or
+"no, wider".
+
+### What the box is for now
+
+Nothing to tap, or a pin card. That is the whole rule. In the pin card the
+player came to find one particular moment of one particular recording, so
+typing is the point and the box opens empty with the offers above it; in
+Setup, a box repeating the row above it is one answer in two costumes.
+
+**A control whose value you already chose is not an input.** It is output with
+a cursor in it.
+
+### The key went with the box
+
+The API key is what makes results appear in the panel instead of in YouTube.
+Above the offers it was a chore standing in front of somebody who only wanted
+to tap the title — and the thing it improves is the search the offers could
+not make. So it keeps the box company and appears exactly where the box does.
+
+Nothing breaks without it: a tap opens YouTube, as it always did. That is why
+this could move at all, and it is worth being explicit that the door was
+*moved* rather than removed — the folder feature shipped with no door at all
+two weeks ago and that lesson is two entries up.
+
+### The middle dots
+
+The offers were run together on one wrapping line with " · " between them. On
+a phone that puts the separator at the end of a line and the next offer at the
+start of the one below, where it reads as a stray mark rather than as a
+choice — which is exactly how it looked in the report. They are a column now,
+and tall enough to hit without aiming, being the main way into a search rather
+than a footnote under one.
+
+### Four tests were testing the box
+
+`#findBox` was standing in for "the search is on screen" in six places, and
+for "a search can be typed" in four more. The first six now ask about
+`#findWrap`, which is the thing that is actually shown and hidden; the other
+four moved into the pin card, which is where a typed search now happens.
+
+That is the same lesson again, from the other side: these tests were not
+reaching *past* the way somebody uses the thing, they were pinned to the way
+somebody used to. A test that names the element rather than the intent has to
+be rewritten every time the intent finds a better element — which is a cost
+worth paying for, not a reason to leave the element where it was.
