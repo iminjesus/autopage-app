@@ -87,7 +87,9 @@ const openFind = async () => {
   // which nobody does on purpose, and which is not what this is here to test.
   const already = await A(() => !document.getElementById("sheetScore").hidden);
   if (!already) await p.click("#scoreTab");
-  await p.waitForSelector("#findBox", { state: "visible", timeout: 5000 });
+  // The offers, not the box: in Setup the box is the fallback underneath them
+  // and is shown only when there is nothing to tap.
+  await p.waitForSelector("#findWrap", { state: "visible", timeout: 5000 });
 };
 const closeFind = () => A(() => window.__autopage.showMenu(null));
 
@@ -164,17 +166,34 @@ check((await A(() => window.__autopage.findWords)) === "Menuet in G",
 }
 
 // --- typing something that is neither --------------------------------------
-
-await p.fill("#findWords", "bach minuet g major piano");
-await A(() => window.__autopage.keepSearch());
-check((await A(() => window.__autopage.searchStored)) === "bach minuet g major piano",
-  "a hand-typed search is remembered too");
+//
+// Typed in the pin card, because that is where the box is: in Setup the
+// search is a list of offers and the box only appears when there is nothing
+// to offer. What is on trial is unchanged — a search somebody typed is
+// remembered, and comes back at the head of the offers next time.
+{
+  await A(() => window.__autopage.openLinkCard([0.6, 0.3]));
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  await p.click("#memoTabLink");
+  await p.waitForSelector("#findBox", { state: "visible", timeout: 5000 });
+  await p.fill("#findWords", "bach minuet g major piano");
+  await A(() => window.__autopage.keepSearch());
+  check((await A(() => window.__autopage.searchStored)) === "bach minuet g major piano",
+    "a hand-typed search is remembered too");
+  await A(() => window.__autopage.closeLinkCard());
+  await p.waitForSelector("#linkCard", { state: "hidden", timeout: 5000 });
+}
+await openFind();
 {
   const offers = await A(() => window.__autopage.findOffers);
+  check(offers[0] === "bach minuet g major piano",
+    `and is what the score opens on: "${offers[0]}"`);
   check(offers.some((o) => o.startsWith("Just the title:")) &&
         offers.some((o) => o.startsWith("The file name:")),
-    `with both of the known names offered back: ${JSON.stringify(offers)}`);
-  check(offers.length === 2, `and still only two of them: ${offers.length}`);
+    `with both of the known names offered under it: ${JSON.stringify(offers)}`);
+  check(offers.length === 3, `and three in all: ${offers.length}`);
+  check(!(await p.isVisible("#findBox")),
+    "and no box, there being three things to tap");
 }
 
 // --- and it survives the score being closed and opened again ---------------
@@ -189,8 +208,8 @@ await open("nocturne-in-e-flat.pdf");
 await openFind();
 // Starts with it rather than equals it: the box holds the title and whoever
 // is named with it, and what this is about is that it is *this* score's.
-check((await A(() => window.__autopage.findWords)).startsWith("Nocturne in E-flat"),
-  `and opens with it, not with the last score's search: "${await A(() => window.__autopage.findWords)}"`);
+check((await A(() => window.__autopage.findOffers))[0]?.startsWith("Nocturne in E-flat"),
+  `and opens with it, not with the last score's search: "${(await A(() => window.__autopage.findOffers))[0]}"`);
 check((await A(() => window.__autopage.searchStored)) === null,
   "one score's typed search does not follow another");
 await closeFind();
@@ -217,15 +236,30 @@ await closeFind();
 // its own title — cannot be done: a score is identified by the hash of its
 // bytes, so the copy is not a second score at all.)
 await open("nocturne-in-e-flat.pdf");
-await openFind();
+/** Type a search the way the only box left is reached: in a pin card. */
+const typeSearch = async (words) => {
+  await A(() => window.__autopage.openLinkCard([0.5, 0.35]));
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  await p.click("#memoTabLink");
+  await p.waitForSelector("#findBox", { state: "visible", timeout: 5000 });
+  await p.fill("#findWords", words);
+  await A(() => window.__autopage.keepSearch());
+  await A(() => window.__autopage.closeLinkCard());
+  await p.waitForSelector("#linkCard", { state: "hidden", timeout: 5000 });
+};
 {
-  await p.fill("#findWords", "nocturne in e-flat");
-  await A(() => window.__autopage.showFindFrom());
+  // Measured between the offers now rather than against the box, the box's
+  // own words having become the first of them.
+  await typeSearch("nocturne in e-flat");
+  await openFind();
   const offers = await A(() => window.__autopage.findOffers);
+  check(offers[0] === "nocturne in e-flat", `what was typed leads: "${offers[0]}"`);
   check(!offers.some((o) => o === "Just the title: Nocturne in E-flat"),
-    `the title is not offered while the box holds it, whatever the case: ${JSON.stringify(offers)}`);
-  await p.fill("#findWords", "something else entirely");
-  await A(() => window.__autopage.showFindFrom());
+    `and the title is not offered back in different capitals: ${JSON.stringify(offers)}`);
+  await closeFind();
+
+  await typeSearch("something else entirely");
+  await openFind();
   check((await A(() => window.__autopage.findOffers)).some((o) => o === "Just the title: Nocturne in E-flat"),
     "and it comes back as soon as the words really differ");
 }
@@ -342,16 +376,16 @@ await closeFind();
 
 {
   await closeFind();
-  check(!(await p.isVisible("#findBox")), "the search is put away with the panel");
+  check(!(await p.isVisible("#findWrap")), "the search is put away with the panel");
 
   // The whole of the complaint: it has to be reachable without making
   // anything first.
   await p.click("#scoreTab");
   await p.waitForTimeout(300);
-  check(await p.isVisible("#findBox"),
+  check(await p.isVisible("#findWrap"),
     "and comes back from the dock in one tap, with no pin made and none tapped");
   const where = await A(() => {
-    const box = document.getElementById("findBox").getBoundingClientRect();
+    const box = document.getElementById("findWrap").getBoundingClientRect();
     return { top: box.top, bottom: box.bottom, h: window.innerHeight };
   });
   check(where.top > 0 && where.bottom < where.h,
@@ -394,7 +428,7 @@ await closeFind();
       const key = document.getElementById("keyRow");
       const wasHidden = key.hidden;
       key.hidden = false;
-      const box = document.getElementById("findBox").getBoundingClientRect();
+      const box = document.getElementById("findWrap").getBoundingClientRect();
       const k = key.getBoundingClientRect();
       const view = body.getBoundingClientRect();
       key.hidden = wasHidden;
@@ -491,9 +525,9 @@ const findIsIn = () => A(() => {
   // The move is only safe if it is a round trip. A box that goes to the pin
   // card and stays there would fix one report by causing the other.
   await openFind();
-  check(await p.isVisible("#findBox"), "Setup -> Score still opens on the search");
-  check((await A(() => window.__autopage.findWords)).length > 0,
-    `with words in it: "${await A(() => window.__autopage.findWords)}"`);
+  check(await p.isVisible("#findWrap"), "Setup -> Score still opens on the search");
+  check((await A(() => window.__autopage.findOffers))[0]?.length > 0,
+    `with something to tap: "${(await A(() => window.__autopage.findOffers))[0]}"`);
   await closeFind();
 }
 
@@ -520,7 +554,9 @@ const findIsIn = () => A(() => {
     `the box in the card opens empty, not full of a name to clear first: ` +
     `${JSON.stringify(await A(() => window.__autopage.findWords))}`);
   const offers = await A(() => window.__autopage.findOffers);
-  check(offers.some((o) => o.startsWith("Just the title:")),
+  // Unlabelled, and first. On this score the title *is* the search the app
+  // would have run, so the labelled copy of it would be the same words twice.
+  check(offers[0] === "Menuet in G",
     `with the title one tap underneath: ${JSON.stringify(offers)}`);
 
   // The link comes first and the search last. Pasting an address somebody

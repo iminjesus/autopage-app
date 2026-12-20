@@ -76,10 +76,14 @@ await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 await p.setInputFiles("#fileInput", `${FIXTURES}menuet-in-g.pdf`);
 await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 25000 });
 
+// In Setup the search is a short list of one-tap offers. The box is the
+// fallback underneath them and is not shown while there is something to tap,
+// so waiting for it here would be waiting for the thing that means no offers
+// were found.
 const openFind = async () => {
   const already = await A(() => !document.getElementById("sheetScore").hidden);
   if (!already) await p.click("#scoreTab");
-  await p.waitForSelector("#findBox", { state: "visible", timeout: 5000 });
+  await p.waitForSelector("#findFrom .find-offer", { state: "visible", timeout: 5000 });
 };
 
 // --- with no key, nothing changes ----------------------------------------
@@ -89,24 +93,44 @@ const openFind = async () => {
 await openFind();
 check((await A(() => window.__autopage.ytKey())) === "",
   "a fresh device has no key");
-check(await p.isVisible("#ytKeyToggle"), "and is offered the way to add one");
-check(/add a YouTube key/i.test(await p.textContent("#ytKeyToggle")),
-  `said as what it buys: "${await p.textContent("#ytKeyToggle")}"`);
 check(!(await p.isVisible("#findHits")), "with no results list in the way");
+check(!(await p.isVisible("#findBox")),
+  "and no box asking to be read and edited over the offers it repeats");
+check(!(await p.isVisible("#ytKeyToggle")),
+  "nor a standing chore in front of somebody who only wanted to tap the title");
+
+// The key is a chore, and it belongs with the box: both are for the search
+// the offers could not make. That is the pin card, and anywhere with nothing
+// to offer.
+{
+  await A(() => window.__autopage.openLinkCard([0.5, 0.5]));
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  await p.click("#memoTabLink");
+  await p.waitForSelector("#findBox", { state: "visible", timeout: 5000 });
+  check(await p.isVisible("#ytKeyToggle"), "where the box is, the key is offered");
+  check(/add a YouTube key/i.test(await p.textContent("#ytKeyToggle")),
+    `said as what it buys: "${await p.textContent("#ytKeyToggle")}"`);
+  await A(() => window.__autopage.closeLinkCard());
+  await p.waitForSelector("#linkCard", { state: "hidden", timeout: 5000 });
+}
+await openFind();
 
 // --- with a key, the list is read here ------------------------------------
 await answers(RESULTS);
 await A(() => window.__autopage.setYouTubeKey("test-key-not-a-real-one"));
-await p.fill("#findWords", "happy farmer schumann");
-await p.click("#findGo");
+// Tapping an offer is the whole search: it was the decision, and reaching
+// back up to a button afterwards was the second tap this list exists to
+// remove.
+const offered = (await p.locator("#findFrom .find-offer").first().textContent()).trim();
+await p.locator("#findFrom .find-offer").first().click();
 await p.waitForSelector(".find-hit", { timeout: 10000 });
 
 {
   const asked = await A(() => window.__asked ?? "");
   const u = new URL(asked);
   check(u.pathname === "/youtube/v3/search", `it asks YouTube to search: ${u.pathname}`);
-  check(u.searchParams.get("q") === "happy farmer schumann",
-    `for what is in the box: "${u.searchParams.get("q")}"`);
+  check(u.searchParams.get("q") === offered,
+    `for the offer that was tapped: "${u.searchParams.get("q")}"`);
   check(u.searchParams.get("type") === "video",
     "for videos, not channels and playlists that cannot be pinned");
   check(u.searchParams.get("key") === "test-key-not-a-real-one",
@@ -175,7 +199,12 @@ await p.waitForSelector(".find-hit", { timeout: 10000 });
 
 // --- every way it can go wrong is said out loud ---------------------------
 {
-  await openFind();
+  // In the pin card, because that is where the box lives: these are about
+  // what a failed search says, and a search has to be typed to be failed.
+  await A(() => window.__autopage.openLinkCard([0.4, 0.4]));
+  await p.waitForSelector("#linkCard", { state: "visible", timeout: 5000 });
+  await p.click("#memoTabLink");
+  await p.waitForSelector("#findBox", { state: "visible", timeout: 5000 });
   await answers({ error: { message: "API key not valid. Please pass a valid API key." } }, 400);
   await p.fill("#findWords", "anything");
   await p.click("#findGo");
@@ -202,6 +231,8 @@ await p.waitForSelector(".find-hit", { timeout: 10000 });
   check(/Could not reach/.test(await A(() => window.__autopage.findSaid)),
     `and neither is a dead network: "${await A(() => window.__autopage.findSaid)}"`);
   check(!(await p.isDisabled("#findGo")), "with the button still usable afterwards");
+  await A(() => window.__autopage.closeLinkCard());
+  await p.waitForSelector("#linkCard", { state: "hidden", timeout: 5000 });
 }
 
 // --- the key is the player's, and stays on the device ---------------------

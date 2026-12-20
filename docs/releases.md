@@ -27,6 +27,29 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-20a the offers come first` — the search becomes a list of taps
+
+- commit `PENDING`
+- cache `autopage-v184`
+- **81 of 82 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-20a PENDING -m "the offers come first" && git push origin v2026-12-20a`
+
+**Take this one if finding a recording has ever felt like filling in a form.**
+Setup → Score now shows the searches as a short column of one-tap rows: the
+one the app recommends first and unlabelled, then the title, then the file
+name. Tapping one is the whole search.
+
+The text box has gone from above them. It was holding the app's own
+recommendation, which is output with a cursor in it rather than a question,
+and it now appears only where it is really needed: in a pin card, where you
+came to find one particular moment and typing is the point, and on a score
+with nothing to offer.
+
+"Search without leaving — add a YouTube key" goes with it, appearing beside
+the box rather than above the offers. Nothing breaks without a key: tapping an
+offer opens YouTube exactly as before.
+
 ### `2026-12-19c the key, from the chords` — the chart's key stops being a guess
 
 - commit `904c76073f9847ea5e1f7007aa8b4237fa6f1a33`

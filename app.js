@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-19c the key, from the chords";
+const BUILD = "2026-12-20a the offers come first";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -11363,10 +11363,17 @@ function showScoreLog() {
  * title is one of the two taps underneath, which search as soon as they are
  * pressed. A box that opens full is a box to clear before typing.
  */
+/** Whether the search was opened to be typed in, rather than tapped. */
+let findBlank = false;
+
 function showFind(blank = false) {
   if (el.findWrap) el.findWrap.hidden = !state.name;
   if (!el.findWords || !state.name) return;
   const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
+  // Blank is the pin card, where the player came to find one particular
+  // moment of one particular recording and the box is the point. The offers
+  // still sit above it, because the piece is usually the same piece.
+  findBlank = blank;
   el.findWords.value = blank ? "" : (stored || defaultSearch().words);
   showFindFrom();
   // Results belong to the search that fetched them, and the box has just
@@ -11412,24 +11419,26 @@ function showFindFrom() {
   box.replaceChildren();
 
   const from = searchSources();
-  const now = (el.findWords?.value ?? "").trim().toLowerCase();
-  const same = (words) => String(words).trim().toLowerCase() === now;
 
   const offers = [];
-  // Against each other as well as against the box: a page whose second line
-  // repeats its title offered "Just the title: Menuet in G" and "Also on the
-  // page: Menuet in G", which is one answer wearing two labels.
+  // Deduped against each other: a page whose second line repeats its title
+  // offered "Just the title: Menuet in G" twice over, one answer wearing two
+  // labels. Not against the box any more — the box's own words are the first
+  // offer now, so measuring the others against them would delete the one
+  // that is most likely right.
   const add = (label, words) => {
     const said = String(words ?? "").trim();
-    if (!said || same(said)) return;
+    if (!said) return;
     if (offers.some(([, had]) => had.toLowerCase() === said.toLowerCase())) return;
     offers.push([label, said]);
   };
 
+  // What the box used to hold, at the top and unlabelled, because it is the
+  // recommendation rather than one of the alternatives. Everything below it
+  // is a way of saying "no, a narrower one" or "no, a wider one".
+  const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
+  add(null, stored || defaultSearch().words);
   add("Just the title", from.printed);
-  const names = creditNames([from.credit, ...(from.others ?? [])]);
-  const spare = names.find((n) => !same(n) && !now.includes(n.toLowerCase()));
-  if (spare) add("Also on the page", spare);
   add("The file name", from.file);
 
   // Why there is nothing from the page, when there is nothing from the page.
@@ -11439,19 +11448,30 @@ function showFindFrom() {
     ? titleSeen.why
     : "";
 
-  const useful = offers.slice(0, 2);
+  const useful = offers.slice(0, 3);
+
+  // The box, and the key that goes with it, are the fallback: shown when
+  // there is nothing to tap, and in the pin card where typing is the point.
+  const typing = findBlank || !useful.length;
+  if (el.findBox) el.findBox.hidden = !typing;
+  if (el.ytKeyToggle) el.ytKeyToggle.hidden = !typing;
+
   if (!useful.length && !said) {
     box.hidden = true;
     return;
   }
 
-  if (said) box.appendChild(document.createTextNode(`${said}. `));
-  useful.forEach(([label, words], i) => {
-    if (i) box.appendChild(document.createTextNode(" \u00b7 "));
+  if (said) {
+    const why = document.createElement("p");
+    why.className = "field-hint";
+    why.textContent = `${said}.`;
+    box.appendChild(why);
+  }
+  useful.forEach(([label, words]) => {
     const pick = document.createElement("button");
     pick.type = "button";
-    pick.className = "linkish";
-    pick.textContent = `${label}: ${words}`;
+    pick.className = "linkish find-offer";
+    pick.textContent = label ? `${label}: ${words}` : words;
     // Picking one searches for it. Choosing an alternative below and then
     // reaching back up to press Search is two taps for one decision, and the
     // decision was made by the tap that got here.
