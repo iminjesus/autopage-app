@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-20e nothing after the button` — the Setup panel ends where it ends
 
-- commit `PENDING`
+- commit `349a086f72ecb84810ed2e7d4a08f4a1a705cb96`
 - cache `autopage-v188`
 - **82 of 83 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-20e PENDING -m "nothing after the button" && git push origin v2026-12-20e`
+  `git tag -a v2026-12-20e 349a086 -m "nothing after the button" && git push origin v2026-12-20e`
 
 **Take this one if Setup has had a stray line at the bottom.** "2 pages. No
 staves found — this looks like a scan." sat after **Send as a file**, which is
