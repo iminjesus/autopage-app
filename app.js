@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-20b the box comes back, shorter";
+const BUILD = "2026-12-20c the margins take a hold";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -9233,14 +9233,17 @@ on("score", "drop", (e) => {
 // Named apart from the keyboard on purpose: a stray click on the tap zone and a
 // stray keypress look identical in a log that calls both "manual", and telling
 // them apart is the whole point of the log.
-on("nextBtn", "click", () => {
+/** A tap turns; a hold has already done something else. */
+const tapTurn = (go) => () => {
+  if (pressOpened) {
+    pressOpened = false;
+    return;
+  }
   state.turnedBy = "tap zone";
-  nextPage();
-});
-on("prevBtn", "click", () => {
-  state.turnedBy = "tap zone";
-  prevPage();
-});
+  go();
+};
+on("nextBtn", "click", tapTurn(nextPage));
+on("prevBtn", "click", tapTurn(prevPage));
 /**
  * Start the camera as soon as the app opens.
  *
@@ -9885,6 +9888,15 @@ const LONG_PRESS_MS = 600;
 const LONG_PRESS_SLOP = 10; // px of drift still counts as holding still
 let pressTimer = null;
 let pressFrom = null;
+/**
+ * Whether the press that is ending opened a card.
+ *
+ * A long press in a turning margin is still a click on that button when the
+ * finger comes up, and turning the page underneath a card that was just
+ * opened for the page before it is the kind of thing nobody reports clearly:
+ * the pin is made, correctly, on a page you are no longer looking at.
+ */
+let pressOpened = false;
 
 function pageFraction(ev) {
   const r = el.inkCanvas.getBoundingClientRect();
@@ -9951,25 +9963,44 @@ if (el.aimLayer) {
 on("aimDrop", "click", () => { dropShare(); });
 
 if (el.pageClip) {
-  el.pageClip.addEventListener("pointerdown", (ev) => {
+  const startPress = (ev) => {
     if (inking || !state.doc || !el.linkCard.hidden) return;
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     const at = pageFraction(ev);
     if (!at) return;
+    pressOpened = false;
     pressFrom = { x: ev.clientX, y: ev.clientY };
     pressTimer = setTimeout(() => {
       pressTimer = null;
+      pressOpened = true;
       openLinkCard(at);
     }, LONG_PRESS_MS);
-  });
+  };
   // Anything that is not still is a drag, a turn or a scroll, not a press.
-  el.pageClip.addEventListener("pointermove", (ev) => {
+  const movedTooFar = (ev) => {
     if (!pressFrom) return;
     if (Math.abs(ev.clientX - pressFrom.x) > LONG_PRESS_SLOP ||
         Math.abs(ev.clientY - pressFrom.y) > LONG_PRESS_SLOP) endPress();
-  });
-  for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
-    el.pageClip.addEventListener(type, endPress);
+  };
+
+  /**
+   * The turning margins take a long press too.
+   *
+   * They are buttons, 15% of the width each and never less than 64px, and
+   * they sit beside the page rather than inside it — so a press in them was
+   * never seen by the page at all. On a 412px phone that is 128px, nearly a
+   * third of the width, in which holding did nothing and nothing said why.
+   * Reported as "어떻게 위치에따라 메모가 안올라올수있지", which is the right
+   * question to ask of it: from the outside there is nothing there to explain
+   * it, the margins being as blank as the rest of the paper.
+   */
+  for (const node of [el.pageClip, el.nav]) {
+    if (!node) continue;
+    node.addEventListener("pointerdown", startPress);
+    node.addEventListener("pointermove", movedTooFar);
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+      node.addEventListener(type, endPress);
+    }
   }
 }
 
@@ -11887,6 +11918,11 @@ window.__autopage = {
   pinReport,
   get pinLog() { return [...pinLog]; },
   dragSlop: DRAG_SLOP,
+  // How long a hold has to be, and where the one being edited landed. The
+  // second is what tells a pin made in the margin from one quietly clamped to
+  // the edge of the part that used to listen — both of which open a card.
+  get pressMs() { return LONG_PRESS_MS; },
+  get cueSpot() { return cueEditing ? [...cueEditing.at] : null; },
   // What the score is called, and what will be searched for.
   readTitle, showFind, showFindFrom, searchSources, defaultSearch, keepSearch,
   get titleSeen() { return { ...titleSeen }; },

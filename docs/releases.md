@@ -27,6 +27,26 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-20c the margins take a hold` — holding near an edge makes a pin
+
+- commit `PENDING`
+- cache `autopage-v186`
+- **82 of 83 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-20c PENDING -m "the margins take a hold" && git push origin v2026-12-20c`
+
+**Take this one if holding on the music has ever done nothing.** The strips
+down each side that turn pages are buttons, and they sit beside the page
+rather than on it — so a long press in one was never seen by the page and no
+pin was made. On a phone that is about 64 pixels a side: nearly a third of the
+width, in which holding did nothing and nothing said why. The middle always
+worked, which is why it looked like it depended on the page.
+
+Holding anywhere now makes a pin, margins included, and the pin lands where
+the finger was. A short tap in a margin still turns the page as before; the
+tap that ends a long press does not, so the page no longer turns out from
+under a card that has just opened.
+
 ### `2026-12-20b the box comes back, shorter` — fixes the release below
 
 - commit `6c0a701e70bd792a32373841bf9308cb5baacf26`

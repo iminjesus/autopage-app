@@ -322,12 +322,17 @@ await p.fill("#linkUrl", "https://youtu.be/dQw4w9WgXcQ");
 await p.click("#linkSave");
 await p.waitForTimeout(250);
 
-// --- The margins still turn the page --------------------------------------
+// --- The margins turn on a tap and pin on a hold ---------------------------
 //
-// The page-turn zones are full-height columns down both edges, so a press
-// there belongs to them and a pin cannot be put in the outer sixth of the
-// width. Worth knowing rather than discovering: a label hard against the
-// left margin has to be pinned a little inboard of itself.
+// This block used to assert the opposite, and the comment it was written
+// under said why: "a pin cannot be put in the outer sixth of the width.
+// Worth knowing rather than discovering: a label hard against the left
+// margin has to be pinned a little inboard of itself."
+//
+// It was discovered. "2페이지 왼쪽부근에서 홀드 해도 메모가 안올라옴 어떻게
+// 위치에따라 메모가 안올라올수있지" — and the limitation had been written
+// down here, in a passing test, for two months. A fault you have recorded is
+// still a fault.
 const was = await p.evaluate(() => window.__autopage.state.page);
 const nav = await p.evaluate(() => {
   const b = document.getElementById("prevBtn").getBoundingClientRect();
@@ -338,10 +343,20 @@ await p.mouse.down();
 await p.waitForTimeout(800);
 await p.mouse.up();
 await p.waitForTimeout(400);
-check(await p.locator("#linkCard").isHidden(),
-  "holding the turn zone does not ask for a recording");
-check((await p.evaluate(() => window.__autopage.state.page)) !== was ||
-  was === 1, "it turns the page, which is what that column is for");
+check(await p.locator("#linkCard").isVisible(),
+  "holding the turn zone asks for a recording, like the rest of the page");
+check((await p.evaluate(() => window.__autopage.state.page)) === was,
+  "and the page does not turn out from under the card that just opened");
+await p.evaluate(() => window.__autopage.closeLinkCard());
+await p.waitForTimeout(250);
+// A tap, which is what that column is for, and which the hold must not have
+// taken away.
+await p.mouse.move(nav.x, nav.y);
+await p.mouse.down();
+await p.mouse.up();
+await p.waitForTimeout(500);
+check((await p.evaluate(() => window.__autopage.state.page)) !== was || was === 1,
+  "while a tap still turns the page, which is what that column is for");
 
 // --- They survive the app being shut --------------------------------------
 await press(0.6, 0.3);

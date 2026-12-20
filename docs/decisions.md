@@ -6433,3 +6433,69 @@ Both notes were explaining a decision to the person living with the result.
 
 The button is last in Setup now, and the only thing under it is the line that
 says what just happened — which is empty until something has.
+
+## 2026-12-20c — a third of the page could not take a hold
+
+"2페이지 왼쪽부근에서 홀드 해도 메모가 안올라옴 어떻게 위치에따라 메모가
+안올라올수있지"
+
+The second half of that is the right question to ask of it. From the outside
+there is nothing in the left margin to explain it: the paper is as blank there
+as anywhere else, and a feature that works in one patch of identical-looking
+page and not in another has no honest story to tell.
+
+The margins that turn pages are `<button>`s — 15% of the width each and never
+less than 64px — and they sit *beside* `#pageClip` rather than inside it. The
+long press was listening on `#pageClip`. A press in a margin was therefore
+never seen by it at all, and nothing anywhere said so.
+
+On the phone this was reported from, 412px wide, that is 64px a side: **128
+pixels, nearly a third of the width, in which holding did nothing.** The
+middle worked, which is why it took this long to notice — and why it was
+reported as being about page two, which had nothing to do with it.
+
+### Both halves of the fix
+
+A long press in a margin is still a click on that button when the finger comes
+up, so the page would have turned out from under the card that had just
+opened. That failure is quieter than the first one: the pin is made, on the
+right spot, on a page you are no longer looking at. The click is suppressed
+when the press has already opened something.
+
+### The assertion that would have caught a half-fix
+
+`press-margins.mjs` checks the card opens at 0.02 and 0.98 of the width, that
+the page does not turn, and — the one that matters — that the pin lands at
+x=0.04 rather than clamped to the edge of the part that used to listen. A
+margin press quietly snapped to 0.15 would satisfy every other check in the
+file while putting the pin in the wrong place.
+
+**A region that is invisible is a region nobody will think to mention.** The
+report could only say "near the left of page 2", because that is all there was
+to see; the explanation was a button with no face on it, sitting where the
+paper looked like paper.
+
+### It had been written down in a test for two months
+
+`cue.mjs` asserted the opposite of this fix, under a comment that said why:
+
+> The page-turn zones are full-height columns down both edges, so a press
+> there belongs to them and a pin cannot be put in the outer sixth of the
+> width. **Worth knowing rather than discovering:** a label hard against the
+> left margin has to be pinned a little inboard of itself.
+
+It was discovered. The test was not asserting that the behaviour was right —
+it was pinning down a limitation so that it would not change by accident, and
+it did that job perfectly while the limitation sat there.
+
+Two months ago the key row was found to be off-screen from eight scores up,
+having been *measured and recorded two releases earlier*, and the rule written
+then was that a fault you have measured is a fault whether or not anybody has
+reported it. This is the same rule with a sharper edge on it: the fault was
+not merely measured, it was **encoded in a passing test**, which is the most
+authoritative-looking place in the repository to leave something broken.
+
+A test that records a limitation should name it as one. "Does not ask for a
+recording" reads like a decision; "cannot be put in the outer sixth of the
+width" is the same sentence admitting it is a defect, and it was sitting in
+the comment directly above.
