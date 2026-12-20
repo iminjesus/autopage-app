@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-20f the PDF goes to the sheet` — sending a PDF offers to send it
 
-- commit `PENDING`
+- commit `b76bb74192da345ee1ce1835c5c7bd3d762a99d8`
 - cache `autopage-v189`
 - **82 of 83 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-20f PENDING -m "the PDF goes to the sheet" && git push origin v2026-12-20f`
+  `git tag -a v2026-12-20f b76bb74 -m "the PDF goes to the sheet" && git push origin v2026-12-20f`
 
 **Take this one if the PDF button has ever offered to save instead of send.**
 On Android it opened a Save-to-Drive dialog and never offered to hand the file
