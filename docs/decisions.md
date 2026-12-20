@@ -6535,3 +6535,63 @@ What went with the display: `showLoopLog`, `passageOf`, `UNNAMED`, `dayOf`,
 the datalist of names used before, and the `loopName` handler. Leaving them
 would be a history nothing can show and a selector for a field that is not
 there.
+
+## 2026-12-20e — a remark about the file, under a button about a person
+
+"2 pages no stave등 send as a file이후에 쓰지말라고" — the second time of
+asking. `2026-12-20b` took the explanation out from under **Send as a file**
+and moved the feedback line above it, and left the status line sitting after
+all of it:
+
+> 2 pages. No staves found — this looks like a scan.
+
+Both halves had stopped earning their place.
+
+The page count is answered by turning the page. And "this looks like a scan"
+is a fact about the file, parked under a button about sending markings to a
+person — the one place in the panel where it changes nothing. Where it *does*
+change what somebody can do, it is already said: the search offers explain
+that there is no title to be read when the page is a picture of a page.
+
+**A fact is not information where it cannot be acted on.** The same sentence
+is worth printing next to the search, which it affects, and worth nothing
+under the send button, which it does not.
+
+### What this was not
+
+`#setupStatus` is not the diagnostics block. That is `#diag`, built
+separately, and it is untouched — it is the thing that has solved four faults
+this week by being pasted into a message, and removing it to satisfy "nothing
+after the button" would have been reading the instruction past what it says.
+Worth checking rather than assuming: the two look alike in a screenshot, and
+one of them is the only instrument this app has.
+
+### The labels had been carrying nothing
+
+"pdf copy for anyone은 뭐고 send as a file은 뭐야" — asked the same day the
+explanation under the second one was removed, which is the fair test of
+whether it was explaining anything useful. It was: just not there.
+
+The paragraph said the true thing in the wrong place. Two sentences of
+file-format reasoning under one of the buttons is a footnote nobody reads
+standing at a stand; the distinction belongs in the labels, because the labels
+are what somebody is comparing when they decide.
+
+| was | is |
+| --- | --- |
+| PDF copy, for anyone | **PDF with my writing, for anyone** |
+| Send as a file | **My markings, for Volti** |
+
+They read as a pair now, and the one word that separates them — who can open
+it — sits in the same place in each. "Send as a file" described the *mechanism*
+and named nothing a person chooses between: both of them are a file.
+
+What each actually is, which is now derivable from four words instead of two
+sentences: the PDF is the score with the pen strokes drawn into it and the
+chords transposed, flat, openable by anyone, and impossible to reply to. The
+markings file is the strokes, the typed notes, the pin conversations and the
+recording links on their own — a couple of kilobytes, meaningless outside
+Volti, landing on the other person's own copy of the score, and answerable.
+
+**A label that names the mechanism is not a label.** "File" is true of both;
+"for anyone" and "for Volti" is the choice being made.
