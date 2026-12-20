@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-20b the box comes back, shorter` — fixes the release below
 
-- commit `PENDING`
+- commit `6c0a701e70bd792a32373841bf9308cb5baacf26`
 - cache `autopage-v185`
 - **81 of 82 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-20b PENDING -m "the box comes back, shorter" && git push origin v2026-12-20b`
+  `git tag -a v2026-12-20b 6c0a701 -m "the box comes back, shorter" && git push origin v2026-12-20b`
 
 **Take this one if you took `2026-12-20a`.** That release hid the search box
 on any score that had something to offer, which read "모든게 없으면 맨밑에
