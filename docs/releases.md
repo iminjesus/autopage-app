@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-22f markings wait for their score` — no more "added" over an empty screen
 
-- commit `PENDING`
+- commit `1623ed1dcaf6f8a8dd19d75b6305947c08ceaa69`
 - cache `autopage-v195`
 - **89 of 90 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-22f PENDING -m "markings wait for their score" && git push origin v2026-12-22f`
+  `git tag -a v2026-12-22f 1623ed1 -m "markings wait for their score" && git push origin v2026-12-22f`
 
 **Take this one if a link has ever opened on the Volti front screen.** Opening
 a markings link with no score open said "8 markings added" and showed the
