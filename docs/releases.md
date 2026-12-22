@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-22d the link goes to a chat` — send markings on KakaoTalk
 
-- commit `PENDING`
+- commit `32f1e4206f5a987ce5f3a8f078ecbc581ff9b2d7`
 - cache `autopage-v193`
 - **88 of 89 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-22d PENDING -m "the link goes to a chat" && git push origin v2026-12-22d`
+  `git tag -a v2026-12-22d 32f1e42 -m "the link goes to a chat" && git push origin v2026-12-22d`
 
 **Take this one if your students are on a messenger rather than email.**
 Tapping somebody's name now offers the markings to the share sheet, so they
