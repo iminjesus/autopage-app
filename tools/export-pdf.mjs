@@ -142,7 +142,10 @@ const storedBefore = await p.evaluate(async () => {
 });
 
 const marked = await exported();
-check(marked.name === "menuet-in-g marked.pdf", `named beside the original: ${marked.name}`);
+// The piece, then the day: a folder of these sorts by song and then by week
+// without anybody naming anything.
+check(/^menuet-in-g \d{4}-\d{2}-\d{2} marked\.pdf$/.test(marked.name),
+  `named beside the original, and dated: ${marked.name}`);
 
 // The name travels through a share sheet into another app, so it stays to
 // characters every filesystem and content provider handles.
@@ -349,7 +352,8 @@ const saved = await p.evaluate(async () => {
 
 check(saved.google.length === 0,
   `saving asks Google for nothing${saved.google.length ? `: ${saved.google[0]}` : ""}`);
-check(saved.shared.length === 1 && saved.shared[0].name === "menuet-in-g marked.pdf",
+check(saved.shared.length === 1 &&
+  /^menuet-in-g \d{4}-\d{2}-\d{2} marked\.pdf$/.test(saved.shared[0].name),
   `and hands over the copy: ${JSON.stringify(saved.shared)}`);
 check(saved.shared[0]?.type === "application/pdf" && saved.shared[0]?.size > 1000,
   `as a real PDF (${saved.shared[0]?.size} bytes)`);

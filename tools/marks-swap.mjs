@@ -471,7 +471,7 @@ await A(() => {
 });
 await p.locator("#marksTo .person-send").first().click();
 await p.waitForFunction(() => window.__downloaded, null, { timeout: 20000 }).catch(() => {});
-check(String(await A(() => window.__downloaded)).endsWith("markings.txt"),
+check(/ \d{4}-\d{2}-\d{2} markings\.txt$/.test(String(await A(() => window.__downloaded))),
   `with no sheet the file still lands: ${await A(() => window.__downloaded)}`);
 
 // And why it fell back is written down, because from outside a download

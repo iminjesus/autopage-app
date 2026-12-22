@@ -49,3 +49,21 @@ export function spellDay(ms, now) {
 
 /** Oldest first, which is the order a conversation happened in. */
 export const byTime = (a, b) => (a?.at ?? 0) - (b?.at ?? 0);
+
+/**
+ * The day, the way a file name wants it: 2026-12-22.
+ *
+ * Local, not UTC. A lesson on Tuesday evening filed as Wednesday is a lesson
+ * the teacher cannot find on the day they remember it happening, and
+ * `toISOString().slice(0, 10)` does exactly that east of Greenwich after
+ * dark — which is where this is used.
+ *
+ * Year first so a folder sorts itself. The whole point is that a student's
+ * folder in Drive reads as a list of lessons without anybody naming
+ * anything.
+ */
+export function stamp(at = Date.now()) {
+  const d = new Date(at);
+  const two = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+}

@@ -47,5 +47,24 @@ check(dates.spellDay(0, NOW) === "before this was kept",
     "and an entry with no time sorts before one that has one");
 }
 
+// --- The day a file is named after ---------------------------------------
+//
+// Local, not UTC. A lesson on Tuesday evening filed as Wednesday is a lesson
+// the teacher cannot find on the day they remember it happening, and
+// toISOString().slice(0, 10) does exactly that east of Greenwich after dark.
+{
+  const evening = new Date(2026, 11, 22, 23, 30).getTime();
+  check(dates.stamp(evening) === "2026-12-22",
+    `half past eleven on the 22nd is the 22nd: ${dates.stamp(evening)}`);
+  const morning = new Date(2026, 0, 2, 0, 30).getTime();
+  check(dates.stamp(morning) === "2026-01-02",
+    `and the small hours of the 2nd of January are the 2nd: ${dates.stamp(morning)}`);
+  check(/^\d{4}-\d{2}-\d{2}$/.test(dates.stamp()),
+    `today is a date a folder can sort: ${dates.stamp()}`);
+  // Year first, which is the whole reason for this shape.
+  check(dates.stamp(new Date(2026, 1, 3).getTime()) < dates.stamp(new Date(2026, 10, 3).getTime()),
+    "and February sorts before November as text");
+}
+
 console.log(bad ? `\nFAIL ${bad}` : "\nall good");
 process.exit(bad ? 1 : 0);
