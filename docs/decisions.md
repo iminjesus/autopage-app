@@ -6906,3 +6906,52 @@ https://…#m=…
 And the piece, not the file: `"menuet-in-g.pdf"` in a message to a pupil is
 the sender's filing system leaking into somebody else's chat. The mail said
 that too, and now neither does.
+
+## 2026-12-22e — a name is an address again
+
+"지금은 Christina caleb선택하면 연결앱을 지메일로 선택하고 이메일주소가
+지정된대로 안들어가고 내가 다시 입력해야 링크가 보내짐."
+
+That is a regression, and it is mine. Yesterday's release sent the link
+through the share sheet so it could reach a chat. **`navigator.share` has no
+recipient field and never will** — so picking Gmail out of that sheet gives
+an empty To line, and the address that was stored specifically so it would
+not have to be typed has to be typed.
+
+The comment two screens up had already said this, in the voice of the person
+who reported it the first time:
+
+> It used to be copied to the clipboard so it could be pasted into the share
+> sheet's recipient field by hand, every time, which was reported as exactly
+> as annoying as it sounds.
+
+**I read that comment, quoted it in a pull request, and then did the thing it
+was warning about.** Writing down why something is the way it is does not
+protect it; the note has to be reachable from the change, and this one was
+attached to the code I replaced rather than to the decision I was making.
+
+### Three roads, by what is known
+
+| what is known | how it goes | what the other end does |
+|---|---|---|
+| a name **with** an address | mail, addressed | tap the link |
+| a name with **no** address, or no name | the share sheet — chat, mail, anything | tap the link |
+| markings too big for a URL | a file | download, Files, share, Volti |
+
+Nothing is lost by using the sheet where there is no address, because there
+was no address to fill in. And the chat still gets a link rather than a file,
+which is the part worth keeping from yesterday.
+
+### What the chat was actually choking on
+
+"kakaotalk, what's app이 연결프로그램으로 뜨긴하는데 동일한방식으로
+작동안하고 텍스트를 보내고 업로드 다운로드 하는 이상한 방식으로 작동함."
+
+The link was being handed over inside `text`, as a sentence with five hundred
+characters of base64 in the middle of it. What a chat app does with that is
+its own business: one makes it tappable, one wraps it, one decides it is a
+document. It goes as `url` now, beside a `text` that is one plain sentence,
+and a URL is a thing every one of them already knows how to handle.
+
+**A link buried in a paragraph is not a link.** It is text that happens to
+contain one, and every app downstream gets to decide what that means.

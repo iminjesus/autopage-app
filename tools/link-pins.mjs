@@ -128,65 +128,94 @@ check(/mailed to a known address/.test(log),
 check(!/sending the file|markings downloaded/.test(log),
   "and does not fall back to the file somebody has to download and upload");
 
-// --- To a chat, not only to mail -----------------------------------------
+// --- An address is a thing a share sheet cannot fill in -------------------
 //
-// "혹시 카톡으로도 보낼수 있을까". A mailto can only be mail, and mail is not
-// where a teacher and a pupil talk. The share sheet is the one list with all
-// of them on it, and what goes into it is the link — a link in a chat is
-// tapped once, while a file in a chat is downloaded, found in Files, shared
-// again and handed to Volti.
-const chat = await A(async () => {
+// The sheet was the route here for a day, so the link could reach a chat. It
+// cost exactly what the address was kept for: "이메일주소가 지정된대로
+// 안들어가고 내가 다시 입력해야 링크가 보내짐" — navigator.share has no
+// recipient field and never will. So a name sends mail, addressed, and the
+// chat has its own door where there is no name to lose.
+const named = await A(async () => {
   const share = navigator.share;
-  let got = null;
-  navigator.share = async (d) => { got = d; };
+  let offered = null;
+  navigator.share = async (d) => { offered = d; };
   try {
     localStorage.setItem("autopage.startLog", "");
     await window.__autopage.sendMarks({ name: "Teacher", mail: "teacher@example.com" });
-    return { text: got?.text ?? "", title: got?.title ?? "", log: localStorage.getItem("autopage.startLog") ?? "" };
+    return { offered, log: localStorage.getItem("autopage.startLog") ?? "" };
   } finally {
     navigator.share = share;
   }
 });
-check(chat.text.includes("#m="), "tapping a name offers the link to the share sheet");
-check(chat.text.split("\n").length === 2,
-  `as one line and the link, not a wall of explanation: ${JSON.stringify(chat.text.split("\n")[0])}`);
-check(/markings on "menuet-in-g"/.test(chat.text), "saying what it is");
-// The piece, who it is for, the day — the same words in the same order as
-// the file a send would make, so a mail picked out of the same sheet gets a
-// subject line that sorts the way the folder would.
-check(/^menuet-in-g Teacher \d{4}-\d{2}-\d{2}$/.test(chat.title),
-  `with the piece, the person and the day as its title: "${chat.title}"`);
-check(/shared as a link/.test(chat.log), `and it is written down as a link: ${JSON.stringify(chat.log.slice(0, 80))}`);
+check(/mailed to a known address/.test(named.log),
+  `a name with an address goes by mail: ${JSON.stringify(named.log.slice(0, 80))}`);
+check(named.offered === null,
+  "and not through a sheet, which would lose the address it was kept for");
 
-// A browser with no share sheet still has mail, which is every desktop.
-const noSheet = await A(async () => {
+// --- No address: the sheet, with the link in it --------------------------
+//
+// "혹시 카톡으로도 보낼수 있을까". A chat cannot be addressed from here any
+// more than a sheet can, so nothing is lost by going through it — and what
+// goes in is the link, because a file in a chat is downloaded, found in
+// Files, shared again and handed to Volti, while a link is tapped.
+const toChat = await A(async () => {
   const share = navigator.share;
-  delete navigator.share;
+  let offered = null;
+  navigator.share = async (d) => { offered = d; };
   try {
     localStorage.setItem("autopage.startLog", "");
-    await window.__autopage.sendMarks({ name: "Teacher", mail: "teacher@example.com" });
-    return localStorage.getItem("autopage.startLog") ?? "";
+    await window.__autopage.sendMarks();
+    return { offered, log: localStorage.getItem("autopage.startLog") ?? "" };
   } finally {
-    if (share) navigator.share = share;
+    navigator.share = share;
   }
 });
-check(/mailed to a known address/.test(noSheet),
-  `without a sheet it still goes by mail: ${JSON.stringify(noSheet.slice(0, 80))}`);
+check(/#m=/.test(toChat.offered?.url ?? ""),
+  `with no address it offers the link to the sheet: ${JSON.stringify((toChat.offered?.url ?? "").slice(0, 40))}`);
+check(!(toChat.offered?.files?.length),
+  "as a link and not a file, so there is nothing to download");
+// `url` on its own, not buried in a paragraph: a chat app handed text alone
+// gets 500 characters of base64 in the middle of a sentence and decides for
+// itself what that is.
+check(!/#m=/.test(toChat.offered?.text ?? ""),
+  `the sentence stays a sentence: ${JSON.stringify(toChat.offered?.text ?? "")}`);
+check(/markings on "menuet-in-g"/.test(toChat.offered?.text ?? ""),
+  "saying what it is, and naming the piece rather than the file");
+check(/^menuet-in-g \d{4}-\d{2}-\d{2}$/.test(toChat.offered?.title ?? ""),
+  `with the piece and the day as its title: "${toChat.offered?.title}"`);
+check(/markings shared as a link/.test(toChat.log),
+  `and the route is written down: ${JSON.stringify(toChat.log.slice(0, 80))}`);
+
+// A person on the list with no address stored takes the same road, and their
+// name goes in the title so a mail picked out of that sheet files itself.
+const noAddress = await A(async () => {
+  const share = navigator.share;
+  let offered = null;
+  navigator.share = async (d) => { offered = d; };
+  try {
+    await window.__autopage.sendMarks({ name: "caleb", mail: "" });
+    return offered?.title ?? "";
+  } finally {
+    navigator.share = share;
+  }
+});
+check(/^menuet-in-g caleb \d{4}-\d{2}-\d{2}$/.test(noAddress),
+  `a name with no address keeps its name: "${noAddress}"`);
 
 // Changing your mind in the sheet is an answer, not a failure to work around
-// with a mail window opening over the top of it.
+// by handing them a file instead.
 const gaveUp = await A(async () => {
   const share = navigator.share;
   navigator.share = async () => { throw Object.assign(new Error("no"), { name: "AbortError" }); };
   try {
     localStorage.setItem("autopage.startLog", "");
-    await window.__autopage.sendMarks({ name: "Teacher", mail: "teacher@example.com" });
+    await window.__autopage.sendMarks();
     return localStorage.getItem("autopage.startLog") ?? "";
   } finally {
     navigator.share = share;
   }
 });
-check(!/mailed to a known address|markings downloaded/.test(gaveUp),
+check(!/downloaded|mailed/.test(gaveUp),
   `cancelling the sheet sends nothing else: ${JSON.stringify(gaveUp.slice(0, 80))}`);
 
 console.log("ERRORS:", errs.length ? errs : "none");

@@ -346,6 +346,10 @@ await A(() => {
       files: (data.files ?? []).map((f) => f.name),
       type: (data.files ?? [])[0]?.type,
       text: data.text,
+      // The link travels as `url`, beside the sentence rather than inside
+      // it, so a chat app is handed a URL instead of a paragraph with five
+      // hundred characters of base64 in the middle of it.
+      url: data.url,
     };
   };
   // Answers the way a real browser does — by type, not yes to everything.
@@ -383,16 +387,15 @@ check(went.picker === 0, `no Save dialog: the picker was asked ${went.picker} ti
 // address the markings go *inside the link* instead, and there is nothing to
 // attach, nothing to paste, and nothing to download. marks-link.mjs checks
 // the link itself; this checks that tapping a name takes that route.
-// Something *is* handed to the sheet now — the link, as text, so a chat can
-// take it ("혹시 카톡으로도 보낼수 있을까"). What matters here is unchanged
-// and is the reason this check exists: no file, so nothing to download,
-// nothing to find in Files and nothing to hand back to Volti.
-check((went.shared?.files?.length ?? 0) === 0 && !went.downloaded,
-  `no file is handed over: files ${went.shared?.files?.length ?? 0}, downloaded ${JSON.stringify(went.downloaded)}`);
-check(/#m=/.test(went.shared?.text ?? ""),
-  `the link itself goes to the sheet: ${JSON.stringify((went.shared?.text ?? "").slice(0, 60))}`);
-check(/markings shared as a link/.test(await lastLog()),
-  `and it is written down as the route taken: ${JSON.stringify((await lastLog()).slice(0, 110))}`);
+// For one day this went through the share sheet so the link could reach a
+// chat, and that cost the address: a sheet has no recipient field, so
+// picking Gmail out of it left the To line empty and the stored address had
+// to be typed — "이메일주소가 지정된대로 안들어가고 내가 다시 입력해야". A
+// name is an address again, and the chat has its own road below.
+check(!went.shared && !went.downloaded,
+  `nothing is handed over, because there is no file: shared ${JSON.stringify(went.shared)}, downloaded ${JSON.stringify(went.downloaded)}`);
+check(/markings mailed to a known address/.test(await lastLog()),
+  `the mail is addressed instead: ${JSON.stringify((await lastLog()).slice(0, 110))}`);
 
 // --- And a way to send with nothing to read in it -----------------------
 //
@@ -404,13 +407,19 @@ check(/markings shared as a link/.test(await lastLog()),
 // route with no link in it is the share sheet, where a chat with the person
 // is one tap, and for a while there was no way to reach it at all.
 check(await p.locator("#sendMarksBtn").isVisible(),
-  "the file route is still reachable once people are registered");
+  "the sheet is still reachable once people are registered");
 await A(() => { window.__shared = null; window.__downloaded = null; });
 await p.click("#sendMarksBtn");
 await p.waitForFunction(() => window.__shared || window.__downloaded, null, { timeout: 15000 }).catch(() => {});
 const plain = await A(() => window.__shared);
-check(plain?.files?.[0]?.endsWith(".txt"),
-  `and hands the share sheet a file: ${JSON.stringify(plain?.files)}`);
+// A link, not a file. There is nobody to address here, so nothing is lost by
+// the sheet — and what goes into it decides what the other end does: a link
+// in a chat is tapped, while a file is downloaded, found in Files, shared
+// again and handed to Volti.
+check(!(plain?.files?.length),
+  `and hands the sheet no file to download: ${JSON.stringify(plain?.files)}`);
+check(/#m=/.test(plain?.url ?? ""),
+  `but the link, as a link: ${JSON.stringify((plain?.url ?? "").slice(0, 44))}`);
 check(Boolean(plain) && !/#m=/.test(plain.text ?? ""),
   `with nothing to read in the message: "${plain?.text}"`);
 

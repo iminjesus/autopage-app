@@ -27,6 +27,34 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-22e a name is an address again` — fixes the release below
+
+- commit `67c5182348226ae61ac7bd68005375de7d3e8774`
+- cache `autopage-v194`
+- **88 of 89 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-22e 67c5182 -m "a name is an address again" && git push origin v2026-12-22e`
+
+**Take this one if you took `2026-12-22d`.** That release sent the markings
+through the share sheet when you tapped a name, so the link could reach a
+chat — and a share sheet has no recipient field, so picking Gmail out of it
+left the To line empty and the address you had stored had to be typed again.
+That address is kept precisely so it does not have to be.
+
+Three roads now, by what is known:
+
+- **a name with an address** — mail, addressed, nothing to type
+- **a name with no address, or no name** — the share sheet, so KakaoTalk,
+  WhatsApp, a message, anything. Nothing is lost by the sheet here, because
+  there was no address to fill in
+- **markings too big for a link** — a file, as before
+
+What goes to a chat is also fixed. The link used to travel inside the
+sentence, which left a chat app holding a paragraph with five hundred
+characters in the middle of it to make its own mind up about. It goes as a
+link in its own right now, beside a one-line message, which is a thing every
+chat app already knows how to handle.
+
 ### `2026-12-22d the link goes to a chat` — send markings on KakaoTalk
 
 - commit `32f1e4206f5a987ce5f3a8f078ecbc581ff9b2d7`
