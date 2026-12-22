@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-22g a file for a folder";
+const BUILD = "2026-12-22h where first, or who first";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -1421,10 +1421,7 @@ async function sendMarks(to = null, { asFile = false } = {}) {
     type: "text/plain",
     what: "Markings",
     ext: ".txt",
-    // A folder when that is what was asked for, and a person otherwise.
-    // Both start at the share sheet on a phone — Drive and Files are in it —
-    // and only a desktop tells them apart, where "save" means the dialog
-    // that lets you choose where.
+    // "A file, for a folder" asks where first; a chat asks who first.
     prefer: asFile ? "save" : "share",
     text: `Markings for "${state.name}" from ${me}. Open it in Volti.`,
     beside: audio,
@@ -1875,14 +1872,27 @@ async function markedCopy() {
  * the same shape as the sign-in window elsewhere in here.
  */
 /**
- * @param prefer  "save" (the default) puts the file where the player chooses;
- *                "share" goes for the share sheet first.
+ * @param prefer  "save" (the default) opens the save dialog first, so the
+ *                file goes where the player chose; "share" goes for the
+ *                share sheet first, so it can go to a person.
  *
- * The order is not a detail. A marked PDF is usually wanted in a folder, so
- * the save picker first is right for it. A set of markings is wanted *by a
- * person*, and the save picker cannot reach one — so tapping a teacher's
- * name opened a Save dialog, which is what was reported: "send my markings
- * 하면 저장하는 화면이 나와". Quite right. Nothing was being sent.
+ * The order is not a detail, and it belongs to the button, not to the file.
+ * Both orders have been reported as the wrong one, for different buttons:
+ *
+ *   "send my markings 하면 저장하는 화면이 나와"  — a teacher's name opened a
+ *   Save dialog. Addressed to a person; the picker cannot reach one.
+ *
+ *   "pdf copy를 했으면 pdf를 보내야하는데 저장이 나오고" — the same, for the
+ *   PDF meant for anyone.
+ *
+ *   "a file a folder 를 클릭하면 send a link to a chat이랑 똑같이 나오되" — the
+ *   opposite. A button that says folder opened the sheet and so could not be
+ *   told apart from the one next to it.
+ *
+ * So neither order is right in general. A button that names a *person* asks
+ * for "share"; a button that names a *place* asks for "save". Both keep the
+ * other as a fallback, because a phone without a picker and a desktop
+ * without a sheet both exist.
  */
 async function handOver(
   bytes,
@@ -1908,11 +1918,6 @@ async function handOver(
     }
   };
 
-  if (prefer === "share" && canPrompt) {
-    const out = await sheet();
-    if (out) return out;
-    return { how: "downloaded", why: "no sheet" };
-  }
   // Neither a save dialog nor a share sheet will open unless the browser
   // still counts the tap as happening, and after a burn that has gone to
   // disk and back it does not. Asking anyway produces a refusal and no
@@ -1920,25 +1925,11 @@ async function handOver(
   // not the folder you wanted, but a file you have.
   if (!canPrompt) return { how: "downloaded", why: "tap spent" };
 
-  /**
-   * The sheet first, even when the caller asked to save.
-   *
-   * It used to be the save picker first, and the sheet only if there was no
-   * picker. That was written when a save picker meant a desktop — where
-   * there is usually no sheet at all, so the order never showed. Android
-   * browsers have the picker now, and the order started to show: tapping
-   * "PDF with my writing, for anyone" opened a Save-to-Drive dialog and
-   * never offered to hand the file to anyone. Reported as "pdf copy를 했으면
-   * pdf를 보내야하는데 저장이 나오고".
-   *
-   * A sheet can save — every share sheet on a phone has Files and Drive in
-   * it — and a save dialog cannot send. So where there is a choice, the one
-   * that can do both goes first.
-   */
-  const shared = await sheet();
-  if (shared) return shared;
-
-  if (window.showSaveFilePicker) {
+  // The save dialog: the one that asks *where*. Null when the browser has
+  // none, so the caller can fall through to the other route rather than
+  // branching on the feature twice.
+  const pick = async () => {
+    if (!window.showSaveFilePicker) return null;
     try {
       const handle = await window.showSaveFilePicker({
         suggestedName: name,
@@ -1952,11 +1943,24 @@ async function handOver(
       if (err?.name === "AbortError") return { how: "cancelled" };
       return { how: "downloaded", why: `picker ${err?.name ?? "?"}` };
     }
+  };
+
+  if (prefer === "share") {
+    const shared = await sheet();
+    if (shared) return shared;
+    // No sheet, so no person to hand it to — and *not* the save dialog
+    // instead. A button with somebody's name on it that opens a Save dialog
+    // is the original complaint; a download is at least not that.
+    return { how: "downloaded", why: "no sheet" };
   }
 
-  // The sheet was tried above and there was none. A file the player can find
-  // beats a message explaining why there isn't one.
-  return { how: "downloaded", why: "no sheet" };
+  const saved = await pick();
+  if (saved) return saved;
+  // No dialog, which is most phones. The sheet has Files and Drive in it, so
+  // it can still reach a folder — it just takes one more tap to get there.
+  const shared = await sheet();
+  if (shared) return shared;
+  return { how: "downloaded", why: "no picker" };
 }
 
 function downloadTo(bytes, name, type = "application/pdf") {
@@ -2208,7 +2212,8 @@ async function saveMarked(ev) {
   const ready = readyCopy?.key === copyKey() ? readyCopy : null;
   if (ready) {
     try {
-      const out = await handOver(ready.bytes, ready.name);
+      // "PDF with my writing, for anyone" — a person, so the sheet first.
+      const out = await handOver(ready.bytes, ready.name, { prefer: "share" });
       if (out.how === "downloaded") downloadTo(ready.bytes, ready.name);
       reportSaved(out, ready.name, ready.bytes.byteLength);
     } catch (err) {

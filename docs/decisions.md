@@ -7073,3 +7073,40 @@ person.** Two days ago a comment warned about exactly the regression I then
 shipped, and the difference was that this one was an assertion rather than a
 sentence. A rule nothing executes is a rule that depends on whoever is
 reading.
+
+### The order belongs to the button, not to the file
+
+`handOver` had one order for every caller, and that order has now been
+reported wrong twice, in opposite directions:
+
+> "send my markings 하면 저장하는 화면이 나와" — a teacher's name opened a
+> Save dialog. So: the sheet first.
+
+> "pdf copy를 했으면 pdf를 보내야하는데 저장이 나오고" — the same, for the PDF
+> meant for anyone. So: the sheet first, for everybody.
+
+> "a file a folder 를 클릭하면 send a link to a chat이랑 똑같이 나오되" — and
+> there it is from the other side. With the sheet first for everybody, the
+> button that says *folder* opened the sheet, and two buttons that do the
+> same thing are one button and a lie.
+
+There was never a right order, because the order is not a property of the
+file. **A button that names a person asks who first; a button that names a
+place asks where first.** Each keeps the other as a fallback — a phone with
+no dialog and a desktop with no sheet both exist — with one exception: the
+person route never falls back to the save dialog, because that fallback *is*
+the first complaint.
+
+### Each test took away half of the device
+
+Three checks covered this and all three passed while it was broken. Every one
+of them mocked a save dialog and no sheet, or a sheet and no dialog — so the
+order inside `handOver` was unobservable, and either order satisfied all
+three. The real phone has both.
+
+`export-pdf` had already learned this once and said so in a comment: *"the
+case nothing covers, because the two tests above each take one of them
+away."* The comment was right and the lesson did not travel; the markings
+tests were written the same way afterwards. So `marks-swap` and `link-pins`
+now offer **both**, and assert which one was chosen — which is the only
+question the player was asking.
