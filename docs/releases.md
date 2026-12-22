@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-22h where first, or who first` — the folder button opens the folder
 
-- commit `3709b8cc27060b8e91c974e300d53f55b44fc02c`
+- commit `e26f48b35167b0d718645f630063dc343626643d`
 - cache `autopage-v197`
 - **89 of 90 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-22h 3709b8c -m "where first, or who first" && git push origin v2026-12-22h`
+  `git tag -a v2026-12-22h e26f48b -m "where first, or who first" && git push origin v2026-12-22h`
 
 **Take this one if `A file, for a folder` looked identical to `Send a link to
 a chat`.** It was: both opened the same share sheet, and only the attachment
