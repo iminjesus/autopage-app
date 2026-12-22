@@ -27,6 +27,28 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-22g a file for a folder` — save the markings where you keep things
+
+- commit `PENDING`
+- cache `autopage-v196`
+- **89 of 90 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-22g PENDING -m "a file for a folder" && git push origin v2026-12-22g`
+
+**Take this one if you keep a folder per student.** There is a **Save the
+markings as a file** button. On a phone it goes to the share sheet, where
+Drive and Files already are; on a desktop, to the save dialog. The file names
+itself — the piece, who it is for, the day — so a folder sorts by song and
+reads as a list of weeks.
+
+It is back because it had gone: the button that used to make a file became
+the one that sends a link, which left nothing to put in a folder. The three
+ways out now say where they go rather than what they contain:
+
+- tap a **name** — mail, addressed
+- **Send a link to a chat** — KakaoTalk, WhatsApp, a message
+- **A file, for a folder** — Drive, the phone, anywhere
+
 ### `2026-12-22f markings wait for their score` — no more "added" over an empty screen
 
 - commit `1623ed1dcaf6f8a8dd19d75b6305947c08ceaa69`

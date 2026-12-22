@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-22f markings wait for their score";
+const BUILD = "2026-12-22g a file for a folder";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -93,6 +93,7 @@ for (const id of [
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
   "tunerBtn", "tunerBox", "tunerNote", "tunerNeedle", "tunerCents",
   "backupBtn", "restoreBtn", "restoreInput", "backupNote",
+  "marksSaveRow", "marksSaveBtn",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
   "loopBarsNow", "loopBarsUp", "loopBarsDown",
   "loopFromNow", "loopFromUp", "loopFromDown",
@@ -1186,6 +1187,7 @@ function showMarksSwap(said = "") {
     [el.marksGroup, open],
     [el.marksToLabel, open && anyone],
     [el.marksRow, open],
+    [el.marksSaveRow, open],
     [el.marksPdfRow, worthPdf],
   ]) if (node) node.hidden = !on;
   // The standing explanation of the difference between sending by name and
@@ -1263,7 +1265,14 @@ async function marksParcel(from) {
   return { file, audio };
 }
 
-async function sendMarks(to = null) {
+/**
+ * @param asFile  Skip both link routes and make a file, for a folder.
+ *                Sending by name goes by mail and sending to a chat goes as
+ *                a link, and neither leaves anything to keep — which was the
+ *                whole of "학생별로 폴더가 있고", and for a day there was no
+ *                way to get a file at all.
+ */
+async function sendMarks(to = null, { asFile = false } = {}) {
   if (!state.scoreId) return;
   const { file, audio } = await marksParcel(remembered(MARKS_FROM) ?? "");
   const count = Object.values(file.pages).reduce((n2, st) => n2 + st.length, 0);
@@ -1297,7 +1306,7 @@ async function sendMarks(to = null) {
   // link at all — which turned the one-tap route off for every score that
   // had been written on, and left the four-step one as the only way.
   const carries = file.cues?.length ?? 0;
-  if (to?.mail) {
+  if (to?.mail && !asFile) {
     const link = await marksLink(file);
     const href = marksMailto(to, me, link);
     if (href.length <= LINK_LIMIT) {
@@ -1343,7 +1352,7 @@ async function sendMarks(to = null) {
    * about Files. The file is still here, below, for markings too big to
    * travel in a URL.
    */
-  if (!to?.mail) {
+  if (!to?.mail && !asFile) {
     const link = await marksLink(file);
     if (link.length <= LINK_LIMIT) {
       const chat = await linkToChat(to, me, link);
@@ -1412,8 +1421,11 @@ async function sendMarks(to = null) {
     type: "text/plain",
     what: "Markings",
     ext: ".txt",
-    // A set of markings is wanted by a person, not by a folder.
-    prefer: "share",
+    // A folder when that is what was asked for, and a person otherwise.
+    // Both start at the share sheet on a phone — Drive and Files are in it —
+    // and only a desktop tells them apart, where "save" means the dialog
+    // that lets you choose where.
+    prefer: asFile ? "save" : "share",
     text: `Markings for "${state.name}" from ${me}. Open it in Volti.`,
     beside: audio,
   });
@@ -9023,6 +9035,9 @@ on("thumbsOn", "change", () => setThumbs(el.thumbsOn.checked));
 // --- Markings, to and from somebody with the same score ---
 on("marksPdfBtn", "click", saveMarked);
 on("sendMarksBtn", "click", () => { sendMarks().catch((err) => showMarksSwap(err.message)); });
+on("marksSaveBtn", "click", () => {
+  sendMarks(null, { asFile: true }).catch((err) => showMarksSwap(err.message));
+});
 on("myName", "input", () => {
   remember(MARKS_FROM, el.myName.value.trim());
 });

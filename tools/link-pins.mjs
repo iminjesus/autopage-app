@@ -218,6 +218,52 @@ const gaveUp = await A(async () => {
 check(!/downloaded|mailed/.test(gaveUp),
   `cancelling the sheet sends nothing else: ${JSON.stringify(gaveUp.slice(0, 80))}`);
 
+// --- And a file, when a folder is what is wanted -------------------------
+//
+// "이제 저장을 로컬이든 클라우드든 할수 있게해줘". Sending by name goes by
+// mail and sending to a chat goes as a link, and neither leaves anything to
+// keep — which was the whole of "학생별로 폴더가 있고", and for a day there
+// was no way to get a file at all.
+const saved = await A(async () => {
+  const share = navigator.share;
+  const canShare = navigator.canShare;
+  let got = null;
+  navigator.canShare = () => true;
+  navigator.share = async (d) => { got = d; };
+  try {
+    localStorage.setItem("autopage.startLog", "");
+    await window.__autopage.sendMarks(null, { asFile: true });
+    return { files: (got?.files ?? []).map((f) => f.name), url: got?.url ?? "" };
+  } finally {
+    navigator.share = share;
+    navigator.canShare = canShare;
+  }
+});
+check(saved.files.length === 1, `saving makes a file: ${JSON.stringify(saved.files)}`);
+check(/ \d{4}-\d{2}-\d{2} markings\.txt$/.test(saved.files[0] ?? ""),
+  `that names itself: "${saved.files[0]}"`);
+check(!saved.url, "and no link, because a folder cannot open one");
+
+// Even to a person with an address, when a file is what was asked for. The
+// teacher filing a lesson is not sending it anywhere.
+const savedFor = await A(async () => {
+  const share = navigator.share;
+  const canShare = navigator.canShare;
+  let got = null;
+  navigator.canShare = () => true;
+  navigator.share = async (d) => { got = d; };
+  try {
+    await window.__autopage.sendMarks({ name: "Teacher", mail: "teacher@example.com" },
+      { asFile: true });
+    return (got?.files ?? []).map((f) => f.name);
+  } finally {
+    navigator.share = share;
+    navigator.canShare = canShare;
+  }
+});
+check(/ Teacher \d{4}-\d{2}-\d{2} markings\.txt$/.test(savedFor[0] ?? ""),
+  `with their name on it, so the folder says whose lesson: "${savedFor[0]}"`);
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "a score with notes on it still goes in one tap");

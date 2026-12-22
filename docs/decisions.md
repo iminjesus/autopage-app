@@ -7012,3 +7012,64 @@ the truer shape anyway: a chat's browser *is* a different browser.
 open on this device" is not what the test is about, and checking it is what
 turned "the message is wrong" into "the premise never held". Without it the
 next hour would have gone into the message.
+
+## 2026-12-22g — a file, for a folder
+
+"이제 저장을 로컬이든 클라우드든 할수 있게해줘."
+
+This was mine to put back. Sending by name goes by mail and sending to a chat
+goes as a link, and **neither leaves anything to keep.** The day before, the
+button that made a file had been turned into the one that sends a link — so
+"학생별로 폴더가 있고", the plan this whole week of naming work was for, had
+no file to put in the folder.
+
+There are three destinations and they are different in kind:
+
+| where it goes | what travels |
+|---|---|
+| **a person** | mail, addressed |
+| **a chat** | a link, tapped once |
+| **a folder** — Drive, the phone, anywhere | a file |
+
+So three buttons, each saying where it goes rather than what it is made of.
+"My markings, for Volti" described the contents and left the destination to
+be guessed; "Send a link to a chat" and "A file, for a folder" do not.
+
+**A control named after its contents cannot be chosen between.** Both of
+these are markings and both are for Volti; the question anybody actually has
+is where the thing is going.
+
+### Local or cloud is the sheet's business, not ours
+
+On a phone the save goes to the share sheet, which has Drive and Files in it
+already — there is nothing to build for "cloud" that the platform does not do
+better, and a folder picker of our own would be a worse copy of one that
+exists. On a desktop it is the save dialog, which is the same question asked
+the way desktops ask it.
+
+The one thing worth getting right here was `prefer`, and it is now `"save"`
+for this route and `"share"` for the others: the same two words that decide,
+on a desktop, between a dialog that chooses a folder and a sheet that chooses
+a person.
+
+### Not "Save", and a test said so
+
+The first label was *Save the markings as a file*, and `marks-swap` refused
+it on the spot:
+
+> Nothing anywhere may call an export "save" again.
+
+The ban came from a report — *"why do I press download to save?"* — and the
+reasoning holds exactly as well today: nothing on this screen saves the
+player's work, because the writing goes to storage as it is drawn. Every
+button here makes a **copy** for somewhere else, and calling one of them Save
+tells somebody their work was at risk until they pressed it.
+
+So: **A file, for a folder**, which names the destination the way its two
+neighbours do.
+
+**This is the first time this week a standing rule caught me instead of a
+person.** Two days ago a comment warned about exactly the regression I then
+shipped, and the difference was that this one was an assertion rather than a
+sentence. A rule nothing executes is a rule that depends on whoever is
+reading.
