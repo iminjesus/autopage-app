@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-22e a name is an address again";
+const BUILD = "2026-12-22f markings wait for their score";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -485,6 +485,14 @@ function readMarksFile(text) {
   return {
     ok: true, from: String(got.from ?? "").slice(0, 40), at: got.at,
     pages, count, pins, notes,
+    // Which score these are for, carried out as well as checked on the way
+    // in. Without it a set of markings that arrives before its score has
+    // nothing to be filed under and nothing to be named by, and the only
+    // thing left to say is "that score".
+    score: {
+      id: typeof got.score?.id === "string" ? got.score.id : "",
+      name: String(got.score?.name ?? "").slice(0, 120),
+    },
   };
 }
 
@@ -1475,9 +1483,65 @@ async function sendMarks(to = null) {
   showMarksSwap(said);
 }
 
+/**
+ * Markings for a score that is not open, kept until it is.
+ *
+ * "카톡으로 보냈을때 링크를 열면 이렇게 나오고 마킹한 페이지가 열리지 않음",
+ * under a message saying eight markings had been added. Both were true at
+ * once, which is the worst possible pair: `readMarksFile` only refuses a
+ * mismatched score when there *is* one open, so with nothing open it went
+ * through, `mergeMarks` put the strokes in memory, and `saveMarks` — whose
+ * first line is `if (!id) return` — dropped them on the floor. The app said
+ * "added" and meant nothing of the kind.
+ *
+ * So they wait here instead, under the id of the score they belong to, and
+ * land the moment it is opened. One at a time per score, newest wins: a
+ * teacher who sends twice before the pupil opens anything meant the second
+ * one.
+ */
+const PARKED_MARKS = "autopage.parkedMarks";
+const PARKED_KEEP = 8;
+
+function readParked() {
+  try {
+    const got = JSON.parse(remembered(PARKED_MARKS) ?? "{}");
+    return got && typeof got === "object" ? got : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function parkMarks(id, text) {
+  if (!id || !text) return false;
+  const all = readParked();
+  all[id] = text;
+  // Oldest out first. A parcel shelf with no end to it is a quota failure
+  // waiting for the one person this is for.
+  const ids = Object.keys(all);
+  for (const old of ids.slice(0, Math.max(0, ids.length - PARKED_KEEP))) delete all[old];
+  try {
+    remember(PARKED_MARKS, JSON.stringify(all));
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+/** Anything waiting for this score, applied and taken off the shelf. */
+async function takeParkedMarks(id) {
+  if (!id) return;
+  const all = readParked();
+  const text = all[id];
+  if (!text) return;
+  delete all[id];
+  remember(PARKED_MARKS, JSON.stringify(all));
+  await receiveMarks(new Blob([text], { type: "text/plain" }));
+}
+
 async function receiveMarks(file) {
   if (!file) return;
-  const got = readMarksFile(await file.text());
+  const text = await file.text();
+  const got = readMarksFile(text);
   if (!got.ok) {
     // Over everything, because markings now arrive through Open and the
     // player may never have had the Markings panel in front of them. A
@@ -1485,6 +1549,25 @@ async function receiveMarks(file) {
     setProgress(got.why, "problem");
     return showMarksSwap(got.why);
   }
+  /**
+   * Nothing to put them on.
+   *
+   * This is the case the link from a chat lands in: a chat opens links in a
+   * browser of its own, which has its own storage and no scores in it at
+   * all. Saying "added" over an empty screen is the app describing something
+   * that did not happen.
+   */
+  if (!state.scoreId) {
+    const name = got.score?.name ? `"${plainName(got.score.name)}"` : "that score";
+    const kept = parkMarks(got.score?.id, text);
+    const said = kept
+      ? `Markings for ${name} are waiting. Open that score and they will be on it.`
+      : `Markings for ${name} arrived, but ${name} is not open. Open it and tap the link again.`;
+    setProgress(said);
+    showMarksSwap(said);
+    return;
+  }
+
   mergeMarks(got);
   const who = got.from || "someone";
   // Both halves counted, because they are different things to have received
@@ -4743,6 +4826,9 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // marks — the strokes are the one thing here that must not outlive its PDF.
   await loadMarks(id);
   loadCues(id);
+  // Anything that arrived while this score was shut. After loadMarks, so it
+  // merges on top of what is stored rather than being overwritten by it.
+  await takeParkedMarks(id).catch(() => {});
   // Filed by being opened, which is the only filing anybody will do at a
   // music stand. Not awaited: nothing on screen is waiting for it.
   fileInFolder(id).catch(() => {});
