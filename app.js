@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-22c the link carries the notes, and files say when";
+const BUILD = "2026-12-22d the link goes to a chat";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -780,6 +780,35 @@ async function marksLink(file) {
  * link route can be used at all, and a decision made on a string built
  * somewhere else is a decision no test can check.
  */
+/**
+ * Hand the link to whatever app the person wants to send it in.
+ *
+ * Returns true when the sheet took it, "cancelled" when they changed their
+ * mind — which is an answer, not a failure, and must not then open a mail
+ * window over the top of it — and false when there is no sheet at all, which
+ * is every desktop and is what `mailto:` is still here for.
+ */
+async function linkToChat(to, me, link) {
+  if (typeof navigator.share !== "function") return false;
+  try {
+    await navigator.share({
+      // The same words, in the same order, as the file a send would make:
+      // the piece, who it is for, the day. A chat ignores the title, but a
+      // mail picked out of the same sheet makes it the subject line — and
+      // then a teacher's sent folder sorts the way their Drive folder would.
+      title: [plainName(state.name), plainName(to?.name ?? "", ""), dates.stamp()]
+        .filter(Boolean)
+        .join(" "),
+      text: marksChat(me, link),
+    });
+    return true;
+  } catch (err) {
+    if (err?.name === "AbortError") return "cancelled";
+    // A sheet that refuses is not a sheet. Mail is the way through.
+    return false;
+  }
+}
+
 function marksMailto(to, me, link) {
   return (
     `mailto:${encodeURIComponent(to.mail)}` +
@@ -801,10 +830,26 @@ function marksMailto(to, me, link) {
  * sentence with a link under it rather than as a wall of characters with a
  * sentence lost in the middle of it.
  */
+/**
+ * The same thing, said the way a chat message is said.
+ *
+ * The mail version explains what the markings do when they land, because a
+ * mail is read once with time to spare. A chat message is read in a queue of
+ * other chat messages, and six lines of explanation above a link is a wall
+ * somebody scrolls past. One sentence, then the link on its own line so the
+ * app makes it tappable.
+ */
+function marksChat(from, link) {
+  const who = String(from ?? "").trim() || "Somebody";
+  // The piece, not the file. "menuet-in-g.pdf" in a message to a pupil is
+  // the sender's filing system leaking into somebody else's chat.
+  return `${who} \u2014 markings on "${plainName(state.name)}"\n${link}`;
+}
+
 function marksLinkMail(from, link) {
   const who = String(from ?? "").trim() || "somebody";
   return [
-    `${who} has sent you markings on "${state.name ?? "a score"}".`,
+    `${who} has sent you markings on "${plainName(state.name)}".`,
     "",
     "They land on your own copy as ink you can rub out, and your own writing",
     "is left alone.",
@@ -1236,6 +1281,32 @@ async function sendMarks(to = null) {
     const link = await marksLink(file);
     const href = marksMailto(to, me, link);
     if (href.length <= LINK_LIMIT) {
+      /**
+       * The share sheet first, so the link can go to a chat.
+       *
+       * "혹시 카톡으로도 보낼수 있을까". A `mailto:` can only be mail, and
+       * mail is not where a teacher and a pupil talk — here it is KakaoTalk,
+       * elsewhere it is something else, and the share sheet is the one list
+       * that has all of them on it with the recent people at the top.
+       *
+       * The link, not the file. A file in a chat is downloaded, found in
+       * Files, shared again and handed to Volti; a link in a chat is tapped
+       * once and opens on the music. The same link either way — only the
+       * road it takes is different.
+       *
+       * Mail is still in that sheet, so nothing is lost but the address
+       * being filled in for them, and a sheet puts the person who was
+       * messaged this morning in the first row.
+       */
+      const chat = await linkToChat(to, me, link);
+      if (chat === "cancelled") return showMarksSwap("");
+      if (chat) {
+        noteStart(`markings shared as a link — ${link.length} characters`);
+        const said = `${marksSaid} sent to ${to.name} as a link.`;
+        setProgress(said);
+        setTimeout(() => setProgress(""), 8000);
+        return showMarksSwap(said);
+      }
       noteStart(`markings mailed to a known address — link ${link.length}, mail ${href.length}`);
       location.href = href;
       const said = `${marksSaid} addressed to ${to.name}. Nothing to attach \u2014 send it.`;
@@ -12389,6 +12460,8 @@ window.__autopage = {
   // hold: a link that encodes and will not decode loses somebody's lesson.
   marksLink,
   marksLinkMail,
+  marksChat,
+  linkToChat,
   marksMailto,
   // The short-link half: lock here, unlock there, and a host in between
   // that holds noise. Driven in a test against a stubbed host, because the
