@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-22e a name is an address again` — fixes the release below
 
-- commit `PENDING`
+- commit `67c5182348226ae61ac7bd68005375de7d3e8774`
 - cache `autopage-v194`
 - **88 of 89 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-22e PENDING -m "a name is an address again" && git push origin v2026-12-22e`
+  `git tag -a v2026-12-22e 67c5182 -m "a name is an address again" && git push origin v2026-12-22e`
 
 **Take this one if you took `2026-12-22d`.** That release sent the markings
 through the share sheet when you tapped a name, so the link could reach a
