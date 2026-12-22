@@ -2338,3 +2338,63 @@ a.btn-block {
   opacity: 0.7;
   border-style: dashed;
 }
+
+/* The tuner.
+   A note big enough to read at arm's length on a stand, and a bar that says
+   which way to turn the peg. Nothing else: a dial with numbers round it is a
+   thing to study, and this is read in the half second between two chords. */
+.tuner {
+  margin: 10px 0 4px;
+  text-align: center;
+}
+
+.tuner-note {
+  display: block;
+  font-size: 44px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Green when it is right, and plainly not green when it is not. Colour is
+   the only part of this anybody reads while playing. */
+.tuner.is-intune .tuner-note { color: #4ade80; }
+
+.tuner-bar {
+  position: relative;
+  height: 8px;
+  margin: 10px auto 6px;
+  max-width: 280px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* The middle, so "in tune" is a place rather than a number to compare. */
+.tuner-bar::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.tuner-needle {
+  position: absolute;
+  top: -4px;
+  width: 10px;
+  height: 16px;
+  margin-left: -5px;
+  border-radius: 3px;
+  background: var(--text);
+  transition: left 90ms linear;
+}
+
+.tuner.is-intune .tuner-needle { background: #4ade80; }
+
+.tuner-cents {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

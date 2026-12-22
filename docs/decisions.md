@@ -6638,3 +6638,56 @@ wins.** The new assertion offers both and checks the sheet takes it.
 one in Setup looked like pressing nothing at all, which is half of "아무것도
 작동을 안함". It uses the button from the event now, and puts that button's own
 label back afterwards rather than the pen bar's.
+
+## 2026-12-22 — the tuner comes back
+
+"tuner 메트로놈 옆에 추가".
+
+`tempo.js` has said what this is since the day it arrived: *"Ported from the
+metronome app, minus everything that is not the click: no voice, **no tuner**,
+no speed trainer."* The click earned its place by an argument that applies
+word for word to the tuner — the tempo belongs to the song on the screen, and
+a separate app cannot know which song that is.
+
+### It names the note the way the chart spells it
+
+The thing a separate tuner cannot do. A guitarist reading a chart the app has
+transposed into Eb wants **Bb**, not A#, and the app already worked the key
+out from the chords printed on the page. `noteFrom(hz, { flats })` takes the
+same `spelling()` the chord painter uses, so the tuner and the chart never
+disagree about what the note is called.
+
+### The octave error, which is how a tuner is confidently wrong
+
+Plain autocorrelation picks the *loudest* repetition, and on a plucked string
+the loudest repetition is often twice the period — so the tuner says the
+octave above and says it firmly. The method here normalises by the energy in
+the same window and then takes the **first** peak that comes close to the
+best rather than the best one, which is McLeod's answer: the first strong
+repetition is the period and the rest are its multiples. Tested with a G3
+whose fundamental is the quietest part of its own note.
+
+### A ceiling that is too low does not reject, it lies
+
+The first ceiling was 1300Hz, chosen as "above anything anybody tunes". A
+2kHz tone then read **1000Hz** — because with the true period below the
+shortest lag being examined, the first repetition still in range is the
+doubled one. A range that stops below what somebody plays does not say "out
+of range", it answers an octave down. The ceiling is 2100Hz, and the test
+asserts an A6 reads as A6 rather than asserting that something above the
+range is refused.
+
+### What it costs the page turn
+
+Measured, by the same counter the hand loop is measured with, because the
+last thing added beside the face loop halved it: **30.2 fps against 30.3.**
+One reading is 1.5ms and there are twelve a second — a rate picked from what
+an eye can use while turning a peg, not from what the hardware would allow.
+
+### The microphone is let go of
+
+The click carries on behind a closed panel, because that is what a click is
+for. The tuner stops: it is holding the microphone open, and a microphone
+left listening behind the music is not a thing to find out about later.
+Stopping also checks whether a take is recording first — the two share the
+mic, and ending somebody's lesson to tidy up would be a poor trade.

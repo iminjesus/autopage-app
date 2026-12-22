@@ -26,12 +26,13 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-20f the PDF goes to the sheet";
+const BUILD = "2026-12-22a a tuner beside the click";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
 import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
+import { pitchFrom, noteFrom, IN_TUNE_CENTS } from "./tuner.js";
 import * as practice from "./practice.js";
 import * as dates from "./dates.js";
 import * as wire from "./marks-wire.js";
@@ -89,6 +90,7 @@ for (const id of [
   "dock", "scoreTab", "writeTab", "tempoTab", "sheetScore", "sheetWrite",
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
+  "tunerBtn", "tunerBox", "tunerNote", "tunerNeedle", "tunerCents",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
   "loopBarsNow", "loopBarsUp", "loopBarsDown",
   "loopFromNow", "loopFromUp", "loopFromDown",
@@ -9535,6 +9537,12 @@ function showMenu(name) {
   // Inside the tap that opened the menu: a browser will only open an audio
   // device during a real gesture, and this is the last one before Start.
   if (name === "tempo") metronome.wake();
+  // The click carries on behind a closed panel, because that is what a click
+  // is for. The tuner does not: it is holding the microphone open, and a
+  // microphone left listening behind the music is not something to find out
+  // about later. Tapping Listen again is one tap, and it is in the panel you
+  // would be in anyway.
+  if (name !== "tempo" && tunerOn()) stopTuner();
   // While Setup is open, the diagnostics are being read by someone watching
   // the thing they describe. It used to redraw only when a start was logged,
   // so a camera that went off after the last entry left the panel showing a
@@ -10315,6 +10323,117 @@ holdToRepeat("loopToDown", (by) => planBy({ toBpm: practice.current().toBpm - by
 on("loopRepsUp", "click", () => planBy({ repsPerStep: practice.current().repsPerStep + 1 }));
 on("loopRepsDown", "click", () => planBy({ repsPerStep: practice.current().repsPerStep - 1 }));
 on("loopPlay", "click", toggleLoop);
+/**
+ * The tuner.
+ *
+ * Twelve readings a second, not thirty. A peg is turned over a second or
+ * two and the eye cannot use more than a dozen readings in that time, while
+ * the camera is reading faces on the same thread and that is the work this
+ * app exists to do. The thing added beside that loop last week halved it,
+ * and the lesson was to pick the rate from what the person can use rather
+ * than from what the hardware will allow.
+ */
+const TUNER_FPS = 12;
+/** A reading stays up this long after the note dies, so it can be read. */
+const TUNER_HOLD_MS = 1200;
+let tunerCtx = null;
+let tunerFrom = null;
+let tunerBuf = null;
+let tunerTimer = null;
+let tunerSeenAt = 0;
+let tunerLast = null;
+let tunerReadings = 0; // only so the cost of it can be measured
+
+const tunerOn = () => Boolean(tunerTimer);
+
+async function startTuner() {
+  if (tunerTimer) return;
+  setProgress("Listening…");
+  const stream = await warmMic();
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) throw new Error("this browser has no audio input");
+  tunerCtx = new Ctx();
+  // Started from a tap, so this is the moment it is allowed to resume.
+  if (tunerCtx.state === "suspended") await tunerCtx.resume();
+  const node = tunerCtx.createAnalyser();
+  node.fftSize = 2048;
+  tunerCtx.createMediaStreamSource(stream).connect(node);
+  tunerFrom = node;
+  tunerBuf = new Float32Array(node.fftSize);
+  tunerSeenAt = 0;
+  tunerTimer = setInterval(onTunerFrame, Math.round(1000 / TUNER_FPS));
+  setProgress("");
+  showTuner();
+}
+
+function stopTuner() {
+  clearInterval(tunerTimer);
+  tunerTimer = null;
+  tunerFrom = null;
+  tunerBuf = null;
+  try {
+    tunerCtx?.close();
+  } catch (err) {
+    // Already closed; nothing is owed here.
+  }
+  tunerCtx = null;
+  // The microphone is shared with recording a take. Letting go of it while
+  // one is running would end the take, which is somebody's lesson.
+  if (!takeRunning()) coolMic();
+  showTuner();
+}
+
+function onTunerFrame() {
+  if (!tunerFrom || !tunerBuf) return;
+  tunerFrom.getFloatTimeDomainData(tunerBuf);
+  tunerReadings++;
+  const got = pitchFrom(tunerBuf, tunerCtx.sampleRate);
+  if (got) {
+    // Spelled the way the chart in front of you spells it: a guitarist
+    // reading a chart in Eb wants Bb, not A#, and the app already worked the
+    // key out from the chords printed on the page.
+    tunerLast = noteFrom(got.hz, { flats: spelling(keyChord, transposeBy) });
+    tunerSeenAt = performance.now();
+  } else if (performance.now() - tunerSeenAt > TUNER_HOLD_MS) {
+    tunerLast = null;
+  }
+  showTuner();
+}
+
+function showTuner() {
+  if (el.tunerBtn) el.tunerBtn.textContent = tunerOn() ? "Stop listening" : "Listen";
+  if (!el.tunerBox) return;
+  el.tunerBox.hidden = !tunerOn();
+  if (!tunerOn()) return;
+
+  const note = tunerLast;
+  const right = Boolean(note) && Math.abs(note.cents) <= IN_TUNE_CENTS;
+  el.tunerBox.classList.toggle("is-intune", right);
+  if (el.tunerNote) el.tunerNote.textContent = note ? `${note.name}${note.octave}` : "—";
+  if (el.tunerCents) {
+    el.tunerCents.textContent = note
+      ? `${note.cents > 0 ? "+" : ""}${note.cents} cents  ·  ${note.hz.toFixed(1)} Hz`
+      : "";
+  }
+  if (el.tunerNeedle) {
+    // Half a semitone each way, which is as far as a note can be off before
+    // it is a different note and the name has already moved.
+    const at = note ? Math.max(-50, Math.min(50, note.cents)) : 0;
+    el.tunerNeedle.style.left = `${50 + at}%`;
+  }
+}
+
+on("tunerBtn", "click", () => {
+  if (tunerOn()) {
+    stopTuner();
+    return;
+  }
+  startTuner().catch((err) => {
+    stopTuner();
+    setProgress(`Could not listen — ${err.message}`, "problem");
+  });
+});
+
 on("tapTempo", "click", () => {
   const got = metronome.tap();
   if (got !== null && state.scoreId) remember(BPM_OF(state.scoreId), String(got));
@@ -12027,6 +12146,20 @@ window.__autopage = {
   markedCopy,
   saveMarked,
   get copyReady() { return readyCopy?.key === copyKey(); },
+  // The tuner. `tunerReadings` is the one thing that cannot be true while
+  // the loop sits idle, the same reason handFrames exists.
+  startTuner, stopTuner,
+  get tunerOn() { return tunerOn(); },
+  get tunerReadings() { return tunerReadings; },
+  get tunerNote() { return tunerLast ? { ...tunerLast } : null; },
+  get tunerShown() {
+    return {
+      note: el.tunerNote?.textContent ?? "",
+      cents: el.tunerCents?.textContent ?? "",
+      inTune: Boolean(el.tunerBox?.classList.contains("is-intune")),
+      needle: el.tunerNeedle?.style.left ?? "",
+    };
+  },
   // Reached only from the revive path; the suite drives it directly so the
   // "put it back in the page" guard is held to account.
   freshPreview,
