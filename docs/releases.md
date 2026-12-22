@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-22b everything in one file` — a backup you can actually put back
 
-- commit `PENDING`
+- commit `915a664bec51850fa7c0851b4f3f7a0fa0412799`
 - cache `autopage-v191`
 - **86 of 87 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-22b PENDING -m "everything in one file" && git push origin v2026-12-22b`
+  `git tag -a v2026-12-22b 915a664 -m "everything in one file" && git push origin v2026-12-22b`
 
 **Take this one. Then make a backup.** Setup → Backup → **Back up everything**
 writes one file holding every score, every marking, the people, the folders,
