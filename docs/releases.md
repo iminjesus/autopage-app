@@ -45,8 +45,10 @@ They wait now. The message says which score they are for, and opening that
 score brings them in. Opening it twice does not bring them in twice.
 
 If you tapped the link in KakaoTalk, that is a browser of its own with its own
-storage — the markings wait *there*, where your scores are not. Open the link
-in your usual browser instead, which is what WhatsApp already does.
+storage — the markings wait *there*, where your scores are not. The message
+says so and offers **Copy the link**: paste it into the browser you actually
+use and it lands where your scores are. WhatsApp needs none of this, because
+it hands links to the real browser already.
 
 ### `2026-12-22e a name is an address again` — fixes the release below
 

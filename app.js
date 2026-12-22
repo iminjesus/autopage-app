@@ -1499,6 +1499,9 @@ async function sendMarks(to = null) {
  * teacher who sends twice before the pupil opens anything meant the second
  * one.
  */
+/** The address a set of markings arrived on, for moving it somewhere else. */
+let arrivedFrom = "";
+
 const PARKED_MARKS = "autopage.parkedMarks";
 const PARKED_KEEP = 8;
 
@@ -1560,11 +1563,40 @@ async function receiveMarks(file) {
   if (!state.scoreId) {
     const name = got.score?.name ? `"${plainName(got.score.name)}"` : "that score";
     const kept = parkMarks(got.score?.id, text);
-    const said = kept
+
+    /**
+     * Which of the two this is, and they want different things said.
+     *
+     * A browser with scores on it is the player's own: they simply have the
+     * wrong one open, and opening the right one finishes the job.
+     *
+     * A browser with none is almost always a chat's — "카톡으로 보냈을때
+     * 링크를 열면", and then "다른 브라우저로 열기가 없는데?". Its storage is
+     * its own, so everything that lands here is landing in a dead end, and
+     * telling them to open the score would send them to put a second copy of
+     * their music somewhere they will never look at it again.
+     *
+     * What helps is the address. Copy it, paste it into the browser they
+     * actually use, and it arrives where their scores are. That is a thing
+     * this app can hand over without a menu existing anywhere.
+     */
+    const mine = await recentScores().catch(() => []);
+    const said = mine.length
       ? `Markings for ${name} are waiting. Open that score and they will be on it.`
-      : `Markings for ${name} arrived, but ${name} is not open. Open it and tap the link again.`;
-    setProgress(said);
+      : `Markings for ${name} arrived, but there are no scores in this browser. ` +
+        "If you tapped the link in a chat, open it in your own browser instead.";
+    const canCopy = !mine.length && arrivedFrom && navigator.clipboard?.writeText;
+    setProgress(said, mine.length ? "busy" : "problem", canCopy ? {
+      label: "Copy the link",
+      run: () => {
+        navigator.clipboard.writeText(arrivedFrom).then(
+          () => setProgress("Copied. Paste it into your own browser."),
+          () => setProgress("Could not copy it — hold the address bar instead.", "problem")
+        );
+      },
+    } : null);
     showMarksSwap(said);
+    if (!kept) noteStart(`markings arrived for a score that is not here, and the shelf refused them`);
     return;
   }
 
@@ -9360,6 +9392,10 @@ async function takeSharedLink() {
       ? err.message
       : "Those markings could not be read. The link may have been broken across lines in the mail \u2014 ask for it again.";
   }
+  // Kept before the hash is taken off, because it is the only copy of the
+  // markings this device has that can be moved to another browser — which is
+  // the one thing that helps when a chat has opened the link in its own.
+  arrivedFrom = location.href;
   try {
     history.replaceState(null, "", location.pathname);
   } catch (err) {
@@ -12581,6 +12617,10 @@ window.__autopage = {
   // hold: a link that encodes and will not decode loses somebody's lesson.
   marksLink,
   marksLinkMail,
+  // The way markings come in, whether from a file or from a link. Exposed
+  // because what it does when there is no score to put them on is the whole
+  // of two days of reports.
+  receiveMarks,
   marksChat,
   linkToChat,
   marksMailto,

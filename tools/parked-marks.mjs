@@ -69,6 +69,9 @@ await p.click("#penBtn");
 await A(() => window.__autopage.showMenu(null));
 const link = await A(async () => window.__autopage.marksLink(window.__autopage.marksFile("Teacher")));
 check(link.includes("#m="), "the teacher's device makes a link");
+// Taken while the teacher's page is still the one in hand: below, `p` is a
+// different context and asking it for this would ask the wrong device.
+const marksText = await A(() => JSON.stringify(window.__autopage.marksFile("Teacher")));
 
 // --- A device with nothing on it, which is what a chat's browser is -------
 //
@@ -92,9 +95,24 @@ check(!(await A(() => window.__autopage.state.scoreId)),
 
 // The whole report: it must not claim the markings went onto anything.
 check(!/added/.test(said), `it does not say they were added to nothing: "${said}"`);
-check(/waiting/.test(said), `it says they are waiting: "${said}"`);
-check(/Joy|that score/.test(said), `and which score they belong to: "${said}"`);
 check(await p.locator("#scoreEmpty").isVisible(), "with the empty screen still the empty screen");
+
+/**
+ * A browser with no scores in it is almost always a chat's own.
+ *
+ * "다른 브라우저로 열기가 없는데?" — so telling them to use a menu that is
+ * not there is no help, and telling them to open the score here would send
+ * them to put a second copy of their music somewhere they will never look
+ * again. The address is the thing that moves: copy it, paste it into the
+ * browser they actually use, and it lands where their scores are.
+ */
+check(/no scores in this browser/.test(said),
+  `it says where they have landed: "${said}"`);
+check(/own browser/.test(said), "and what to do about it");
+const copyBtn = await A(() =>
+  [...document.querySelectorAll("#toast button")].map((x) => x.textContent));
+check(copyBtn.some((t) => /Copy the link/.test(t)),
+  `with the link itself offered, not an instruction to find a menu: ${JSON.stringify(copyBtn)}`);
 
 // Parked, and not merely announced.
 const parked = await A(() => {
@@ -105,6 +123,30 @@ const parked = await A(() => {
   }
 });
 check(parked.includes(scoreId), `and they are on the shelf under the score's own id: ${parked.length} waiting`);
+
+// --- A browser that does have scores is told the other thing --------------
+//
+// There it is not a dead end: they simply have the wrong score open, and
+// opening the right one finishes the job. Telling that person to copy a link
+// into another browser would be sending them away from their own library.
+{
+  const other = await fresh();
+  await other.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await other.setInputFiles("#fileInput", chart);
+  await other.waitForFunction(() => window.__autopage.state.pageCount > 0, null, { timeout: 25000 });
+  await other.waitForTimeout(900);
+  // Shut the score, so there is a library but nothing open.
+  await other.evaluate(() => { window.__autopage.state.scoreId = null; });
+  await other.evaluate(async (t) => {
+    await window.__autopage.receiveMarks(new Blob([t], { type: "text/plain" }));
+  }, marksText);
+  const toldThem = await other.evaluate(() => document.getElementById("toast")?.textContent ?? "");
+  check(/Open that score/.test(toldThem) || /waiting/.test(toldThem),
+    `a browser with scores is told to open the right one: "${toldThem}"`);
+  check(!/Copy the link/.test(toldThem),
+    "and not sent away from its own library");
+  await other.context().close();
+}
 
 // --- Then the score turns up ---------------------------------------------
 await openChart();

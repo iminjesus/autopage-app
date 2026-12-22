@@ -7012,3 +7012,33 @@ the truer shape anyway: a chat's browser *is* a different browser.
 open on this device" is not what the test is about, and checking it is what
 turned "the message is wrong" into "the premise never held". Without it the
 next hour would have gone into the message.
+
+### "다른 브라우저로 열기가 없는데?"
+
+The advice was to open the link in the ordinary browser from KakaoTalk's
+menu. There is no such item on their phone, which makes the advice worse than
+none: it sends somebody looking for something that is not there.
+
+So the app hands over the one thing that moves between browsers — **the
+address itself**. The markings arrived on it, it is kept before the hash is
+stripped, and a **Copy the link** button puts it on the clipboard. Paste it
+into the browser they actually use and it lands where their scores are. No
+menu has to exist anywhere.
+
+### The two cases are told apart, because they want opposite advice
+
+A browser with scores in it is the player's own: they have the wrong score
+open, and opening the right one finishes the job.
+
+A browser with none is almost always a chat's. Telling *that* person to open
+the score would send them to put a second copy of their music somewhere they
+will never look at again — the opposite of what helps.
+
+The number of scores stored is the signal, and it is a fact rather than a
+guess about user agents. **Advice that is right for one of two situations is
+wrong for the other half the time**, and this app has no business guessing
+which when it can look.
+
+What this does not do is make KakaoTalk work. It builds a door out of a dead
+end; one paste is still a paste. Storage is isolated per browser by the
+platform, and no amount of care here reaches across it.
