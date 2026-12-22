@@ -6754,3 +6754,110 @@ catching the file on its way out of the share sheet; **clears localStorage
 and every object store**; reloads; restores; and asks for each of them back
 by name. Everything else about backups — that bytes survive base64, that a
 blob is still a blob — is arithmetic and is in `backup.mjs`.
+
+## 2026-12-22c — the one-tap route switched itself off when the app became useful
+
+"my markings for volti로 보내면 다운로드 해야하고 다운로드 한거 열면
+업로드하라하고. 저번에는 링크열면 바로 됐는데… 전체적인 흐름이 너무 헷갈려.
+아무도 이해못하는 흐름임."
+
+Both halves of that were true at once, which is what made it incoherent from
+the outside.
+
+There are two ways markings travel, and `docs/server.md` has had the table
+since the day they were built:
+
+| | the sender | the recipient |
+|---|---|---|
+| **Link** (tap a name) | address filled in, a long body | **one tap** and it opens |
+| **File** | a clean email | **four steps**: download, open Files, share, pick Volti |
+
+Tapping a name sends the link. But one condition stood in front of it:
+
+```js
+const carries = file.cues?.length ?? 0;
+if (to?.mail && !carries) {        // ← any pin at all, and no link is sent
+```
+
+The reason was honest — the wire format knows strokes and nothing else, so a
+pin's conversation packed into it would not come out the other end, and
+markings arriving with the notes missing are worse than a file somebody has
+to tap twice.
+
+**But the fix for "it cannot carry this" was to stop sending, rather than to
+carry it another way.** Gzipped JSON was already in the file, as the fallback
+for when the wire packer throws, and the receiving side already reads it:
+`unsquash` has understood `p`, `z` and `b` all along.
+
+So the one-tap route worked right up until somebody wrote a note on a bar —
+the feature this whole app is for — and then quietly became the four-step
+one. Measured on a real score: with a pin and a stroke the link is **499
+characters** against a limit of 6000. It was never close to not fitting.
+
+**Giving up in advance is not the same as not fitting.** The length check at
+the call site was always there, and always said so when it fired. Nothing
+needed deciding in advance.
+
+### What is still four steps, and why
+
+A file sent to somebody in a browser tab. Volti appears in a phone's share
+sheet only when it has been added to the Home Screen — a share target belongs
+to an installed app, which is a rule of the platform and not a choice here.
+In a tab the only way in is the file picker, which is what "open it and it
+asks me to upload" is.
+
+That is the route for a person with no email address stored, and for markings
+too big for a link. It is not the route for the ordinary case any more.
+
+### Files name themselves
+
+"학생별로 폴더가 있고… 대표 파일이름으로 곡과 날짜는 자동으로 부여되도록
+해줘… 이름도 넣어줘."
+
+```
+menuet-in-g caleb 2026-12-22 markings.txt
+menuet-in-g 2026-12-22 marked.pdf
+volti backup jayden 2026-12-22.txt
+```
+
+The piece, who it is for, then the day. A folder groups by song and then
+reads as a list of weeks, and nothing has to be typed — which is the only
+reason a per-student folder works as an archive at all. A habit that needs a
+file renamed every time is a habit that lasts a fortnight.
+
+**Local day, not UTC.** `toISOString().slice(0, 10)` files a Tuesday evening
+lesson as Wednesday east of Greenwich after dark, which is exactly where and
+when lessons happen. The backup name had that bug from the day it was
+written; it is the same `stamp()` now.
+
+Who it is *for*, not who it is from: in a teacher's folder the sender is the
+same person every time and says nothing, while the pupil's name is the one
+thing that tells two files apart on their way through Downloads. The backup
+takes the owner's name instead, because two teachers' backups in one shared
+folder are otherwise the same file name on the same day.
+
+**An absent name asks for nothing, not for a default.** `plainName` falls
+back to "score" for an empty string, so the first go produced
+`menuet-in-g score 2026-12-22 markings.txt` for a send addressed to
+nobody — a file for a person called score. The fallback is a parameter now
+and the person-shaped callers pass "".
+
+### Does this make the backup unnecessary?
+
+"그럼 백업이 필요없을것 같은데" — largely, and the instinct is right. A dated
+file in the right folder after every lesson is a better archive than a
+monthly button, because it is a habit attached to something somebody already
+does. A backup nobody remembers to take is not one.
+
+Two things it does not cover, written down so the choice is made with them
+in view rather than against them:
+
+- **the voice takes.** The markings file leaves them out on purpose and says
+  so: "never the voice takes, which are megabytes". What accumulates in the
+  folder is ink and the pin conversations.
+- **the cost of coming back.** A folder of two hundred files is restored by
+  re-adding every PDF and opening every file, one at a time. The backup goes
+  back in one go.
+
+So they are not substitutes: the folder is the record and the backup is the
+quick way back. The backup button stays, and stops being the headline.

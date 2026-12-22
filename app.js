@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-22b everything in one file";
+const BUILD = "2026-12-22c the link carries the notes, and files say when";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -359,12 +359,22 @@ const marksMail = (from, file) => [
   new URL("./", location.href).href,
 ].join("\n");
 
-const plainName = (name) =>
-  (name ?? "score")
+/**
+ * A name a file system will take, or the fallback.
+ *
+ * The fallback is a parameter because not every caller wants one. A score
+ * with no name is still a file and "score" is a reasonable thing to call it;
+ * a *person* who is not there is not called "score", and the first go at
+ * putting the recipient in the file name produced
+ * "menuet-in-g score 2026-12-22 markings.txt" for a send addressed to
+ * nobody. An empty string asks for nothing rather than for a default.
+ */
+const plainName = (name, fallback = "score") =>
+  (name ?? fallback)
     .replace(/\.pdf$/i, "")
     .replace(/[^\p{L}\p{N} _-]+/gu, " ")
     .replace(/\s+/g, " ")
-    .trim() || "score";
+    .trim() || fallback;
 
 function marksFile(from) {
   const pages = {};
@@ -717,11 +727,29 @@ async function marksLink(file) {
    * any reason the JSON still goes, because a long link that works beats a
    * short one that throws.
    */
+  /**
+   * Unless there are pins, and then the JSON goes.
+   *
+   * `wire` knows strokes and nothing else, so a pin's conversation packed
+   * into it would not come out the other end. That was taken as a reason not
+   * to send a link at all once a score had pins on it — which is every score
+   * the moment the feature anybody cares about is used, and is why "저번에는
+   * 링크열면 바로 됐는데" stopped being true.
+   *
+   * Gzipped JSON carries the lot. It is bigger than the wire form, and for a
+   * score with a lot of ink it will be too big — but that is a thing to
+   * measure, not to assume, and the length check at the call site already
+   * falls back to the file and says so.
+   */
   let payload;
-  try {
-    payload = `b${b64url(await gzip(wire.pack(file)))}`;
-  } catch (err) {
+  if (file.cues?.length) {
     payload = await squash(new TextEncoder().encode(JSON.stringify(file)));
+  } else {
+    try {
+      payload = `b${b64url(await gzip(wire.pack(file)))}`;
+    } catch (err) {
+      payload = await squash(new TextEncoder().encode(JSON.stringify(file)));
+    }
   }
   const home = new URL("./index.html", location.href);
   home.search = "";
@@ -1198,14 +1226,13 @@ async function sendMarks(to = null) {
    * so the markings travel in the link instead of beside it.
    */
   let tooBig = 0;
-  // The link carries ink and nothing else. `marks-wire.js` is a hand-built
-  // binary format that knows about strokes, so a pin's conversation packed
-  // into it would simply not come out the other end — and markings that
-  // arrive with the notes missing, saying nothing, are worse than a file
-  // somebody has to tap twice. The precedent is four lines below this: too
-  // much ink already falls back to the file and says so.
+  // The link carries the pins now, so this no longer gives up before
+  // measuring. It used to: the wire format knows strokes and nothing else,
+  // and rather than send markings with the notes missing it sent nothing by
+  // link at all — which turned the one-tap route off for every score that
+  // had been written on, and left the four-step one as the only way.
   const carries = file.cues?.length ?? 0;
-  if (to?.mail && !carries) {
+  if (to?.mail) {
     const link = await marksLink(file);
     const href = marksMailto(to, me, link);
     if (href.length <= LINK_LIMIT) {
@@ -1231,8 +1258,8 @@ async function sendMarks(to = null) {
   if (tooBig) {
     noteStart(`markings too big for a link (${tooBig} chars) — sending the file`);
   }
-  if (carries) {
-    noteStart(`${carries} pin${carries === 1 ? "" : "s"} to carry — the link cannot, sending the file`);
+  if (carries && tooBig) {
+    noteStart(`${carries} pin${carries === 1 ? "" : "s"} were in it when it would not fit`);
   }
   /**
    * `.txt`, not `.json`.
@@ -1247,7 +1274,25 @@ async function sendMarks(to = null) {
    * suspicious of unusual attachments and cheerfully strip a `.json`. The
    * contents are unchanged; only the label is one that travels.
    */
-  const name = `${plainName(state.name)} markings.txt`;
+  /**
+   * The piece, who it is for, and the day.
+   *
+   * A teacher keeping a folder per student wants the file to say what it is
+   * without opening it, and two from different weeks to sort next to each
+   * other under the same song. Nobody should be typing a name onto a file at
+   * a music stand.
+   *
+   * Who it is for, and not who it is from: in a folder of these the sender
+   * is the same person every time and says nothing, while the name of the
+   * pupil is the one thing that tells two files apart when they go through
+   * Downloads on the way to being filed. With no name — the general send,
+   * which is addressed to nobody — that part is simply left out rather than
+   * standing there as "unknown".
+   */
+  const forWhom = plainName(to?.name ?? "", "");
+  const name = [plainName(state.name), forWhom, dates.stamp()]
+    .filter(Boolean)
+    .join(" ") + " markings.txt";
   const bytes = new TextEncoder().encode(JSON.stringify(file));
   const out = await handOver(bytes, name, {
     type: "text/plain",
@@ -1767,7 +1812,14 @@ async function backupEverything() {
   const text = JSON.stringify(file);
   const bytes = new TextEncoder().encode(text);
   const n = countBackup(file);
-  const when = new Date().toISOString().slice(0, 10);
+  // The same local day the markings are stamped with. toISOString is UTC,
+  // and a backup made on Tuesday evening filed as Wednesday is one nobody
+  // can find on the day they remember making it.
+  //
+  // Whose device it is, where that has been said. Two teachers' backups in
+  // one shared folder are otherwise the same file name on the same day.
+  const whose = plainName(remembered(MARKS_FROM) ?? "", "");
+  const when = [whose, dates.stamp()].filter(Boolean).join(" ");
   // Plain text, for the same reason the markings are: mail providers strip
   // an unfamiliar attachment, and a backup that does not arrive is not one.
   const out = await handOver(bytes, `volti backup ${when}.txt`, {

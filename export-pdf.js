@@ -13,6 +13,7 @@
 import { PDFDocument, StandardFonts, rgb } from "./vendor/pdf-lib.js";
 import { findChords, backgroundAround } from "./chord-paint.js";
 import { transposeChord } from "./transpose.js";
+import { stamp } from "./dates.js";
 
 /**
  * A CSS colour, in the three forms this app produces, as pdf-lib wants it.
@@ -230,11 +231,14 @@ export async function burnIntoPdf(bytes, { pdfDoc, marks, transposeBy = 0, flats
  * arrives empty. Letters, digits, spaces, hyphens, underscores and the one
  * dot before the extension are what everything handles.
  */
-export function markedName(name) {
+export function markedName(name, at = Date.now()) {
   const base = (name ?? "score")
     .replace(/\.pdf$/i, "")
     .replace(/[^\p{L}\p{N} _-]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return `${base || "score"} marked.pdf`;
+  // The piece, then the day. A teacher keeping a folder per student wants
+  // the file to say what it is without being opened, and wants two of them
+  // from different weeks to sort next to each other under the same song.
+  return `${base || "score"} ${stamp(at)} marked.pdf`;
 }

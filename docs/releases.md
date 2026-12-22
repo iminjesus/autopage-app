@@ -27,6 +27,42 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-22c the link carries the notes` — one tap again, and files that name themselves
+
+- commit `96321e27cdb78e8e23c09dc1384a7cb57059bd1a`
+- cache `autopage-v192`
+- **88 of 89 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-22c 96321e2 -m "the link carries the notes" && git push origin v2026-12-22c`
+
+**Take this one if sending markings has started meaning download-then-upload.**
+Tapping somebody's name sends a link they open in one tap. That is how it was
+built — but the link was switched off the moment a score had a pin on it,
+because the format it used carried pen strokes and nothing else. Which meant
+the one-tap route worked until you wrote a note on a bar, and then quietly
+became the four-step one.
+
+The link carries the notes now. On a real score with a pin and a stroke it is
+499 characters against a limit of 6000, so it was never close to not fitting.
+Markings too big for a link still go as a file and still say so.
+
+A file is still four steps for somebody in a browser tab — Volti only appears
+in a phone's share sheet once it has been added to the Home Screen, which is
+the platform's rule and not a setting. Tapping a name avoids it entirely.
+
+**Files name themselves now**, so a folder per student is an archive without
+anybody typing anything:
+
+```
+menuet-in-g caleb 2026-12-22 markings.txt
+menuet-in-g 2026-12-22 marked.pdf
+volti backup jayden 2026-12-22.txt
+```
+
+The piece, who it is for, then the day — so a folder groups by song and reads
+as a list of weeks. The date is the local day: a Tuesday evening lesson is
+filed as Tuesday.
+
 ### `2026-12-22b everything in one file` — a backup you can actually put back
 
 - commit `915a664bec51850fa7c0851b4f3f7a0fa0412799`
