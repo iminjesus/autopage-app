@@ -26,13 +26,14 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-22a a tuner beside the click";
+const BUILD = "2026-12-22b everything in one file";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
 import { findChords, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import { pitchFrom, noteFrom, IN_TUNE_CENTS } from "./tuner.js";
+import { packBackup, readBackup, unpack, countBackup } from "./backup.js";
 import * as practice from "./practice.js";
 import * as dates from "./dates.js";
 import * as wire from "./marks-wire.js";
@@ -91,6 +92,7 @@ for (const id of [
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
   "tunerBtn", "tunerBox", "tunerNote", "tunerNeedle", "tunerCents",
+  "backupBtn", "restoreBtn", "restoreInput", "backupNote",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
   "loopBarsNow", "loopBarsUp", "loopBarsDown",
   "loopFromNow", "loopFromUp", "loopFromDown",
@@ -1724,6 +1726,106 @@ function downloadTo(bytes, name, type = "application/pdf") {
 }
 
 const anyMarks = () => [...marks.values()].some((s) => s.length);
+
+// ============================================================
+// Everything on this device, in one file
+//
+// Browsers clear site data when they are short of room, and they do not ask
+// first. What is in this one is a year of somebody's lessons.
+
+/** Every store in the database, by name, as key-and-value rows. */
+async function readEverything() {
+  const db = await openDb();
+  const names = [...db.objectStoreNames];
+  const stores = {};
+  for (const name of names) {
+    stores[name] = await new Promise((resolve, reject) => {
+      const tx = db.transaction(name, "readonly");
+      const st = tx.objectStore(name);
+      const keys = st.getAllKeys();
+      const vals = st.getAll();
+      tx.oncomplete = () =>
+        resolve(keys.result.map((key, i) => ({ key, value: vals.result[i] })));
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  // Every key, not every key that starts with "autopage". The pen's ink is
+  // under `ink:` and lives in the database, but the next thing somebody adds
+  // may not follow the naming — and a backup that quietly leaves something
+  // out is worse than none, because it is believed.
+  const local = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key) local[key] = localStorage.getItem(key);
+  }
+  return { local, stores };
+}
+
+async function backupEverything() {
+  const { local, stores } = await readEverything();
+  const file = await packBackup({ local, stores, build: BUILD });
+  const text = JSON.stringify(file);
+  const bytes = new TextEncoder().encode(text);
+  const n = countBackup(file);
+  const when = new Date().toISOString().slice(0, 10);
+  // Plain text, for the same reason the markings are: mail providers strip
+  // an unfamiliar attachment, and a backup that does not arrive is not one.
+  const out = await handOver(bytes, `volti backup ${when}.txt`, {
+    type: "text/plain",
+    what: "Volti backup",
+    ext: ".txt",
+    prefer: "share",
+    text: "A Volti backup. Keep it somewhere that is not this phone.",
+  });
+  if (out.how === "downloaded") downloadTo(bytes, `volti backup ${when}.txt`, "text/plain");
+  return { ...n, bytes: bytes.byteLength, how: out.how };
+}
+
+/**
+ * Put back what is missing, and leave alone what is here.
+ *
+ * Never overwrite. The device in front of somebody is the one with their
+ * afternoon's work on it, and a restore that replaces it to be thorough has
+ * destroyed the thing it was run to protect. On an empty device — the case
+ * this exists for — there is nothing to leave alone and everything lands.
+ */
+async function restoreEverything(text) {
+  const got = readBackup(text);
+  let added = 0;
+  let kept = 0;
+
+  for (const [key, value] of Object.entries(got.local)) {
+    if (localStorage.getItem(key) === null) {
+      localStorage.setItem(key, value);
+      added++;
+    } else {
+      kept++;
+    }
+  }
+
+  const db = await openDb();
+  for (const [name, rows] of Object.entries(got.stores)) {
+    if (!db.objectStoreNames.contains(name) || !Array.isArray(rows)) continue;
+    for (const row of rows) {
+      const had = await dbDo("readonly", (store) => store.get(row.key), name).catch(() => null);
+      if (had !== undefined && had !== null) {
+        kept++;
+        continue;
+      }
+      const value = unpack(row.value);
+      // One store keys its own records and the other does not, so the put
+      // has to match: handing a key to a store with a keyPath throws.
+      await dbDo("readwrite", (store) =>
+        (store.keyPath ? store.put(value) : store.put(value, row.key)), name);
+      added++;
+    }
+  }
+  return { added, kept, at: got.at, build: got.build };
+}
+
+const sayBackup = (text) => {
+  if (el.backupNote) el.backupNote.textContent = text;
+};
 
 /**
  * Which kinds of file this device will let the app hand over.
@@ -10423,6 +10525,52 @@ function showTuner() {
   }
 }
 
+on("backupBtn", "click", async () => {
+  const btn = el.backupBtn;
+  if (btn) { btn.disabled = true; btn.textContent = "Packing…"; }
+  sayBackup("");
+  try {
+    const out = await backupEverything();
+    const mb = out.bytes / 1024 / 1024;
+    const size = mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(out.bytes / 1024)} kB`;
+    sayBackup(out.how === "cancelled"
+      ? ""
+      : `${out.rows} records and ${out.keys} settings — ${size}. ` +
+        "Keep it somewhere that is not this phone.");
+  } catch (err) {
+    sayBackup(`Could not make the backup — ${err.message}`);
+    console.warn("backup failed:", err);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Back up everything"; }
+  }
+});
+
+on("restoreBtn", "click", () => {
+  sayBackup("");
+  el.restoreInput?.click();
+});
+
+on("restoreInput", "change", async (ev) => {
+  const file = ev.target.files?.[0];
+  ev.target.value = ""; // so the same file can be chosen twice
+  if (!file) return;
+  if (el.restoreBtn) { el.restoreBtn.disabled = true; el.restoreBtn.textContent = "Putting it back…"; }
+  try {
+    const out = await restoreEverything(await file.text());
+    // Said before the reload, and the reload is what makes it visible: every
+    // list on this screen was read at startup from what has just changed
+    // underneath it.
+    sayBackup(out.added
+      ? `${out.added} put back, ${out.kept} already here. Reopening…`
+      : `Nothing to put back — all ${out.kept} were already here.`);
+    if (out.added) setTimeout(() => location.reload(), 1400);
+  } catch (err) {
+    sayBackup(err.message);
+  } finally {
+    if (el.restoreBtn) { el.restoreBtn.disabled = false; el.restoreBtn.textContent = "Restore from a backup"; }
+  }
+});
+
 on("tunerBtn", "click", () => {
   if (tunerOn()) {
     stopTuner();
@@ -12146,6 +12294,11 @@ window.__autopage = {
   markedCopy,
   saveMarked,
   get copyReady() { return readyCopy?.key === copyKey(); },
+  // Everything on this device, in one file. Exposed so a test can take a
+  // backup, wipe the device and put it back — which is the only way to find
+  // out whether a backup is one.
+  readEverything, backupEverything, restoreEverything,
+  get backupSaid() { return el.backupNote?.textContent ?? ""; },
   // The tuner. `tunerReadings` is the one thing that cannot be true while
   // the loop sits idle, the same reason handFrames exists.
   startTuner, stopTuner,

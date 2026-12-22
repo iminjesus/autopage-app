@@ -647,6 +647,23 @@
           <button type="button" id="tellBtn" class="btn btn-secondary btn-block">Tell someone about Volti</button>
           <button id="reloadBtn" class="btn btn-secondary btn-block">Check for update</button>
 
+          <!-- Everything on this device, in one file.
+
+               The markings are the only part of this app that cannot be got
+               back, and they live in a browser's storage, in a tab, on a
+               phone. Browsers clear site data when they are short of room and
+               do not ask first.
+
+               Not the same thing as sending markings to somebody: that is one
+               score, to one person, and says so itself — no voice takes, no
+               folder. This is every score, the people, the folders, the keys
+               and tempos, the practice, the recordings, and the music. -->
+          <div class="panel-group">Backup</div>
+          <button type="button" id="backupBtn" class="btn btn-secondary btn-block">Back up everything</button>
+          <button type="button" id="restoreBtn" class="btn btn-secondary btn-block">Restore from a backup</button>
+          <input type="file" id="restoreInput" accept=".txt,.json,text/plain,application/json" hidden />
+          <p class="field-hint" id="backupNote"></p>
+
           <!-- Screenshotting this is how it reaches me, and a screenshot of a
                scrolling box is a screenshot of part of it. Four rounds of the
                camera bug were argued from logs that were cut off. -->

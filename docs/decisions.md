@@ -6691,3 +6691,66 @@ for. The tuner stops: it is holding the microphone open, and a microphone
 left listening behind the music is not a thing to find out about later.
 Stopping also checks whether a take is recording first — the two share the
 mic, and ending somebody's lesson to tidy up would be a poor trade.
+
+## 2026-12-22b — everything on this device, in one file
+
+"백업부터".
+
+The markings are the only part of this app that cannot be got back. A score
+can be opened again, a tempo set again in ten seconds, a key worked out from
+the chords — but a year of a teacher writing on a pupil's music, and the
+pupil writing back, exists nowhere else. It lives in a browser's storage, in
+a tab, on a phone, and **browsers clear site data when they are short of room
+without asking first.**
+
+### "이걸 메일로 보내는데도 백업이 필요해?"
+
+A fair question, and the answer is in `marksFile`'s own comment: *"never the
+voice takes, which are megabytes… and never which folder it came from"*. What
+gets emailed is **one score, to one person**: its ink and its pins with their
+threads. It carries no recordings, no folders, no people, no per-score key or
+tempo or search, no practice, and no record of which scores there were.
+
+Forty scores would be forty emails and would still carry none of those. And
+the failure mode is not a missing feature — it is that nobody emails
+themselves every score every week.
+
+### What is in it, and the one thing that is not
+
+Everything: every key in localStorage, every record in every object store,
+the PDFs included. Not the YouTube key — it is a credential, the file is
+going to be emailed or parked in a shared folder, and a key that can be spent
+is not markings.
+
+**The packer is written against the kinds of value, not the shapes of the
+records.** One that knows a score has `bytes` and a take has a blob is one
+that silently drops the next field anybody adds — and the day that is
+discovered is the day the backup is needed. It walks whatever it is given:
+strings (the `scores` store keys a bare string under `last`), numbers, nulls,
+dates, ArrayBuffers, typed arrays, Blobs, and objects and arrays of those.
+
+Base64 is done in 32k chunks. `String.fromCharCode(...wholePdf)` is a stack
+overflow on every engine, and it is one that happens only to the people with
+something worth keeping.
+
+### Restore fills gaps and never overwrites
+
+The device in front of somebody is the one with their afternoon's work on it.
+A restore that replaces everything to be thorough has destroyed the thing it
+was run to protect. On an empty device — the case this exists for — there is
+nothing to leave alone and all of it lands; the message says how many went
+back and how many were already there. Running the same file twice puts
+nothing back and says so.
+
+A file that is not a backup throws rather than half-reading. **A restore that
+half works is worse than one that refuses**, because the half it did is now
+mixed in with what was there.
+
+### The test that is the only one that counts
+
+`backup-live.mjs` makes a device with a person, a pen stroke, a pin with
+something said on it and a moved key; takes the backup through the button,
+catching the file on its way out of the share sheet; **clears localStorage
+and every object store**; reloads; restores; and asks for each of them back
+by name. Everything else about backups — that bytes survive base64, that a
+blob is still a blob — is arithmetic and is in `backup.mjs`.
