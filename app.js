@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-22d the link goes to a chat";
+const BUILD = "2026-12-22e a name is an address again";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -799,7 +799,16 @@ async function linkToChat(to, me, link) {
       title: [plainName(state.name), plainName(to?.name ?? "", ""), dates.stamp()]
         .filter(Boolean)
         .join(" "),
-      text: marksChat(me, link),
+      // `url` on its own, and not only inside the sentence.
+      //
+      // A chat app handed `text` alone gets a paragraph with 500 characters
+      // of base64 in the middle of it, and what it does with that is its own
+      // business — one makes it tappable, one wraps it, one decides it is a
+      // document. Handed `url` it has a URL, which every one of them knows
+      // what to do with. The sentence still goes as `text`, so the message
+      // reads as a message.
+      text: marksChat(me),
+      url: link,
     });
     return true;
   } catch (err) {
@@ -839,11 +848,14 @@ function marksMailto(to, me, link) {
  * somebody scrolls past. One sentence, then the link on its own line so the
  * app makes it tappable.
  */
-function marksChat(from, link) {
+function marksChat(from) {
   const who = String(from ?? "").trim() || "Somebody";
   // The piece, not the file. "menuet-in-g.pdf" in a message to a pupil is
   // the sender's filing system leaking into somebody else's chat.
-  return `${who} \u2014 markings on "${plainName(state.name)}"\n${link}`;
+  //
+  // No link in here: it travels as `url` beside this, so the chat app can
+  // see it is a link rather than find it in the middle of a sentence.
+  return `${who} \u2014 markings on "${plainName(state.name)}"`;
 }
 
 function marksLinkMail(from, link) {
@@ -1282,31 +1294,18 @@ async function sendMarks(to = null) {
     const href = marksMailto(to, me, link);
     if (href.length <= LINK_LIMIT) {
       /**
-       * The share sheet first, so the link can go to a chat.
+       * A name is an address, and an address is the one thing a share sheet
+       * cannot fill in.
        *
-       * "혹시 카톡으로도 보낼수 있을까". A `mailto:` can only be mail, and
-       * mail is not where a teacher and a pupil talk — here it is KakaoTalk,
-       * elsewhere it is something else, and the share sheet is the one list
-       * that has all of them on it with the recent people at the top.
+       * The sheet was tried here for a day, so the link could reach a chat.
+       * It cost the thing the address was kept for: "이메일주소가 지정된대로
+       * 안들어가고 내가 다시 입력해야 링크가 보내짐" — which is the complaint
+       * that put the address here in the first place, arriving again because
+       * `navigator.share` has no recipient field and never will.
        *
-       * The link, not the file. A file in a chat is downloaded, found in
-       * Files, shared again and handed to Volti; a link in a chat is tapped
-       * once and opens on the music. The same link either way — only the
-       * road it takes is different.
-       *
-       * Mail is still in that sheet, so nothing is lost but the address
-       * being filled in for them, and a sheet puts the person who was
-       * messaged this morning in the first row.
+       * So a name sends mail, addressed. The chat has its own door below,
+       * where there is no name to lose.
        */
-      const chat = await linkToChat(to, me, link);
-      if (chat === "cancelled") return showMarksSwap("");
-      if (chat) {
-        noteStart(`markings shared as a link — ${link.length} characters`);
-        const said = `${marksSaid} sent to ${to.name} as a link.`;
-        setProgress(said);
-        setTimeout(() => setProgress(""), 8000);
-        return showMarksSwap(said);
-      }
       noteStart(`markings mailed to a known address — link ${link.length}, mail ${href.length}`);
       location.href = href;
       const said = `${marksSaid} addressed to ${to.name}. Nothing to attach \u2014 send it.`;
@@ -1317,6 +1316,42 @@ async function sendMarks(to = null) {
     // Too much ink to survive a URL. Truncated markings arriving silently
     // would be worse than a file, so the file route takes over and says so.
     tooBig = href.length;
+  }
+
+  /**
+   * No address: the sheet, and what goes into it is the link.
+   *
+   * "혹시 카톡으로도 보낼수 있을까" — this is where that lives. A chat cannot
+   * be addressed from here any more than a sheet can, so nothing is lost by
+   * going through the sheet, and the one thing that matters is what is put
+   * into it:
+   *
+   *   a file in a chat   downloaded, found in Files, shared again, handed
+   *                      to Volti
+   *   a link in a chat   tapped
+   *
+   * The same markings either way. Only the road is different, and one of
+   * the roads is four steps long for somebody who did not ask to learn
+   * about Files. The file is still here, below, for markings too big to
+   * travel in a URL.
+   */
+  if (!to?.mail) {
+    const link = await marksLink(file);
+    if (link.length <= LINK_LIMIT) {
+      const chat = await linkToChat(to, me, link);
+      if (chat === "cancelled") return showMarksSwap("");
+      if (chat) {
+        noteStart(`markings shared as a link — ${link.length} characters`);
+        const said = to
+          ? `${marksSaid} sent to ${to.name} as a link.`
+          : `${marksSaid} sent as a link.`;
+        setProgress(said);
+        setTimeout(() => setProgress(""), 8000);
+        return showMarksSwap(said);
+      }
+    } else {
+      tooBig = link.length;
+    }
   }
 
   // Before the sheet, not after: the sheet takes the tap with it, and a
