@@ -27,6 +27,27 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-22a a tuner beside the click` — tune to the chart in front of you
+
+- commit `PENDING`
+- cache `autopage-v190`
+- **84 of 85 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-22a PENDING -m "a tuner beside the click" && git push origin v2026-12-22a`
+
+**Take this one if anybody tunes before playing.** There is a tuner in the
+metronome panel now. Tap **Listen**, play a note, and it says which note and
+how far off, with a bar that tells you which way to turn the peg. Green means
+within five cents.
+
+It names the note the way the chart in front of you spells it — Bb on a chart
+in Eb, A# on a chart in B — because it reads the key off the chords on the
+page. A separate tuner app cannot do that.
+
+Nothing is downloaded for it and it works offline like everything else. It
+stops listening and lets go of the microphone when you leave the panel, and
+it will not interrupt a recording that is running.
+
 ### `2026-12-20f the PDF goes to the sheet` — sending a PDF offers to send it
 
 - commit `b76bb74192da345ee1ce1835c5c7bd3d762a99d8`

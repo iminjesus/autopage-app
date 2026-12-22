@@ -481,6 +481,21 @@
             <button type="button" id="beatsUp" aria-label="More beats to a bar">+</button>
           </div>
 
+          <!-- The tuner, beside the click.
+               tempo.js was ported from the metronome app "minus everything
+               that is not the click: no voice, no tuner, no speed trainer".
+               This is the tuner coming back, for the same reason the click is
+               here: the thing being tuned is the thing on the screen, and a
+               separate app cannot know what that is — which is also why it
+               names the note the way the chart in front of you spells it. -->
+          <div class="panel-group">Tuner</div>
+          <button type="button" id="tunerBtn" class="btn btn-secondary btn-block">Listen</button>
+          <div class="tuner" id="tunerBox" hidden>
+            <b class="tuner-note" id="tunerNote">—</b>
+            <div class="tuner-bar"><i class="tuner-needle" id="tunerNeedle"></i></div>
+            <span class="tuner-cents" id="tunerCents"></span>
+          </div>
+
           <!-- The practice loop.
                In here rather than behind a tab of its own, because it is the
                click with a plan attached: the same audio device, the same
