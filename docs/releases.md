@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-22a a tuner beside the click` — tune to the chart in front of you
 
-- commit `PENDING`
+- commit `23b607a977397f6c8a8151cd7b60156a0415913a`
 - cache `autopage-v190`
 - **84 of 85 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-22a PENDING -m "a tuner beside the click" && git push origin v2026-12-22a`
+  `git tag -a v2026-12-22a 23b607a -m "a tuner beside the click" && git push origin v2026-12-22a`
 
 **Take this one if anybody tunes before playing.** There is a tuner in the
 metronome panel now. Tap **Listen**, play a note, and it says which note and
