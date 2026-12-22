@@ -27,6 +27,27 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-22f markings wait for their score` — no more "added" over an empty screen
+
+- commit `1623ed1dcaf6f8a8dd19d75b6305947c08ceaa69`
+- cache `autopage-v195`
+- **89 of 90 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-22f 1623ed1 -m "markings wait for their score" && git push origin v2026-12-22f`
+
+**Take this one if a link has ever opened on the Volti front screen.** Opening
+a markings link with no score open said "8 markings added" and showed the
+empty screen — and the markings were not added to anything. They were put in
+memory and dropped, because the code that saves them starts by giving up when
+there is no score.
+
+They wait now. The message says which score they are for, and opening that
+score brings them in. Opening it twice does not bring them in twice.
+
+If you tapped the link in KakaoTalk, that is a browser of its own with its own
+storage — the markings wait *there*, where your scores are not. Open the link
+in your usual browser instead, which is what WhatsApp already does.
+
 ### `2026-12-22e a name is an address again` — fixes the release below
 
 - commit `67c5182348226ae61ac7bd68005375de7d3e8774`

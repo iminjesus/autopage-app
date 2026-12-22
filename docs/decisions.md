@@ -6955,3 +6955,60 @@ and a URL is a thing every one of them already knows how to handle.
 
 **A link buried in a paragraph is not a link.** It is text that happens to
 contain one, and every app downstream gets to decide what that means.
+
+## 2026-12-22f — "8 markings added", over an empty screen
+
+"카톡으로 보냈을때 링크를 열면 이렇게 나오고 마킹한 페이지가 열리지 않음",
+with a screenshot of the empty screen under a message saying eight markings
+had been added.
+
+Both sentences were true at once, which is the worst possible pair.
+
+A chat opens links in a browser of its own, with its own storage and no
+scores in it. On the way through:
+
+- `readMarksFile` refuses a mismatched score **only when there is one open**.
+  With nothing open the file went straight through.
+- `mergeMarks` put the strokes in the in-memory map and called
+  `saveMarksSoon`.
+- `saveMarks` begins `if (!id) return`.
+
+So the markings were announced and dropped in the same breath. **A guard
+written as "unless they disagree" says nothing at all when one side is
+missing.**
+
+### They wait now
+
+Parked under the id of the score they belong to, and applied the moment that
+score is opened — after `loadMarks`, so they merge on top of what is stored
+rather than being overwritten by it, and taken off the shelf as they land so
+a second open does not double them. One per score, newest wins: a teacher who
+sends twice before the pupil opens anything meant the second one. Eight on
+the shelf at most, because a parcel shelf with no end to it is a quota
+failure waiting for the one person this is for.
+
+`readMarksFile` now carries the score out as well as checking it on the way
+in. Without that a set of markings arriving early has nothing to be filed
+under and nothing to be named by, and the only thing left to say is "that
+score".
+
+### What this does not fix
+
+Markings parked in a chat's browser are parked in a dead end: adding the PDF
+there puts it in that browser too, and the real Volti never sees either. The
+fix for that is to open the link in the ordinary browser — which is what
+WhatsApp already does, and is why "왓츠앱 됨".
+
+### Two wrong turns in the test, both worth keeping
+
+**Clearing storage under a running app is a race the app wins.** The first
+version emptied localStorage and every object store in the page and then
+navigated. The ink's save timer, the page number and the thumbnail all write
+the record straight back, so the "empty" device was not empty — the test was
+measuring its own setup. A second browser context has no such problem, and is
+the truer shape anyway: a chat's browser *is* a different browser.
+
+**The assertion that found it was the one about the premise.** "No score is
+open on this device" is not what the test is about, and checking it is what
+turned "the message is wrong" into "the premise never held". Without it the
+next hour would have gone into the message.
