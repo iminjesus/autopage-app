@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-22c the link carries the notes` — one tap again, and files that name themselves
 
-- commit `PENDING`
+- commit `96321e27cdb78e8e23c09dc1384a7cb57059bd1a`
 - cache `autopage-v192`
 - **88 of 89 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-22c PENDING -m "the link carries the notes" && git push origin v2026-12-22c`
+  `git tag -a v2026-12-22c 96321e2 -m "the link carries the notes" && git push origin v2026-12-22c`
 
 **Take this one if sending markings has started meaning download-then-upload.**
 Tapping somebody's name sends a link they open in one tap. That is how it was
