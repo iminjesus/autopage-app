@@ -27,6 +27,28 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-22d the link goes to a chat` — send markings on KakaoTalk
+
+- commit `32f1e4206f5a987ce5f3a8f078ecbc581ff9b2d7`
+- cache `autopage-v193`
+- **88 of 89 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-22d 32f1e42 -m "the link goes to a chat" && git push origin v2026-12-22d`
+
+**Take this one if your students are on a messenger rather than email.**
+Tapping somebody's name now offers the markings to the share sheet, so they
+can go to a KakaoTalk chat, a message, mail — whatever is on the phone, with
+the people you messaged this morning in the first row.
+
+What goes into the chat is the **link**, not the file, and that is the whole
+difference: a link in a chat is tapped once and opens on the music, while a
+file in a chat has to be downloaded, found in Files, shared again and handed
+to Volti.
+
+The message is one line and the link, rather than the six lines of
+explanation a mail gets. A device with no share sheet still sends the
+pre-addressed mail exactly as before.
+
 ### `2026-12-22c the link carries the notes` — one tap again, and files that name themselves
 
 - commit `96321e27cdb78e8e23c09dc1384a7cb57059bd1a`

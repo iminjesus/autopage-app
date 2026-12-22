@@ -128,6 +128,67 @@ check(/mailed to a known address/.test(log),
 check(!/sending the file|markings downloaded/.test(log),
   "and does not fall back to the file somebody has to download and upload");
 
+// --- To a chat, not only to mail -----------------------------------------
+//
+// "혹시 카톡으로도 보낼수 있을까". A mailto can only be mail, and mail is not
+// where a teacher and a pupil talk. The share sheet is the one list with all
+// of them on it, and what goes into it is the link — a link in a chat is
+// tapped once, while a file in a chat is downloaded, found in Files, shared
+// again and handed to Volti.
+const chat = await A(async () => {
+  const share = navigator.share;
+  let got = null;
+  navigator.share = async (d) => { got = d; };
+  try {
+    localStorage.setItem("autopage.startLog", "");
+    await window.__autopage.sendMarks({ name: "Teacher", mail: "teacher@example.com" });
+    return { text: got?.text ?? "", title: got?.title ?? "", log: localStorage.getItem("autopage.startLog") ?? "" };
+  } finally {
+    navigator.share = share;
+  }
+});
+check(chat.text.includes("#m="), "tapping a name offers the link to the share sheet");
+check(chat.text.split("\n").length === 2,
+  `as one line and the link, not a wall of explanation: ${JSON.stringify(chat.text.split("\n")[0])}`);
+check(/markings on "menuet-in-g"/.test(chat.text), "saying what it is");
+// The piece, who it is for, the day — the same words in the same order as
+// the file a send would make, so a mail picked out of the same sheet gets a
+// subject line that sorts the way the folder would.
+check(/^menuet-in-g Teacher \d{4}-\d{2}-\d{2}$/.test(chat.title),
+  `with the piece, the person and the day as its title: "${chat.title}"`);
+check(/shared as a link/.test(chat.log), `and it is written down as a link: ${JSON.stringify(chat.log.slice(0, 80))}`);
+
+// A browser with no share sheet still has mail, which is every desktop.
+const noSheet = await A(async () => {
+  const share = navigator.share;
+  delete navigator.share;
+  try {
+    localStorage.setItem("autopage.startLog", "");
+    await window.__autopage.sendMarks({ name: "Teacher", mail: "teacher@example.com" });
+    return localStorage.getItem("autopage.startLog") ?? "";
+  } finally {
+    if (share) navigator.share = share;
+  }
+});
+check(/mailed to a known address/.test(noSheet),
+  `without a sheet it still goes by mail: ${JSON.stringify(noSheet.slice(0, 80))}`);
+
+// Changing your mind in the sheet is an answer, not a failure to work around
+// with a mail window opening over the top of it.
+const gaveUp = await A(async () => {
+  const share = navigator.share;
+  navigator.share = async () => { throw Object.assign(new Error("no"), { name: "AbortError" }); };
+  try {
+    localStorage.setItem("autopage.startLog", "");
+    await window.__autopage.sendMarks({ name: "Teacher", mail: "teacher@example.com" });
+    return localStorage.getItem("autopage.startLog") ?? "";
+  } finally {
+    navigator.share = share;
+  }
+});
+check(!/mailed to a known address|markings downloaded/.test(gaveUp),
+  `cancelling the sheet sends nothing else: ${JSON.stringify(gaveUp.slice(0, 80))}`);
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "a score with notes on it still goes in one tap");

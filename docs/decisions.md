@@ -6861,3 +6861,48 @@ in view rather than against them:
 
 So they are not substitutes: the folder is the record and the backup is the
 quick way back. The backup button stays, and stops being the headline.
+
+## 2026-12-22d — the link goes to a chat
+
+"혹시 카톡으로도 보낼수 있을까."
+
+Yes, and it should have been the first road rather than a second one.
+
+A `mailto:` can only be mail. Mail is not where a teacher and a pupil talk —
+here it is KakaoTalk, elsewhere it is something else, and a share sheet is
+the one list that has all of them on it with the people messaged this morning
+in the first row. The app already shared text that way for "Tell someone
+about Volti"; the markings link had simply never been offered to it.
+
+**The link, not the file.** This is the whole difference, and it is the
+difference the reports have been circling for two days:
+
+| in a chat | what the other end does |
+|---|---|
+| a **file** | download it, find it in Files, share it again, pick Volti |
+| a **link** | tap it |
+
+The same markings either way. Only the road is different, and one of the
+roads is four steps long for somebody who did not ask to learn about Files.
+
+So tapping a name offers the link to the share sheet first, and falls back to
+the pre-addressed mail when there is no sheet, which is every desktop.
+Cancelling the sheet sends nothing else: changing your mind is an answer, not
+a failure to be worked around by opening a mail window over the top of it.
+
+### Said the way a chat is said
+
+The mail version explains what the markings do when they land, because a mail
+is read once with time to spare. A chat message is read in a queue of other
+chat messages, and six lines of explanation above a link is a wall somebody
+scrolls past. One sentence and the link on its own line, so the app makes it
+tappable:
+
+```
+Teacher — markings on "menuet-in-g"
+https://…#m=…
+```
+
+And the piece, not the file: `"menuet-in-g.pdf"` in a message to a pupil is
+the sender's filing system leaking into somebody else's chat. The mail said
+that too, and now neither does.

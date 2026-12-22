@@ -383,10 +383,16 @@ check(went.picker === 0, `no Save dialog: the picker was asked ${went.picker} ti
 // address the markings go *inside the link* instead, and there is nothing to
 // attach, nothing to paste, and nothing to download. marks-link.mjs checks
 // the link itself; this checks that tapping a name takes that route.
-check(!went.shared && !went.downloaded,
-  `nothing is handed over, because there is no file: shared ${JSON.stringify(went.shared)}, downloaded ${JSON.stringify(went.downloaded)}`);
-check(/markings mailed to a known address/.test(await lastLog()),
-  `the mail is addressed instead: ${JSON.stringify((await lastLog()).slice(0, 110))}`);
+// Something *is* handed to the sheet now — the link, as text, so a chat can
+// take it ("혹시 카톡으로도 보낼수 있을까"). What matters here is unchanged
+// and is the reason this check exists: no file, so nothing to download,
+// nothing to find in Files and nothing to hand back to Volti.
+check((went.shared?.files?.length ?? 0) === 0 && !went.downloaded,
+  `no file is handed over: files ${went.shared?.files?.length ?? 0}, downloaded ${JSON.stringify(went.downloaded)}`);
+check(/#m=/.test(went.shared?.text ?? ""),
+  `the link itself goes to the sheet: ${JSON.stringify((went.shared?.text ?? "").slice(0, 60))}`);
+check(/markings shared as a link/.test(await lastLog()),
+  `and it is written down as the route taken: ${JSON.stringify((await lastLog()).slice(0, 110))}`);
 
 // --- And a way to send with nothing to read in it -----------------------
 //
