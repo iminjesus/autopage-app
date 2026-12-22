@@ -27,6 +27,31 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-22b everything in one file` — a backup you can actually put back
+
+- commit `PENDING`
+- cache `autopage-v191`
+- **86 of 87 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-22b PENDING -m "everything in one file" && git push origin v2026-12-22b`
+
+**Take this one. Then make a backup.** Setup → Backup → **Back up everything**
+writes one file holding every score, every marking, the people, the folders,
+the keys and tempos, the practice and the recordings. Send it to yourself or
+park it in a shared folder — anywhere that is not this phone.
+
+This is not the same as sending markings to somebody. That is one score to
+one person and carries no recordings, no folders, no people and no settings.
+This is the lot.
+
+**Restore from a backup** puts back what is missing and never overwrites what
+is already here, so running it on a device you are still using cannot lose
+today's work. The YouTube key is deliberately left out of the file: it is a
+credential and the file is going to be emailed.
+
+Why it matters: all of this lives in the browser's own storage, and browsers
+clear site data when they are short of room without asking.
+
 ### `2026-12-22a a tuner beside the click` — tune to the chart in front of you
 
 - commit `23b607a977397f6c8a8151cd7b60156a0415913a`
