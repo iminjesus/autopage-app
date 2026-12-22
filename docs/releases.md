@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-22g a file for a folder` — save the markings where you keep things
 
-- commit `PENDING`
+- commit `f0cc28434b734b471a8efe02941d395d9dc8cf20`
 - cache `autopage-v196`
 - **89 of 90 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-22g PENDING -m "a file for a folder" && git push origin v2026-12-22g`
+  `git tag -a v2026-12-22g f0cc284 -m "a file for a folder" && git push origin v2026-12-22g`
 
 **Take this one if you keep a folder per student.** There is a **Save the
 markings as a file** button. On a phone it goes to the share sheet, where
