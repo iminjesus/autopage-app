@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-23e the capo follows the key` — one page, one key
 
-- commit `COMMIT`
+- commit `e6864d1ffb53045d81e5963128bfd5bb7a27fb7a`
 - cache `autopage-v202`
 - **94 of 95 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-23e COMMITSHORT -m "the capo follows the key" && git push origin v2026-12-23e`
+  `git tag -a v2026-12-23e e6864d1 -m "the capo follows the key" && git push origin v2026-12-23e`
 
 **Take this one if you transpose worship charts that carry a capo mark.**
 
