@@ -27,6 +27,44 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-23e the capo follows the key` — one page, one key
+
+- commit `COMMIT`
+- cache `autopage-v202`
+- **94 of 95 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-23e COMMITSHORT -m "the capo follows the key" && git push origin v2026-12-23e`
+
+**Take this one if you transpose worship charts that carry a capo mark.**
+
+A chart that says `Capo3 (G)` is two charts at once: B♭ for whoever reads the
+staff, and G shapes at the third fret for whoever is holding a guitar. Both
+sound B♭, which is the whole reason it is written that way.
+
+Move the chart up two and the staff reader is in C — while G shapes at the
+third fret still sound B♭. The page said two different keys, with nothing on
+it to show that, and the band played in both.
+
+The fix is the one a guitarist makes without thinking: **the shapes stay and
+the capo moves.** Shape + fret = pitch, so a chart up two needs the capo two
+frets higher. `Capo3 (G)` becomes `Capo5 (G)` — the number is rewritten where
+it stands and everything around it is kept exactly as its engraver set it.
+
+Where the capo cannot follow — below the nut, or past the ninth fret — the
+screen says so instead of leaving a wrong number:
+
+> "Capo3 (G)" cannot follow that key — a capo only goes from the nut to the
+> 9th fret, so the guitar shapes would have to change.
+
+The bracketed shapes themselves were already safe: `[G]` is not a chord and
+the chord parser never touched it. That is now held in place by a check
+rather than by luck.
+
+Fixed in all three places a transposed chart is drawn — the screen, the
+preview, and **the exported PDF** — through one `movedText()`, because a capo
+right on screen and wrong in the file handed to the band is worse than
+neither being touched.
+
 ### `2026-12-23d the library opens, or says why not` — the empty screen that was not empty
 
 - commit `603a9bd0af709fdf003f75f4ced2e1d1137419aa`

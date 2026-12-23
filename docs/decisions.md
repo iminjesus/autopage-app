@@ -7246,3 +7246,41 @@ The lesson is not "think harder". It is that for a fault on a device I cannot
 see, **the first move is to ask for the dump**, and the second is to make
 sure the dump can be reached — which is why the gear is on the start screen
 in this same release.
+
+### A capo mark is half of a chart, and half was moving
+
+`Capo3 (G)` is not decoration. It is the second half of the page: the staff
+in B♭, and G shapes at the third fret, both sounding B♭. Transposing one half
+and not the other produced a page that said two keys at once and showed
+nothing wrong — the same quiet kind of fault as the rest of this week.
+
+The rule came from the person who asked for it: *"가로 안에 있는건 옮길
+필요가 없긴한데"*. Quite right, and it is why the fix is the capo number
+rather than the shapes. A guitarist does not relearn a chord shape to change
+key; they move the capo.
+
+Only the digits are rewritten. The rest of the line is kept exactly as it was
+printed, because rewriting the whole line would mean deciding how it ought to
+be spelt, and it is already spelt the way its engraver spelt it.
+
+### Three loops, one rule
+
+The screen, the preview and the exported PDF each walk the page's marks in
+their own loop, in three files. A capo number right on the screen and wrong
+in the PDF handed to the band is worse than none of them being touched: the
+mistake would travel, on paper, with nobody looking at a screen.
+
+So what a mark becomes is one function — `movedText()` — and the three loops
+call it. The live check burns a real export and reads the capo back out of
+it, because agreeing in the source is not the same as agreeing on the page.
+
+### A test that burned nothing, and blamed the code
+
+The export check failed first time: no moved capo in the PDF. The code was
+right; the check had called `burnIntoPdf` without `pdfDoc`, and without a
+text layer it burns nothing at all and says so to nobody.
+
+A check that does nothing and a feature that does nothing look identical from
+the outside. So it now asserts how many marks were rewritten as well as what
+they say — the same lesson as the premise assertions elsewhere in here,
+arriving from the other direction.

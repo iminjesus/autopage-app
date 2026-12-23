@@ -11,8 +11,9 @@
  * where they are, editable, because the export is a snapshot and not a move.
  */
 import { PDFDocument, StandardFonts, rgb } from "./vendor/pdf-lib.js";
-import { findChords, backgroundAround } from "./chord-paint.js";
-import { transposeChord } from "./transpose.js";
+import { findMarks, movedText, backgroundAround } from "./chord-paint.js";
+// transposeChord now reaches this file through movedText, which knows about
+// the capo line as well as the chords.
 import { stamp } from "./dates.js";
 
 /**
@@ -79,7 +80,9 @@ const SAMPLE_SCALE = 1.5;
  * and Helvetica is standard so it costs no bytes.
  */
 async function burnChords(page, pdfPage, semitones, flats, font) {
-  const chords = findChords(await pdfPage.getTextContent());
+  // The capo comes with them: a chart that says "Capo3 (G)" is two charts
+  // at once, and moving one half of it is how a band ends up in two keys.
+  const chords = findMarks(await pdfPage.getTextContent());
   if (!chords.length) return 0;
 
   const ctx = await pageCanvas(pdfPage, SAMPLE_SCALE);
@@ -87,7 +90,7 @@ async function burnChords(page, pdfPage, semitones, flats, font) {
   let done = 0;
 
   for (const c of chords) {
-    const moved = transposeChord(c.text, semitones, flats);
+    const moved = movedText(c, semitones, flats);
     if (!moved || moved === c.text) continue;
 
     const h = c.size;

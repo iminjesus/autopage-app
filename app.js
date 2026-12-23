@@ -26,11 +26,11 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-23d the library opens, or says why not";
+const BUILD = "2026-12-23e the capo follows the key";
 
 import * as pdfjsLib from "./vendor/pdf.js";
-import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
-import { findChords, placeChords } from "./chord-paint.js";
+import { spelling, keyName, parseChord, keyFromChords, capoLine, CAPO_MAX } from "./transpose.js";
+import { findChords, findCapo, findMarks, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import { pitchFrom, noteFrom, IN_TUNE_CENTS } from "./tuner.js";
 import { packBackup, readBackup, unpack, countBackup } from "./backup.js";
@@ -4458,7 +4458,10 @@ async function rasterize(n) {
   // Onto the page that was just drawn, before it is cached — so a turn into a
   // transposed page is the same blit as any other and costs nothing extra.
   if (transposeBy) {
-    if (!chordsByPage.has(n)) chordsByPage.set(n, findChords(await page.getTextContent()));
+    // findMarks, not findChords: the capo line is painted with them, because
+    // a chart whose chords moved and whose capo did not is a chart in two
+    // keys at once — the staff in the new one, the guitar in the old.
+    if (!chordsByPage.has(n)) chordsByPage.set(n, findMarks(await page.getTextContent()));
     placeChords(ctx, chordsByPage.get(n), transposeBy, spelling(keyChord, transposeBy), scale);
   }
   page.cleanup();
@@ -4856,9 +4859,15 @@ async function scanForChords() {
   if (!state.doc) return;
   try {
     const page = await state.doc.getPage(1);
-    const found = findChords(await page.getTextContent());
+    const text = await page.getTextContent();
+    const found = findChords(text);
+    // The capo rides with the chords for painting but never for reading the
+    // key: "Capo3 (G)" is not a chord, and this page's entry is the one the
+    // painter uses — set here first, so leaving the capo out here left page
+    // one's capo untouched while every other page's moved.
+    const capo = findCapo(text);
     page.cleanup();
-    chordsByPage.set(1, found);
+    chordsByPage.set(1, capo ? [...found, capo] : found);
     // Not found[0]. The first chord on a chart is the key often enough that
     // the gamble stood for a year, and then a C-major carol reported F.
     keyChord = keyFromChords(found.map((f) => f.text)) ?? found[0]?.text ?? null;
@@ -4880,7 +4889,29 @@ async function setKeyShift(next) {
   if (transposeBy === was) return;
   if (state.scoreId) remember(KEY_OF(state.scoreId), transposeBy ? String(transposeBy) : null);
   showKey();
+  sayCapo();
   await showPage(state.page);
+}
+
+/**
+ * When the capo cannot follow the chart.
+ *
+ * The shapes in brackets stay and the fret moves, which works until the fret
+ * would be below the nut or somewhere nobody reaches. Then the chart and the
+ * guitar disagree and there is nothing on the page to show it — which is the
+ * whole fault this was written to stop, so it must not come back a fret
+ * further along. Said once, when the key moves, like the key band itself.
+ */
+function sayCapo() {
+  if (!transposeBy) return;
+  const mark = (chordsByPage.get(1) ?? []).find((c) => c.capo);
+  if (!mark || capoLine(mark.text, transposeBy)) return;
+  setProgress(
+    `"${mark.text}" cannot follow that key — a capo only goes from the nut ` +
+    `to the ${CAPO_MAX}th fret, so the guitar shapes would have to change.`,
+    "problem"
+  );
+  setTimeout(() => setProgress(""), 9000);
 }
 
 const BAND_FOR_MS = 6000;
@@ -12904,6 +12935,9 @@ window.__autopage = {
   marksFileName,
   BUILD,
   readMarksFile,
+  sayCapo,
+  get chordsByPage() { return chordsByPage; },
+  dbDo,
   receiveText,
   whichCaches,
   repairCache,
