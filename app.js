@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-23b the copy is named when it is saved";
+const BUILD = "2026-12-23c the shell cache cannot lie about its release";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -10120,8 +10120,20 @@ on("reloadBtn", "click", async () => {
       // reason update() can be relied on below.
       const seen = await whichCaches();
       lastCheck = `${clockTime()} ${seen.ours ?? "?"} \u2192 ${seen.theirs ?? "?"}` +
-        `${seen.same ? "  same" : "  new"}`;
+        `${seen.same ? "  same" : seen.poisoned ? "  stale shell" : "  new"}`;
       if (el.diag) renderDiag();
+
+      if (seen.poisoned) {
+        // The right worker over the wrong files. update() would find the
+        // script on the server identical to the one installed and do
+        // nothing, which is what "Already the newest" meant for a device
+        // stuck on an older release with no way to ask for a newer one.
+        el.reloadBtn.textContent = "Repairing\u2026";
+        noteStart(`stale shell: running ${BUILD}, server says ${seen.theirBuild}`);
+        await repairCache();
+        location.reload();
+        return;
+      }
 
       if (seen.same) {
         // Nothing to get, so nothing happens — and it says so rather than
@@ -11018,12 +11030,19 @@ let lastCheck = "";
  */
 async function whichCaches() {
   let theirs = null;
+  let theirBuild = null;
   // Past the browser's HTTP cache, or this reads a ten-minute-old script and
   // concludes there is nothing new. That one fetch is also what makes
   // `update()` see the change.
   try {
     const live = await fetch("./sw.js", { cache: "reload" });
-    if (live.ok) theirs = /const CACHE = "([^"]*)"/.exec(await live.text())?.[1] ?? null;
+    if (live.ok) {
+      const text = await live.text();
+      theirs = /const CACHE = "([^"]*)"/.exec(text)?.[1] ?? null;
+      // Published since the release that put BUILD in sw.js; null before it,
+      // and then the name is all there is to go on.
+      theirBuild = /const BUILD = "([^"]*)"/.exec(text)?.[1] ?? null;
+    }
   } catch (err) {
     theirs = null;
   }
@@ -11042,10 +11061,62 @@ async function whichCaches() {
     setTimeout(() => resolve(null), 1500);
   });
 
-  // A worker old enough not to answer is itself a reason to update: that is
-  // the version whose Check for update refilled its own cache and left itself
-  // in charge, so it will never be replaced unless something asks.
-  return { theirs, ours, same: Boolean(ours && theirs && ours === theirs) };
+  /**
+   * The name is not the release.
+   *
+   * This compared cache names and nothing else, so a cache called
+   * autopage-v199 holding v190's files agreed with the server for ever and
+   * the button said "Already the newest" every time it was pressed. What the
+   * page is *running* is the BUILD it was loaded with, and that is the thing
+   * worth comparing: it is the answer to the question actually being asked.
+   *
+   * `poisoned` is the case the names agree and the releases do not. There
+   * `update()` has nothing to do — the script on the server is the one
+   * already installed — so it needs the repair rather than an update.
+   *
+   * A worker old enough not to answer is itself a reason to update: that is
+   * the version whose Check for update refilled its own cache and left
+   * itself in charge, so it will never be replaced unless something asks.
+   */
+  const named = Boolean(ours && theirs && ours === theirs);
+  const poisoned = Boolean(named && theirBuild && theirBuild !== BUILD);
+  return {
+    theirs,
+    ours,
+    theirBuild,
+    poisoned,
+    same: named && !poisoned,
+  };
+}
+
+/**
+ * Fill this release's cache again, over the top of whatever is in it.
+ *
+ * For the one state no update can reach: the worker is the release it says
+ * it is, and its cache holds an older one. Nothing is deleted first — every
+ * shell entry is overwritten, so there is never a moment with no cache to
+ * fall back on, and the worker refuses to store a fill that is not the
+ * release it belongs to.
+ */
+async function repairCache(ms = 90000) {
+  const worker = navigator.serviceWorker?.controller;
+  if (!worker) return false;
+  const done = new Promise((resolve) => {
+    const heard = (e) => {
+      if (typeof e.data !== "string") return;
+      if (e.data.startsWith("filling:")) {
+        if (el.reloadBtn) el.reloadBtn.textContent = `Repairing… ${e.data.slice(8)}`;
+        return;
+      }
+      if (!e.data.startsWith("refilled:")) return;
+      navigator.serviceWorker.removeEventListener("message", heard);
+      resolve(e.data.slice(9) === "ok");
+    };
+    navigator.serviceWorker.addEventListener("message", heard);
+    setTimeout(() => resolve(false), ms);
+  });
+  worker.postMessage("refill");
+  return done;
 }
 
 async function lookForNewVersion() {
@@ -12673,7 +12744,10 @@ window.__autopage = {
   // handing-over is handOver's own business, tested with the PDF.
   marksFile,
   marksFileName,
+  BUILD,
   readMarksFile,
+  whichCaches,
+  repairCache,
   openFromMarks,
   haveScore,
   openStored,

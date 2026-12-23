@@ -1,5 +1,16 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v199";
+const CACHE = "autopage-v200";
+
+/**
+ * Which release this is, in the words the player reads in Setup.
+ *
+ * The same string as app.js's BUILD, kept in step by tools/release.mjs. It
+ * is here because a cache *name* is not a release: a cache can be called
+ * autopage-v199 and hold v190's files, and then every comparison of names
+ * agrees for ever. This is the thing that can be compared against what the
+ * page is actually running.
+ */
+const BUILD = "2026-12-23c the shell cache cannot lie about its release";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -90,11 +101,24 @@ const ASSETS = [
  * requests, and the shell is a dozen files including a 1.4MB worker. So it
  * asks again before giving up.
  */
+/**
+ * A URL the edge has never seen, so it cannot hand back a stale copy of it.
+ *
+ * `cache: "reload"` gets past the browser's own HTTP cache but not past the
+ * CDN in front of GitHub Pages, which keeps its own ten minutes. A worker
+ * installing inside the ten minutes after a push could therefore fill a
+ * brand new cache with the files from before it — the right name over the
+ * wrong release, which is the state nothing downstream can detect.
+ *
+ * Stored under the clean URL: the query string is for the fetch alone.
+ */
+const past = (url) => `${url}${url.includes("?") ? "&" : "?"}v=${encodeURIComponent(CACHE)}`;
+
 async function fetchFresh(url, tries = 3) {
   let last = null;
   for (let i = 0; i < tries; i++) {
     try {
-      const res = await fetch(new Request(url, { cache: "reload" }));
+      const res = await fetch(new Request(past(url), { cache: "reload" }));
       if (res.ok) return res;
       // A 404 is an answer, and it will be the same answer next time.
       if (res.status >= 400 && res.status < 500) throw new Error(`${url} -> ${res.status}`);
@@ -135,6 +159,23 @@ async function fillCache() {
       return [url, res];
     })
   );
+  /**
+   * And it has to be this release that arrived.
+   *
+   * A fill that is *wrong* is worse than a fill that *fails*: a failed
+   * install leaves the working old worker in charge, while a wrong one takes
+   * over under the right name and nothing afterwards can tell. So the one
+   * cheap check that distinguishes them is made here, before anything is
+   * stored, and a mismatch throws.
+   */
+  const shell = fresh.find(([url]) => url === "./app.js");
+  if (shell) {
+    const text = await shell[1].clone().text();
+    if (!text.includes(BUILD)) {
+      throw new Error(`app.js is not ${BUILD} — the copy served was stale`);
+    }
+  }
+
   const c = await caches.open(CACHE);
   await Promise.all(fresh.map(([url, res]) => c.put(url, res)));
 }
@@ -152,6 +193,24 @@ self.addEventListener("install", (e) => {
  */
 self.addEventListener("message", (e) => {
   if (e.data === "which-cache") e.source?.postMessage(`cache:${CACHE}`);
+  /**
+   * Fill it again, over the top, without being replaced.
+   *
+   * The way out of a cache with the right name and the wrong files. The
+   * worker itself is the release it claims to be — the script on the server
+   * is the one already installed — so `update()` finds nothing to do and
+   * there is otherwise no road back. Every shell entry is overwritten, so
+   * there is no moment with no cache, and the verify above means a repair
+   * that would store the wrong files fails instead.
+   */
+  if (e.data === "refill") {
+    e.waitUntil(
+      fillCache().then(
+        () => tell("refilled:ok"),
+        (err) => tell(`refilled:${err?.message ?? "failed"}`)
+      )
+    );
+  }
 });
 
 self.addEventListener("activate", (e) => {
@@ -224,9 +283,25 @@ function isShell(request) {
 
 async function respond(request) {
   if (isShell(request)) {
+    /**
+     * This release's cache, and no other.
+     *
+     * `caches.match()` searches every cache there is, in the order they were
+     * created — so the oldest one answers first. The shell is served
+     * cache-first and never revalidated, which is the whole point of it, so
+     * one cache the activate sweep failed to remove is enough to serve an
+     * older release for ever, under a worker reporting the newest name.
+     *
+     * Reported as "전체적으로 옛날버전으로 돌아갔어", with Check for update
+     * saying "Already the newest" every time, because by cache *name* it
+     * was. Scoped, an old cache is inert rather than authoritative, and the
+     * sweep is a tidy-up rather than the only thing holding the app
+     * together.
+     */
+    const mine = await caches.open(CACHE);
     const hit =
-      (await caches.match(request)) ??
-      (request.mode === "navigate" ? await caches.match("./index.html") : null);
+      (await mine.match(request)) ??
+      (request.mode === "navigate" ? await mine.match("./index.html") : null);
     // Only if this release never cached it: then there is nothing coherent to
     // be had and the network is the best answer available.
     return hit ?? fetch(request);

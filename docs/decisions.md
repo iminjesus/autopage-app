@@ -7167,3 +7167,40 @@ calendar, and checks two things at once — the new date in the name, and that
 the sheet was reached at all, which only the cached branch does. A re-burn
 spends the tap and hands over with `canPrompt: false`, so "one share" is also
 the proof that nothing was burned again.
+
+### A name is not a release
+
+Three separate mechanisms in here were built on the assumption that
+`autopage-v199` *means* v199: the activate sweep, the shell's cache-first
+read, and Check for update's comparison. None of them ever asked what was
+actually in the cache. So the one state where the name was right and the
+contents were not — a stale fill, or an old cache the sweep missed — was
+invisible to all three at once, and the device had no way out: the button
+compared names, found them equal, and said "Already the newest" for ever.
+
+What a page is **running** is a fact it holds; what a cache is **called** is a
+label. The check now compares the first against what the server publishes,
+and the worker refuses to store a fill whose `app.js` is not its own release.
+`BUILD` is duplicated in `sw.js` for that, and `tools/release.mjs` keeps the
+two in step, because the duplication is the mechanism rather than an
+oversight.
+
+### A wrong fill is worse than a failed one
+
+A failed install leaves the working old worker in charge: the player keeps
+the release they had. A wrong install takes over under the right name, and
+from that moment nothing downstream can tell. So where the two are the
+choice, install throws.
+
+That asymmetry is also why the verify goes before the `put`, not after: there
+is no "repair it afterwards" in a system whose only means of noticing is the
+thing that was just corrupted.
+
+### Two tests were publishing a release that cannot exist
+
+`update-button` and `update-slow` both broke the moment install started
+verifying, and they were right to: they patched `app.js`'s BUILD and
+`sw.js`'s CACHE and left `sw.js`'s BUILD alone. `tools/release.mjs` refuses
+exactly that combination. The tests were simulating a deploy that could never
+be published — which is the same class of fault as the rest of this release,
+one layer up.

@@ -43,9 +43,16 @@ const server = createServer(async (req, res) => {
         body.toString().replace(/const BUILD = "[^"]*";/, `const BUILD = "${patchBuild}";`)
       );
     }
+    // The worker carries the build string too, and refuses to store a fill
+    // that is not the release it belongs to. A test that publishes a new
+    // app.js under an old sw.js is publishing a release that cannot exist —
+    // tools/release.mjs refuses it — so both move together here.
     if (patchBuild && path.endsWith("sw.js")) {
       body = Buffer.from(
-        body.toString().replace(/const CACHE = "[^"]*";/, `const CACHE = "autopage-slowtest";`)
+        body
+          .toString()
+          .replace(/const BUILD = "[^"]*";/, `const BUILD = "${patchBuild}";`)
+          .replace(/const CACHE = "[^"]*";/, `const CACHE = "autopage-slowtest";`)
       );
     }
     res.writeHead(200, {

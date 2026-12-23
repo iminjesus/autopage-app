@@ -30,9 +30,16 @@ const server = createServer(async (req, res) => {
     // version, and a new worker is what a changed sw.js makes. Patching only
     // the build string describes a deploy that cannot reach anybody — which
     // tools/release.mjs now refuses to let out of the door.
+    // The worker carries the build string too, and refuses to store a fill
+    // that is not the release it belongs to. A test that publishes a new
+    // app.js under an old sw.js is publishing a release that cannot exist —
+    // tools/release.mjs refuses it — so both move together here.
     if (patchBuild && path.endsWith("sw.js")) {
       body = Buffer.from(
-        body.toString().replace(/const CACHE = "[^"]*";/, `const CACHE = "autopage-${patchBuild.replace(/\W+/g, "-")}";`)
+        body
+          .toString()
+          .replace(/const BUILD = "[^"]*";/, `const BUILD = "${patchBuild}";`)
+          .replace(/const CACHE = "[^"]*";/, `const CACHE = "autopage-${patchBuild.replace(/\W+/g, "-")}";`)
       );
     }
     if (patchBuild && path.endsWith("app.js")) {

@@ -27,6 +27,51 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-23c the shell cache cannot lie about its release` — the way out of a stuck device
+
+- commit `6fff9a5f546c77c14c7a449d7a1e4a828200c6b8`
+- cache `autopage-v200`
+- **91 of 92 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-23c 6fff9a5 -m "the shell cache cannot lie about its release" && git push origin v2026-12-23c`
+
+**Take this one if a device is stuck on an older release and Check for update
+says it is the newest.** Reported as *"merge했는데 check for update에서 계속
+newest래 그리고 전체적으로 옛날버전으로 돌아갔어"*, and then, from the same
+device, markings files not opening and titles not being read — which is
+simply what the older release did not do.
+
+Two faults that only brick a device together, which is why neither was
+caught:
+
+1. **The shell was served from any cache, not this release's.** It is
+   cache-first and never revalidated — that is what makes it work with no
+   network — and `caches.match()` searches every cache there is, oldest
+   first. One cache the activate sweep failed to remove is enough to serve an
+   older release for ever.
+2. **Check for update compared cache names.** A cache called `autopage-v199`
+   holding v190's files agrees with the server for ever, and `update()` has
+   nothing to do because the script up there is the one already installed. So
+   the button said "Already the newest" every time, and there was no way out
+   at all.
+
+Now the shell is read from this release's cache alone, so an old cache is
+inert rather than authoritative. Install **verifies** that the `app.js` it
+fetched is the release it belongs to and fails if not — a wrong fill is worse
+than a failed one, because a failed install leaves the working old worker in
+charge while a wrong one takes over under the right name. Install fetches
+with `?v=<cache>` so the CDN, which keeps its own ten minutes in front of
+GitHub Pages, cannot hand a new worker the files from before the push. And
+Check for update compares **the release the page is running** against the one
+the server publishes; where the names agree and the releases do not, it
+refills the cache in place and reloads.
+
+**Getting a stuck device onto this one.** The cache name moves to
+`autopage-v200`, which differs from the stuck device's, so the old button's
+name comparison does see it: press Check for update, a few minutes after the
+merge. Failing that, clear the site's data — but take a backup first, since
+the scores and markings go with it.
+
 ### `2026-12-23b the copy is named when it is saved` — a save on Thursday says Thursday
 
 - commit `646a94d993560fb47e64dbc8bfe9f86f12b1e9cb`
