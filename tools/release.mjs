@@ -66,6 +66,17 @@ console.log(`cache name: ${there} -> ${here}`);
 console.log(`build:      ${buildThere} -> ${buildHere}`);
 
 check(Boolean(here), "sw.js names a cache");
+
+// The two have to be the same string, because the worker compares what it
+// fetched against its own BUILD before it stores anything, and the page
+// compares the server's BUILD against the one it is running. Out of step,
+// every install fails and every check reads as a stale shell — so this is
+// the one duplication in the shell that has to be checked rather than
+// trusted.
+const swBuild = buildName(readFileSync(new URL("../sw.js", import.meta.url), "utf-8"));
+console.log(`sw build:   ${swBuild}`);
+check(swBuild === buildHere,
+  `sw.js and app.js name the same build (${swBuild} / ${buildHere})`);
 if (changed.length) {
   check(here !== there,
     `the cache name moves with the shell (${there} -> ${here})`);
