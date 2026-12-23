@@ -24,6 +24,8 @@
 
 /** How far down the page a title may sit, as a fraction of the height. Past
  *  this is the music, and the largest type in the music is a rehearsal mark. */
+import { parseChord } from "./transpose.js";
+
 export const TOP_BAND = 0.42;
 
 /** Two lines count as one title when their type is this close in size. A
@@ -291,6 +293,18 @@ export function titleFrom(textContent, pageHeight) {
     if (line.size >= biggest * SAME_SIZE) continue;
     if (line.size < biggest * 0.4) continue;
     const words = tidy(line.text);
+    // The first chord of the song sits under the title on every worship
+    // chart there is, set smaller than the title and larger than the
+    // footnotes — which is exactly the description of a composer's credit.
+    // So "King Of Kings" was credited to "D/F", and because a chord has a
+    // slash in it, nothing downstream would call it a name: the composer
+    // line went blank and the real credit two lines further down was never
+    // reached, the loop having stopped at the first candidate.
+    //
+    // Reported as "파일제목과 작곡가도인식못하고", with the page's own text
+    // in the diagnostics: "King Of Kings" 20pt, then "D/F" 10.7pt three
+    // times, then the credit at 10pt.
+    if (allChords(words)) continue;
     if (words && words.toLowerCase() !== title.toLowerCase()) {
       credit = words;
       break;
@@ -366,6 +380,25 @@ const NOT_A_PERSON = /[/@\\]|https?:|\.(com|org|net|pdf|ly)\b|\d{4}/i;
 const NAME_MAX = 48;
 
 /**
+ * Whether a line is chord symbols and nothing else.
+ *
+ * A chord chart puts its first bar immediately under the title, in type
+ * sized between the title and the footnotes — the same place and the same
+ * size a composer's credit goes. Telling them apart by position or size is
+ * not possible, so they are told apart by being read: the app already knows
+ * what a chord looks like, because it transposes them.
+ *
+ * Every word has to be one. A line is a credit if any part of it is not a
+ * chord, which keeps "Capo 2" and "D.C. al Fine" out of here as well, and
+ * keeps a composer actually called "Bach" — not a chord — safe.
+ */
+function allChords(said) {
+  const words = String(said ?? "").split(/[\s|,]+/).filter(Boolean);
+  if (!words.length) return false;
+  return words.every((w) => Boolean(parseChord(w.replace(/[()]/g, ""))));
+}
+
+/**
  * Whether a line reads as people rather than as prose.
  *
  * A name line is mostly words that do not start with a lower-case letter —
@@ -402,8 +435,26 @@ export function creditNames(lines) {
     const said = tidy(typeof line === "string" ? line : line?.text);
     if (!said) continue;
     if (NOT_A_NAME.test(said)) continue;
-    const rest = tidy(said.replace(LABEL, "")).replace(/[,;·&]+$/, "").trim();
+    let rest = tidy(said.replace(LABEL, "")).replace(/[,;·&]+$/, "").trim();
     if (!rest) continue;
+    /**
+     * A name said in the middle of a sentence.
+     *
+     * "(based on the recording by Hillsong Worship)" is how a worship chart
+     * names the people who made it, and a great many of them name nobody
+     * else at all — so reading that line as prose and dropping it leaves the
+     * search as the bare title, which finds a thousand songs. The label
+     * stripper only reaches a "by" at the start of a line.
+     *
+     * Taken only when what follows the final "by" reads as people on its
+     * own, so a sentence about the edition still goes in the bin.
+     */
+    if (!looksLikePeople(rest) && /\bby\b/i.test(rest)) {
+      const tail = tidy(rest.split(/\bby\b/i).pop() ?? "")
+        .replace(/[)\].,;·&]+$/, "")
+        .trim();
+      if (tail && looksLikePeople(tail)) rest = tail;
+    }
     if (!looksLikePeople(rest)) continue;
     if (out.includes(rest)) continue;
     out.push(rest);

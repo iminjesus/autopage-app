@@ -501,5 +501,56 @@ const page = (...items) => ({ items });
   check(pickSearch({}).from === "none", "with nothing at all, nothing");
 }
 
+// --- a worship chart, whose first chord sits where a composer would -------
+//
+// From a phone, with the page's own text in the diagnostics:
+//
+//   "King Of Kings" 20pt, "D/F" 10.7pt, "D/F" 10.7pt, "D/F" 10.7pt,
+//   "(based on the recording by Hillsong Worship)" 10pt
+//
+// The credit is whatever is set next-largest below the title, and on a chord
+// chart that is the first chord of the song. So the composer was read as
+// "D/F" — and because a chord has a slash in it nothing downstream would
+// call it a name, so the line went blank and the real credit two lines down
+// was never reached, the search having stopped at the first candidate.
+// "파일제목과 작곡가도인식못하고", with the title itself read perfectly.
+{
+  const got = titleFrom(page(
+    run("King Of Kings", 20, 150, H - 60),
+    run("D/F", 10.7, 60, H - 95),
+    run("D/F", 10.7, 160, H - 95),
+    run("D/F", 10.7, 260, H - 95),
+    run("(based on the recording by Hillsong Worship)", 10, 150, H - 130),
+  ), H);
+  check(got.title === "King Of Kings", `the title is read: "${got.title}"`);
+  check(!/^[A-G]/.test(got.credit ?? "") || got.credit.length > 4,
+    `and the first chord is not the composer: "${got.credit}"`);
+  check(got.credit === "(based on the recording by Hillsong Worship)",
+    `the credit is the line that names somebody: "${got.credit}"`);
+
+  // A worship chart very often names nobody but the band that recorded it,
+  // and it does so in the middle of a sentence, where the label stripper
+  // cannot reach. The title alone finds a thousand songs.
+  const names = creditNames([got.credit, ...(got.others ?? [])]);
+  check(names.includes("Hillsong Worship"),
+    `whose name comes out of the sentence: ${JSON.stringify(names)}`);
+  check(pickSearch({ printed: got.title, names }).words === "King Of Kings Hillsong Worship",
+    `so the search is the one somebody would type: "${pickSearch({ printed: got.title, names }).words}"`);
+}
+
+// A composer really called Bach is not a chord, and a plain chord line is.
+check(creditNames(["Bach"]).includes("Bach"), "a composer called Bach survives all this");
+{
+  const chords = titleFrom(page(
+    run("Gavotte", 20, 150, H - 60),
+    run("G", 11, 60, H - 95),
+    run("Am7", 11, 120, H - 95),
+    run("D7", 11, 180, H - 95),
+    run("Michel Gossec", 11, 150, H - 130),
+  ), H);
+  check(chords.credit === "Michel Gossec",
+    `a whole bar of chords is skipped, not just one: "${chords.credit}"`);
+}
+
 console.log(bad ? `\nFAIL ${bad}` : "\nall good");
 process.exit(bad ? 1 : 0);
