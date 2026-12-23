@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-23a the markings file opens its score";
+const BUILD = "2026-12-23b the copy is named when it is saved";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -1908,6 +1908,11 @@ async function markedCopy() {
   // launches never export anything. The service worker has it cached, so this
   // works with no network.
   const { burnIntoPdf, markedName } = await import("./export-pdf.js");
+  // Kept so the name can be made again at the moment of saving without an
+  // await. The module is in the registry by then, but `await import` is
+  // still an await, and the whole reason the copy is burned early is that
+  // the save dialog and the share sheet only open while the tap is live.
+  nameMarked = markedName;
 
   const { bytes: out, report } = await burnIntoPdf(bytes, {
     pdfDoc: state.doc,
@@ -2200,7 +2205,25 @@ function shareReport() {
  * worth saving, and the press has only to hand it over. Thrown away whenever
  * the marks or the key change, because then it is no longer the copy.
  */
-let readyCopy = null; // { key, bytes, name }
+/**
+ * The burned bytes, and *not* the name they are to be saved under.
+ *
+ * The name has the day in it, and the key this is cached against is
+ * `scoreId|transposeBy|marksVersion` — what the *contents* depend on. A day
+ * is not in it, and must not be: nothing about the PDF changes at midnight,
+ * and re-burning it would be work for nothing.
+ *
+ * So the name was stale wherever the copy was not. A tab lives for days on a
+ * phone with eighty of them open, so Thursday's save went out under Monday's
+ * name — and, being the same name, overwrote Monday's file, which is why
+ * the folder read as though nothing had been saved since:
+ * "최근에 저장했음에도 날짜가 처음 다운로드 받은 날짜로 나옴".
+ *
+ * The bytes are cached because burning them costs the tap. The name costs
+ * nothing, so it is made at the press, every time.
+ */
+let readyCopy = null; // { key, bytes }
+let nameMarked = null; // markedName, from export-pdf.js, once it has loaded
 let preparing = null;
 let prepareTimer = null;
 let marksVersion = 0;
@@ -2215,7 +2238,7 @@ function prepareMarkedSoon() {
     if (readyCopy?.key === key || preparing) return;
     preparing = markedCopy()
       .then((copy) => {
-        readyCopy = { key, bytes: copy.bytes, name: copy.name };
+        readyCopy = { key, bytes: copy.bytes };
       })
       .catch(() => {
         // It will be tried again on the press. Nothing is owed here.
@@ -2271,13 +2294,15 @@ async function saveMarked(ev) {
   // dialog and the share sheet may only open while the browser still counts
   // this tap as happening, and one await past that is the difference between
   // a folder to choose and a file appearing in Downloads.
-  const ready = readyCopy?.key === copyKey() ? readyCopy : null;
+  const ready = readyCopy?.key === copyKey() && nameMarked ? readyCopy : null;
   if (ready) {
     try {
+      // Named now, not when it was burned. Synchronous, so the tap survives.
+      const name = nameMarked(state.name);
       // "PDF with my writing, for anyone" — a person, so the sheet first.
-      const out = await handOver(ready.bytes, ready.name, { prefer: "share" });
-      if (out.how === "downloaded") downloadTo(ready.bytes, ready.name);
-      reportSaved(out, ready.name, ready.bytes.byteLength);
+      const out = await handOver(ready.bytes, name, { prefer: "share" });
+      if (out.how === "downloaded") downloadTo(ready.bytes, name);
+      reportSaved(out, name, ready.bytes.byteLength);
     } catch (err) {
       setProgress(`Could not save the copy: ${err.message}`, "problem");
     }
@@ -2291,7 +2316,7 @@ async function saveMarked(ev) {
   try {
     setProgress("Writing the markings in…");
     const copy = await markedCopy();
-    readyCopy = { key: copyKey(), bytes: copy.bytes, name: copy.name };
+    readyCopy = { key: copyKey(), bytes: copy.bytes };
     // The tap was spent on the burning, so this one goes to the device
     // rather than asking for a sheet that will not open.
     const out = await handOver(copy.bytes, copy.name, { canPrompt: false });
@@ -12620,6 +12645,7 @@ window.__autopage = {
   markedCopy,
   saveMarked,
   get copyReady() { return readyCopy?.key === copyKey(); },
+  get readyName() { return nameMarked?.(state.name) ?? null; },
   // Everything on this device, in one file. Exposed so a test can take a
   // backup, wipe the device and put it back — which is the only way to find
   // out whether a backup is one.

@@ -27,6 +27,34 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-23b the copy is named when it is saved` — a save on Thursday says Thursday
+
+- commit `COMMIT`
+- cache `autopage-v199`
+- **90 of 91 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-23b COMMITSHORT -m "the copy is named when it is saved" && git push origin v2026-12-23b`
+
+**Take this one if a file you saved today is filed under an older date.**
+Reported as *"최근에 저장했음에도 날짜가 처음 다운로드 받은 날짜로 나옴"*.
+
+The marked PDF is burned in advance — the share sheet only opens while the
+tap is live and burning takes longer than that — and it was cached together
+with **the name it would be saved under**. The cache key is
+`scoreId|transposeBy|marksVersion`, which is what the *contents* depend on;
+the day is deliberately not in it, because nothing about the PDF changes at
+midnight. The name does have the day in it, so once a tab had been open
+across a night, every save went out under the day the copy was first burned
+— and, being the same name as last time, overwrote the file already there.
+Hence a folder that looked untouched.
+
+A phone with eighty tabs open never reloads anything, so this was the
+ordinary case rather than an edge of one.
+
+Now only the bytes are cached. The name is made at the press, which costs
+nothing and cannot go stale. Markings files and backups were never affected:
+they are named at the moment they are sent.
+
 ### `2026-12-23a the markings file opens its score` — open the .txt, get the score
 
 - commit `866a5d0672052a9fc50a0f393145004c43799233`

@@ -358,6 +358,63 @@ check(saved.shared.length === 1 &&
 check(saved.shared[0]?.type === "application/pdf" && saved.shared[0]?.size > 1000,
   `as a real PDF (${saved.shared[0]?.size} bytes)`);
 check(/Sent|Saved|Saving/.test(saved.said), `and says so: "${saved.said}"`);
+
+// --- The same copy, days later, is not the same file name ----------------
+//
+// The copy is burned in advance and cached against
+// `scoreId|transposeBy|marksVersion` — what its *contents* depend on. The
+// day is deliberately not in that key: nothing about the PDF changes at
+// midnight. But the name has the day in it, and the name was cached with the
+// bytes, so once a tab had been open across a night every save went out
+// under the day the copy was first burned — and, being the same name,
+// overwrote the file already there, so the folder looked untouched:
+// "최근에 저장했음에도 날짜가 처음 다운로드 받은 날짜로 나옴". A phone with
+// eighty tabs open never reloads anything, so this is the ordinary case, not
+// an edge of one.
+const later = await p.evaluate(async () => {
+  const real = Date.now;
+  const then = real.call(Date);
+  const THREE_DAYS = 3 * 86400000;
+  Date.now = () => then + THREE_DAYS;
+  const picker = window.showSaveFilePicker;
+  delete window.showSaveFilePicker;
+  const canShare = navigator.canShare;
+  const share = navigator.share;
+  const shared = [];
+  navigator.canShare = () => true;
+  navigator.share = async (data) => {
+    shared.push({ name: data.files?.[0]?.name, size: data.files?.[0]?.size });
+  };
+  // The premise: the burned copy is still the right one. If the key had
+  // moved, this would be measuring a fresh burn and saying nothing about the
+  // cache at all.
+  const wasReady = window.__autopage.copyReady;
+  try {
+    await window.__autopage.saveMarked();
+  } finally {
+    Date.now = real;
+    navigator.canShare = canShare;
+    navigator.share = share;
+    if (picker) window.showSaveFilePicker = picker;
+  }
+  const d = new Date(then + THREE_DAYS);
+  const two = (n) => String(n).padStart(2, "0");
+  return {
+    wasReady,
+    shared,
+    want: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`,
+  };
+});
+check(later.wasReady, "the burned copy is still good three days on");
+// The sheet is only reached from the cached branch: a re-burn spends the tap
+// and hands over with canPrompt false, which never asks for a sheet. So one
+// share is also the proof that nothing was burned again.
+check(later.shared.length === 1,
+  `and is handed over without being burned again: ${JSON.stringify(later.shared)}`);
+check(later.shared[0]?.name === `menuet-in-g ${later.want} marked.pdf`,
+  `under today's date, not the day it was burned: "${later.shared[0]?.name}" wanted ${later.want}`);
+check(later.shared[0]?.size === saved.shared[0]?.size,
+  `and it is the same file: ${later.shared[0]?.size} of ${saved.shared[0]?.size} bytes`);
 check(!/[Dd]ownload/.test(saved.said),
   `in the player's words, not the browser's: "${saved.said}"`);
 
