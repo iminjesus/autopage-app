@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-23a the markings file opens its score` — open the .txt, get the score
 
-- commit `COMMIT`
+- commit `866a5d0672052a9fc50a0f393145004c43799233`
 - cache `autopage-v198`
 - **90 of 91 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-23a COMMITSHORT -m "the markings file opens its score" && git push origin v2026-12-23a`
+  `git tag -a v2026-12-23a 866a5d0 -m "the markings file opens its score" && git push origin v2026-12-23a`
 
 **Take this one if a saved markings file would not open.** Reported as *"open
 a score에서 아까 저장한 txt파일 불러오면 열려야되는데 안열림"*, and there were
