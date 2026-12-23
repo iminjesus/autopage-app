@@ -7144,3 +7144,26 @@ come in by one road rather than three.
 The guard is *"we have it"*, not *"it names something"*. Markings for a score
 this device has never seen still say which score, because there a sentence is
 the only honest answer.
+
+### Cache what is expensive, not what is merely next to it
+
+The burned PDF is cached because burning it costs the tap that opens the
+share sheet. Its *name* was cached because it happened to be returned
+alongside, and the name costs nothing to make.
+
+That is the whole fault. The cache key is `scoreId|transposeBy|marksVersion`
+— correct for the bytes, and correct in leaving the day out, because nothing
+about the PDF changes at midnight. The name has the day in it, so it was the
+one field in the cache the key did not cover. On a phone with eighty tabs
+open, nothing is ever reloaded, so Thursday's save went out under Monday's
+name and overwrote Monday's file.
+
+**A cached value must be covered by the key, or not cached.** Everything
+cheap stays out: `marksFileName()` and the backup name are made at the moment
+of sending and were never affected.
+
+The test fakes the clock three days forward rather than waiting for a
+calendar, and checks two things at once — the new date in the name, and that
+the sheet was reached at all, which only the cached branch does. A re-burn
+spends the tap and hands over with `canPrompt: false`, so "one share" is also
+the proof that nothing was burned again.
