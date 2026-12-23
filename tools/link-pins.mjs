@@ -224,41 +224,63 @@ check(!/downloaded|mailed/.test(gaveUp),
 // mail and sending to a chat goes as a link, and neither leaves anything to
 // keep — which was the whole of "학생별로 폴더가 있고", and for a day there
 // was no way to get a file at all.
+//
+// Both dialogs are offered here, which is the state a phone is actually in.
+// This block used to mock only the sheet, so it asserted the sheet — and
+// went on asserting it after the button had been given a place to go
+// instead: "먼저 저장소가 나와야할것 같고". A test that offers one road
+// cannot say which road was chosen.
 const saved = await A(async () => {
   const share = navigator.share;
   const canShare = navigator.canShare;
+  const picker = window.showSaveFilePicker;
   let got = null;
+  let where = null;
   navigator.canShare = () => true;
   navigator.share = async (d) => { got = d; };
+  window.showSaveFilePicker = async (o) => {
+    where = o?.suggestedName ?? "";
+    return { createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
+  };
   try {
     localStorage.setItem("autopage.startLog", "");
     await window.__autopage.sendMarks(null, { asFile: true });
-    return { files: (got?.files ?? []).map((f) => f.name), url: got?.url ?? "" };
+    return { where, files: (got?.files ?? []).map((f) => f.name), url: got?.url ?? "" };
   } finally {
     navigator.share = share;
     navigator.canShare = canShare;
+    if (picker) window.showSaveFilePicker = picker;
+    else delete window.showSaveFilePicker;
   }
 });
-check(saved.files.length === 1, `saving makes a file: ${JSON.stringify(saved.files)}`);
-check(/ \d{4}-\d{2}-\d{2} markings\.txt$/.test(saved.files[0] ?? ""),
-  `that names itself: "${saved.files[0]}"`);
-check(!saved.url, "and no link, because a folder cannot open one");
+check(Boolean(saved.where), `saving asks where first: ${JSON.stringify(saved.where)}`);
+check(/ \d{4}-\d{2}-\d{2} markings\.txt$/.test(saved.where ?? ""),
+  `with a file that names itself: "${saved.where}"`);
+check(!saved.files.length && !saved.url,
+  `and does not go to the sheet over it: ${JSON.stringify(saved.files)} ${JSON.stringify(saved.url)}`);
 
 // Even to a person with an address, when a file is what was asked for. The
 // teacher filing a lesson is not sending it anywhere.
 const savedFor = await A(async () => {
   const share = navigator.share;
   const canShare = navigator.canShare;
-  let got = null;
+  const picker = window.showSaveFilePicker;
+  let where = null;
   navigator.canShare = () => true;
-  navigator.share = async (d) => { got = d; };
+  navigator.share = async () => {};
+  window.showSaveFilePicker = async (o) => {
+    where = o?.suggestedName ?? "";
+    return { createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
+  };
   try {
     await window.__autopage.sendMarks({ name: "Teacher", mail: "teacher@example.com" },
       { asFile: true });
-    return (got?.files ?? []).map((f) => f.name);
+    return [where].filter(Boolean);
   } finally {
     navigator.share = share;
     navigator.canShare = canShare;
+    if (picker) window.showSaveFilePicker = picker;
+    else delete window.showSaveFilePicker;
   }
 });
 check(/ Teacher \d{4}-\d{2}-\d{2} markings\.txt$/.test(savedFor[0] ?? ""),

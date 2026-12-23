@@ -509,6 +509,48 @@ const mail = await A(() => {
 check(/Email Teacher/.test(mail?.label ?? ""),
   `and an email to them is one more tap: "${mail?.label}"`);
 
+// --- A folder and a chat, on one device, told apart ---------------------
+//
+// The configuration every other check here takes half of away: a browser
+// with BOTH a save dialog and a share sheet. With only one of them present
+// the order inside handOver never shows, and both buttons behave the same
+// whichever way round it is — which is what was reported: "a file a folder
+// 를 클릭하면 send a link to a chat이랑 똑같이 나오되 txt를 보내는건데".
+//
+// Two buttons that do the same thing are one button and a lie. So: the one
+// that names a place asks *where* first, and the one that names a chat asks
+// *who* first, on the same device, in the same session.
+await A(() => {
+  const w = window;
+  w.__picked = null; w.__shared = null; w.__downloaded = null; w.__picker = 0;
+  w.showSaveFilePicker = async (opts) => {
+    w.__picker++;
+    w.__picked = opts?.suggestedName ?? "";
+    return {
+      createWritable: async () => ({ write: async () => {}, close: async () => {} }),
+    };
+  };
+  const SHAREABLE = new Set(["text/plain", "application/pdf", "text/csv", "image/png"]);
+  navigator.canShare = (d) => (d?.files ?? []).every((f) => SHAREABLE.has(f.type));
+});
+
+await p.click("#marksSaveBtn");
+await p.waitForFunction(() => window.__picked, null, { timeout: 20000 }).catch(() => {});
+const filed = await A(() => ({ picked: window.__picked, shared: window.__shared }));
+check(/ markings\.txt$/.test(String(filed.picked)),
+  `"A file, for a folder" opens the save dialog: ${JSON.stringify(filed.picked)}`);
+check(!filed.shared,
+  `and does not go through the share sheet instead: ${JSON.stringify(filed.shared)}`);
+
+await A(() => { window.__picker = 0; window.__picked = null; window.__shared = null; });
+await p.click("#sendMarksBtn");
+await p.waitForFunction(() => window.__shared, null, { timeout: 20000 }).catch(() => {});
+const chatted = await A(() => ({ picker: window.__picker, shared: window.__shared }));
+check(Boolean(chatted.shared?.url),
+  `"Send a link to a chat" opens the share sheet with the link: ${JSON.stringify(chatted.shared?.url?.slice(0, 40))}`);
+check(chatted.picker === 0,
+  `and never the save dialog: the picker was asked ${chatted.picker} times`);
+
 console.log("ERRORS:", errs.length ? errs.join(" | ") : "none");
 if (bad) console.log(`${bad} FAILED`);
 await b.close();

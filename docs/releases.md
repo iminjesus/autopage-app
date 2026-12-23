@@ -27,6 +27,35 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-22h where first, or who first` — the folder button opens the folder
+
+- commit `e26f48b35167b0d718645f630063dc343626643d`
+- cache `autopage-v197`
+- **89 of 90 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-22h e26f48b -m "where first, or who first" && git push origin v2026-12-22h`
+
+**Take this one if `A file, for a folder` looked identical to `Send a link to
+a chat`.** It was: both opened the same share sheet, and only the attachment
+differed. Reported as *"a file a folder 를 클릭하면 send a link to a chat이랑
+똑같이 나오되 txt를 보내는건데 먼저 저장소가 나와야할것 같고"*.
+
+Now **A file, for a folder** opens the save dialog first — Drive, the phone,
+wherever you keep that student — and falls back to the share sheet only on a
+browser that has no dialog. The other two are unchanged: a **name** mails,
+**Send a link to a chat** opens the sheet, and neither can ever open a Save
+dialog.
+
+**What the `.txt` is.** The markings themselves and nothing else: the pen
+strokes as page fractions, the typed notes and pins with their conversations,
+a reference to any recording, and whose they are. Not the PDF — the score is
+assumed to be at the other end already — and not the recordings, which travel
+beside it. A few kB. It is JSON inside; the extension is `.txt` because the
+share sheet's file types are an allowlist that `application/json` is not on,
+and mail providers strip what they do not recognise. A file that does not
+arrive is not a backup. Outside Volti it reads as coordinates; inside, open
+the piece and feed it the file.
+
 ### `2026-12-22g a file for a folder` — save the markings where you keep things
 
 - commit `f0cc28434b734b471a8efe02941d395d9dc8cf20`
@@ -35,8 +64,7 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 - tag it with:
   `git tag -a v2026-12-22g f0cc284 -m "a file for a folder" && git push origin v2026-12-22g`
 
-**Take this one if you keep a folder per student.** There is a **Save the
-markings as a file** button. On a phone it goes to the share sheet, where
+**Take this one if you keep a folder per student.** There is an **A file, for a folder** button. On a phone it goes to the share sheet, where
 Drive and Files already are; on a desktop, to the save dialog. The file names
 itself — the piece, who it is for, the day — so a folder sorts by song and
 reads as a list of weeks.
