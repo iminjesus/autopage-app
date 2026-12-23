@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-23b the copy is named when it is saved` — a save on Thursday says Thursday
 
-- commit `COMMIT`
+- commit `646a94d993560fb47e64dbc8bfe9f86f12b1e9cb`
 - cache `autopage-v199`
 - **90 of 91 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-23b COMMITSHORT -m "the copy is named when it is saved" && git push origin v2026-12-23b`
+  `git tag -a v2026-12-23b 646a94d -m "the copy is named when it is saved" && git push origin v2026-12-23b`
 
 **Take this one if a file you saved today is filed under an older date.**
 Reported as *"최근에 저장했음에도 날짜가 처음 다운로드 받은 날짜로 나옴"*.
