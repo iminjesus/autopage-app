@@ -7110,3 +7110,37 @@ away."* The comment was right and the lesson did not travel; the markings
 tests were written the same way afterwards. So `marks-swap` and `link-pins`
 now offer **both**, and assert which one was chosen — which is the only
 question the player was asking.
+
+### The name and the `accept` list have to be one decision
+
+The markings file became `.txt` so that the share sheet would take it —
+`application/json` is not on the Web Share type allowlist. Both Open inputs
+went on asking for `.json`. So the app wrote a file with one hand and, with
+the other, told the phone's picker not to show it: *"open a score에서 아까
+저장한 txt파일 불러오면 … 안열림."*
+
+No behaviour test could have caught it. `setInputFiles` walks straight past
+`accept` — the attribute is a gate for the person at the phone and for nobody
+else. What the test asserts now is the **agreement**: it asks the app for the
+name it writes, takes the extension off the end of it, and checks that both
+inputs list that. Rename the extension again and the check follows.
+
+Underneath it was one fact kept in two places. `marksFileName()` is now the
+one place, and its comment says why the extension is what it is, next to the
+code that depends on it.
+
+### A refusal that names what it wants, while holding it
+
+"Those markings are for Joy to the World, not this score" was true and
+useless: Joy to the World was in the library, two taps away, and the app knew
+its id. The same went for "Markings for that score are waiting. Open that
+score and they will be on it."
+
+Both now check whether the score is actually here, and if it is, **open it**.
+Parked first, then opened — because opening is already where parked markings
+are applied, so the link from a chat, the file from a folder and this all
+come in by one road rather than three.
+
+The guard is *"we have it"*, not *"it names something"*. Markings for a score
+this device has never seen still say which score, because there a sentence is
+the only honest answer.

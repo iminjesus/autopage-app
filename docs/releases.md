@@ -27,6 +27,31 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-23a the markings file opens its score` — open the .txt, get the score
+
+- commit `COMMIT`
+- cache `autopage-v198`
+- **90 of 91 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-23a COMMITSHORT -m "the markings file opens its score" && git push origin v2026-12-23a`
+
+**Take this one if a saved markings file would not open.** Reported as *"open
+a score에서 아까 저장한 txt파일 불러오면 열려야되는데 안열림"*, and there were
+two faults stacked on top of each other:
+
+1. **The picker would not offer the file.** Both Open inputs still said
+   `accept=".json"`. The markings had moved to `.txt` so the share sheet
+   would take them, and the accept lists were never moved with them — so the
+   phone greyed out the very file the app had just written.
+2. **Even once it was in, nothing opened.** The markings name their score,
+   the score was in the library, and the answer was a sentence asking the
+   player to go and open a score.
+
+Now **Open a score takes the markings file and opens the score it belongs
+to**, with the markings already on it, from the start screen or the menu, and
+whatever else was on the stand at the time. Markings for a score this device
+has never seen still say so — the test for that is still there.
+
 ### `2026-12-22h where first, or who first` — the folder button opens the folder
 
 - commit `e26f48b35167b0d718645f630063dc343626643d`

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-22h where first, or who first";
+const BUILD = "2026-12-23a the markings file opens its score";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -425,7 +425,14 @@ function readMarksFile(text) {
     // Named, because "nothing happened" is the worst possible answer and
     // the usual cause is simply having the wrong score open.
     const wanted = got.score.name || "another score";
-    return { ok: false, why: `Those markings are for ${wanted}, not this score.` };
+    // The score comes back with the refusal. "Those markings are for Hark the
+    // Herald" is a dead end if the only thing holding them up is which score
+    // is open and Hark the Herald is right there in the library.
+    return {
+      ok: false,
+      score: got.score,
+      why: `Those markings are for ${wanted}, not this score.`,
+    };
   }
   let count = 0;
   const pages = new Map();
@@ -1266,6 +1273,26 @@ async function marksParcel(from) {
 }
 
 /**
+ * What the file is called, which is the only thing a folder of them shows.
+ *
+ * `.txt`, not `.json`: the Web Share file list is an allowlist of types and
+ * `application/json` is not on it, and mail providers strip what they do not
+ * recognise. The extension is a label chosen to travel.
+ *
+ * One function because two places have to agree about it — the writing, and
+ * the `accept` list of the input that has to be able to offer it back. They
+ * did not: the markings became `.txt` and both Open inputs went on asking
+ * for `.json`, so the phone's picker greyed out the file the app had itself
+ * just written. "open a score에서 아까 저장한 txt파일 불러오면 … 안열림."
+ */
+function marksFileName(to = null) {
+  const forWhom = plainName(to?.name ?? "", "");
+  return [plainName(state.name), forWhom, dates.stamp()]
+    .filter(Boolean)
+    .join(" ") + " markings.txt";
+}
+
+/**
  * @param asFile  Skip both link routes and make a file, for a folder.
  *                Sending by name goes by mail and sending to a chat goes as
  *                a link, and neither leaves anything to keep — which was the
@@ -1412,10 +1439,7 @@ async function sendMarks(to = null, { asFile = false } = {}) {
    * which is addressed to nobody — that part is simply left out rather than
    * standing there as "unknown".
    */
-  const forWhom = plainName(to?.name ?? "", "");
-  const name = [plainName(state.name), forWhom, dates.stamp()]
-    .filter(Boolean)
-    .join(" ") + " markings.txt";
+  const name = marksFileName(to);
   const bytes = new TextEncoder().encode(JSON.stringify(file));
   const out = await handOver(bytes, name, {
     type: "text/plain",
@@ -1547,11 +1571,48 @@ async function takeParkedMarks(id) {
   await receiveMarks(new Blob([text], { type: "text/plain" }));
 }
 
+/** Whether a score with this id is in this browser, bytes and all. */
+async function haveScore(id) {
+  if (!id) return false;
+  try {
+    const rec = await dbDo("readonly", (store) => store.get(id));
+    return Boolean(rec?.bytes);
+  } catch (err) {
+    return false;
+  }
+}
+
+/**
+ * Markings name a score. If it is in here, open it and put them on.
+ *
+ * Reported as "open a score에서 아까 저장한 txt파일 불러오면 열려야되는데
+ * 안열림", and quite right: the file was opened with the button that opens
+ * scores, and the answer was a sentence asking them to go and open a score.
+ * The app knew which one, and it had it.
+ *
+ * The markings are parked *before* the score is opened rather than merged
+ * after, because opening is where parked markings are applied — one road in
+ * for the link from a chat, the file from a folder, and this. Returns
+ * whether it happened, so the caller can fall back to saying so.
+ */
+async function openFromMarks(score, text) {
+  if (!score?.id || score.id === state.scoreId) return false;
+  if (!await haveScore(score.id)) return false;
+  if (!parkMarks(score.id, text)) return false;
+  setProgress(`Opening "${plainName(score.name ?? "")}"…`);
+  await openStored(score.id);
+  return true;
+}
+
 async function receiveMarks(file) {
   if (!file) return;
   const text = await file.text();
   const got = readMarksFile(text);
   if (!got.ok) {
+    // Refused only because the wrong score is open, and the right one is
+    // here: open it instead of explaining the problem to somebody who would
+    // then have to do exactly this by hand.
+    if (await openFromMarks(got.score, text)) return;
     // Over everything, because markings now arrive through Open and the
     // player may never have had the Markings panel in front of them. A
     // refusal nobody sees is the same as nothing happening.
@@ -1567,6 +1628,7 @@ async function receiveMarks(file) {
    * that did not happen.
    */
   if (!state.scoreId) {
+    if (await openFromMarks(got.score, text)) return;
     const name = got.score?.name ? `"${plainName(got.score.name)}"` : "that score";
     const kept = parkMarks(got.score?.id, text);
     const said = kept
@@ -12584,7 +12646,11 @@ window.__autopage = {
   // cannot be driven from a test, so the file is built and read here and the
   // handing-over is handOver's own business, tested with the PDF.
   marksFile,
+  marksFileName,
   readMarksFile,
+  openFromMarks,
+  haveScore,
+  openStored,
   mergeMarks,
   sendMarks,
   marksParcel, takeAudio, addTake,
