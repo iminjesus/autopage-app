@@ -29,12 +29,12 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-23d the library opens, or says why not` — the empty screen that was not empty
 
-- commit `COMMIT`
+- commit `603a9bd0af709fdf003f75f4ced2e1d1137419aa`
 - cache `autopage-v201`
 - **91 of 93 tests pass.** `qr-check` wants numpy; `hand-real` measures frame
   rates and flaked under a full run, passing on its own.
 - tag it with:
-  `git tag -a v2026-12-23d COMMITSHORT -m "the library opens, or says why not" && git push origin v2026-12-23d`
+  `git tag -a v2026-12-23d 603a9bd -m "the library opens, or says why not" && git push origin v2026-12-23d`
 
 **Take this one if the start screen comes up with no scores on it and
 nothing works.** Reported as *"갑자기 첫페이지가 열리고 여기에서 open a
