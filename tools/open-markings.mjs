@@ -145,6 +145,51 @@ await p.waitForFunction(
 check(await A(() => window.__autopage.state.scoreId) === joyId,
   "and nothing else is opened over the player's score");
 
+// --- And a backup, which in a folder looks exactly the same ---------------
+//
+// There are two Volti text files now and in a folder they are one thing: a
+// `.txt` with a piece or a name and a date on it. Open only understood
+// markings, so opening the other answered "That is not a markings file" —
+// true, useless, and indistinguishable from the app being broken. Reported
+// twice: "txt파일도 안열리고", then "open a score에서 txt도 안열려".
+const backup = await A(async () => {
+  const a = window.__autopage;
+  const mod = await import("./backup.js");
+  const { local, stores } = await a.readEverything();
+  return JSON.stringify(await mod.packBackup({ local, stores, build: a.BUILD }));
+});
+const backupFile = join(dir, "volti backup Teacher 2026-12-23.txt");
+writeFileSync(backupFile, backup);
+
+await p.setInputFiles("#swapFileInput", backupFile);
+const answered = await p
+  .waitForFunction(() => {
+    const said = document.getElementById("toast")?.textContent ?? "";
+    return /put back|already here/.test(said) ? said : false;
+  }, null, { timeout: 25000 })
+  .then((h) => h.jsonValue(), () => null);
+check(Boolean(answered),
+  `a backup opened through Open is restored, not refused: ${JSON.stringify(answered)}`);
+check(Boolean(answered) && !/not a markings file/.test(answered),
+  `and is not called a markings file that isn't one: ${JSON.stringify(answered)}`);
+
+// --- A file that never got written says so --------------------------------
+//
+// "That is not a markings file" was also the answer for a file of nothing at
+// all, and the two want different things done about them: one is a file from
+// somewhere else, the other is a save that failed.
+const empty = join(dir, "empty markings.txt");
+writeFileSync(empty, "");
+await p.setInputFiles("#swapFileInput", empty);
+const aboutEmpty = await p
+  .waitForFunction(() => {
+    const said = document.getElementById("toast")?.textContent ?? "";
+    return /empty|characters/.test(said) ? said : false;
+  }, null, { timeout: 20000 })
+  .then((h) => h.jsonValue(), () => null);
+check(/empty/.test(aboutEmpty ?? ""),
+  `an empty file says it is empty, not that it is the wrong kind: ${JSON.stringify(aboutEmpty)}`);
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "a markings file opens the score it belongs to");

@@ -27,6 +27,57 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-23d the library opens, or says why not` — the empty screen that was not empty
+
+- commit `COMMIT`
+- cache `autopage-v201`
+- **91 of 93 tests pass.** `qr-check` wants numpy; `hand-real` measures frame
+  rates and flaked under a full run, passing on its own.
+- tag it with:
+  `git tag -a v2026-12-23d COMMITSHORT -m "the library opens, or says why not" && git push origin v2026-12-23d`
+
+**Take this one if the start screen comes up with no scores on it and
+nothing works.** Reported as *"갑자기 첫페이지가 열리고 여기에서 open a
+score안됨"*. **No scores were lost** — they were behind a door that never
+answered.
+
+`indexedDB.open()` has three endings and two were handled. When another tab
+holds the database open at an older version it fires `blocked` and then does
+nothing at all: no success, no error, ever. The promise never settled, so
+every await behind it never returned — which is not an error anything can
+catch, log or recover from. The score list awaited it and stayed empty;
+picking a file awaited it and stopped. `DB_VERSION` is 2, so one tab still
+running a release from before the recordings store blocks every newer tab on
+the device, and eighty tabs is a normal day on that phone.
+
+- `blocked` is an answer now, and so is eight seconds of silence, and both
+  say *what to do*: close the other Volti tabs and reload.
+- An empty list is no longer the same as a library that would not open:
+  `catch { return [] }` had made a hundred megabytes of scores read as "no
+  scores yet". The screen says **"Your scores are still here, but …"**.
+- **The gear is on the start screen.** The dock lives inside the Setup panel
+  and the panel was unhidden by `openScore` and nowhere else, so a device
+  that could not open a score had no Setup, no Copy diagnostics — and no
+  Restore from a backup. Everything that explains the trouble, and the one
+  thing that undoes it, sat behind the thing that was broken.
+
+**Also in this one, from the same device's diagnostics:**
+
+- **A chord is not a composer.** A worship chart sets its first chord under
+  the title, smaller than the title and larger than the footnotes — the exact
+  description of a credit. So "King Of Kings" was credited to "D/F", and
+  since a chord has a slash in it nothing downstream would call it a name:
+  the composer line went blank and the real credit two lines down was never
+  reached. Chords are now read rather than guessed at, and a name said in the
+  middle of a sentence is taken: "King Of Kings Hillsong Worship".
+- **Open takes either Volti text file.** In a folder a markings file and a
+  backup are one thing — a `.txt` with a name and a date. Open understood
+  only the first and answered "That is not a markings file", which is true,
+  useless and indistinguishable from the app being broken. A backup opened
+  through Open is restored.
+- **A file that never got written says so**, rather than being called the
+  wrong kind.
+
 ### `2026-12-23c the shell cache cannot lie about its release` — the way out of a stuck device
 
 - commit `6fff9a5f546c77c14c7a449d7a1e4a828200c6b8`

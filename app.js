@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-23c the shell cache cannot lie about its release";
+const BUILD = "2026-12-23d the library opens, or says why not";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords } from "./transpose.js";
@@ -413,7 +413,17 @@ function readMarksFile(text) {
   try {
     got = JSON.parse(text);
   } catch {
-    return { ok: false, why: "That is not a markings file." };
+    // Which kind of nothing it is. "That is not a markings file" is the same
+    // sentence for a file that never got written, a file from another app
+    // and a file cut off halfway, and the three want different things done
+    // about them — so the one fact that tells them apart is said.
+    const n = String(text ?? "").length;
+    return {
+      ok: false,
+      why: n
+        ? `That file has ${n} characters in it, but they are not markings.`
+        : "That file is empty — whatever saved it wrote nothing.",
+    };
   }
   if (got?.kind !== "marks" || !got?.pages) {
     return { ok: false, why: "That is not a markings file." };
@@ -1604,9 +1614,55 @@ async function openFromMarks(score, text) {
   return true;
 }
 
-async function receiveMarks(file) {
+/**
+ * Open takes a Volti text file, whichever of the two it is.
+ *
+ * There are two now, and in a folder they are the same thing: a `.txt` with
+ * a piece and a date on it. One holds markings and one holds a whole
+ * backup, and Open only ever understood the first — so opening the other
+ * answered "That is not a markings file", which is true, useless, and
+ * indistinguishable from the app being broken. Reported twice, as "txt파일도
+ * 안열리고" and "open a score에서 txt도 안열려".
+ *
+ * The same reasoning that put markings through Open rather than behind a
+ * "Receive markings" button: the app's job is to know what it has been
+ * handed, not to make somebody say. A backup opened here is restored, which
+ * is what the player meant by opening it.
+ */
+async function receiveText(file) {
   if (!file) return;
   const text = await file.text();
+  let got = null;
+  try {
+    got = JSON.parse(text);
+  } catch (err) {
+    got = null;
+  }
+
+  // A backup: a format number and the stores. Markings carry `kind: "marks"`
+  // and no stores, so the two cannot be confused in either direction.
+  if (got && typeof got === "object" && got.kind !== "marks" && got.stores) {
+    try {
+      const out = await restoreEverything(text);
+      const said = out.added
+        ? `${out.added} put back from the backup, ${out.kept} already here. Reopening…`
+        : `Nothing to put back — all ${out.kept} were already here.`;
+      setProgress(said);
+      sayBackup(said);
+      if (out.added) setTimeout(() => location.reload(), 1600);
+    } catch (err) {
+      setProgress(err.message, "problem");
+      sayBackup(err.message);
+    }
+    return;
+  }
+
+  return receiveMarks(file, text);
+}
+
+async function receiveMarks(file, already = null) {
+  if (!file) return;
+  const text = already ?? await file.text();
   const got = readMarksFile(text);
   if (!got.ok) {
     // Refused only because the wrong score is open, and the right one is
@@ -4948,7 +5004,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   el.scoreCanvas.hidden = false;
   if (el.inkCanvas) el.inkCanvas.hidden = false;
   el.nav.hidden = false;
-  el.setupPanel.hidden = false;
+  showChrome(true);
 
   // A page turner whose screen has gone dark is not a page turner. This is the
   // moment it starts to matter, so this is where it is asked for.
@@ -7689,9 +7745,55 @@ const DB_VERSION = 2;
  * before it is made, and nothing existing is touched: an upgrade that can
  * lose a player's scores is not worth any feature.
  */
+/**
+ * How long the library may take to open before it has not opened.
+ *
+ * Generous: an upgrade on a phone with a hundred megabytes of scores in it
+ * is slow, and giving up on a database that was about to arrive would be the
+ * worse failure of the two.
+ */
+const DB_WAIT_MS = 8000;
+
+/** Why the library last refused to open, for the screen that has to say so. */
+let libraryTrouble = "";
+
+/**
+ * Open the library — and come back either way.
+ *
+ * `indexedDB.open()` has a third ending, and it was unhandled. When another
+ * tab holds the database open at an older version, the request fires
+ * `blocked` and then does nothing at all: no success, no error, for ever. The
+ * promise never settles, so every `await` behind it never returns — which is
+ * not an error anybody can catch, print, or recover from.
+ *
+ * What that looks like from the front: the score list is empty, and picking a
+ * file does nothing whatsoever. Reported as "갑자기 첫페이지가 열리고
+ * 여기에서 open a score안됨", from a browser with two Volti tabs open.
+ *
+ * DB_VERSION is 2, so any tab still running a release from before the
+ * recordings store blocks every newer tab on the device. Eighty tabs is a
+ * normal day on that phone.
+ *
+ * So: `blocked` is an answer, a silence long enough is an answer, and both
+ * say what to do about it rather than what went wrong.
+ */
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    let settled = false;
+    const finish = (fn, arg) => {
+      if (settled) return;
+      settled = true;
+      fn(arg);
+    };
+
+    let req;
+    try {
+      req = indexedDB.open(DB_NAME, DB_VERSION);
+    } catch (err) {
+      // Private browsing, or storage switched off altogether.
+      return reject(new Error(`this browser will not open the library — ${err.message}`));
+    }
+
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE);
@@ -7703,8 +7805,16 @@ function openDb() {
         takes.createIndex("score", "scoreId");
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => finish(resolve, req.result);
+    req.onerror = () => finish(reject, req.error ?? new Error("the library would not open"));
+    req.onblocked = () => finish(reject, new Error(
+      "another Volti tab is holding the library open — close the other Volti tabs, then reload this one"
+    ));
+    // Belt and braces: `blocked` is not fired by every browser, and a request
+    // that simply never answers is the same silence from in here.
+    setTimeout(() => finish(reject, new Error(
+      "the library did not open — close any other Volti tabs, then reload this one"
+    )), DB_WAIT_MS);
   });
 }
 
@@ -7740,16 +7850,30 @@ async function scoreId(bytes) {
 }
 
 /** Everything in the store: score records, set records, the `last` pointer. */
+/**
+ * Everything in the store — and, when there is nothing, which kind of
+ * nothing it is.
+ *
+ * An empty list and a library that would not open looked identical here, and
+ * the second one is not an empty library: it is a hundred megabytes of
+ * scores behind a door. `catch { return [] }` turned the one into the other
+ * and the screen said "no scores yet" over the top of somebody's whole
+ * repertoire.
+ */
 async function allRecords() {
   try {
     const db = await openDb();
-    return await new Promise((resolve, reject) => {
+    const rows = await new Promise((resolve, reject) => {
       const store = db.transaction(DB_STORE, "readonly").objectStore(DB_STORE);
       const req = store.getAll();
       req.onsuccess = () => resolve(req.result ?? []);
       req.onerror = () => reject(req.error);
     });
-  } catch {
+    libraryTrouble = "";
+    return rows;
+  } catch (err) {
+    libraryTrouble = err?.message ?? "the library would not open";
+    noteStart(`library did not open: ${libraryTrouble}`);
     return [];
   }
 }
@@ -8166,6 +8290,11 @@ async function renderRecent() {
 
   const total = sets.reduce((n, s) => n + s.scores.length, 0) + loose.length;
 
+  // A list that is empty because the door would not open must say so. Over
+  // everything, because the start screen is where somebody is standing when
+  // it happens and there is nothing else on it to read.
+  if (!total && libraryTrouble) showError(`Your scores are still here, but ${libraryTrouble}.`);
+
   for (const box of [el.recent, el.recentPanel]) {
     box.replaceChildren();
     // One score is not a choice — but an undo offer has to be reachable even
@@ -8511,6 +8640,28 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+/**
+ * The gear, on a screen with no score on it.
+ *
+ * The dock lives inside the Setup panel, and the panel was unhidden by
+ * `openScore` and nowhere else. So a device that could not open a score had
+ * no chrome at all: no Setup, no Copy diagnostics, and — the one that
+ * matters — no Restore from a backup. Everything that explains the trouble,
+ * and the one thing that undoes it, sat behind the thing that was broken.
+ *
+ * Found with somebody looking at that screen: "탭정리 새로열어 새로고침해도
+ * 첫화면그대로", and nothing on it to press or read.
+ *
+ * The score-only tabs stay away until there is a score — a Write tab over an
+ * empty screen is its own small lie — but the gear is always there.
+ */
+function showChrome(hasScore) {
+  if (el.setupPanel) el.setupPanel.hidden = false;
+  for (const id of ["scoreTab", "writeTab", "tempoTab"]) {
+    if (el[id]) el[id].hidden = !hasScore;
+  }
+}
+
 async function restoreLastScore() {
   try {
     let pointer = await dbDo("readonly", (store) => store.get(LAST));
@@ -8531,7 +8682,12 @@ async function restoreLastScore() {
     await openScore(rec.bytes, rec.name ?? "the last score", rec.page ?? 1, rec.id);
     return true;
   } catch (err) {
+    // Not merely logged. "Nothing was open last time" and "the library would
+    // not answer" land on the same empty screen, and only one of them is
+    // somebody's whole library being unreachable.
     console.warn("could not reopen the last score:", err.message);
+    noteStart(`could not reopen the last score: ${err.message}`);
+    showError(`Your scores are still here, but ${err.message}.`);
     return false;
   }
 }
@@ -8791,7 +8947,7 @@ async function loadFiles(files) {
     (f) => f.type === "application/json" || f.type === "text/plain" ||
       /\.(json|txt)$/i.test(f.name)
   );
-  for (const f of sent) await receiveMarks(f);
+  for (const f of sent) await receiveText(f);
 
   /**
    * And the recordings that came with them.
@@ -11176,6 +11332,8 @@ loadFolders().then(() => {
 }).catch(() => {});
 
 restoreLastScore().then(async (restored) => {
+  // Whatever happened above, there is a gear. See showChrome.
+  if (!restored) showChrome(false);
   // The camera — and the 13MB behind it — waits for a reason to exist. A score
   // being open is one. Being installed to the home screen is another: nobody
   // installs an app to look at it once, and it is exactly the case where the
@@ -12746,6 +12904,7 @@ window.__autopage = {
   marksFileName,
   BUILD,
   readMarksFile,
+  receiveText,
   whichCaches,
   repairCache,
   openFromMarks,
@@ -12795,6 +12954,10 @@ window.__autopage = {
   countTakes,
   takesPerPin: TAKES_PER_PIN,
   dbVersion: () => DB_VERSION,
+  libraryTrouble: () => libraryTrouble,
+  showChrome,
+  renderRecent,
+  openDb,
   /**
    * The practice loop, driven a beat at a time.
    *

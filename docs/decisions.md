@@ -7204,3 +7204,45 @@ verifying, and they were right to: they patched `app.js`'s BUILD and
 exactly that combination. The tests were simulating a deploy that could never
 be published — which is the same class of fault as the rest of this release,
 one layer up.
+
+### A promise that never settles is not an error
+
+`indexedDB.open()` has a third ending. `blocked` fires, and then nothing
+happens — for ever. There is no rejection to catch, nothing to log, nothing
+to show. Every `await` behind it simply does not return, and the screen shows
+whatever it was showing: an empty list, a button that does nothing.
+
+That is the worst shape a failure can take, because every tool for finding
+failures assumes one happened. There was no error in the console, no entry in
+the start log, and no message on screen — the app was not failing, it was
+waiting.
+
+So the rule that came out of it: **anything the app waits on must be made to
+come back.** Not "handle the error" — bound the wait. `openDb` now answers in
+every case, and the answer says what to do rather than what went wrong.
+
+### The explanation lived behind the breakage
+
+The dock is inside the Setup panel, and the panel was unhidden by `openScore`
+and nowhere else. So a device that could not open a score had no Setup, no
+Copy diagnostics and no Restore from a backup.
+
+Everything that would explain the trouble, and the one control that would
+undo it, were reachable only by doing the thing that was broken. An hour of
+this went on guesses because the one screen with facts on it could not be
+reached from the one screen the player was looking at.
+
+**What the app says about itself has to be reachable from its worst state**,
+not from its best one.
+
+### Three diagnoses, two wrong
+
+The cache, then a stale CDN, then a reload. All three were plausible, none
+was it, and each cost a round trip to a person holding a phone. What settled
+it in one message was the diagnostics dump: build, last update check, the
+page's own text, the start log.
+
+The lesson is not "think harder". It is that for a fault on a device I cannot
+see, **the first move is to ask for the dump**, and the second is to make
+sure the dump can be reached — which is why the gear is on the start screen
+in this same release.
