@@ -29,11 +29,11 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ### `2026-12-23c the shell cache cannot lie about its release` — the way out of a stuck device
 
-- commit `COMMIT`
+- commit `6fff9a5f546c77c14c7a449d7a1e4a828200c6b8`
 - cache `autopage-v200`
 - **91 of 92 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-23c COMMITSHORT -m "the shell cache cannot lie about its release" && git push origin v2026-12-23c`
+  `git tag -a v2026-12-23c 6fff9a5 -m "the shell cache cannot lie about its release" && git push origin v2026-12-23c`
 
 **Take this one if a device is stuck on an older release and Check for update
 says it is the newest.** Reported as *"merge했는데 check for update에서 계속
