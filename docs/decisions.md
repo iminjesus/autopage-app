@@ -7246,3 +7246,44 @@ The lesson is not "think harder". It is that for a fault on a device I cannot
 see, **the first move is to ask for the dump**, and the second is to make
 sure the dump can be reached — which is why the gear is on the start screen
 in this same release.
+
+### A chord that will not parse is not merely uncounted
+
+`Gno3` failed the chord pattern, and the first thing that noticed was the key
+being wrong. The worse consequence was quieter: `findChords` drops it, so the
+painter never covers it and the exporter never moves it. Transpose that chart
+and the band is handed a page where everything moved except one chord, which
+is still in the old key with nothing to show which.
+
+So the pattern is a correctness surface, not a convenience. It is also run
+over every text run on the page, so it cannot simply be loosened — "Bear",
+"Fine", "Add" are all a letter and some letters. It was widened by a short,
+explicit list, and the check now holds both halves: the chords that must move,
+and twenty lyric words that must not become chords.
+
+### Nothing in the set can tell a key from its relative minor
+
+G major and E minor own the same seven chords. Weighting them, scoring them,
+counting them — none of it can separate the two, and the code had always said
+so. The only evidence is where the chart begins and ends.
+
+Two things were wrong with how that evidence was gathered. The "end" was the
+end of page one, which on a lead sheet is the middle of a phrase. And the
+beginning was being read without the one rule that makes it informative:
+**a chart that does not open on a minor chord is in a major key.**
+
+That rule came from the player, not from the code: *"첫코드가 마이너가
+아닌이상 장조라고 보면돼"*. Neither half is sufficient alone — with the rule
+and page one, "Holy Forever" answers C, because it opens on its IV. With both,
+it answers G.
+
+### The signature, not the tonic
+
+E minor carries one sharp. The rule that keeps the thumb on readable keys —
+avoid landing in six sharps — has to be asked of the *signature*, and it was
+being asked of the tonic, where E minor looks like E major. So the thumb
+"escaped" from one sharp into four flats.
+
+`spelling()` already knew this: it adds three semitones for a minor chord to
+reach the relative major. The ladder had its own copy of that reasoning and
+the copy had forgotten the three. One `signaturePitch()` now, used by both.
