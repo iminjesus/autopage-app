@@ -36,12 +36,11 @@ await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout
 // --- The panel is there and shows the plan -------------------------------
 await p.click("#tempoTab");
 const shown = await A(() => ({
-  bars: document.getElementById("loopBarsNow")?.textContent,
   from: document.getElementById("loopFromNow")?.textContent,
   to: document.getElementById("loopToNow")?.textContent,
   reps: document.getElementById("loopRepsNow")?.textContent,
 }));
-check(shown.bars === "4" && shown.from === "60" && shown.to === "100" && shown.reps === "4",
+check(shown.from === "60" && shown.to === "100" && shown.reps === "4",
   `the plan is on the panel: ${JSON.stringify(shown).slice(0, 90)}`);
 // "start the loop버튼 밑에는 아무말도 쓰지마". The four numbers are on the
 // screen already; a sentence restating them underneath is the same plan
@@ -58,19 +57,23 @@ const under = await A(() => {
 check(under.length === 0, `and nothing at all under the button: ${JSON.stringify(under)}`);
 
 // --- The buttons move it, and it survives a reload -----------------------
-await p.click("#loopBarsUp");
-await p.click("#loopBarsUp");
+await p.click("#loopFromUp");
 await p.click("#loopRepsDown");
 const moved = await A(() => window.__autopage.loopPlan());
-check(moved.bars === 6 && moved.repsPerStep === 3,
-  `the buttons move the plan: ${moved.bars} bars, ${moved.repsPerStep} goes a step`);
+check(moved.fromBpm === 61 && moved.repsPerStep === 3,
+  `the buttons move the plan: from ${moved.fromBpm}, ${moved.repsPerStep} goes a step`);
 
-// A plan is the song's, so it has to come back with the song.
+// A plan is the song's, so it has to come back with the song — except a length
+// chosen while there was a Bars row, which nothing on the panel can change now.
+await A(() => {
+  const key = Object.keys(localStorage).find((k) => localStorage[k].includes('"repsPerStep"'));
+  localStorage[key] = JSON.stringify({ ...JSON.parse(localStorage[key]), bars: 9 });
+});
 await p.reload({ waitUntil: "networkidle" });
 await p.waitForFunction(() => window.__autopage?.state?.pageCount === 4, { timeout: 25000 });
 const back = await A(() => window.__autopage.loopPlan());
-check(back.bars === 6 && back.repsPerStep === 3,
-  `and is kept with the score across a reload: ${back.bars} bars, ${back.repsPerStep} a step`);
+check(back.bars === 4 && back.fromBpm === 61 && back.repsPerStep === 3,
+  `and is kept with the score across a reload, at ${back.bars} bars: from ${back.fromBpm}, ${back.repsPerStep} a step`);
 
 // --- The ramp ------------------------------------------------------------
 //
@@ -131,6 +134,31 @@ check(log[0]?.reached === 72 && log[0]?.reps === 8 && log[0]?.finished === true,
 // running" threw the finished session away. That was the first bug this file
 // found, and it threw away the only session anybody would want.
 check(log[0]?.at > 0, "even though nobody pressed stop");
+
+// --- Repeat plays the whole climb again ----------------------------------
+await p.click("#tempoTab"); // the reload shut it
+await p.click("#loopRepeatUp");
+await p.click("#tempoTab");
+const twice = await A(() => {
+  const a = window.__autopage;
+  const repeats = a.loopPlan().repeats;
+  a.setLoopPlan({ bars: 1, fromBpm: 60, toBpm: 64, step: 4, repsPerStep: 1 });
+  a.startLoop();
+  const said = document.getElementById("loopLive").textContent;
+  const trail = [];
+  let guard = 0;
+  while (a.loopStatus().running && guard++ < 200) {
+    if (a.loopStatus().beats === 0) trail.push(a.loopStatus().bpm);
+    a.loopBeat();
+  }
+  const out = { repeats, trail, said, finished: a.loopStatus().finished, on: a.ticking };
+  a.setLoopPlan({ repeats: 1 });
+  return out;
+});
+check(twice.repeats === 2 && JSON.stringify(twice.trail) === "[60,64,60,64]",
+  `a repeat of ${twice.repeats} climbs twice, from the bottom each time: ${twice.trail.join(" -> ")}`);
+check(twice.finished && !twice.on, "and then stops");
+check(/^Loop 1\/2/.test(twice.said), `saying which one it is on: "${twice.said}"`);
 
 // --- Stopping by hand keeps what was done -------------------------------
 const halfWay = await A(() => {

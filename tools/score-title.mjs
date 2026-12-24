@@ -468,7 +468,7 @@ const page = (...items) => ({ items });
   check(creditNames(["Copyright 2024 Someone Music"]).length === 0,
     "nor a line with a year in it");
   // Capitalisation is a Latin habit and a composer is not always English.
-  check(creditNames(["작곡 홍길동"])[0] === "작곡 홍길동",
+  check(creditNames(["작곡 홍길동"])[0] === "홍길동",
     "a name in an uncased script is a name");
 
   // The case the second offer exists for, and the reason it cannot be
@@ -550,6 +550,35 @@ check(creditNames(["Bach"]).includes("Bach"), "a composer called Bach survives a
   ), H);
   check(chords.credit === "Michel Gossec",
     `a whole bar of chords is skipped, not just one: "${chords.credit}"`);
+}
+
+// --- The artist, on the charts it went missing from ---------------------
+//
+// "제목과 아티스트 함께 인식해서 유투브 안내하는게 죽었어 제목만인식하네".
+// The title was read every time; what followed it was nothing, or a chord.
+{
+  const search = (...runs) => {
+    const got = titleFrom(page(...runs), H);
+    return pickSearch({ printed: got.title, names: creditNames(got.credits) }).words;
+  };
+  const is = (got, want, why) => check(got === want, `${why}: "${got}"`);
+
+  is(search(run("Holy Forever", 20, 40, H - 50),
+    run("Words and Music by Brian Johnson, Chris Tomlin, Jason Ingram, Jenn Johnson and Phil Wickham", 10, 40, H - 70)),
+    "Holy Forever Brian Johnson, Chris Tomlin", "five writers on one line are two, not none");
+  is(search(run("Holy Forever", 28, 40, H - 50), run("Chris Tomlin", 10, 40, H - 68),
+    ...["C2", "Em7", "D", "Gno3", "C2", "D"].map((c, i) => run(c, 12, 40 + i * 70, H - 120))),
+    "Holy Forever Chris Tomlin", "small print under a big title, with a row of chords after it");
+  is(search(run("Goodness Of God", 18, 40, H - 40), run("Key - G | Tempo - 63 | Time - 4/4", 9, 40, H - 58),
+    run("Ed Cash, Jenn Johnson", 9, 40, H - 72), run("VERSE 1", 12, 40, H - 100),
+    run("G", 11, 40, H - 120), run("I love You Lord", 11, 40, H - 135)),
+    "Goodness Of God Ed Cash, Jenn Johnson", "not the key, not VERSE 1, not the first line of the words");
+  is(search(run("주 은혜임을", 24, 200, H - 50), run("소진영 작사/작곡", 10, 400, H - 75),
+    run("Em", 13, 40, H - 110)), "주 은혜임을 소진영", "a Korean credit with a slash in it");
+  is(search(run("Hillsong Worship", 11, 40, H - 30), run("King Of Kings", 24, 40, H - 60),
+    run("D", 12, 40, H - 100)), "King Of Kings Hillsong Worship", "an artist set above the title");
+  is(search(run("Amen", 24, 40, H - 50), run("G", 12, 40, H - 90), run("Holy Holy Holy", 11, 40, H - 105)),
+    "Amen", "and with nobody named, nobody invented");
 }
 
 console.log(bad ? `\nFAIL ${bad}` : "\nall good");

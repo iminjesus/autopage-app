@@ -239,8 +239,11 @@ and carry on there.
 `share.html` is a card with the code on it, one line on how to use the app, and
 the two install steps drawn below — scan, then Share → Add to Home Screen. Print
 it, or hold up the screen. It reads the address from wherever it is served, so
-there is no URL to keep in step by hand, and "Card to share" in the Setup panel
-opens it.
+there is no URL to keep in step by hand.
+
+**Tell someone about Volti** in the Setup panel shows the same code inside the
+app. "Share this card" sends it as a picture, or saves it where there is no
+share sheet; "Send the link" sends the address on its own.
 
 It exists because **iOS cannot do the thing you actually want**, which is for a
 scan to put an icon on the home screen. No web page can install itself there:

@@ -88,7 +88,7 @@ const NOT_A_TITLE = new Set([
   "sheet music", "music", "page",
 ]);
 
-function tidy(text) {
+function tidy(text, max = TITLE_MAX) {
   const out = String(text ?? "")
     .replace(UNMAPPED, " ")
     .replace(/\s+/g, " ")
@@ -98,11 +98,15 @@ function tidy(text) {
     .replace(/^["'‘’“”\s\-–—*]+/, "")
     .replace(/["'‘’“”\s\-–—*]+$/, "")
     .trim();
-  return out.length > TITLE_MAX ? "" : out;
+  return out.length > max ? "" : out;
 }
 
+/** A credit may be longer than a title: "Words and Music by" and five names
+ *  is ninety-odd characters, and the names are still wanted. */
+const CREDIT_MAX = 200;
+
 /** Could this line be a title at all, before anything is measured about it. */
-function worthIt(text) {
+function worthIt(text, max) {
   const raw = String(text ?? "");
   // Mostly glyphs with a letter or two caught up in them is still music. The
   // stripping below would clean it down to those letters and let them stand as
@@ -110,7 +114,7 @@ function worthIt(text) {
   const glyphs = (raw.match(UNMAPPED) ?? []).length;
   if (glyphs && glyphs * 3 >= [...raw].length) return false;
 
-  const clean = tidy(text);
+  const clean = tidy(text, max);
   if (!clean || clean.length < 2) return false;
   if (JUNK.test(clean)) return false;
   if (NOT_A_TITLE.has(clean.toLowerCase())) return false;
@@ -245,7 +249,7 @@ export function textLines(textContent, pageHeight) {
  * page says. Which to search for is a choice, and the choice is offered.
  */
 export function titleFrom(textContent, pageHeight) {
-  const none = (why) => ({ title: null, credit: null, why, others: [] });
+  const none = (why) => ({ title: null, credit: null, credits: [], why, others: [] });
   if (!(pageHeight > 0)) return none("the page has no size");
 
   const all = textLines(textContent, pageHeight);
@@ -311,6 +315,23 @@ export function titleFrom(textContent, pageHeight) {
     }
   }
 
+  // Everything that may name somebody, for the search. `credit` is one line
+  // and `others` is the five biggest, and on a chord chart both fill up with
+  // chords and "VERSE 1" while the writers, set smallest of all, fall off.
+  //
+  // Position says it better than size: a heading ends where the music starts.
+  // Past the first chord or section name a line is probably a lyric, so there
+  // it has to say that it is a credit.
+  const heading = all.filter((l) =>
+    l.top <= pageHeight * TOP_BAND && !picked.includes(l));
+  const music = Math.min(Infinity, ...heading
+    .filter((l) => l.top > picked[0].top && (allChords(l.text) || SECTION.test(tidy(l.text))))
+    .map((l) => l.top));
+  const credits = heading
+    .filter((l) => worthIt(l.text, CREDIT_MAX))
+    .filter((l) => l.top < music || SAYS_CREDIT.test(l.text))
+    .map((l) => l.text);
+
   // What else was up there, biggest first, for the two jobs the one answer
   // cannot do: offering a second choice when the first is wrong, and saying
   // on a device what the page actually handed over.
@@ -325,7 +346,7 @@ export function titleFrom(textContent, pageHeight) {
     .filter((l) => l.text)
     .slice(0, 5);
 
-  return { title, credit, size: picked[0].size, top: picked[0].top, why: "", others };
+  return { title, credit, credits, size: picked[0].size, top: picked[0].top, why: "", others };
 }
 
 /**
@@ -368,7 +389,18 @@ export const SEARCH_MAX = 70;
 
 // A line that is only a label: "Music by", "Words by", "arr." Everything
 // after the label on the same line is a name and is kept.
-const LABEL = /^\s*(music|words|lyrics|text|melody|composed|written|arranged|arr\.?|edited|adapted)\b[\s:.]*(by)?[\s:.]*/i;
+const LABEL = /^\s*(?:(?:music|words|lyrics|text|melody|composed|written|arranged|arr\.?|edited|adapted)\b[\s:.]*(?:(?:and|&|\/|,)\s*(?=(?:music|words|lyrics|text|melody|composed|written|arranged|arr|edited|adapted)\b))?)+(?:by\b)?[\s:.]*/i;
+// The same in Korean, where it stands on either side of the name and two jobs
+// are joined with a slash: "소진영 작사/작곡", "작곡: 홍길동".
+const KO_JOBS = "(?:작사|작곡|편곡|작편곡|작사곡|노래|찬양|곡|글|사)";
+const KO_LABEL = new RegExp(
+  `^${KO_JOBS}(?:\\s*[/,·&]\\s*${KO_JOBS})*(?:\\s*[:：]\\s*|\\s+)|\\s+${KO_JOBS}(?:\\s*[/,·&]\\s*${KO_JOBS})*$`, "gu");
+/** A line that says itself that it is a credit. */
+const SAYS_CREDIT = /\bby\b|\barr\.|작사|작곡|편곡/i;
+/** The names a chart gives its own parts. */
+const SECTION = /^\[?\(?(intro|verse|pre-?\s?chorus|chorus|bridge|tag|outro|ending|interlude|instrumental|turnaround|refrain|vamp|coda|v|c|b|전주|간주|후렴|후주|절)\s*\d*\s*[a-d]?\)?\]?:?$/i;
+/** How to play it, rather than who wrote it. */
+const HOW_TO_PLAY = /^(original key|key|tempo|time|capo|bpm|ccli|(?:[\p{L} ]+ )?tuning)\b|^(largo|lento|adagio|andante|andantino|moderato|allegretto|allegro|vivace|presto)\b/iu;
 // A line about the edition rather than about a person. A credit naming
 // people does not end in "arrangement".
 const NOT_A_NAME = /\b(arrangement|arranged|edition|version|transcription|transcribed|setting)\s*$/i;
@@ -416,6 +448,11 @@ function looksLikePeople(said) {
   return upright / words.length >= 0.6;
 }
 
+/** The people in a line that lists several, or the line itself. */
+function eachPerson(said) {
+  return said.split(/\s*[,;&·]\s*(?:and\s+)?|\s+and\s+/i).filter(Boolean);
+}
+
 /**
  * The people named at the top of a page, out of its credit lines.
  *
@@ -432,11 +469,32 @@ function looksLikePeople(said) {
 export function creditNames(lines) {
   const out = [];
   for (const line of lines ?? []) {
-    const said = tidy(typeof line === "string" ? line : line?.text);
+    const said = tidy(typeof line === "string" ? line : line?.text, CREDIT_MAX);
     if (!said) continue;
     if (NOT_A_NAME.test(said)) continue;
-    let rest = tidy(said.replace(LABEL, "")).replace(/[,;·&]+$/, "").trim();
-    if (!rest) continue;
+    if (SECTION.test(said) || HOW_TO_PLAY.test(said)) continue;
+    let rest = tidy(said.replace(LABEL, "").replace(KO_LABEL, ""), CREDIT_MAX)
+      // Between names, never inside one: "tools/make_fixture" is still a path.
+      .replace(/\s+[/|]\s+/g, ", ")
+      .replace(/[,;·&]+$/, "")
+      .trim();
+    if (!rest || allChords(rest)) continue;
+    /**
+     * Five writers on one line.
+     *
+     * "Brian Johnson, Chris Tomlin, Jason Ingram, Jenn Johnson and Phil
+     * Wickham" is longer than a name may be, so all five went and the search
+     * was the bare title — on nearly every modern worship chart. The first
+     * two are plenty to find the song by. Every part has to read as a person,
+     * which is what still keeps a long sentence with commas in it out.
+     */
+    if (rest.length > NAME_MAX) {
+      const people = eachPerson(rest);
+      if (people.length > 1 &&
+          people.every((p) => p.split(/\s+/).length <= 4 && looksLikePeople(p))) {
+        rest = people.slice(0, 2).join(", ");
+      }
+    }
     /**
      * A name said in the middle of a sentence.
      *
@@ -483,8 +541,13 @@ export function pickSearch({ printed, names, meta, file } = {}) {
       // looks like the app stuttering.
       const n = name.toLowerCase();
       if (low.includes(n) || n.includes(low)) continue;
-      const next = `${words} ${name}`;
-      if (next.length > SEARCH_MAX) break;
+      let next = `${words} ${name}`;
+      if (next.length > SEARCH_MAX) {
+        // One person at least, however long the title is: a name is what
+        // tells this song from the others called the same.
+        if (words !== head) break;
+        next = `${words} ${eachPerson(name)[0]}`;
+      }
       words = next;
     }
     return { words, from: "page" };

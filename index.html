@@ -237,17 +237,10 @@
             <button type="button" id="keyReset" class="plain">original</button>
           </div>
 
-          <!-- The thumb has to be in the camera's picture, and nothing said so.
-               The camera is framed for a face at arm's length on a stand, and
-               a thumb raised at chest height is simply not in that frame: the
-               phone reported "no hand" the whole time one was being held up.
-               That is not something a player can be expected to work out from
-               a feature that does nothing. -->
           <label class="field field-check" id="thumbsField" hidden>
             <input type="checkbox" id="thumbsOn" />
             <span>Thumbs up or down to change key</span>
           </label>
-          <p class="hint" id="thumbsHint" hidden>Hold the thumb up beside your face.</p>
 
           <!-- Finding a recording of the piece.
                This lived inside the pin card, behind a line of small text
@@ -330,7 +323,6 @@
                with the writing drawn into it, which is right for anybody
                without this app and is final. This sends the strokes, so they
                arrive as ink that can be rubbed out. -->
-          <div class="panel-group" id="marksGroup" hidden>Markings</div>
           <!-- The sentence that answers the question, where the question
                gets asked. Nothing here saves your work; your work is already
                saved. Everything here makes a copy for somebody else, and
@@ -527,12 +519,6 @@
                label — and typing one was a question asked before any sound
                came out, of somebody who had come to the panel to practise. -->
           <div class="keyrow">
-            <span class="keyrow-label">Bars</span>
-            <button type="button" id="loopBarsDown" aria-label="Fewer bars">−</button>
-            <span id="loopBarsNow">4</span>
-            <button type="button" id="loopBarsUp" aria-label="More bars">+</button>
-          </div>
-          <div class="keyrow">
             <span class="keyrow-label">From</span>
             <button type="button" id="loopFromDown" aria-label="Start slower">−</button>
             <span id="loopFromNow">60</span>
@@ -550,8 +536,14 @@
             <span id="loopRepsNow">4</span>
             <button type="button" id="loopRepsUp" aria-label="More goes at each tempo">+</button>
           </div>
+          <div class="keyrow">
+            <span class="keyrow-label">Repeat</span>
+            <button type="button" id="loopRepeatDown" aria-label="Repeat the whole loop fewer times">−</button>
+            <span id="loopRepeatNow">1</span>
+            <button type="button" id="loopRepeatUp" aria-label="Repeat the whole loop more times">+</button>
+          </div>
 
-          <!-- Nothing under this button. It carried a restatement of the four
+          <!-- Nothing under this button. It carried a restatement of the
                numbers directly above it — "4 bars, 60 to 100 BPM in steps of
                4: 44 goes" — and under that a history of other passages. The
                numbers are on the screen already, and the arithmetic between
@@ -657,11 +649,8 @@
                screen, and neither of them was saving the player's work. -->
           <button id="offlineBtn" class="btn btn-secondary btn-block" hidden>Keep offline (13 MB)</button>
           <div class="trainer-status" id="offlineState"></div>
-          <!-- One way, not two. "Card to share" and the install hint's
-               "Share link" were the same wish — get Volti to somebody else —
-               wearing different words in different places. The card is the
-               fallback for a browser with no share sheet rather than a
-               separate idea. -->
+          <!-- One way, not two: the card with the code opens first, and both
+               ways of sending it are on the card. -->
           <button type="button" id="tellBtn" class="btn btn-secondary btn-block">Tell someone about Volti</button>
           <button id="reloadBtn" class="btn btn-secondary btn-block">Check for update</button>
 
@@ -971,6 +960,18 @@
 
     <p class="field-hint" id="scanHint"></p>
   </div>
+
+  <!-- The code to hold up, and the same card as a picture to send. -->
+  <dialog class="tell-card" id="tellCard" aria-label="Tell someone about Volti">
+    <div class="tell-body" tabindex="-1" autofocus>
+      <canvas id="tellCanvas" width="1080" height="1350" role="img"
+              aria-label="QR code that opens Volti"></canvas>
+      <button type="button" id="tellSend" class="btn btn-primary">Share this card</button>
+      <button type="button" id="tellLink" class="btn btn-secondary">Send the link</button>
+      <p class="field-hint" id="tellNote" role="status" hidden></p>
+      <button type="button" id="tellClose" class="btn btn-quiet">Close</button>
+    </div>
+  </dialog>
 
 </body>
 </html>

@@ -2398,3 +2398,51 @@ a.btn-block {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+/* --- The card with the code on it --- */
+
+.tell-card {
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+/* The box takes the focus itself, so no button opens with a ring on it. */
+.tell-body:focus {
+  outline: none;
+}
+
+.tell-card::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.tell-body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px;
+}
+
+.tell-body .btn {
+  flex: none;
+}
+
+.tell-body .field-hint {
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Whole card in view on a short screen; the buttons scroll if they must. */
+.tell-body canvas {
+  align-self: center;
+  max-width: 100%;
+  max-height: 62dvh;
+  border-radius: 10px;
+}
