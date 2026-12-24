@@ -1,0 +1,269 @@
+<!doctype html>
+<!--
+  The player, drawn.
+
+  The one thing a screen recording cannot show is the thing the app is for:
+  that the hands never leave the keys. So the app is recorded as it really
+  behaves, and a drawn player is put behind it — seen from just over the
+  music stand, which is the only angle where the head, the hands and the
+  screen are all in one frame.
+
+  Drawn rather than filmed on purpose. An illustration is visibly an
+  illustration, so nobody is being told that a person they are looking at
+  exists. A synthetic actor in a video shown to a congregation is a thing
+  that has to be explained later.
+
+  The screen is left empty here. film-figure.mjs overlays the real recording
+  into that rectangle, which is why it is a plain upright rectangle and not
+  a tablet seen at an angle.
+
+    ?cues=2.6,5.5,8.4,11.3   seconds at which the page turns
+    ?secs=15                 how long the scene runs
+    ?screen=1                draw a placeholder in the screen rectangle
+-->
+<html lang="en"><head><meta charset="utf-8" /><title>Volti figure</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --ink:#e8eaed; --accent:#4f7cff; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html, body { height:100%; background:var(--bg); overflow:hidden; }
+  svg { display:block; width:1920px; height:1080px; }
+</style></head>
+<body>
+<svg id="scene" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="room" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#171a21" /><stop offset="1" stop-color="#0d0f14" />
+    </linearGradient>
+    <linearGradient id="lid" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#20242d" /><stop offset="1" stop-color="#151921" />
+    </linearGradient>
+    <!-- The light the app needs to see a face is the light that makes the
+         shot: in front, never behind. Drawn that way so the film teaches it. -->
+    <radialGradient id="keylight" cx="0.34" cy="0.22" r="0.75">
+      <stop offset="0" stop-color="#2b3140" stop-opacity="0.95" />
+      <stop offset="1" stop-color="#0f1115" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#room)" />
+  <rect width="1920" height="1080" fill="url(#keylight)" />
+
+  <!-- ===== The player ===================================================
+       Behind and to the left of the stand. Only what carries the point is
+       drawn: a head that tilts, shoulders that do not, arms that reach down
+       to hands that stay put. -->
+  <g id="player">
+    <!-- shoulders and torso -->
+    <path d="M300 1080 q0 -300 230 -352 q230 52 230 352 z" fill="#49536a" />
+    <path d="M300 1080 q0 -300 230 -352 q110 25 170 150 l0 202 z" fill="#3c4559" />
+
+    <!-- arms: from the shoulders down to the keys, which is where they stay -->
+    <path id="armL" d="M372 772 q-40 112 -16 184" stroke="#49536a" stroke-width="54"
+          stroke-linecap="round" fill="none" />
+    <path id="armR" d="M690 772 q46 110 22 184" stroke="#49536a" stroke-width="54"
+          stroke-linecap="round" fill="none" />
+
+    <!-- head: the only thing that moves to turn a page -->
+    <g id="head">
+      <ellipse cx="530" cy="612" rx="96" ry="112" fill="#6b7589" />
+      <path d="M434 588 q96 -86 192 0 q-18 -96 -96 -96 q-78 0 -96 96 z" fill="#454f63" />
+      <circle cx="492" cy="616" r="10" fill="#141821" id="eyeL" />
+      <circle cx="568" cy="616" r="10" fill="#141821" id="eyeR" />
+      <path d="M508 676 h44" stroke="#141821" stroke-width="6"
+            stroke-linecap="round" fill="none" opacity="0.5" />
+    </g>
+  </g>
+
+  <!-- ===== The keyboard ==================================================
+       Low and close, so the hands on it are unmistakably on it. -->
+  <g id="keyboard">
+    <rect x="120" y="952" width="1180" height="34" rx="6" fill="url(#lid)" />
+    <g id="whites"></g>
+    <g id="blacks"></g>
+    <rect x="120" y="1046" width="1180" height="34" fill="#11141b" />
+  </g>
+
+  <!-- hands, drawn after the keys so they sit on them -->
+  <g id="hands">
+    <g id="handL">
+      <path d="M318 962 q52 -28 104 0 q6 46 -52 52 q-58 -6 -52 -52 z" fill="#5c667c" />
+      <g stroke="#5c667c" stroke-width="13" stroke-linecap="round">
+        <path d="M336 1004 l-4 26" /><path d="M364 1010 l-2 28" />
+        <path d="M392 1010 l2 28" /><path d="M418 1004 l6 26" />
+      </g>
+    </g>
+    <g id="handR">
+      <path d="M690 962 q52 -28 104 0 q6 46 -52 52 q-58 -6 -52 -52 z" fill="#5c667c" />
+      <g stroke="#5c667c" stroke-width="13" stroke-linecap="round">
+        <path d="M708 1004 l-4 26" /><path d="M736 1010 l-2 28" />
+        <path d="M764 1010 l2 28" /><path d="M790 1004 l6 26" />
+      </g>
+    </g>
+  </g>
+
+  <!-- ===== The stand and the screen =====================================
+       The rectangle film-figure.mjs overlays the recording into. Its
+       numbers live in one place: SCREEN below, read by both files. -->
+  <g id="stand">
+    <rect x="1322" y="1004" width="300" height="18" rx="9" fill="#20242d" />
+    <rect x="1455" y="700" width="34" height="310" fill="#20242d" />
+    <rect x="1162" y="96" width="620" height="636" rx="26" fill="#1b1f27" />
+    <rect id="screen" x="1186" y="120" width="572" height="588" rx="10" fill="#000" />
+  </g>
+
+  <!-- A caption the film can use or drop. Hidden unless ?say= is given. -->
+  <text id="say" x="960" y="1044" text-anchor="middle" fill="#9aa0ac"
+        font-family="-apple-system, system-ui, Segoe UI, Roboto, Helvetica, Arial"
+        font-size="34" opacity="0"></text>
+</svg>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  const CUES = (q.get("cues") ?? "2.6,5.5,8.4,11.3")
+    .split(",").map(Number).filter((n) => Number.isFinite(n));
+  const SECS = Number(q.get("secs") ?? 15);
+  const SAY = q.get("say") ?? "";
+
+  // Published for film-figure.mjs, so the overlay rectangle is never written
+  // down twice. Two copies of a number is how a composite ends up eight
+  // pixels out and nobody can say which file is wrong.
+  const r = document.getElementById("screen");
+  window.SCREEN = {
+    x: +r.getAttribute("x"), y: +r.getAttribute("y"),
+    w: +r.getAttribute("width"), h: +r.getAttribute("height"),
+  };
+
+  if (SAY) {
+    const t = document.getElementById("say");
+    t.textContent = SAY;
+    t.setAttribute("opacity", "1");
+  }
+  if (q.get("screen")) r.setAttribute("fill", "#141821");
+
+  const head = document.getElementById("head");
+  const handL = document.getElementById("handL");
+  const handR = document.getElementById("handR");
+  const eyeL = document.getElementById("eyeL");
+  const eyeR = document.getElementById("eyeR");
+
+  // Build the keys once. A real keyboard, so the eye does not stop on it.
+  {
+    const whites = document.getElementById("whites");
+    const blacks = document.getElementById("blacks");
+    const W = 1180 / 24;
+    const BLACK_AFTER = new Set([0, 1, 3, 4, 5]); // C D _ F G A _
+    for (let i = 0; i < 24; i++) {
+      const x = 120 + i * W;
+      const k = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      k.setAttribute("x", x + 1); k.setAttribute("y", 986);
+      k.setAttribute("width", W - 2); k.setAttribute("height", 60);
+      k.setAttribute("rx", 4); k.setAttribute("fill", "#cfd4de");
+      k.setAttribute("id", `w${i}`);
+      whites.appendChild(k);
+      if (BLACK_AFTER.has(i % 7)) {
+        const b = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        b.setAttribute("x", x + W * 0.66); b.setAttribute("y", 986);
+        b.setAttribute("width", W * 0.66); b.setAttribute("height", 38);
+        b.setAttribute("rx", 3); b.setAttribute("fill", "#1a1e26");
+        blacks.appendChild(b);
+      }
+    }
+  }
+  const keyAt = (i) => document.getElementById(`w${((i % 24) + 24) % 24}`);
+
+  /**
+   * The tilt, and nothing else.
+   *
+   * A page turn is a head leaning over and coming back: about a fifth of a
+   * second there, held while the app counts it, then back. Anything bigger
+   * reads as a lunge, and anything that moves the shoulders with it reads as
+   * the player turning away from the instrument — which is the opposite of
+   * what the film is claiming.
+   */
+  const TILT = 13;            // degrees
+  const LEAN_MS = 230;        // going over
+  const HOLD_MS = 260;        // held, which is what the app is counting
+  const BACK_MS = 340;        // and back
+
+  function tiltAt(t, cue) {
+    const ms = (t - cue) * 1000;
+    if (ms < 0) return 0;
+    if (ms < LEAN_MS) return TILT * (ms / LEAN_MS);
+    if (ms < LEAN_MS + HOLD_MS) return TILT;
+    const out = ms - LEAN_MS - HOLD_MS;
+    if (out < BACK_MS) return TILT * (1 - out / BACK_MS);
+    return 0;
+  }
+
+  let started = null;
+  let lastStruck = -1;
+
+  /**
+   * Held until film-figure.mjs says go.
+   *
+   * Playwright starts recording when the context is made, which is before
+   * the page has loaded. Left to start itself, this clock began at a
+   * different point in its recording than the app's did in hers — so the
+   * head leaned about a second after the page it was turning, which is the
+   * one thing the shot must not do.
+   */
+  /**
+   * One frame, at an exact second, drawn and then left alone.
+   *
+   * `?at=2.75` renders the scene as it stands 2.75 seconds in and stops. The
+   * film is assembled from these rather than from a screen recording of this
+   * page, because a recording starts at some unknowable moment before the
+   * page has loaded — and two halves of one shot, each with its own unknown
+   * lead-in, is how the drawn head came to lean a second after the page it
+   * was turning. A frame asked for by name cannot drift.
+   */
+  function frame(now) {
+    const at = q.get("at");
+    if (at !== null) {
+      draw(Number(at));
+      window.FIGURE_DONE = true;
+      return;
+    }
+    if (!window.BEGIN && !q.get("now")) { requestAnimationFrame(frame); return; }
+    if (started === null) started = now;
+    draw((now - started) / 1000);
+    if ((now - started) / 1000 < SECS) requestAnimationFrame(frame);
+    else window.FIGURE_DONE = true;
+  }
+
+  function draw(t) {
+
+    // The head: the sum is only ever one cue, since they are seconds apart.
+    let deg = 0;
+    for (const c of CUES) deg += tiltAt(t, c);
+    head.setAttribute("transform", `rotate(${deg.toFixed(2)} 530 700)`);
+
+    // Playing: the hands breathe a little and the keys go down under them.
+    // Small on purpose. Hands that fly about would be the shot arguing with
+    // itself — the whole claim is that they stay.
+    const bob = Math.sin(t * 5.2) * 3.2;
+    const bob2 = Math.sin(t * 5.2 + 1.9) * 3.2;
+    handL.setAttribute("transform", `translate(0 ${bob.toFixed(2)})`);
+    handR.setAttribute("transform", `translate(0 ${bob2.toFixed(2)})`);
+
+    const beat = Math.floor(t * 2.6);
+    if (beat !== lastStruck) {
+      if (lastStruck >= 0) {
+        keyAt(lastStruck * 3).setAttribute("fill", "#cfd4de");
+        keyAt(lastStruck * 3 + 7).setAttribute("fill", "#cfd4de");
+      }
+      keyAt(beat * 3).setAttribute("fill", "#aeb6c4");
+      keyAt(beat * 3 + 7).setAttribute("fill", "#aeb6c4");
+      lastStruck = beat;
+    }
+
+    // A blink, so the face is not a mask. Never on a cue: a blink and a wink
+    // at the same moment is the one thing this app must not look like.
+    const near = CUES.some((c) => Math.abs(t - c) < 0.9);
+    const blink = !near && (t % 4.3) < 0.12;
+    for (const e of [eyeL, eyeR]) e.setAttribute("ry", blink ? 1.5 : 9);
+
+  }
+  requestAnimationFrame(frame);
+</script>
+</body></html>
