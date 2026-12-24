@@ -79,7 +79,7 @@
   <script type="module">
     import * as pdfjsLib from "./vendor/pdf.js";
     import { parseChord, spelling, keyName } from "./transpose.js";
-    import { findChords, placeChords } from "./chord-paint.js";
+    import { findCapo, placeChords } from "./chord-paint.js";
     pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
     const out = document.getElementById("out");
@@ -116,7 +116,13 @@
 
         for (let n = 1; n <= doc.numPages; n++) {
           const page = await doc.getPage(n);
-          for (const item of (await page.getTextContent()).items) {
+          const content = await page.getTextContent();
+          // The capo line moves with the chords. This preview exists so that
+          // the screen and the exported PDF can be checked against something,
+          // so it has to paint everything they paint.
+          const capo = findCapo(content);
+          if (capo) chords.push({ ...capo, page: n, h: capo.size });
+          for (const item of content.items) {
             const text = (item.str ?? "").trim();
             if (!text) continue;
             items++;

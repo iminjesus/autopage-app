@@ -28,6 +28,25 @@ LINES = [
 ]
 
 
+# A worship chart with a capo mark, which is two charts on one page.
+#
+# "Capo3 (G)" means: the staff is in Bb, and a guitarist fingers G shapes with
+# a capo at the third fret. Both sound Bb. The bracketed shapes beside each
+# chord are those shapes — printed with square brackets, as the real chart
+# this was copied from prints them, which is also why the chord parser has
+# never touched them.
+#
+# Transposing this and leaving "Capo3" where it is puts the staff in one key
+# and the guitar in another, with nothing on the page to show it.
+CAPO = [
+    (("Capo3 (G)", 72),),
+    (("Bb", 72), ("[G]", 104), ("Eb", 200), ("[C]", 232), ("F", 330), ("[D]", 356)),
+    (("Hap-", 72), ("py,", 130), ("hap-", 200), ("py", 260), ("day", 330)),
+    (("Cm7", 72), ("[Am7]", 110), ("Bb/D", 230), ("[G/B]", 280), ("F", 400)),
+    (("God", 72), ("with", 130), ("us", 200), ("oh", 260), ("hap-py", 330)),
+]
+
+
 # A chart in E minor: one sharp, the same signature as G major.
 #
 # For the thumb ladder, where the step has to be read off the key *signature*
@@ -148,10 +167,13 @@ def build(rows=None, step=36, scramble=False, more=None) -> bytes:
 if __name__ == "__main__":
     tight = "--tight" in sys.argv
     joy = "--joy" in sys.argv
+    capo = "--capo" in sys.argv
     # A real hymn sheet stacks chord row on lyric row with almost nothing
     # between them, which is what puts a lyric's descender exactly where a
     # patch looks for the colour of the paper.
-    if "--minor" in sys.argv:
+    if capo:
+        open(sys.argv[1], "wb").write(build(CAPO, 36))
+    elif "--minor" in sys.argv:
         open(sys.argv[1], "wb").write(build(MINOR, 36))
     elif "--holy" in sys.argv:
         open(sys.argv[1], "wb").write(build(HOLY_P1, 36, more=[HOLY_P2]))

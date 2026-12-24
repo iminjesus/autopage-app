@@ -285,3 +285,61 @@ export function keyFromChords(texts) {
   const flats = !SHARP_KEYS.has((best.tonic + (best.minor ? 3 : 0)) % 12);
   return `${name(best.tonic, flats)}${best.minor ? "m" : ""}`;
 }
+
+/**
+ * The capo mark on a chord chart, and the fret it names.
+ *
+ * "Capo3 (G)", "Capo 3", "CAPO: 5" — the number is what matters and the rest
+ * of the line is left exactly as it was printed, because the part in brackets
+ * is the *shape* the guitarist fingers and shapes do not move.
+ */
+export const CAPO_RE = /\bcapo\s*:?\s*(\d{1,2})\b/i;
+
+/** The frets a capo is actually used at. Above this nobody reaches. */
+export const CAPO_MAX = 9;
+
+/**
+ * Where the capo goes when the chart moves.
+ *
+ * A chart that says "Capo3 (G)" is two charts at once: B♭ for whoever reads
+ * the staff, and G shapes with a capo at the third fret for whoever is
+ * holding a guitar. Both sound B♭, which is the whole point of writing it
+ * that way.
+ *
+ * Move the chart up two and the staff reader is in C — but G shapes at the
+ * third fret still sound B♭. So the two halves of the page disagree, silently,
+ * and the band plays in two keys.
+ *
+ * The fix is the one a guitarist makes without thinking: the shapes stay and
+ * the capo moves. Shape + fret = pitch, so a chart moved up two needs the
+ * capo two frets higher.
+ *
+ * @returns the new fret, or null when the capo cannot follow — below the nut
+ *          there is nowhere to go, and above the ninth nobody is going.
+ */
+export function capoAfter(fret, semitones) {
+  const n = Number(fret) + Number(semitones);
+  if (!Number.isInteger(n)) return null;
+  return n >= 0 && n <= CAPO_MAX ? n : null;
+}
+
+/**
+ * The capo line, rewritten — the number and nothing else.
+ *
+ * Everything around the digits is kept exactly: "Capo3 (G)" becomes
+ * "Capo5 (G)", brackets, spacing and all. Rewriting the whole line would mean
+ * deciding how it ought to be spelt, and it is already spelt the way its
+ * engraver spelt it.
+ *
+ * @returns the new line, or null when there is no capo mark or it cannot
+ *          follow the key.
+ */
+export function capoLine(text, semitones) {
+  const m = CAPO_RE.exec(String(text ?? ""));
+  if (!m) return null;
+  if (!semitones) return null;
+  const moved = capoAfter(m[1], semitones);
+  if (moved === null) return null;
+  const at = m.index + m[0].lastIndexOf(m[1]);
+  return `${text.slice(0, at)}${moved}${text.slice(at + m[1].length)}`;
+}

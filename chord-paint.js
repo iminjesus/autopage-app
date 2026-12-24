@@ -7,7 +7,7 @@
  * a chart gets checked against and the two drifting apart would make that
  * check worth nothing.
  */
-import { parseChord, transposeChord } from "./transpose.js";
+import { parseChord, transposeChord, CAPO_RE, capoLine } from "./transpose.js";
 
 /**
  * Every chord symbol on a page, with where it sits.
@@ -46,6 +46,50 @@ export function findChords(textContent) {
     return a.x - b.x;
   });
   return found;
+}
+
+/**
+ * The capo mark, if the page has one, as something paintable.
+ *
+ * Reported separately from the chords rather than mixed into them, because
+ * the chart's key is read off the chords and "Capo3 (G)" is not one. It is
+ * shaped like a chord so the same painter can cover it and write it again.
+ */
+export function findCapo(textContent) {
+  for (const item of textContent.items ?? []) {
+    const text = (item.str ?? "").trim();
+    if (!text || !CAPO_RE.test(text)) continue;
+    return {
+      text,
+      capo: true,
+      x: item.transform[4],
+      y: item.transform[5],
+      w: item.width,
+      size: Math.abs(item.transform[3]) || 10,
+    };
+  }
+  return null;
+}
+
+/**
+ * What a printed thing becomes when the chart moves.
+ *
+ * One function, because the three places that paint a transposed chart — the
+ * screen, the preview and the exported PDF — have to agree about every mark
+ * on the page, not just about the chords. A capo number right on screen and
+ * wrong in the PDF handed to the band is worse than neither being touched.
+ */
+export function movedText(item, semitones, flats) {
+  return item.capo
+    ? capoLine(item.text, semitones)
+    : transposeChord(item.text, semitones, flats);
+}
+
+/** The chords and the capo together, in the order they should be painted. */
+export function findMarks(textContent) {
+  const chords = findChords(textContent);
+  const capo = findCapo(textContent);
+  return capo ? [...chords, capo] : chords;
 }
 
 /**
@@ -116,7 +160,7 @@ export function placeChords(ctx, chords, semitones, flats, scale) {
   const canvas = ctx.canvas;
 
   for (const c of chords) {
-    const moved = transposeChord(c.text, semitones, flats);
+    const moved = movedText(c, semitones, flats);
     if (!moved || moved === c.text) continue;
 
     const x = c.x * scale;
