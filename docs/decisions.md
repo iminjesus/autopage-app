@@ -7333,3 +7333,63 @@ length saved with a song earlier is dropped, because nothing could change it.
 *"repeat 횟수 추가해줘 이 리핏은 한loop이 반복되는 횟수야"*. "Goes per step" repeats
 the bars at one tempo. "Repeat" repeats the whole loop, "From" to "Up to",
 starting again from the bottom. It is 1 unless changed.
+
+### The one shot a screen recording cannot take
+
+A recording of Volti shows pages turning, which is what a PDF reader does.
+What it cannot show is the only thing the app is for: that the hands never
+leave the keys. That needs a player in the frame.
+
+So `tools/film-figure.mjs` records the app behaving exactly as it behaves,
+draws a player behind it, and composites the two — seen from just over the
+music stand, the one angle where the head, the hands and the screen are all
+in one frame. The screen in the drawing is a plain upright rectangle for
+that reason: a tablet at an angle would need the recording warped to match.
+
+Drawn rather than filmed on purpose. An illustration is visibly an
+illustration, so nobody is being shown a person who does not exist. A
+synthetic actor in a film shown to a congregation is a thing that has to be
+explained afterwards.
+
+### Two recordings, and the hour spent on the half second between them
+
+The drawn head has to lean at the moment the page goes over. Four things had
+to be got right, and three of them were wrong first:
+
+- **A clock does not place a recording.** Playwright starts recording when
+  the context is made, which is some unknown time before the page has
+  loaded, and the two halves had leads of 1.39s and 0.61s. Measuring them
+  and trimming was better than nothing and still not frame-accurate.
+- **`-ss` before `-i` snaps to a keyframe.** These recordings have few, so a
+  0.61s trim landed somewhere else entirely. The trim belongs in the filter
+  graph, where it is exact.
+- **A screenshot can be taken before the frame is drawn.** The scene paints
+  from a `requestAnimationFrame`, so photographing it the moment the page
+  loads catches the opening pose. Every frame has to wait for the draw it
+  asked for.
+- **So the drawing is not recorded at all.** It is rendered a frame at a
+  time, each one asked for by name — `?at=2.7333` — and assembled at 30fps.
+  A frame asked for by name cannot drift.
+
+What places the app's half is the app's own picture: the turns are found by
+scene detection and the run whose spacing matches is the run of turns.
+Chained from each detection to the next real one, not extrapolated from a
+candidate — extrapolating let each step drift inside the tolerance until the
+loading flicker matched three turns in a row.
+
+### I could not see a thirteen-degree tilt, and said it was not there
+
+Three rounds of the above were spent on a fault that was not there. The head
+was leaning the whole time; what was wrong was that I was reading a 1920×1080
+frame scaled down to look at, where thirteen degrees of head is a few pixels.
+Cropped to the head it is unmistakable.
+
+The fix is not to look harder. It is that the sync is now checked by
+measurement — scene changes in the screen half against scene changes in the
+player half — and those agree to within a frame:
+
+    page turns at   2.40  5.50  8.57
+    head leans at   2.43  5.53  8.63  11.73
+
+An eye is not an instrument. Anything this film claims is something that can
+be printed as two columns of numbers.
