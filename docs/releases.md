@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-24d the folder gets the mail, saved` — a file that explains itself
 
-- commit `COMMIT`
+- commit `006229c405a4398929d110e31ab517d0529d23a0`
 - cache `autopage-v206`
 - **97 of 98 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-24d COMMITSHORT -m "the folder gets the mail, saved" && git push origin v2026-12-24d`
+  `git tag -a v2026-12-24d 006229c -m "the folder gets the mail, saved" && git push origin v2026-12-24d`
 
 **Take this one if "A file, for a folder" never made sense.** Reported as
 *"여전히 file을 저장하는 메커니즘을 모르겠음 … 메일을 보내는것처럼 링크를
