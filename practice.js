@@ -63,6 +63,8 @@ export const DEFAULTS = {
   toBpm: 100,
   step: 4,
   repsPerStep: 4,
+  /** How many times the whole climb, `fromBpm` to `toBpm`, is played. */
+  repeats: 1,
 };
 
 const clamp = (n, lo, hi) => Math.round(Math.min(hi, Math.max(lo, n || 0)));
@@ -74,6 +76,8 @@ let beats = 0;
 /** Goes completed at the current tempo, and in the session as a whole. */
 let repsAtTempo = 0;
 let reps = 0;
+/** Whole climbs completed. */
+let rounds = 0;
 let bpm = DEFAULTS.fromBpm;
 /** The highest tempo this session actually played at, which is the result. */
 let reached = 0;
@@ -90,6 +94,7 @@ export const status = () => ({
   finished,
   reps,
   repsAtTempo,
+  rounds,
   beats,
   bpm,
   reached,
@@ -129,6 +134,7 @@ export function setPlan(patch) {
     toBpm: clamp(next.toBpm, 30, 240),
     step: clamp(next.step, MIN_STEP, MAX_STEP),
     repsPerStep: clamp(next.repsPerStep, MIN_REPS, MAX_REPS),
+    repeats: clamp(next.repeats, MIN_REPS, MAX_REPS),
   };
   if (plan.toBpm < plan.fromBpm) {
     // Whichever one was just moved is the one that meant it: moving `from`
@@ -152,6 +158,7 @@ export function begin() {
   finished = false;
   beats = 0;
   reps = 0;
+  rounds = 0;
   repsAtTempo = 0;
   bpm = plan.fromBpm;
   reached = plan.fromBpm;
@@ -219,7 +226,11 @@ export function beat(beatsPerBar) {
 
   if (repsAtTempo >= plan.repsPerStep) {
     repsAtTempo = 0;
-    if (bpm >= plan.toBpm) {
+    if (bpm >= plan.toBpm) rounds += 1;
+    if (bpm >= plan.toBpm && rounds < plan.repeats) {
+      // Round again, from the bottom.
+      bpm = plan.fromBpm;
+    } else if (bpm >= plan.toBpm) {
       // The plan is finished. Stopping is the honest end of it: a ramp that
       // silently carries on at the target tempo for ever is a thing nobody
       // asked for, and it would spoil the one number the session is for.
@@ -248,6 +259,7 @@ export function reset(to = DEFAULTS) {
   finished = false;
   beats = 0;
   reps = 0;
+  rounds = 0;
   repsAtTempo = 0;
   reached = 0;
   startedAt = 0;

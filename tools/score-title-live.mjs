@@ -101,8 +101,8 @@ await open(BADLY_NAMED);
   check(seen.printed === "Menuet in G", `the title is read off the first page: "${seen.printed}"`);
   check(seen.meta === "Menuet in G", `and the file's own details agree: "${seen.meta}"`);
   check(seen.why === "", `with nothing to explain: "${seen.why}"`);
-  check(typeof seen.credit === "string" && seen.credit.length > 0,
-    `the line under it is picked up as the credit: "${seen.credit}"`);
+  check(seen.credits?.length > 0,
+    `the line under it is picked up as the credit: ${JSON.stringify(seen.credits)}`);
 }
 {
   const chose = await A(() => window.__autopage.defaultSearch());

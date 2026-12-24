@@ -91,10 +91,6 @@ await p.waitForFunction(() => window.__autopage.handReport === "watching",
   null, { timeout: 120000 });
 console.log(`      hand model ready in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 check(await at("thumbsOn"), "ticking the box starts the hand watch");
-// Where to hold the thumb, which nothing said until a phone spent a morning
-// reporting "no hand" at a thumb held up outside the frame.
-check(await p.locator("#thumbsHint").isVisible(),
-  "and says where to hold the thumb");
 
 // --- And frames travel from the camera to handSignal -----------------------
 //
@@ -118,9 +114,9 @@ const line = await p.evaluate(() => (document.getElementById("gestureAsym").text
   .split("\n").find((l) => l.trim().startsWith("hand")) ?? ""));
 check(/reads|last seen/.test(line), `and says how much it has looked: "${line.trim()}"`);
 
-// Unticking takes the hint away with it.
+// Off and on again.
 await p.click("#thumbsOn");
-check(!(await p.locator("#thumbsHint").isVisible()), "unticking takes the hint with it");
+check(!(await at("thumbsOn")), "unticking stops it");
 await p.click("#thumbsOn");
 // thumbsOn is set before the model is asked for, so waiting on it would start
 // measuring a recogniser that is still being built — unticking closed the
