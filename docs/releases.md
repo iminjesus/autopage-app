@@ -111,6 +111,51 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-24d the folder gets the mail, saved` — a file that explains itself
+
+- commit `006229c405a4398929d110e31ab517d0529d23a0`
+- cache `autopage-v206`
+- **97 of 98 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-24d 006229c -m "the folder gets the mail, saved" && git push origin v2026-12-24d`
+
+**Take this one if "A file, for a folder" never made sense.** Reported as
+*"여전히 file을 저장하는 메커니즘을 모르겠음 … 메일을 보내는것처럼 링크를
+저장하면서 제목도 메일보낼때처럼 해야지뭐"*.
+
+The fault was the file. What went into a folder was the markings themselves:
+a few kilobytes of JSON that opens as coordinates, says nothing to whoever
+finds it next Tuesday, and only means anything fed back through the right
+door. Nothing about it explained itself.
+
+A mail explains itself — a subject you can read in a list, a sentence saying
+what it is, a link at the bottom you tap. So the file is that mail, saved
+instead of sent:
+
+```
+joy — markings
+Mrs Kim → Caleb 2026-12-24
+
+Mrs Kim has sent you markings on "joy".
+
+They land on your own copy as ink you can rub out, and your own writing
+is left alone.
+
+Tap to open them in Volti:
+https://iminjesus.github.io/autopage-app/#m=bH4sIAAAA…
+```
+
+Named `joy Caleb 2026-12-24 markings.txt`, so a folder reads as a list of
+lessons. The same subject line the mail route uses, from one function, so an
+inbox and a folder say the same thing about the same lesson.
+
+**And the way back is not closed.** Handing that file to *Open a score* does
+what tapping the link does: the link inside it is found and the markings land
+on the score. Tap it or open it — either works.
+
+Markings too big for a link still travel as themselves, and the screen says
+so rather than leaving it to be discovered.
+
 ### `2026-12-24c the capo follows the key` — one page, one key
 
 - commit `d61bbff065c622ea53430247015159a619734a3a`

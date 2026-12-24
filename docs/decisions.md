@@ -7431,3 +7431,32 @@ A check that does nothing and a feature that does nothing look identical from
 the outside. So it now asserts how many marks were rewritten as well as what
 they say — the same lesson as the premise assertions elsewhere in here,
 arriving from the other direction.
+
+### A file in a folder has to explain itself
+
+"A file, for a folder" put the markings in the folder — JSON, a few kilobytes
+of coordinates, meaningless to anybody who opens it and useful only when fed
+back through one particular door of one particular app. Three releases went
+into *where* it was saved and what it was *called*, and none of that touched
+the thing that was actually wrong: nothing about the file said what it was.
+
+A mail does say. It has a subject that reads in a list, a sentence, and a
+link at the bottom. So the file is the mail, saved rather than sent, with the
+subject line taken from the same function the mail uses — an inbox and a
+folder now say the same thing about the same lesson.
+
+The markings ride inside the link exactly as they do in the mail, so nothing
+new had to be invented to carry them. What changed is only which of the two
+things already being made gets written to disk.
+
+### And the obvious thing to do with it has to work
+
+Saving a readable note instead of the markings would be a poor trade if the
+note could then only be used by tapping the link inside it. Somebody who
+hands that file to Open is doing the obvious thing, and the obvious thing
+has to land the markings on the score — not answer "that file has 420
+characters in it, but they are not markings".
+
+So Open reads a Volti link out of a text file as readily as it reads a
+markings file or a backup. Three kinds of thing can now be handed to one
+door, which is the point: the app's job is to know what it has been given.

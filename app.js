@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-24c the capo follows the key";
+const BUILD = "2026-12-24d the folder gets the mail, saved";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -846,10 +846,47 @@ async function linkToChat(to, me, link) {
   }
 }
 
+/**
+ * The link, written down so it can be kept.
+ *
+ * "여전히 file을 저장하는 메커니즘을 모르겠음 … 메일을 보내는것처럼 링크를
+ * 저장하면서 제목도 메일보낼때처럼 해야지뭐."
+ *
+ * Quite right, and the fault was the file. What went into a folder was the
+ * markings themselves: a few kilobytes of JSON that opens as coordinates,
+ * says nothing to anybody, and only means something if it is fed back into
+ * this app through the right door. Nothing about it explains itself.
+ *
+ * A mail explains itself. It has a subject you can read in a list, a
+ * sentence saying what it is, and a link at the bottom you tap. So the file
+ * is that mail, saved instead of sent — the same subject line and the same
+ * words, in a file named for the piece, the pupil and the day.
+ *
+ * The markings ride inside the link, exactly as they do in the mail. The
+ * folder holds something a person can open and understand, and the thing
+ * they open takes them to the markings.
+ */
+function marksLinkFile(from, to, link) {
+  return [
+    marksSubject(),
+    [plainName(from ?? "", "") || "Volti",
+     to?.name ? `\u2192 ${plainName(to.name)}` : null,
+     dates.stamp()].filter(Boolean).join(" "),
+    "",
+    marksLinkMail(from, link),
+    "",
+  ].join("\n");
+}
+
+/** What a mail about these markings is called, and now the file too. */
+function marksSubject() {
+  return `${state.name ? plainName(state.name) : "Volti"} \u2014 markings`;
+}
+
 function marksMailto(to, me, link) {
   return (
     `mailto:${encodeURIComponent(to.mail)}` +
-    `?subject=${encodeURIComponent(`${state.name || "Volti"} \u2014 markings`)}` +
+    `?subject=${encodeURIComponent(marksSubject())}` +
     `&body=${encodeURIComponent(marksLinkMail(me, link))}`
   );
 }
@@ -1409,6 +1446,38 @@ async function sendMarks(to = null, { asFile = false } = {}) {
     }
   }
 
+  /**
+   * A folder gets the mail, saved.
+   *
+   * The markings themselves went in here until now — JSON that opens as
+   * coordinates and explains nothing to the person who finds it next
+   * Tuesday. What goes in now is the same note the mail route sends: a
+   * subject line, a sentence, and the link underneath, in a file named for
+   * the piece, the pupil and the day.
+   *
+   * Only when they fit in a link. A chart with half an hour of ink on it
+   * does not, and then the markings travel as themselves — which is said out
+   * loud below rather than left for somebody to discover.
+   */
+  if (asFile && !tooBig) {
+    const link = await marksLink(file);
+    if (link.length <= LINK_LIMIT) {
+      const name = marksFileName(to);
+      const note = new TextEncoder().encode(marksLinkFile(me, to, link));
+      const out = await handOver(note, name, {
+        type: "text/plain", what: "Markings", ext: ".txt", prefer: "save",
+      });
+      if (out.how === "cancelled") return showMarksSwap("");
+      if (out.how === "downloaded") downloadTo(note, name, "text/plain");
+      noteStart(`markings filed as a link — ${link.length} characters, ${out.how}`);
+      const said = `Saved as "${name}". Opening it opens the markings.`;
+      setProgress(said);
+      setTimeout(() => setProgress(""), 8000);
+      return showMarksSwap(said);
+    }
+    tooBig = link.length;
+  }
+
   // Before the sheet, not after: the sheet takes the tap with it, and a
   // clipboard write afterwards would be racing a dialog for the one gesture
   // the browser allows.
@@ -1638,6 +1707,33 @@ async function receiveText(file) {
     got = JSON.parse(text);
   } catch (err) {
     got = null;
+  }
+
+  /**
+   * A file with a link in it, which is what the folder route writes.
+   *
+   * Saving the mail instead of the markings makes the folder readable, and
+   * it would be a poor trade if the file then could not be opened the
+   * obvious way. Somebody who taps the link gets the markings; somebody who
+   * hands the file to Open should get exactly the same thing rather than
+   * "that file has 420 characters in it, but they are not markings".
+   *
+   * Only the self-contained kind. A `#g=` link fetches its markings from a
+   * host, which is a round trip and a different set of ways to fail, so
+   * that one is left to the link itself.
+   */
+  if (!got) {
+    const found = /#m=([A-Za-z0-9_-]+)/.exec(String(text ?? ""));
+    if (found) {
+      try {
+        const inside = await unsquash(found[1]);
+        return receiveMarks(new Blob([inside], { type: "text/plain" }), inside);
+      } catch (err) {
+        const said = "That link could not be read \u2014 it may have been broken across lines.";
+        setProgress(said, "problem");
+        return showMarksSwap(said);
+      }
+    }
   }
 
   // A backup: a format number and the stores. Markings carry `kind: "marks"`
@@ -13090,6 +13186,8 @@ window.__autopage = {
   marksFileName,
   BUILD,
   readMarksFile,
+  marksLinkFile,
+  marksSubject,
   sayCapo,
   keyOf: keyFromChords,
   get chordsByPage() { return chordsByPage; },
