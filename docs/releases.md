@@ -71,7 +71,7 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
-### `2026-12-23e the capo follows the key` — one page, one key
+### `2026-12-24c the capo follows the key` — one page, one key
 
 - commit `e6864d1ffb53045d81e5963128bfd5bb7a27fb7a`
 - cache `autopage-v202`
