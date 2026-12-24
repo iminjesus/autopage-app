@@ -7288,6 +7288,52 @@ being asked of the tonic, where E minor looks like E major. So the thumb
 reach the relative major. The ladder had its own copy of that reasoning and
 the copy had forgotten the three. One `signaturePitch()` now, used by both.
 
+## 2026-12-24b — the code comes back
+
+*"tell someone about Volti누르면 qr코드 나오게해줘 예전에 만들었던 것처럼. 그
+qr코드있는 걸 서로공유할수 있도록"*
+
+Merging "Card to share" into "Tell someone about Volti" left the card as the
+fallback for a browser with no share sheet. Every phone has one, so on the
+device people hold up, the code was unreachable.
+
+The card opens first now, in the app rather than a new tab: `share.html` has no
+way back when Volti is running from the home screen. It is sent as a picture,
+so the person who gets it can show it to the next one. The link stays as a
+second button, because a phone cannot scan its own screen.
+
+### The artist, back in the search
+
+*"제목과 아티스트 함께 인식해서 유투브 안내하는게 죽었어 제목만인식하네"*
+
+The names were taken from the five biggest lines on the page. On a chord chart
+those are chords and "VERSE 1", and the writers are set smallest of all. When
+they were reached, five of them on one line ran past the length a name may be
+and all five were dropped. "작사/작곡" went the same way, for having a slash.
+
+Position decides now: a heading ends at the first chord or section name, and a
+line after that has to call itself a credit. A long list gives its first two
+people. And tapping "Just the title" once no longer hides the search with the
+artist in it.
+
+### "Hold the thumb up beside your face" is gone
+
+*"설명필요없음 중복됨"*. The box above it already says what the thumb does.
+
+The "Markings" heading over "Send my markings to" went for the same reason.
+
+### No Bars in the practice loop
+
+*"practice loop에 bars 없애줘 위에서 선택하면됨"*. "Beats per bar" is above it, and
+two rows about bars on one sheet was one too many. A go is four bars, always: a
+length saved with a song earlier is dropped, because nothing could change it.
+
+### Repeat
+
+*"repeat 횟수 추가해줘 이 리핏은 한loop이 반복되는 횟수야"*. "Goes per step" repeats
+the bars at one tempo. "Repeat" repeats the whole loop, "From" to "Up to",
+starting again from the bottom. It is 1 unless changed.
+
 ### A capo mark is half of a chart, and half was moving
 
 `Capo3 (G)` is not decoration. It is the second half of the page: the staff

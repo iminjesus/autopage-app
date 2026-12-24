@@ -27,6 +27,46 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-24b a code to send, and the artist in the search` — written in another chat
+
+- commit `fdb47314592f25f8300c5c43cf7eff27fb9ee632`
+- cache `autopage-v204`
+- **94 of 95 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-24b fdb4731 -m "a code to send, and the artist in the search" && git push origin v2026-12-24b`
+- written in a different chat and handed over for the suite, this row and the
+  pull request. The suite had not been run to completion on it there; it has
+  been now, on this commit.
+
+**What is in it**
+
+- **"Tell someone about Volti" opens a card with a QR code**, with *Share
+  this card* (a PNG) and *Send the link* beside it.
+- **The YouTube search has the artist in it again.** `titleFrom()` reports
+  the credits it finds, chosen by where they sit on the page; `creditNames()`
+  takes the first two of a long writers' list, reads 작사/작곡, and skips
+  chords, section names and key/tempo lines. A stored "Just the title" no
+  longer suppresses the offer of the artist.
+- **The practice loop gained a *Repeat* row** (1 by default, 20 at most),
+  which plays the whole *From → Up to* climb again from the bottom.
+- Three lines of interface were removed: the thumb hint, the "Markings"
+  heading, and the practice loop's *Bars* row.
+
+**Three of those want confirming before this ships** — they are changes of
+behaviour rather than fixes, and the chat they were made in did not settle
+them:
+
+1. **The *Bars* row is gone and a go is always four bars.** Lengths saved
+   from before are dropped on load. The engine still has the number; only the
+   control and the stored value are gone.
+2. **What *Repeat* means.** It replays the whole climb from the bottom —
+   `From 60, Up to 100, Repeat 2` plays 60…100 twice. The other reading, that
+   it repeats each tempo, is what *Goes* already does.
+3. **The thumb hint was removed**, and "힌트 삭제는 중단" was said about
+   exactly that line on 2026-12-22. A later instruction wins, but it was
+   given in another chat and is worth saying out loud rather than merging
+   quietly.
+
 ### `2026-12-24a the key, and the ladder, read off the signature` — G is not E minor
 
 - commit `51ba041e14c011a1b36ffc48ac93732b069b657c`

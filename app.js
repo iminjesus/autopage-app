@@ -96,10 +96,10 @@ for (const id of [
   "backupBtn", "restoreBtn", "restoreInput", "backupNote",
   "marksSaveRow", "marksSaveBtn",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
-  "loopBarsNow", "loopBarsUp", "loopBarsDown",
   "loopFromNow", "loopFromUp", "loopFromDown",
   "loopToNow", "loopToUp", "loopToDown",
   "loopRepsNow", "loopRepsUp", "loopRepsDown",
+  "loopRepeatNow", "loopRepeatUp", "loopRepeatDown",
   "loopPlay", "loopLive",
   "sampleBtn", "startCalibrateBtn", "startCalibrateState", "recent", "recentPanel",
   "installHint", "installText", "installBtn", "shareBtn", "installDismiss", "qrBox",
@@ -107,10 +107,11 @@ for (const id of [
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "toast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
-  "thumbsField", "thumbsOn", "thumbsHint",
-  "marksGroup", "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
+  "thumbsField", "thumbsOn",
+  "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
   "dropMarksBtn", "marksTo", "marksToLabel",
   "marksPdfRow", "marksPdfBtn", "tellBtn",
+  "tellCard", "tellCanvas", "tellSend", "tellLink", "tellClose", "tellNote",
   "myName", "peopleList", "personName", "personMail", "addPersonBtn", "peopleNote",
   "peopleWho",
   "camPreview", "gestureAsym", "gestureStatus", "calibrateBtn", "cancelCalibBtn",
@@ -1202,7 +1203,6 @@ function showMarksSwap(said = "") {
   // stops being a second way to do what the names already do after.
   const anyone = readPeople().length > 0;
   for (const [node, on] of [
-    [el.marksGroup, open],
     [el.marksToLabel, open && anyone],
     [el.marksRow, open],
     [el.marksSaveRow, open],
@@ -4168,10 +4168,10 @@ function writeSession(session) {
 function showLoop() {
   const plan = practice.current();
   const st = practice.status();
-  if (el.loopBarsNow) el.loopBarsNow.textContent = String(plan.bars);
   if (el.loopFromNow) el.loopFromNow.textContent = String(plan.fromBpm);
   if (el.loopToNow) el.loopToNow.textContent = String(plan.toBpm);
   if (el.loopRepsNow) el.loopRepsNow.textContent = String(plan.repsPerStep);
+  if (el.loopRepeatNow) el.loopRepeatNow.textContent = String(plan.repeats);
   if (el.loopPlay) {
     el.loopPlay.textContent = st.running ? "Stop the loop" : "Start the loop";
     el.loopPlay.classList.toggle("btn-primary", !st.running);
@@ -4184,8 +4184,9 @@ function showLoop() {
       const barNow = Math.floor(st.beats / Math.max(1, metronome.bar())) + 1;
       // Which go, what tempo, and how far through the passage — in that
       // order, because that is the order somebody glances for them.
+      const round = plan.repeats > 1 ? `Loop ${st.rounds + 1}/${plan.repeats}  ·  ` : "";
       el.loopLive.textContent =
-        `Go ${st.reps + 1}  ·  ${st.bpm} BPM  ·  bar ${Math.min(barNow, plan.bars)}/${plan.bars}`;
+        `${round}Go ${st.reps + 1}  ·  ${st.bpm} BPM  ·  bar ${Math.min(barNow, plan.bars)}/${plan.bars}`;
     }
   }
 
@@ -4836,9 +4837,6 @@ function handSignal(gesture, now) {
 async function setThumbs(on) {
   thumbsOn = on;
   remember(THUMBS_KEY, on ? "1" : null);
-  // The hint under the box appears with the box being ticked, and nothing
-  // else here redraws the panel.
-  if (el.thumbsHint) el.thumbsHint.hidden = !on || !keyChord;
   if (!on) {
     stopHands();
     return;
@@ -4998,9 +4996,6 @@ function showKey() {
   const has = Boolean(keyChord);
   el.keyRow.hidden = !has;
   if (el.thumbsField) el.thumbsField.hidden = !has;
-  // Only once it is on: it is an answer to "I ticked it and nothing happens",
-  // not another paragraph in front of somebody deciding whether to tick it.
-  if (el.thumbsHint) el.thumbsHint.hidden = !has || !thumbsOn;
   if (has) {
     el.keyNow.textContent = transposeBy
       ? `${keyName(keyChord, transposeBy)} (${transposeBy > 0 ? "+" : ""}${transposeBy})`
@@ -5065,7 +5060,9 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   } catch {
     storedPlan = null; // a plan that will not parse is a plan to set again
   }
-  practice.reset(storedPlan ?? undefined);
+  // The length is not on the panel any more, so one saved earlier is not kept:
+  // nobody could change it back.
+  practice.reset({ ...storedPlan, bars: practice.DEFAULTS.bars });
   showLoop();
   showTempo();
   pageCache.clear();
@@ -5086,7 +5083,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // Not awaited. Nothing on screen waits on the title, and a score that opens
   // a beat later because its first page was being read for a name is a worse
   // app than one whose search box fills in a moment.
-  titleSeen = { id: null, printed: null, credit: null, meta: null, why: "", others: [] };
+  titleSeen = { id: null, printed: null, credits: [], meta: null, why: "", others: [] };
   readTitle(doc, id).catch(() => {});
 
   el.scoreEmpty.hidden = true;
@@ -9562,30 +9559,123 @@ on("shareBtn", "click", async () => {
 });
 
 /**
- * One way to get Volti to somebody else.
+ * One way to get Volti to somebody else: a card with the code on it.
  *
- * There were two, in different places and in different words: "Share link"
- * in the install hint and "Card to share" in Setup, which read as two
- * features and were one wish. The sheet is the way; the card is what a
- * browser without a sheet gets, rather than a separate idea to find.
+ * The person is either in the room or they are not. In the room, the code is
+ * held up and scanned, which a share sheet cannot do at all. Out of it, the
+ * same card goes as a picture, so whoever receives it can hold it up to the
+ * next person. The plain link is still there, because a code that arrives on
+ * your only phone is a code you have nothing to scan with.
+ *
+ * Drawn on a canvas so that what is on the screen is exactly what is sent.
  */
+const TELL_TEXT = "Hands-free page turning for PDF sheet music.";
+const appUrl = () => new URL("./", location.href).href;
+let tellFile = null;
+
+function drawTellCard(canvas, modules, url) {
+  const W = (canvas.width = 1080);
+  canvas.height = 1350;
+  const c = canvas.getContext("2d");
+  const font = (weight, px) =>
+    `${weight} ${px}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+  const line = (text, y, colour, weight, px) => {
+    c.fillStyle = colour;
+    c.font = font(weight, px);
+    c.fillText(text, W / 2, y, W - 120);
+  };
+  c.fillStyle = "#fff";
+  c.fillRect(0, 0, W, canvas.height);
+  c.textAlign = "center";
+  line("Volti", 150, "#15171c", 700, 96);
+  line("PDF for musicians. The page turns when you do.", 220, "#5d636e", 400, 38);
+
+  // Whole pixels per module: a blurred edge is what a camera trips over. The
+  // white round it is the quiet zone, and is wider than the four it needs.
+  const cell = Math.floor(760 / modules.length);
+  const left = Math.round((W - cell * modules.length) / 2);
+  const top = 290;
+  c.fillStyle = "#000";
+  modules.forEach((row, y) => row.forEach((on, x) => {
+    if (on) c.fillRect(left + x * cell, top + y * cell, cell, cell);
+  }));
+
+  line(url.replace(/^https?:\/\//, ""), 1130, "#5d636e", 400, 34);
+  line("Scan, then Share → Add to Home Screen", 1240, "#15171c", 600, 42);
+}
+
+function sayTell(message) {
+  if (!el.tellNote) return;
+  el.tellNote.textContent = message;
+  el.tellNote.hidden = !message;
+}
+
 on("tellBtn", "click", async () => {
-  const url = new URL("./", location.href).href;
-  try {
-    if (typeof navigator.share === "function") {
-      await navigator.share({
-        title: "Volti",
-        text: "Hands-free page turning for PDF sheet music.",
-        url,
-      });
-      return;
-    }
-  } catch (err) {
-    // Cancelling throws as well, and a cancel is an answer. Only a browser
-    // that cannot share at all falls through to the card.
-    if (err?.name === "AbortError") return;
+  // An old index.html beside this script has the button and not the card.
+  if (!el.tellCard?.showModal) {
+    window.open("./share.html", "_blank", "noopener");
+    return;
   }
-  window.open("./share.html", "_blank", "noopener");
+  sayTell("");
+  tellFile = null;
+  el.tellSend.disabled = true;
+  el.tellCard.showModal();
+  try {
+    const { encodeQr } = await import("./qr.js");
+    drawTellCard(el.tellCanvas, encodeQr(appUrl()), appUrl());
+    // Made now rather than on the tap: Safari only opens the share sheet
+    // while the tap still counts, and encoding a picture can outlast it.
+    const blob = await new Promise((ok) => el.tellCanvas.toBlob(ok, "image/png"));
+    if (!blob) throw new Error("no picture");
+    tellFile = new File([blob], "Volti.png", { type: "image/png" });
+    el.tellSend.disabled = false;
+  } catch (err) {
+    console.warn("no card:", err.message);
+    sayTell("The code could not be drawn. Send the link instead.");
+  }
+});
+
+on("tellSend", "click", async () => {
+  if (!tellFile) return;
+  if (navigator.canShare?.({ files: [tellFile] })) {
+    try {
+      await navigator.share({ files: [tellFile], title: "Volti", text: `${TELL_TEXT}\n${appUrl()}` });
+      return;
+    } catch (err) {
+      if (err?.name === "AbortError") return; // changing your mind is an answer
+    }
+  }
+  const href = URL.createObjectURL(tellFile);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = tellFile.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(href), 10000);
+  sayTell("Saved as Volti.png");
+});
+
+on("tellLink", "click", async () => {
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title: "Volti", text: TELL_TEXT, url: appUrl() });
+      return;
+    } catch (err) {
+      if (err?.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(appUrl());
+    sayTell("Link copied");
+  } catch {
+    sayTell(appUrl());
+  }
+});
+
+on("tellClose", "click", () => el.tellCard.close());
+// The dialog's own box is all content, so a click that lands on the element
+// itself landed on the backdrop.
+on("tellCard", "click", (e) => {
+  if (e.target === el.tellCard) el.tellCard.close();
 });
 
 on("installDismiss", "click", () => {
@@ -11024,14 +11114,14 @@ on("beatsDown", "click", () => setBar(metronome.bar() - 1));
 // presses at the step the + button takes, and single presses on the counts,
 // which only ever move by one or two.
 const planBy = (patch) => { practice.setPlan(patch); loopPlan(); };
-on("loopBarsUp", "click", () => planBy({ bars: practice.current().bars + 1 }));
-on("loopBarsDown", "click", () => planBy({ bars: practice.current().bars - 1 }));
 holdToRepeat("loopFromUp", (by) => planBy({ fromBpm: practice.current().fromBpm + by }));
 holdToRepeat("loopFromDown", (by) => planBy({ fromBpm: practice.current().fromBpm - by }));
 holdToRepeat("loopToUp", (by) => planBy({ toBpm: practice.current().toBpm + by }));
 holdToRepeat("loopToDown", (by) => planBy({ toBpm: practice.current().toBpm - by }));
 on("loopRepsUp", "click", () => planBy({ repsPerStep: practice.current().repsPerStep + 1 }));
 on("loopRepsDown", "click", () => planBy({ repsPerStep: practice.current().repsPerStep - 1 }));
+on("loopRepeatUp", "click", () => planBy({ repeats: practice.current().repeats + 1 }));
+on("loopRepeatDown", "click", () => planBy({ repeats: practice.current().repeats - 1 }));
 on("loopPlay", "click", toggleLoop);
 /**
  * The tuner.
@@ -12036,7 +12126,7 @@ const SEARCH_OF = (id) => `autopage-search:${id}`;
 
 /** What the last score read came back with. Keyed by score so that a reading
  *  that lands after somebody has moved on is dropped rather than shown. */
-let titleSeen = { id: null, printed: null, credit: null, meta: null, why: "", others: [] };
+let titleSeen = { id: null, printed: null, credits: [], meta: null, why: "", others: [] };
 
 /**
  * Ask the PDF what it calls itself.
@@ -12047,7 +12137,7 @@ let titleSeen = { id: null, printed: null, credit: null, meta: null, why: "", ot
  */
 async function readTitle(doc, id) {
   const before = defaultSearch().words;
-  let printed = null, credit = null, meta = null, why = "", others = [];
+  let printed = null, credits = [], meta = null, why = "", others = [];
 
   try {
     const page = await doc.getPage(1);
@@ -12058,7 +12148,7 @@ async function readTitle(doc, id) {
     const box = page.view ?? [0, 0, 0, 0];
     const got = titleFrom(await page.getTextContent(), (box[3] ?? 0) - (box[1] ?? 0));
     printed = got.title;
-    credit = got.credit;
+    credits = got.credits;
     why = got.why;
     others = got.others ?? [];
   } catch (err) {
@@ -12073,7 +12163,7 @@ async function readTitle(doc, id) {
 
   // Six songs open in a row and this is the fourth one's answer arriving.
   if (state.scoreId !== id) return;
-  titleSeen = { id, printed, credit, meta, why, others };
+  titleSeen = { id, printed, credits, meta, why, others };
 
   // If the panel is already up it is showing the file name, because that is
   // all there was a moment ago. Refreshed only while it still shows that —
@@ -12118,6 +12208,7 @@ function titleReport() {
     .join("   ");
   return `title read: ${from.printed ? JSON.stringify(from.printed) : titleSeen.why || "nothing"}` +
     `${lines ? `\n  top of page 1: ${escape(lines)}` : ""}` +
+    `${from.credits.length ? `\n  names read: ${escape(JSON.stringify(creditNames(from.credits)))}` : ""}` +
     `${from.meta ? `\n  file details: ${escape(JSON.stringify(from.meta))}` : ""}`;
 }
 
@@ -12126,7 +12217,7 @@ function searchSources() {
   const mine = titleSeen.id && titleSeen.id === state.scoreId;
   return {
     printed: mine ? titleSeen.printed : null,
-    credit: mine ? titleSeen.credit : null,
+    credits: mine ? titleSeen.credits : [],
     meta: mine ? titleSeen.meta : null,
     others: mine ? titleSeen.others ?? [] : [],
     file: fromFileName(state.name),
@@ -12137,7 +12228,7 @@ function defaultSearch() {
   const from = searchSources();
   return pickSearch({
     printed: from.printed,
-    names: creditNames([from.credit, ...(from.others ?? [])]),
+    names: creditNames(from.credits),
     meta: from.meta,
     file: from.file,
   });
@@ -12322,7 +12413,13 @@ function showFindFrom() {
   // recommendation rather than one of the alternatives. Everything below it
   // is a way of saying "no, a narrower one" or "no, a wider one".
   const stored = state.scoreId ? remembered(SEARCH_OF(state.scoreId)) : null;
-  add(null, stored || defaultSearch().words);
+  // Both, not one or the other: "Just the title" tapped once is remembered as
+  // the answer for this score, and the search with the artist in it was then
+  // never offered again.
+  add(null, stored);
+  // With no artist to add it is the title over again, which has its own label.
+  const best = defaultSearch().words;
+  if (!stored || best !== from.printed) add(null, best);
   add("Just the title", from.printed);
   add("The file name", from.file);
 
