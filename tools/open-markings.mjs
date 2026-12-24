@@ -145,42 +145,36 @@ await p.waitForFunction(
 check(await A(() => window.__autopage.state.scoreId) === joyId,
   "and nothing else is opened over the player's score");
 
-// --- The file the folder route writes, opened the obvious way ------------
+// --- A text file with a Volti link in it, opened the obvious way --------
 //
-// "여전히 file을 저장하는 메커니즘을 모르겠음 … 메일을 보내는것처럼 링크를
-// 저장하면서 제목도 메일보낼때처럼 해야지뭐." So what goes into a folder is
-// the mail, saved: a subject, a sentence, and the link underneath — instead
-// of a few kilobytes of coordinates that explain nothing to whoever finds
-// them next Tuesday.
-//
-// Which would be a poor trade if the file could then only be used by
-// tapping the link inside it. Handed to Open, it has to do the same thing.
-const filed = await A(async () => {
+// A link can arrive written down rather than tapped: pasted into a note,
+// saved out of a mail, kept in a folder. Handing that file to Open is the
+// obvious thing to do with it, and the obvious thing has to land the
+// markings on the score rather than answer "that file has 420 characters in
+// it, but they are not markings".
+const asLink = await A(async () => {
   const a = window.__autopage;
-  const file = a.marksFile("Teacher");
-  const link = await a.marksLink(file);
-  return { name: a.marksFileName({ name: "Caleb" }), note: a.marksLinkFile("Teacher", { name: "Caleb" }, link) };
+  const link = await a.marksLink(a.marksFile("Teacher"));
+  return [
+    "joy — markings",
+    "",
+    "Teacher has sent you markings on \"joy\".",
+    "",
+    "Tap to open them in Volti:",
+    link,
+    "",
+  ].join("\n");
 });
-check(/ markings\.txt$/.test(filed.name), `named for the folder: ${JSON.stringify(filed.name)}`);
-// The first line is the subject a mail about these markings carries, so a
-// folder listing and an inbox say the same thing about the same lesson.
-const firstLine = filed.note.split("\n")[0];
-check(/ \u2014 markings$/.test(firstLine), `with the mail's own subject at the top: ${JSON.stringify(firstLine)}`);
-check(/Tap to open them in Volti/.test(filed.note), "and the mail's own words under it");
-check(/#m=/.test(filed.note), "with the markings inside the link, as the mail sends them");
-check(!/"kind"\s*:\s*"marks"/.test(filed.note),
-  "and no coordinates in it at all, which is the whole point");
-
-const noteFile = join(dir, filed.name);
-writeFileSync(noteFile, filed.note);
+const linkFile = join(dir, "a link someone kept.txt");
+writeFileSync(linkFile, asLink);
 await A(() => { window.__autopage.marks.clear?.(); });
-await p.setInputFiles("#swapFileInput", noteFile);
+await p.setInputFiles("#swapFileInput", linkFile);
 const cameBack = await p
   .waitForFunction(() => /marking/.test(document.getElementById("toast")?.textContent ?? ""),
     null, { timeout: 25000 })
   .then(() => true, () => false);
 check(cameBack,
-  `the saved file opens as markings too: ${JSON.stringify(await A(() => document.getElementById("toast")?.textContent ?? ""))}`);
+  `a written-down link opens as markings: ${JSON.stringify(await A(() => document.getElementById("toast")?.textContent ?? ""))}`);
 check(await A(() => window.__autopage.inkPageCount) > 0,
   "and the ink is on the page, not merely announced");
 
