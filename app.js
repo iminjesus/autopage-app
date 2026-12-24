@@ -26,10 +26,11 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-23e the capo follows the key";
+const BUILD = "2026-12-24c the capo follows the key";
 
 import * as pdfjsLib from "./vendor/pdf.js";
-import { spelling, keyName, parseChord, keyFromChords, capoLine, CAPO_MAX } from "./transpose.js";
+import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
+         capoLine, CAPO_MAX } from "./transpose.js";
 import { findChords, findCapo, findMarks, placeChords } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import { pitchFrom, noteFrom, IN_TUNE_CENTS } from "./tuner.js";
@@ -4576,12 +4577,23 @@ const THUMB_DOWN = -1;
 // has its own semitone — E to F, B to C — so a thumb follows the scale rather
 // than the interval, and the ladder up reads C D E F G A B, all of them keys
 // somebody can actually read at speed.
-const SEMITONE_FROM = new Set([4, 11]); // E and B
+//
+// Read off the key *signature*, not the tonic. A chart in E minor carries one
+// sharp, which is G major's signature, and up a tone from it is A — three
+// sharps, perfectly ordinary. Measured from the tonic instead, E minor looked
+// like E major and the thumb "escaped" to F minor: four flats, which is the
+// harder key and the opposite of what this rule is for. Reported as
+// "조옮김 thumbs up이 흰건반으로 가기로 했었는데 지금 반키씩 올리는데?", from
+// a chart where the very first thumb moved a semitone.
+//
+// So the ladder in a minor key runs Am Bm C#m Dm Em F#m G#m — the relative
+// minors of those same white notes, which is the same ladder seen from three
+// semitones down.
+const SEMITONE_FROM = new Set([4, 11]); // signatures of E and B
 
-/** Where the chords are now, as a pitch class. */
+/** Which key signature the chords are in now, as a pitch class. */
 function keyPitch() {
-  const chord = parseChord(keyChord ?? "");
-  return chord === null ? null : (chord.pitch + transposeBy + 144) % 12;
+  return signaturePitch(keyChord ?? "", transposeBy);
 }
 
 function thumbUpSteps() {
@@ -4876,6 +4888,52 @@ async function scanForChords() {
     keyChord = null;
   }
   showKey();
+  // And then the rest of the chart, which is where the answer usually is.
+  // Not awaited: the key is on screen already and this only ever improves it.
+  scanRestForKey(state.scoreId).catch(() => {});
+}
+
+/** As many pages as are worth reading for a key. A chart, not a hymn book. */
+const KEY_SCAN_PAGES = 24;
+
+/**
+ * The key, decided by the whole chart rather than by its first page.
+ *
+ * A major key and its relative minor own the same seven chords, so nothing in
+ * the *set* can tell G from Em. The only evidence is where the chart begins
+ * and ends — and the end of page one is not the end of the song. On "Holy
+ * Forever", page one stops in the middle of the pre-chorus on Em7, so the one
+ * signal that could decide it was pointing at the wrong chord and the chart
+ * read as E minor. It is in G, and it ends on G.
+ *
+ * Reported as "이거 장조인데 g가되야하는데". Quite right, and from the chords
+ * on page one alone there was no way to know.
+ *
+ * Nothing is cached here. The painter fills `chordsByPage` for itself, page
+ * by page, as each one is drawn; this only wants the words.
+ */
+async function scanRestForKey(forScore) {
+  const doc = state.doc;
+  if (!doc || doc.numPages < 2) return;
+  const texts = (chordsByPage.get(1) ?? []).map((c) => c.text);
+  const last = Math.min(doc.numPages, KEY_SCAN_PAGES);
+  for (let n = 2; n <= last; n++) {
+    // The score can be closed or swapped while this is running.
+    if (state.doc !== doc || state.scoreId !== forScore) return;
+    const page = await doc.getPage(n);
+    for (const c of findChords(await page.getTextContent())) texts.push(c.text);
+    page.cleanup();
+  }
+  if (state.doc !== doc || state.scoreId !== forScore) return;
+
+  const next = keyFromChords(texts);
+  if (!next || next === keyChord) return;
+  noteStart(`key read again over ${last} pages: ${keyChord} -> ${next}`);
+  keyChord = next;
+  showKey();
+  // Only a transposed chart has anything painted that depends on this: the
+  // spelling of the moved chords comes from the key they land in.
+  if (transposeBy) await showPage(state.page);
 }
 
 /** Move the chords, and redraw whatever is on screen. */
@@ -12936,6 +12994,7 @@ window.__autopage = {
   BUILD,
   readMarksFile,
   sayCapo,
+  keyOf: keyFromChords,
   get chordsByPage() { return chordsByPage; },
   dbDo,
   receiveText,

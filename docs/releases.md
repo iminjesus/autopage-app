@@ -27,6 +27,50 @@ release — bump `BUILD` and `CACHE`, or no device will fetch it.
 
 ## The list, newest first
 
+### `2026-12-24a the key, and the ladder, read off the signature` — G is not E minor
+
+- commit `51ba041e14c011a1b36ffc48ac93732b069b657c`
+- cache `autopage-v203`
+- **92 of 93 tests pass.** `qr-check` wants numpy; `hand-real` measures frame
+  rates and flaked under a full run, passing on its own.
+- tag it with:
+  `git tag -a v2026-12-24a 51ba041 -m "the key, and the ladder, read off the signature" && git push origin v2026-12-24a`
+- note: this branch is cut from `main` before `2026-12-23e the capo follows
+  the key` (PR #60), so the list skips it until that one merges.
+
+**Take this one if a chart reads as the wrong key, or a thumb moves a
+semitone when it should move a tone.** Three faults, all found on real
+charts.
+
+**A chord that will not parse is a chord left behind.** `Gno3` — ordinary on
+a modern worship lead sheet — did not match the chord pattern. It was not
+merely uncounted: transposing the chart moved `C2`, `Em`, `D` and left
+`Gno3` printed in the old key, with nothing to show which. `no3`, `no5` and
+alterations like `m7b5` are read now, and the pattern is still tight enough
+that no lyric word parses as a chord.
+
+**The key is read from the whole chart, not from page one.** A major key and
+its relative minor own the same seven chords, so the set says nothing; the
+only evidence is where the chart begins and ends. On "Holy Forever" page one
+stops mid-phrase on Em7, so the "end" the app was reading was the end of a
+sheet of paper. The remaining pages are read in the background and the key is
+settled from all of them.
+
+**And minor is only in the running when the chart opens on a minor chord** —
+*"첫코드가 마이너가 아닌이상 장조라고 보면돼"*. A chord with no third in it
+(`C2`, `Dsus4`, `Gno3`) is not minor, so it points at major too. A chart that
+*does* open on a minor chord keeps both readings, because plenty of major
+songs open on vi. Neither half is enough alone: with the rule and page one
+only, "Holy Forever" answers C, because it opens on its IV.
+
+**The thumb ladder reads the key signature, not the tonic.** A chart in E
+minor carries one sharp — G major's signature — and up a tone from it is A,
+three sharps. Measured from the tonic, E minor looked like E major, so the
+thumb took the "six sharps" escape and went to **F minor, four flats**: the
+harder key, and the opposite of what the rule is for. The ladder in a minor
+key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
+white notes.
+
 ### `2026-12-23e the capo follows the key` — one page, one key
 
 - commit `e6864d1ffb53045d81e5963128bfd5bb7a27fb7a`
