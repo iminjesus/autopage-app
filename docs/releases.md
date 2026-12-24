@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-24e one file button, and it files` — the PDF goes in the folder
 
-- commit `COMMIT`
+- commit `33972d4c452172c01fb27d8d9f930dab94b9654d`
 - cache `autopage-v206`
 - **97 of 98 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-24e COMMITSHORT -m "one file button, and it files" && git push origin v2026-12-24e`
+  `git tag -a v2026-12-24e 33972d4 -m "one file button, and it files" && git push origin v2026-12-24e`
 
 **Take this one if the two file buttons never made sense.** They did not:
 
