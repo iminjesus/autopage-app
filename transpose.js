@@ -25,9 +25,21 @@ const PITCH = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
  */
 const SHARP_KEYS = new Set([7, 2, 9, 4, 11]); // G D A E B
 
-/** A whole chord symbol and nothing else: no stray capital from the lyrics. */
+/**
+ * A whole chord symbol and nothing else: no stray capital from the lyrics.
+ *
+ * The tail is deliberately a short list rather than "anything goes". This is
+ * run over every text run on the page, so a loose pattern turns lyrics into
+ * chords — "Bear", "Fine", "Add" are all a letter and some letters.
+ *
+ * `no3` and `no5` are here because a modern worship chart is full of them —
+ * "Gno3" on a Chris Tomlin lead sheet — and a chord that will not parse is
+ * not merely uncounted: it is left behind, unmoved, when the rest of the
+ * chart is transposed. One chord in the old key on an otherwise moved chart
+ * is worse than not moving the chart at all.
+ */
 export const CHORD_RE =
-  /^([A-G])([#b♯♭]?)((?:maj|min|m|dim|aug|sus|add|°|ø|\+)?\d*(?:sus[24]|add\d+)?(?:\([^)]*\))?)(?:\/([A-G])([#b♯♭]?))?$/;
+  /^([A-G])([#b♯♭]?)((?:maj|min|m|dim|aug|sus|add|°|ø|\+)?\d*(?:sus[24]|add\d+)?(?:\s?no\s?[35])?(?:[#b♯♭]\d{1,2})?(?:\([^)]*\))?)(?:\/([A-G])([#b♯♭]?))?$/;
 
 const semitone = (letter, accidental) => {
   const sharp = accidental === "#" || accidental === "♯";
@@ -57,11 +69,33 @@ const name = (pitch, flats) => (flats ? FLATS : SHARPS)[((pitch % 12) + 12) % 12
  * points at its relative major, which is the key the accidentals belong to —
  * and is why C#m stays C#m rather than turning into Dbm.
  */
-export function spelling(firstChord, semitones) {
+/** Whether a chord's quality makes it a minor one. */
+const isMinor = (quality) =>
+  /^(m|min|ø|°|dim)/.test(quality) && !/^maj/.test(quality);
+
+/**
+ * The pitch of the key *signature* a chart is written in.
+ *
+ * Not the tonic. A chart in E minor carries one sharp, which is G major's
+ * signature — the relative major, three semitones up. Everything that reasons
+ * about how hard a key is to read has to reason about this number rather than
+ * about the tonic, because the signature is what is printed on the stave.
+ *
+ * Both callers had their own copy of the "+3 if minor" and one of them had
+ * forgotten it, which is how a thumb on an E minor chart went to F minor —
+ * four flats — while avoiding F sharp minor, which is three sharps.
+ *
+ * @returns 0–11, or null when there is no chord to read.
+ */
+export function signaturePitch(firstChord, semitones = 0) {
   const chord = parseChord(firstChord);
-  if (!chord) return false;
-  const minor = /^(m|min|ø|°|dim)/.test(chord.quality) && !/^maj/.test(chord.quality);
-  const key = (chord.pitch + semitones + (minor ? 3 : 0) + 12) % 12;
+  if (!chord) return null;
+  return (chord.pitch + semitones + (isMinor(chord.quality) ? 3 : 0) + 144) % 12;
+}
+
+export function spelling(firstChord, semitones) {
+  const key = signaturePitch(firstChord, semitones);
+  if (key === null) return false;
   return !SHARP_KEYS.has(key);
 }
 
@@ -202,10 +236,36 @@ export function keyFromChords(texts) {
       return colour === (minor ? "min" : "maj") ? sum + HOME : sum;
     }, 0);
 
+  /**
+   * A minor key is only in the running when the chart starts on a minor
+   * chord.
+   *
+   * The player's own rule: "첫코드가 마이너가 아닌이상 장조라고 보면돼". It
+   * does the work that nothing else here can, because a major key and its
+   * relative minor own the same seven chords and the *set* says nothing at
+   * all — on "Holy Forever" the chords are C2 Em D G, which is G major and E
+   * minor equally, and the chart opens on C2.
+   *
+   * The evidence left is where the chart begins, and a song in a minor key
+   * nearly always begins on its own tonic. A chord with no third in it —
+   * C2, Dsus4, Gno3 — is not minor, so it points at major too.
+   *
+   * Note what this does *not* do: a chart that opens on a minor chord still
+   * gets both readings scored, because plenty of major songs open on vi. It
+   * only takes minor out of the running when the opening says it is not.
+   *
+   * On its own it is not enough. "Holy Forever" opens on C2, so this rules
+   * out E minor — and then page one alone answers C, because the chart
+   * begins on its IV and the only other evidence, the last chord, is a page
+   * break away. The key is read over the whole chart for that reason; the
+   * two together give G.
+   */
+  const opensMinor = chordColour(chords[0].quality) === "min";
+
   let bestScore = -1;
   let best = null;
   for (let tonic = 0; tonic < 12; tonic++) {
-    for (const minor of [false, true]) {
+    for (const minor of opensMinor ? [false, true] : [false]) {
       const degrees = minor ? MINOR_KEY : MAJOR_KEY;
       let score = home(tonic, minor);
       for (const { chord, n } of weight.values()) score += fit(chord, tonic, degrees) * n;

@@ -314,6 +314,45 @@ check(dropped === 0,
 await p.evaluate(() => window.__autopage.handSignal(null, 0));
 await p.evaluate(() => window.__autopage.setKeyShift?.(0));
 
+
+// --- And the same ladder in a minor key ----------------------------------
+//
+// The step is read off the key *signature*, not off the tonic. A chart in E
+// minor carries one sharp — G major's signature — and up a tone from it is A:
+// three sharps, perfectly ordinary. Measured from the tonic, E minor looked
+// like E major, so the thumb took the semitone "escape" and went to F minor:
+// four flats, the harder key, and the opposite of what the rule is for.
+//
+// Reported as "조옮김 thumbs up이 흰건반으로 가기로 했었는데 지금 반키씩
+// 올리는데?", from a chart whose very first thumb moved a semitone.
+const minorChart = join(dir, "minor.pdf");
+execFileSync("python3", [`${here}make-chart-pdf.py`, minorChart, "--minor"]);
+await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+await p.setInputFiles("#fileInput", minorChart);
+await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+await p.waitForTimeout(900);
+if (!(await p.locator("#sheetScore").isVisible())) {
+  await p.click("#scoreTab");
+  await p.waitForTimeout(300);
+}
+await p.evaluate(() => { document.getElementById("thumbsOn").checked = true; });
+
+// The premise: this chart really does read as a minor key. Without it the
+// ladder below would be a major one under another name.
+check((await keyNow()) === "Em", `the chart reads as E minor: ${await keyNow()}`);
+check((await steps()) === 2,
+  `and a thumb from it is a tone, because one sharp is not six: ${await steps()}`);
+
+const minorLadder = [await keyNow()];
+for (let i = 0; i < 7; i++) {
+  await thumb();
+  minorLadder.push(await keyNow());
+}
+check(minorLadder[1] === "F#m",
+  `the first thumb goes to F sharp minor, not F minor: ${minorLadder[1]}`);
+check(minorLadder.join(" ") === "Em F#m G#m Am Bm C#m Dm Em",
+  `and the ladder is the white notes' own relative minors: ${minorLadder.join(" ")}`);
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "a thumb moves the key, once, and can be taken back");
