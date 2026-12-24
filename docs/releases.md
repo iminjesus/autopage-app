@@ -73,11 +73,14 @@ white notes.
 
 ### `2026-12-24c the capo follows the key` — one page, one key
 
-- commit `e6864d1ffb53045d81e5963128bfd5bb7a27fb7a`
-- cache `autopage-v202`
+- commit `d61bbff065c622ea53430247015159a619734a3a`
+- cache `autopage-v205`
 - **94 of 95 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-23e e6864d1 -m "the capo follows the key" && git push origin v2026-12-23e`
+  `git tag -a v2026-12-24c d61bbff -m "the capo follows the key" && git push origin v2026-12-24c`
+- held open while `2026-12-24a` merged ahead of it, so this is `main` with the
+  capo work merged back on top. Its cache and build move past `2026-12-24b`
+  (v204), which is open as PR #62 — merge that one first.
 
 **Take this one if you transpose worship charts that carry a capo mark.**
 
