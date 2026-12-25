@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-25c the panel keeps the controls, the report travels` — nothing under the buttons
 
-- commit `COMMIT`
+- commit `8e7186623a35ca1767dad6ed2fae76ff56758886`
 - cache `autopage-v209`
 - **97 of 98 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-25c COMMITSHORT -m "the panel keeps the controls, the report travels" && git push origin v2026-12-25c`
+  `git tag -a v2026-12-25c 8e71866 -m "the panel keeps the controls, the report travels" && git push origin v2026-12-25c`
 
 **Take this one if Setup still ends in a wall of text.** `2026-12-25b` took
 the growing records off it and left a dozen lines standing — the page, the
