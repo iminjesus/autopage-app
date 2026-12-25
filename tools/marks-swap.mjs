@@ -247,8 +247,14 @@ check(!/save/i.test(words.offline), `"save" is not also the word for fetching 13
 // explanation; the words are in docs/copy.md. What is still checked, below and
 // above, is that no button here uses the word save for something that is not
 // saving, which is the half of that answer the app can give without a sentence.
-check(/for anyone/i.test(words.pdf),
-  `the PDF says who it is for: "${words.pdf}"`);
+// It said "for anyone" while it was the button for handing a copy to
+// somebody and a second button filed. That second button is gone — "a file
+// for a folder버튼 아예없애고 pdf with my writing 버튼 누르면 선택하는
+// 폴더에 저장하게해줘" — so this one files, and says where rather than who.
+// A label naming a person on a button that opens a save dialog is the
+// oldest complaint in this app.
+check(/for a folder/i.test(words.pdf),
+  `the PDF says where it goes: "${words.pdf}"`);
 check(words.noReceive, "and there is no Receive button, because receiving is not a thing you do");
 check(words.tell.length > 0 && !/Card/.test(words.tell),
   `one way to tell somebody about the app: "${words.tell}"`);
@@ -517,9 +523,10 @@ check(/Email Teacher/.test(mail?.label ?? ""),
 // whichever way round it is — which is what was reported: "a file a folder
 // 를 클릭하면 send a link to a chat이랑 똑같이 나오되 txt를 보내는건데".
 //
-// Two buttons that do the same thing are one button and a lie. So: the one
-// that names a place asks *where* first, and the one that names a chat asks
-// *who* first, on the same device, in the same session.
+// The one that names a place asks *where* first and the one that names a
+// chat asks *who* first. The place button is the PDF now — the markings
+// file is gone — so what is held here is the chat half of that pair, on a
+// device that offers both roads.
 await A(() => {
   const w = window;
   w.__picked = null; w.__shared = null; w.__downloaded = null; w.__picker = 0;
@@ -534,14 +541,9 @@ await A(() => {
   navigator.canShare = (d) => (d?.files ?? []).every((f) => SHAREABLE.has(f.type));
 });
 
-await p.click("#marksSaveBtn");
-await p.waitForFunction(() => window.__picked, null, { timeout: 20000 }).catch(() => {});
-const filed = await A(() => ({ picked: window.__picked, shared: window.__shared }));
-check(/ markings\.txt$/.test(String(filed.picked)),
-  `"A file, for a folder" opens the save dialog: ${JSON.stringify(filed.picked)}`);
-check(!filed.shared,
-  `and does not go through the share sheet instead: ${JSON.stringify(filed.shared)}`);
-
+// The PDF is the one that files now, and export-pdf.mjs holds that. What
+// is left to tell apart here is the chat road, which must still ask who
+// rather than where even on a device that offers both.
 await A(() => { window.__picker = 0; window.__picked = null; window.__shared = null; });
 await p.click("#sendMarksBtn");
 await p.waitForFunction(() => window.__shared, null, { timeout: 20000 }).catch(() => {});

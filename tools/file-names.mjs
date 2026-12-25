@@ -48,10 +48,10 @@ const names = await p.evaluate(async () => {
     document.getElementById("linkSave").click();
     await new Promise((r) => setTimeout(r, 400));
 
-    await a.sendMarks(null, { asFile: true }).catch(() => {});  // saved, addressed to nobody
+    await a.sendMarks(null).catch(() => {});  // addressed to nobody
     await a.backupEverything().catch(() => {});                 // before a name is set
     type("myName", "jayden");
-    await a.sendMarks({ name: "caleb", mail: "" }, { asFile: true }).catch(() => {});
+    await a.sendMarks({ name: "caleb", mail: "" }).catch(() => {});
     await a.backupEverything().catch(() => {});
     return out;
   } finally {

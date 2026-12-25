@@ -450,26 +450,35 @@ check(/Saving/.test(explained) && /NotAllowedError/.test(explained),
 // The case nothing covered, because the two tests above each take one of
 // them away. A save picker used to mean a desktop, where there is no sheet,
 // so which went first never showed. Android browsers have the picker now and
-// it started showing: "pdf copy를 했으면 pdf를 보내야하는데 저장이 나오고".
+// it started showing, twice, in opposite directions:
 //
-// A sheet can save — Files and Drive are in every one of them — and a save
-// dialog cannot send. So where a device has both, the sheet goes first.
+//   "pdf copy를 했으면 pdf를 보내야하는데 저장이 나오고" — the PDF button
+//   opened a Save dialog when it was the button for handing a copy to
+//   somebody. So: the sheet first.
+//
+//   "a file for a folder버튼 아예없애고 pdf with my writing 버튼 누르면
+//   선택하는 폴더에 저장하게해줘" — and then the button that filed was
+//   removed, which makes this one the filing button. So: where first.
+//
+// Neither was a change of mind about the order. The order belongs to what
+// the button is for, and what this button is for changed when the other one
+// went away. It says "for a folder" now, and a folder is a place.
 const bothOffered = await p.evaluate(async () => {
   const canShare = navigator.canShare;
   const share = navigator.share;
   const picker = window.showSaveFilePicker;
-  let pickerAsked = false;
+  let saved = null;
   const shared = [];
   // Both present, which is the whole point of this one.
-  window.showSaveFilePicker = async () => {
-    pickerAsked = true;
-    throw Object.assign(new Error("no"), { name: "AbortError" });
+  window.showSaveFilePicker = async (opts) => {
+    saved = opts?.suggestedName ?? "";
+    return { createWritable: async () => ({ write: async () => {}, close: async () => {} }) };
   };
   navigator.canShare = () => true;
   navigator.share = async (data) => { shared.push(data.files?.[0]?.name); };
   try {
     await window.__autopage.saveMarked();
-    return { pickerAsked, shared };
+    return { saved, shared };
   } finally {
     navigator.canShare = canShare;
     navigator.share = share;
@@ -477,10 +486,10 @@ const bothOffered = await p.evaluate(async () => {
     else delete window.showSaveFilePicker;
   }
 });
-check(bothOffered.shared.length === 1,
-  `with both on offer the copy goes to the sheet: ${JSON.stringify(bothOffered.shared)}`);
-check(!bothOffered.pickerAsked,
-  "and the save dialog is not opened over it");
+check(/ marked\.pdf$/.test(String(bothOffered.saved)),
+  `with both on offer the copy asks where to go: ${JSON.stringify(bothOffered.saved)}`);
+check(!bothOffered.shared.length,
+  `and the share sheet is not opened over it: ${JSON.stringify(bothOffered.shared)}`);
 
 // Cancelling the share sheet is an answer, not a failure to work around.
 const cancelled = await p.evaluate(async () => {

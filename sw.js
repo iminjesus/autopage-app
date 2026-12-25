@@ -10,7 +10,7 @@ const CACHE = "autopage-v206";
  * agrees for ever. This is the thing that can be compared against what the
  * page is actually running.
  */
-const BUILD = "2026-12-24d the folder gets the mail, saved";
+const BUILD = "2026-12-24e one file button, and it files";
 
 // The face model lives in its own cache, and that name never changes.
 //

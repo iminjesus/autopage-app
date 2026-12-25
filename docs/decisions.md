@@ -7432,7 +7432,7 @@ the outside. So it now asserts how many marks were rewritten as well as what
 they say — the same lesson as the premise assertions elsewhere in here,
 arriving from the other direction.
 
-### A file in a folder has to explain itself
+### A file in a folder has to explain itself — or not be there
 
 "A file, for a folder" put the markings in the folder — JSON, a few kilobytes
 of coordinates, meaningless to anybody who opens it and useful only when fed
@@ -7460,3 +7460,22 @@ characters in it, but they are not markings".
 So Open reads a Volti link out of a text file as readily as it reads a
 markings file or a backup. Three kinds of thing can now be handed to one
 door, which is the point: the app's job is to know what it has been given.
+
+### Two buttons, and the one that was explainable
+
+"A file, for a folder" was asked about in three releases running. Where it
+saved to, what it was called, and finally what was inside it — each time the
+answer was better and each time it was still a button nobody could describe.
+
+The button next to it had never been asked about once. It makes a PDF: a
+thing with the music on it that opens anywhere, means something to somebody
+who has never heard of this app, and prints.
+
+So the answer was not a fourth attempt at explaining the markings file. It
+was that a folder of lessons wants the PDF, and the other button should not
+exist. Removing it took more code out than the three releases had put in.
+
+The PDF button's order flipped with it — it asks where now, not who. That is
+not a reversal of "pdf copy를 했으면 pdf를 보내야하는데 저장이 나오고". The
+order belongs to what a button is **for**, and what this one is for changed
+when the button beside it went away.

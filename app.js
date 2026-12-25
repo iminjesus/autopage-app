@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-24d the folder gets the mail, saved";
+const BUILD = "2026-12-24e one file button, and it files";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -94,7 +94,6 @@ for (const id of [
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
   "tunerBtn", "tunerBox", "tunerNote", "tunerNeedle", "tunerCents",
   "backupBtn", "restoreBtn", "restoreInput", "backupNote",
-  "marksSaveRow", "marksSaveBtn",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
   "loopFromNow", "loopFromUp", "loopFromDown",
   "loopToNow", "loopToUp", "loopToDown",
@@ -846,39 +845,7 @@ async function linkToChat(to, me, link) {
   }
 }
 
-/**
- * The link, written down so it can be kept.
- *
- * "여전히 file을 저장하는 메커니즘을 모르겠음 … 메일을 보내는것처럼 링크를
- * 저장하면서 제목도 메일보낼때처럼 해야지뭐."
- *
- * Quite right, and the fault was the file. What went into a folder was the
- * markings themselves: a few kilobytes of JSON that opens as coordinates,
- * says nothing to anybody, and only means something if it is fed back into
- * this app through the right door. Nothing about it explains itself.
- *
- * A mail explains itself. It has a subject you can read in a list, a
- * sentence saying what it is, and a link at the bottom you tap. So the file
- * is that mail, saved instead of sent — the same subject line and the same
- * words, in a file named for the piece, the pupil and the day.
- *
- * The markings ride inside the link, exactly as they do in the mail. The
- * folder holds something a person can open and understand, and the thing
- * they open takes them to the markings.
- */
-function marksLinkFile(from, to, link) {
-  return [
-    marksSubject(),
-    [plainName(from ?? "", "") || "Volti",
-     to?.name ? `\u2192 ${plainName(to.name)}` : null,
-     dates.stamp()].filter(Boolean).join(" "),
-    "",
-    marksLinkMail(from, link),
-    "",
-  ].join("\n");
-}
-
-/** What a mail about these markings is called, and now the file too. */
+/** What a mail about these markings is called. */
 function marksSubject() {
   return `${state.name ? plainName(state.name) : "Volti"} \u2014 markings`;
 }
@@ -1242,7 +1209,6 @@ function showMarksSwap(said = "") {
   for (const [node, on] of [
     [el.marksToLabel, open && anyone],
     [el.marksRow, open],
-    [el.marksSaveRow, open],
     [el.marksPdfRow, worthPdf],
   ]) if (node) node.hidden = !on;
   // The standing explanation of the difference between sending by name and
@@ -1341,13 +1307,15 @@ function marksFileName(to = null) {
 }
 
 /**
- * @param asFile  Skip both link routes and make a file, for a folder.
- *                Sending by name goes by mail and sending to a chat goes as
- *                a link, and neither leaves anything to keep — which was the
- *                whole of "학생별로 폴더가 있고", and for a day there was no
- *                way to get a file at all.
+ * Markings, to somebody who has the same score.
+ *
+ * Two roads, both carrying the markings inside a link: a name goes by mail,
+ * because a mail has somewhere to put an address, and everybody else goes to
+ * the share sheet, because a chat does not. The file road is gone with the
+ * button that called it — what a folder wants is the PDF, which means
+ * something without this app.
  */
-async function sendMarks(to = null, { asFile = false } = {}) {
+async function sendMarks(to = null) {
   if (!state.scoreId) return;
   const { file, audio } = await marksParcel(remembered(MARKS_FROM) ?? "");
   const count = Object.values(file.pages).reduce((n2, st) => n2 + st.length, 0);
@@ -1381,7 +1349,7 @@ async function sendMarks(to = null, { asFile = false } = {}) {
   // link at all — which turned the one-tap route off for every score that
   // had been written on, and left the four-step one as the only way.
   const carries = file.cues?.length ?? 0;
-  if (to?.mail && !asFile) {
+  if (to?.mail) {
     const link = await marksLink(file);
     const href = marksMailto(to, me, link);
     if (href.length <= LINK_LIMIT) {
@@ -1427,7 +1395,7 @@ async function sendMarks(to = null, { asFile = false } = {}) {
    * about Files. The file is still here, below, for markings too big to
    * travel in a URL.
    */
-  if (!to?.mail && !asFile) {
+  if (!to?.mail) {
     const link = await marksLink(file);
     if (link.length <= LINK_LIMIT) {
       const chat = await linkToChat(to, me, link);
@@ -1444,38 +1412,6 @@ async function sendMarks(to = null, { asFile = false } = {}) {
     } else {
       tooBig = link.length;
     }
-  }
-
-  /**
-   * A folder gets the mail, saved.
-   *
-   * The markings themselves went in here until now — JSON that opens as
-   * coordinates and explains nothing to the person who finds it next
-   * Tuesday. What goes in now is the same note the mail route sends: a
-   * subject line, a sentence, and the link underneath, in a file named for
-   * the piece, the pupil and the day.
-   *
-   * Only when they fit in a link. A chart with half an hour of ink on it
-   * does not, and then the markings travel as themselves — which is said out
-   * loud below rather than left for somebody to discover.
-   */
-  if (asFile && !tooBig) {
-    const link = await marksLink(file);
-    if (link.length <= LINK_LIMIT) {
-      const name = marksFileName(to);
-      const note = new TextEncoder().encode(marksLinkFile(me, to, link));
-      const out = await handOver(note, name, {
-        type: "text/plain", what: "Markings", ext: ".txt", prefer: "save",
-      });
-      if (out.how === "cancelled") return showMarksSwap("");
-      if (out.how === "downloaded") downloadTo(note, name, "text/plain");
-      noteStart(`markings filed as a link — ${link.length} characters, ${out.how}`);
-      const said = `Saved as "${name}". Opening it opens the markings.`;
-      setProgress(said);
-      setTimeout(() => setProgress(""), 8000);
-      return showMarksSwap(said);
-    }
-    tooBig = link.length;
   }
 
   // Before the sheet, not after: the sheet takes the tap with it, and a
@@ -1525,8 +1461,10 @@ async function sendMarks(to = null, { asFile = false } = {}) {
     type: "text/plain",
     what: "Markings",
     ext: ".txt",
-    // "A file, for a folder" asks where first; a chat asks who first.
-    prefer: asFile ? "save" : "share",
+    // Addressed to a person, so the sheet first. The save dialog cannot
+    // reach one, and a button with somebody's name on it that opens a Save
+    // dialog is the oldest complaint in this file.
+    prefer: "share",
     text: `Markings for "${state.name}" from ${me}. Open it in Volti.`,
     beside: audio,
   });
@@ -2452,8 +2390,17 @@ async function saveMarked(ev) {
     try {
       // Named now, not when it was burned. Synchronous, so the tap survives.
       const name = nameMarked(state.name);
-      // "PDF with my writing, for anyone" — a person, so the sheet first.
-      const out = await handOver(ready.bytes, name, { prefer: "share" });
+      /**
+       * "PDF with my writing, for a folder" — a place, so where first.
+       *
+       * It asked who first until now, because it was the button for handing
+       * a copy to somebody and a separate one filed. That one is gone —
+       * "a file for a folder버튼 아예없애고 pdf with my writing 버튼 누르면
+       * 선택하는 폴더에 저장하게해줘" — so this is the filing button and
+       * takes the filing order. A browser with no save dialog still falls
+       * through to the sheet, where Drive and Files are.
+       */
+      const out = await handOver(ready.bytes, name, { prefer: "save" });
       if (out.how === "downloaded") downloadTo(ready.bytes, name);
       reportSaved(out, name, ready.bytes.byteLength);
     } catch (err) {
@@ -9465,9 +9412,6 @@ on("thumbsOn", "change", () => setThumbs(el.thumbsOn.checked));
 // --- Markings, to and from somebody with the same score ---
 on("marksPdfBtn", "click", saveMarked);
 on("sendMarksBtn", "click", () => { sendMarks().catch((err) => showMarksSwap(err.message)); });
-on("marksSaveBtn", "click", () => {
-  sendMarks(null, { asFile: true }).catch((err) => showMarksSwap(err.message));
-});
 on("myName", "input", () => {
   remember(MARKS_FROM, el.myName.value.trim());
 });
@@ -13186,7 +13130,6 @@ window.__autopage = {
   marksFileName,
   BUILD,
   readMarksFile,
-  marksLinkFile,
   marksSubject,
   sayCapo,
   keyOf: keyFromChords,
