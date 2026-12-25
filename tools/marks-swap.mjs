@@ -247,14 +247,24 @@ check(!/save/i.test(words.offline), `"save" is not also the word for fetching 13
 // explanation; the words are in docs/copy.md. What is still checked, below and
 // above, is that no button here uses the word save for something that is not
 // saving, which is the half of that answer the app can give without a sentence.
-// It said "for anyone" while it was the button for handing a copy to
-// somebody and a second button filed. That second button is gone — "a file
-// for a folder버튼 아예없애고 pdf with my writing 버튼 누르면 선택하는
-// 폴더에 저장하게해줘" — so this one files, and says where rather than who.
-// A label naming a person on a button that opens a save dialog is the
-// oldest complaint in this app.
-check(/for a folder/i.test(words.pdf),
-  `the PDF says where it goes: "${words.pdf}"`);
+/**
+ * What it makes, and nothing about who or where.
+ *
+ * It has been both. "for anyone" while it was the button for handing a copy
+ * to somebody, then "for a folder" when the button that filed was removed
+ * and this one took that job — and then neither, because the tail was the
+ * part that kept needing to change. "for a folder없애줘."
+ *
+ * The button makes a PDF of the score with the writing on it. That sentence
+ * is true wherever the file ends up, which is why it is the one on the
+ * button. What is still held here is the half that was ever a fault: it must
+ * not name a person, because it opens a save dialog, and a name on a button
+ * that opens a Save dialog is the oldest complaint in this app.
+ */
+check(/^PDF with my writing$/i.test(words.pdf.trim()),
+  `the PDF button says what it makes: "${words.pdf}"`);
+check(!/\b(anyone|someone|somebody|them|her|him)\b/i.test(words.pdf),
+  `and names nobody, because it files: "${words.pdf}"`);
 check(words.noReceive, "and there is no Receive button, because receiving is not a thing you do");
 check(words.tell.length > 0 && !/Card/.test(words.tell),
   `one way to tell somebody about the app: "${words.tell}"`);

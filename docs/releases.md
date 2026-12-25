@@ -111,6 +111,31 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-25a the button says what it makes` — a label with no tail
+
+- commit `d384c8b9b933888886b204e0276f75ea806a85f1`
+- cache `autopage-v207`
+- **96 of 98 tests pass.** `qr-check` wants numpy; `hand-real` measures frame
+  rates and flaked under a full run, passing on its own.
+- tag it with:
+  `git tag -a v2026-12-25a d384c8b -m "the button says what it makes" && git push origin v2026-12-25a`
+
+The file button reads **`PDF with my writing`**. Nothing else changed: it
+still asks where to put it.
+
+It carried a tail, and the tail had already been wrong twice — *for anyone*
+while a second button filed, then *for a folder* when that button was
+removed and this one took the job. *"for a folder없애줘."*
+
+The tail described where the file was going. What the button does is make a
+PDF of the score with the writing on it, and that is true wherever the file
+lands — so the part that kept having to change is the part that is gone.
+
+The check changed with it, from "does it say for a folder" to the two things
+that are actually load-bearing: it says what it makes, and it names nobody.
+A person's name on a button that opens a save dialog is the oldest complaint
+in this app.
+
 ### `2026-12-24e one file button, and it files` — the PDF goes in the folder
 
 - commit `33972d4c452172c01fb27d8d9f930dab94b9654d`
