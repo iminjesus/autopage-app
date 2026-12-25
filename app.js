@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-25a the button says what it makes";
+const BUILD = "2026-12-25b a tidier panel, and a record that still travels";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -93,7 +93,6 @@ for (const id of [
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
   "tunerBtn", "tunerBox", "tunerNote", "tunerNeedle", "tunerCents",
-  "backupBtn", "restoreBtn", "restoreInput", "backupNote",
   "beatsRow", "beatsNow", "beatsUp", "beatsDown", "tempoStop",
   "loopFromNow", "loopFromUp", "loopFromDown",
   "loopToNow", "loopToUp", "loopToDown",
@@ -1683,11 +1682,9 @@ async function receiveText(file) {
         ? `${out.added} put back from the backup, ${out.kept} already here. Reopening…`
         : `Nothing to put back — all ${out.kept} were already here.`;
       setProgress(said);
-      sayBackup(said);
       if (out.added) setTimeout(() => location.reload(), 1600);
     } catch (err) {
       setProgress(err.message, "problem");
-      sayBackup(err.message);
     }
     return;
   }
@@ -2169,6 +2166,18 @@ async function readEverything() {
   return { local, stores };
 }
 
+/**
+ * Everything this device holds, in one file.
+ *
+ * No button calls this any more — "back up관련 버튼 다 없애줘" — so nothing
+ * in the app makes a backup. What is kept is the way *back*: a backup file
+ * handed to Open a score is still restored, which is the half that matters
+ * on a device whose storage has been cleared, and it needs no button at all
+ * because Open is on the first screen.
+ *
+ * Kept rather than deleted because it is the only thing that can produce
+ * one, and putting the button back is then a line of markup.
+ */
 async function backupEverything() {
   const { local, stores } = await readEverything();
   const file = await packBackup({ local, stores, build: BUILD });
@@ -2238,9 +2247,6 @@ async function restoreEverything(text) {
   return { added, kept, at: got.at, build: got.build };
 }
 
-const sayBackup = (text) => {
-  if (el.backupNote) el.backupNote.textContent = text;
-};
 
 /**
  * Which kinds of file this device will let the app hand over.
@@ -8935,33 +8941,65 @@ function renderDiag() {
       `${v.srcObject && camStream && v.srcObject !== camStream ? "   STREAM MISMATCH" : ""}`
     : "video missing";
 
-  el.diag.innerHTML = [
+  /**
+   * What is true now, and what has piled up.
+   *
+   * Two kinds of line live in here. One says what the app is doing at this
+   * moment — the page, the camera, what the gesture can see — and is worth
+   * a glance. The other is a record that grows: every turn, every launch,
+   * every update check. Thirty lines of it, under the controls, in a panel
+   * somebody opened to change the tempo. "세팅에 히스토리 남는것들 다
+   * 숨겨줘."
+   *
+   * So the record is not on the screen and is still in the report. Copy
+   * diagnostics sends the lot, because that record is what three rounds of
+   * the camera bug and every diagnosis since has actually been read from —
+   * hiding it from the panel must not mean losing it.
+   *
+   * Built here rather than read back off the panel. The copy used to take
+   * `el.diag.innerText`, which skips anything CSS has hidden, so hiding the
+   * record on screen would have quietly emptied the report as well.
+   */
+  const now = [
     `page ${state.page}/${state.pageCount || "?"}   camera ${landmarker ? "on" : "off"}` +
       `   screen ${wakeState()}   build ${BUILD}`,
     vid,
     `gesture ${gestureMode}${gestureTimer ? "" : " NOT RUNNING"}   face ${faceAge}` +
       `   ${gestureLatched ? "LATCHED" : "free"}${inking ? "   PEN DOWN" : ""}` +
       `   frames ${faceFrames}`,
-    seeing ? `seeing: ${escape(seeing)}` : "",
+    seeing ? `seeing: ${seeing}` : "",
+    // Why the last gesture-driven turn happened, frame by frame. It used to sit
+    // in the status line above the controls, where it was the longest thing in
+    // the panel by far and the first thing anyone read.
+    lastWinkReport,
+    shareReport(),
+    titleReport(),
+    pinReport(),
+  ];
+
+  const kept = [
     state.turnLog.length
       ? "turns: " +
         state.turnLog
           .slice(-4)
-          .map((t) => `${t.from}\u2192${t.to} <b>${t.by}</b> ${t.at}`)
+          .map((t) => `${t.from}\u2192${t.to} ${t.by} ${t.at}`)
           .join("   ")
       : "turns: none yet",
-    // Why the last gesture-driven turn happened, frame by frame. It used to sit
-    // in the status line above the controls, where it was the longest thing in
-    // the panel by far and the first thing anyone read.
-    lastWinkReport ? escape(lastWinkReport) : "",
-    shareReport(),
-    lastCheck ? `last update check: ${escape(lastCheck)}` : "",
-    titleReport(),
-    pinReport(),
-    startLog() ? `starts (newest first):\n${escape(startLog())}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+    lastCheck ? `last update check: ${lastCheck}` : "",
+    startLog() ? `starts (newest first):\n${startLog()}` : "",
+  ];
+
+  diagLines = { now, kept };
+  // textContent, not innerHTML: nothing in here needs markup, and escaping
+  // a dozen fragments by hand is a thing to get wrong once.
+  el.diag.textContent = now.filter(Boolean).join("\n");
+}
+
+/** Everything the panel knows, record included, for Copy diagnostics. */
+let diagLines = { now: [], kept: [] };
+function diagText() {
+  renderDiag();
+  return [...diagLines.now, ...diagLines.kept].filter(Boolean).join("\n");
 }
 
 function showError(message) {
@@ -10412,7 +10450,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * because of what was below it.
  */
 on("copyDiagBtn", "click", async () => {
-  const text = `${el.diag.innerText}\n\nua: ${navigator.userAgent}`;
+  const text = `${diagText()}\n\nua: ${navigator.userAgent}`;
   try {
     await navigator.clipboard.writeText(text);
     el.copyDiagBtn.textContent = "Copied";
@@ -10425,6 +10463,7 @@ on("copyDiagBtn", "click", async () => {
     sel.removeAllRanges();
     sel.addRange(range);
     el.copyDiagBtn.textContent = "Selected — long-press to copy";
+    noteStart("clipboard refused: the selection has no start log in it");
   }
   setTimeout(() => { el.copyDiagBtn.textContent = "Copy diagnostics"; }, 2500);
 });
@@ -11262,52 +11301,6 @@ function showTuner() {
     el.tunerNeedle.style.left = `${50 + at}%`;
   }
 }
-
-on("backupBtn", "click", async () => {
-  const btn = el.backupBtn;
-  if (btn) { btn.disabled = true; btn.textContent = "Packing…"; }
-  sayBackup("");
-  try {
-    const out = await backupEverything();
-    const mb = out.bytes / 1024 / 1024;
-    const size = mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(out.bytes / 1024)} kB`;
-    sayBackup(out.how === "cancelled"
-      ? ""
-      : `${out.rows} records and ${out.keys} settings — ${size}. ` +
-        "Keep it somewhere that is not this phone.");
-  } catch (err) {
-    sayBackup(`Could not make the backup — ${err.message}`);
-    console.warn("backup failed:", err);
-  } finally {
-    if (btn) { btn.disabled = false; btn.textContent = "Back up everything"; }
-  }
-});
-
-on("restoreBtn", "click", () => {
-  sayBackup("");
-  el.restoreInput?.click();
-});
-
-on("restoreInput", "change", async (ev) => {
-  const file = ev.target.files?.[0];
-  ev.target.value = ""; // so the same file can be chosen twice
-  if (!file) return;
-  if (el.restoreBtn) { el.restoreBtn.disabled = true; el.restoreBtn.textContent = "Putting it back…"; }
-  try {
-    const out = await restoreEverything(await file.text());
-    // Said before the reload, and the reload is what makes it visible: every
-    // list on this screen was read at startup from what has just changed
-    // underneath it.
-    sayBackup(out.added
-      ? `${out.added} put back, ${out.kept} already here. Reopening…`
-      : `Nothing to put back — all ${out.kept} were already here.`);
-    if (out.added) setTimeout(() => location.reload(), 1400);
-  } catch (err) {
-    sayBackup(err.message);
-  } finally {
-    if (el.restoreBtn) { el.restoreBtn.disabled = false; el.restoreBtn.textContent = "Restore from a backup"; }
-  }
-});
 
 on("tunerBtn", "click", () => {
   if (tunerOn()) {
@@ -13105,7 +13098,6 @@ window.__autopage = {
   // backup, wipe the device and put it back — which is the only way to find
   // out whether a backup is one.
   readEverything, backupEverything, restoreEverything,
-  get backupSaid() { return el.backupNote?.textContent ?? ""; },
   // The tuner. `tunerReadings` is the one thing that cannot be true while
   // the loop sits idle, the same reason handFrames exists.
   startTuner, stopTuner,
@@ -13130,6 +13122,7 @@ window.__autopage = {
   marksFileName,
   BUILD,
   readMarksFile,
+  diagText,
   marksSubject,
   sayCapo,
   keyOf: keyFromChords,

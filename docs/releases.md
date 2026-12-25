@@ -111,6 +111,42 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-25b a tidier panel, and a record that still travels` — Setup, pruned
+
+- commit `COMMIT`
+- cache `autopage-v208`
+- **97 of 98 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-25b COMMITSHORT -m "a tidier panel, and a record that still travels" && git push origin v2026-12-25b`
+
+Two things out of Setup, asked for together.
+
+**The backup buttons are gone** — *"back up관련 버튼 다 없애줘"*. The group,
+both buttons, the file input and the note under them.
+
+**The way back is not gone.** A backup file handed to *Open a score* is still
+restored, and that needs no button and no gear: Open is on the first screen,
+which is exactly where somebody stands when their library has been emptied.
+This morning's empty-screen trouble had Restore sitting behind a gear that
+could not be reached, so one button fewer is also one fewer thing to be
+behind.
+
+**What it costs, plainly: nothing in the app makes a backup any more.**
+`backupEverything` is kept — it is the only thing that can produce one, and
+restoring it to the panel is a line of markup — but until then there is no
+new backup to restore from.
+
+**And the records are off the panel** — *"세팅에 히스토리 남는것들 다
+숨겨줘"*. Two kinds of line lived in the diagnostics block: what the app is
+doing now, and a record that grows — every turn, every launch, every update
+check, thirty lines of it under the controls.
+
+The record is still in **Copy diagnostics**. It is what three rounds of the
+camera bug and every diagnosis since were read from, so hiding it from the
+panel must not mean losing it — and the copy used to be taken from the panel
+with `innerText`, which skips whatever CSS has hidden. The panel and the
+report are now built from one function instead.
+
 ### `2026-12-25a the button says what it makes` — a label with no tail
 
 - commit `d384c8b9b933888886b204e0276f75ea806a85f1`

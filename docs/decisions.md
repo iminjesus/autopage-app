@@ -7500,3 +7500,29 @@ to be edited at every one of those turns. It now asserts the two things that
 were ever load-bearing: that the button says what it makes, and that it names
 no person — because it opens a save dialog, and a name on a button that opens
 a Save dialog is the oldest complaint in here.
+
+### Hiding something on screen must not hide it from the report
+
+The records came off the Setup panel and stayed in Copy diagnostics. That
+nearly went wrong in a way that would not have shown: the copy was taken from
+the panel itself, as `el.diag.innerText`, and `innerText` skips anything CSS
+has hidden. Hiding the record would have quietly emptied the report as well,
+and the emptiness only shows up on the day somebody needs it.
+
+So the panel and the report are built from one function, and what each gets
+is decided there rather than by a stylesheet. The tests that read the record
+were moved to the report for the same reason: what they are about is that a
+camera failure is written down and survives a restart, not that it appears in
+a particular box.
+
+### A button removed is a test that stopped asking
+
+`backup-live` broke the moment the backup buttons went, because it clicked
+them. The useful part is what the break revealed: without fixing it, nothing
+would have checked that a backup can still be made or restored at all, and
+the suite would have gone on passing.
+
+So it was pointed at what is left — the backup made by the one function that
+can make one, restored by handing the file to Open a score, which is now the
+whole of that road. A road with no check on it is a road that is about to
+stop working.

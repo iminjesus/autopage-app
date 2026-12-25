@@ -35,9 +35,8 @@ await p.waitForFunction(() => Boolean(window.__autopage), null, { timeout: 20000
 //
 // The dock lives inside the Setup panel, and the panel was unhidden by
 // openScore and nowhere else. So a device that could not open a score had no
-// chrome at all: no Setup, no Copy diagnostics — and no Restore from a
-// backup. Everything that explains the trouble, and the one thing that
-// undoes it, sat behind the thing that was broken.
+// chrome at all: no Setup and no Copy diagnostics. Everything that explains
+// the trouble sat behind the thing that was broken.
 //
 // "탭정리 새로열어 새로고침해도 첫화면그대로", with nothing on the screen to
 // press or to read.
@@ -45,12 +44,15 @@ await p.waitForTimeout(600);
 const start = await A(() => ({
   score: Boolean(window.__autopage.state.scoreId),
   gear: Boolean(document.getElementById("setupToggle")?.offsetParent),
-  restore: Boolean(document.getElementById("restoreBtn")),
+  open: Boolean(document.getElementById("fileInput")),
   write: document.getElementById("writeTab")?.hidden ?? null,
 }));
 check(!start.score, `the premise: no score is open: ${JSON.stringify(start.score)}`);
 check(start.gear, "and the gear is on the screen anyway");
-check(start.restore, "so Restore from a backup can be reached with an empty library");
+// The way back from an emptied library is a backup file, and it goes in
+// through Open a score like everything else — no button, and Open is on the
+// first screen, so it does not need the gear either.
+check(start.open, "so a backup can still be opened with an empty library");
 check(start.write === true, "while the Write tab waits for something to write on");
 
 // A request that fires `blocked` and then goes quiet, which is what a second

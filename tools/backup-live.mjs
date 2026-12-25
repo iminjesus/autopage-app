@@ -5,9 +5,15 @@
 // and is arithmetic. This is the question somebody actually has: the browser
 // cleared my data, is my year of lessons gone.
 //
-// So it makes a device with something on it, takes a backup the way a person
-// takes one, empties localStorage and the database to the floor, reloads,
-// restores, and asks for each thing back by name.
+// So it makes a device with something on it, takes a backup, empties
+// localStorage and the database to the floor, reloads, restores, and asks
+// for each thing back by name.
+//
+// There is no backup button any more — "back up관련 버튼 다 없애줘" — so the
+// backup is made by the one thing that can still make one, and put back the
+// way a person would now: by handing the file to Open a score, like a score
+// or a markings file. That road is the whole of what is left, which makes
+// this the check that it works.
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
 import { execFileSync } from "node:child_process";
@@ -102,7 +108,7 @@ const text = await A(async () => {
   navigator.canShare = () => true;
   navigator.share = async (data) => { caught = data.files[0]; };
   try {
-    document.getElementById("backupBtn").click();
+    await window.__autopage.backupEverything();
     for (let i = 0; i < 100 && !caught; i++) await new Promise((r) => setTimeout(r, 100));
     return caught ? await caught.text() : null;
   } finally {
@@ -111,9 +117,7 @@ const text = await A(async () => {
     if (picker) window.showSaveFilePicker = picker;
   }
 });
-check(Boolean(text) && text.length > 100, `the button makes a file: ${text ? text.length : 0} characters`);
-check(await A(() => window.__autopage.backupSaid.includes("records")),
-  `and says what is in it: "${await A(() => window.__autopage.backupSaid)}"`);
+check(Boolean(text) && text.length > 100, `a backup is a file: ${text ? text.length : 0} characters`);
 check(!text.includes("autopage-yt-key"), "with the YouTube key left out of it");
 
 const file = join(dir, "backup.txt");
@@ -148,14 +152,13 @@ await p.waitForTimeout(600);
   check(gone.people === 0 && gone.ink === 0, `and everything is gone: ${JSON.stringify(gone)}`);
 }
 
-// --- Put back ------------------------------------------------------------
-await A(() => window.__autopage.showMenu("setup"));
-await p.waitForTimeout(250);
-await p.setInputFiles("#restoreInput", file);
-await p.waitForFunction(() => /put back|already here/.test(window.__autopage.backupSaid),
+// --- Put back, through the door everything else goes through -------------
+await p.setInputFiles("#fileInput", file);
+await p.waitForFunction(
+  () => /put back|already here/.test(document.getElementById("toast")?.textContent ?? ""),
   null, { timeout: 20000 });
-check(/\d+ put back/.test(await A(() => window.__autopage.backupSaid)),
-  `the restore says what it did: "${await A(() => window.__autopage.backupSaid)}"`);
+check(/\d+ put back/.test((await A(() => document.getElementById("toast")?.textContent ?? ""))),
+  `the restore says what it did: "${(await A(() => document.getElementById("toast")?.textContent ?? ""))}"`);
 
 // It reloads itself, because every list on the screen was read at startup.
 await p.waitForFunction(() => window.__autopage && document.readyState === "complete",
@@ -195,13 +198,12 @@ check(after.scoreKeys.includes(scoreId),
   `the music itself is back, so it opens without finding the file again: ${after.scoreKeys.length} records`);
 
 // --- And a second restore does not double anything ------------------------
-await A(() => window.__autopage.showMenu("setup"));
-await p.waitForTimeout(250);
-await p.setInputFiles("#restoreInput", file);
-await p.waitForFunction(() => /already here/.test(window.__autopage.backupSaid),
+await p.setInputFiles("#fileInput", file);
+await p.waitForFunction(
+  () => /already here/.test(document.getElementById("toast")?.textContent ?? ""),
   null, { timeout: 20000 }).catch(() => {});
-check(/Nothing to put back/.test(await A(() => window.__autopage.backupSaid)),
-  `restoring the same file twice changes nothing: "${await A(() => window.__autopage.backupSaid)}"`);
+check(/Nothing to put back/.test((await A(() => document.getElementById("toast")?.textContent ?? ""))),
+  `restoring the same file twice changes nothing: "${(await A(() => document.getElementById("toast")?.textContent ?? ""))}"`);
 check((await A(() => window.__autopage.readPeople().length)) === 1,
   "and does not add the person a second time");
 
