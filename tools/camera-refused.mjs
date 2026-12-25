@@ -73,7 +73,10 @@ await p.waitForFunction(() => window.__autopage.running, { timeout: 60000 })
 // By the time anybody looks into "it did not work when I opened it", the app
 // has been restarted, which is the one action that destroys the evidence.
 // So the start is recorded and survives the restart.
-const log = await p.evaluate(() => document.getElementById("diag").textContent);
+// The report, not the panel. The record of launches is deliberately not on
+// screen any more — "세팅에 히스토리 남는것들 다 숨겨줘" — and it is still
+// what Copy diagnostics sends, which is the thing this check is about.
+const log = await p.evaluate(() => window.__autopage.diagText());
 // The stage is part of this now. "The camera did not start" is what the
 // player can already see; which of the four stages it stopped at, and how
 // long it sat there, is what says what to fix — and it has to come off their
@@ -88,7 +91,7 @@ check(log.includes("2026-"), "each line says which build it was");
 // It has to still be there after a reload, because that is when it is read.
 await p.reload({ waitUntil: "networkidle" });
 await p.waitForFunction(() => window.__autopage?.state, { timeout: 20000 });
-const kept = await p.evaluate(() => document.getElementById("diag").textContent);
+const kept = await p.evaluate(() => window.__autopage.diagText());
 check(/camera FAILED/.test(kept), "and it survives a restart, which is the whole point");
 
 // --- Actually refused: do not pester --------------------------------------

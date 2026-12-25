@@ -104,7 +104,9 @@ await p.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 2
     "and does not reload, because the app is already the version it would reload into");
   check((await p.evaluate(() => window.__autopage.state.pageCount)) === was,
     "so the score is not disturbed either");
-  const report = await p.evaluate(() => document.getElementById("diag").textContent);
+  // The report rather than the panel: what a check found is a record, and
+  // the records are off the screen now and still in Copy diagnostics.
+  const report = await p.evaluate(() => window.__autopage.diagText());
   check(/last update check:.*same/.test(report),
     `and the report says what it found: "${(report.match(/last update check: [^\n]*/) || [])[0]}"`);
   await p.waitForFunction(
