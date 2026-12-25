@@ -7479,3 +7479,24 @@ The PDF button's order flipped with it — it asks where now, not who. That is
 not a reversal of "pdf copy를 했으면 pdf를 보내야하는데 저장이 나오고". The
 order belongs to what a button is **for**, and what this one is for changed
 when the button beside it went away.
+
+### The part of a label that keeps changing is the part to delete
+
+"PDF with my writing" had a tail, and the tail was wrong twice. It said *for
+anyone* while a second button did the filing, and *for a folder* once that
+button was removed and this one inherited the job. Both were accurate when
+written and neither survived the next change.
+
+What they described was where the file goes. What the button does is make a
+PDF of the score with the writing on it — which is true wherever the file
+ends up, and did not change either time.
+
+So the rule that came out of it: when a label has to be revised every time
+something near it moves, the revisions are not the problem. **The clause
+being revised is describing something that is not the button's job.**
+
+The check moved the same way. It used to assert the tail, which meant it had
+to be edited at every one of those turns. It now asserts the two things that
+were ever load-bearing: that the button says what it makes, and that it names
+no person — because it opens a save dialog, and a name on a button that opens
+a Save dialog is the oldest complaint in here.
