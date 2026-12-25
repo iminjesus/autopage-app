@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-25b a tidier panel, and a record that still travels` — Setup, pruned
 
-- commit `COMMIT`
+- commit `3735496914e406eada2510d1ccc1f98ffe5bcf22`
 - cache `autopage-v208`
 - **97 of 98 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-25b COMMITSHORT -m "a tidier panel, and a record that still travels" && git push origin v2026-12-25b`
+  `git tag -a v2026-12-25b 3735496 -m "a tidier panel, and a record that still travels" && git push origin v2026-12-25b`
 
 Two things out of Setup, asked for together.
 
