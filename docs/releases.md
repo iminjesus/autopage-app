@@ -113,12 +113,12 @@ white notes.
 
 ### `2026-12-25a the button says what it makes` — a label with no tail
 
-- commit `COMMIT`
+- commit `d384c8b9b933888886b204e0276f75ea806a85f1`
 - cache `autopage-v207`
 - **96 of 98 tests pass.** `qr-check` wants numpy; `hand-real` measures frame
   rates and flaked under a full run, passing on its own.
 - tag it with:
-  `git tag -a v2026-12-25a COMMITSHORT -m "the button says what it makes" && git push origin v2026-12-25a`
+  `git tag -a v2026-12-25a d384c8b -m "the button says what it makes" && git push origin v2026-12-25a`
 
 The file button reads **`PDF with my writing`**. Nothing else changed: it
 still asks where to put it.
