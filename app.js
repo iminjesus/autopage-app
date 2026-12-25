@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-25b a tidier panel, and a record that still travels";
+const BUILD = "2026-12-25c the panel keeps the controls, the report travels";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -88,7 +88,7 @@ for (const id of [
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
-  "setupPanel", "setupToggle", "diag", "allowBtn", "swapFileInput",
+  "setupPanel", "setupToggle", "allowBtn", "swapFileInput",
   "dock", "scoreTab", "writeTab", "tempoTab", "sheetScore", "sheetWrite",
   "sheetTempo", "sheetSetup",
   "bpmNow", "bpmUp", "bpmDown", "tempoPlay", "tapTempo",
@@ -8990,9 +8990,11 @@ function renderDiag() {
   ];
 
   diagLines = { now, kept };
-  // textContent, not innerHTML: nothing in here needs markup, and escaping
-  // a dozen fragments by hand is a thing to get wrong once.
-  el.diag.textContent = now.filter(Boolean).join("\n");
+  // Nowhere to put it. The panel's copy of this is gone and Copy
+  // diagnostics builds from `diagLines`, so gathering is all that is left
+  // to do here. Kept as one function because the moment it has two the two
+  // will come to disagree about what a report contains.
+  if (el.diag) el.diag.textContent = now.filter(Boolean).join("\n");
 }
 
 /** Everything the panel knows, record included, for Copy diagnostics. */
@@ -10454,16 +10456,18 @@ on("copyDiagBtn", "click", async () => {
   try {
     await navigator.clipboard.writeText(text);
     el.copyDiagBtn.textContent = "Copied";
-  } catch {
-    // No clipboard permission, or no clipboard. Select it instead so that a
-    // long press can still copy it.
-    const range = document.createRange();
-    range.selectNodeContents(el.diag);
-    const sel = getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-    el.copyDiagBtn.textContent = "Selected — long-press to copy";
-    noteStart("clipboard refused: the selection has no start log in it");
+  } catch (err) {
+    /**
+     * No clipboard permission, or no clipboard.
+     *
+     * It used to select the panel's own copy of the report so a long press
+     * could take it. There is no copy on the panel any more, so the report
+     * is put on screen as a toast — which can be long-pressed, holds the
+     * whole of it, and goes away by itself.
+     */
+    setProgress(text);
+    el.copyDiagBtn.textContent = "Shown — long-press to copy";
+    noteStart(`clipboard refused: ${err?.name ?? "?"}`);
   }
   setTimeout(() => { el.copyDiagBtn.textContent = "Copy diagnostics"; }, 2500);
 });

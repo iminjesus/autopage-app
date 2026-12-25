@@ -7526,3 +7526,31 @@ So it was pointed at what is left — the backup made by the one function that
 can make one, restored by handing the file to Open a score, which is now the
 whole of that road. A road with no check on it is a road that is about to
 stop working.
+
+### Every line in that block had earned its place, and the block was still wrong
+
+The report under the Setup controls grew one line at a time, and each line
+went in because it was once the thing nobody could answer: which stage the
+camera stopped at, whether the video element was playing, what the page
+handed over as its title. Every one of them is in this file somewhere as the
+end of a long argument.
+
+None of that is a reason for them to be on the screen. A player opening
+Setup to change the tempo met a dozen lines of instrumentation, and "each of
+these earned its place" is an argument about how they got there, not about
+whether they belong.
+
+They are in Copy diagnostics, which is where they were always being read
+from — the panel was only ever where they happened to be printed.
+
+### A thing you can delete safely is a thing you built right yesterday
+
+Deleting the block was a one-line change because the day before, the report
+had been moved out of the DOM and into a function. That was done for a
+different reason — `innerText` skips what CSS hides, so hiding the records
+would have emptied the report — and it is what made deleting the whole block
+cost nothing today.
+
+The tests followed the same line. Six of them read the panel; they now read
+the report, which is what they were ever about. One of the six was missed on
+the first pass and the suite caught it, which is the arrangement working.

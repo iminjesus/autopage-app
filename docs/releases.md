@@ -111,6 +111,43 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-25c the panel keeps the controls, the report travels` — nothing under the buttons
+
+- commit `8e7186623a35ca1767dad6ed2fae76ff56758886`
+- cache `autopage-v209`
+- **97 of 98 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-25c 8e71866 -m "the panel keeps the controls, the report travels" && git push origin v2026-12-25c`
+
+**Take this one if Setup still ends in a wall of text.** `2026-12-25b` took
+the growing records off it and left a dozen lines standing — the page, the
+camera, the video element, what the gesture could see, the share types, the
+title, every name read off the page. *"밑에 수많은 설명들없애달라니까."*
+
+The report is off the panel entirely. Setup now ends:
+
+```
+Tell someone about Volti
+Check for update
+Copy diagnostics
+Can this device open a link?
+Can this device record?
+```
+
+**Copy diagnostics still sends all of it.** Yesterday's change built the
+report from the readings instead of reading it back off the panel, which is
+what makes this possible: there is nothing on the panel to read now, and the
+report is unaffected. Had the copy still been `el.diag.innerText`, deleting
+the block would have emptied the report in the same stroke.
+
+The fallback for a refused clipboard changed with it. It used to select the
+panel's copy so a long press could take it; it now puts the report on screen
+as a toast, which can be long-pressed and goes away by itself.
+
+Six checks were moved from the panel to the report. `upgrade` takes either,
+because the release it upgrades *from* may still be one that printed the
+report onto the panel.
+
 ### `2026-12-25b a tidier panel, and a record that still travels` — Setup, pruned
 
 - commit `3735496914e406eada2510d1ccc1f98ffe5bcf22`

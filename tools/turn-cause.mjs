@@ -14,7 +14,10 @@ await p.keyboard.press("PageDown");            // 1 -> 2, by key
 await p.waitForTimeout(300);
 
 console.log("turn log :", JSON.stringify(await p.evaluate(() => window.__autopage.state.turnLog)));
-console.log("diag     :", (await p.textContent("#diag")).split("\n").pop());
+// The report, not the panel: the panel carries the controls and nothing
+// else now, and this line is here to show what the turn log says.
+console.log("report   :", (await p.evaluate(() => window.__autopage.diagText()))
+  .split("\n").find((l) => l.startsWith("turns:")) ?? "no turns line");
 // The HUD is gone — nothing sits over the score now but the score. What is
 // worth checking in its place is that the gesture the panel describes is the
 // gesture the app is in.

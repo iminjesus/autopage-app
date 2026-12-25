@@ -82,7 +82,7 @@ await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 
 await p.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 20000 });
 
 const buildOf = () => p.evaluate(
-  () => (document.getElementById("diag").textContent.match(/build (\S+)/) || [])[1]);
+  () => (window.__autopage.diagText().match(/build (\S+)/) || [])[1]);
 const before = await buildOf();
 console.log(`     running build ${before}`);
 

@@ -140,7 +140,10 @@ let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
 
 const build = () => p.evaluate(() => {
-  const d = document.getElementById("diag")?.textContent ?? "";
+  // Either shape: the release being upgraded *from* may still be one that
+  // printed the report onto the panel.
+  const d = window.__autopage?.diagText?.() ??
+    (document.getElementById("diag")?.textContent ?? "");
   return (/build (\S+)/.exec(d) ?? [])[1] ?? "?";
 });
 const openScore = async () => {
@@ -199,7 +202,10 @@ const press = async () => {
     await p.waitForTimeout(500);
     const seen = await p.evaluate(() => {
       const btn = document.getElementById("reloadBtn");
-      const d = document.getElementById("diag")?.textContent ?? "";
+      // Either shape: the release being upgraded *from* may still be one that
+      // printed the report onto the panel.
+      const d = window.__autopage?.diagText?.() ??
+        (document.getElementById("diag")?.textContent ?? "");
       return { b: (/build (\S+)/.exec(d) ?? [])[1] ?? "?", busy: Boolean(btn && btn.disabled) };
     }).catch(() => null);
     if (seen && seen.b !== "?" && seen.b !== was && !seen.busy) {
