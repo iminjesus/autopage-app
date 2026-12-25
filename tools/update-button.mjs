@@ -75,7 +75,8 @@ const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL
 await p.goto("http://localhost:8132/index.html", { waitUntil: "networkidle" });
 await p.setInputFiles("#fileInput", `${ROOT}fixtures/menuet-in-g.pdf`);
 await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
-const buildOf = () => p.evaluate(() => (document.getElementById("diag").textContent.match(/build (\S+)/) || [])[1]);
+// The report rather than the panel: the panel does not carry it any more.
+const buildOf = () => p.evaluate(() => (window.__autopage.diagText().match(/build (\S+)/) || [])[1]);
 const before = await buildOf();
 console.log(`     running build ${before}`);
 

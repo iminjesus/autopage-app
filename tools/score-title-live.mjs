@@ -344,7 +344,7 @@ await closeFind();
   await openFind();
   await p.click("#setupToggle");
   await p.waitForTimeout(300);
-  const report = await A(() => document.getElementById("diag").textContent);
+  const report = await A(() => window.__autopage.diagText());
   check(/title read: "Menuet in G"/.test(report),
     `the report says what was read: "${(report.match(/title read: [^\n]*/) || [])[0]}"`);
   check(/top of page 1: .*pt/.test(report),
