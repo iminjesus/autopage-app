@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26f the band starts before the first note` — three notes left behind
 
-- commit `COMMIT`
+- commit `3636ef05353e3766c74f7305f187b5d890daaaa2`
 - cache `autopage-v215`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26f COMMITSHORT -m "the band starts before the first note" && git push origin v2026-12-26f`
+  `git tag -a v2026-12-26f 3636ef0 -m "the band starts before the first note" && git push origin v2026-12-26f`
 
 **Take this one if the first notes of a line stand still while the rest move.**
 *"-2로 해보니까 3번째 음부터 적용됨"* - and with a beam stretched between the
