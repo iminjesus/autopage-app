@@ -111,6 +111,37 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26e a move that moves nothing says so` — and it was right all along
+
+- commit `82947e3b351a7ead62081307b928977dc4c0ac65`
+- cache `autopage-v214`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26e 82947e3 -m "a move that moves nothing says so" && git push origin v2026-12-26e`
+
+**Take this one if a chart changes its key signature and leaves its notes
+alone.** *"조 시그니쳐 샵 플랫은 바뀌는데 노트는 그대로임"*, on a chart in G
+where every other move worked, and on another chart where the same button
+was fine.
+
+Nothing was broken. A semitone down from G is **G flat**, and G flat major is
+spelt with the same letters as G major - G♭ A♭ B♭ C♭ D♭ E♭ F - so every note
+keeps its place on the stave and only the key signature changes. A semitone
+up from B flat is B, and the same thing happens there. It is how the music is
+written; it just looks exactly like a button that does not work.
+
+So the page says it now, in the key line and in the report:
+
+```
+G → Gb
+-1 semitones · the notes stay where they are — Gb is spelt with the
+same letters as G, so only the key signature changes
+
+G → Gb: nought steps, so the 118 notes stay exactly where they are.
+Only the key signature moves, 1 sharp to 6 flats. Try two semitones
+for a key that moves them.
+```
+
 ### `2026-12-26d notes that are drawn, not set` — the chart that would not open
 
 - commit `50789cb56c5d6d3f1555192329e42b7ee1e74c75`

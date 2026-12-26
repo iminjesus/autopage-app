@@ -7860,3 +7860,29 @@ which is a stronger thing than it sounds: every other one checks that the
 reader agrees with a score, and this one checks that it agrees with an
 intention.
 
+### A right answer that looks like a broken button
+
+A chart in G changed its key signature and left every note where it was. On
+another chart the same button worked. Reported as a fault, investigated as a
+fault, and it was neither: a semitone down from G is G flat, and G flat major
+is spelt with the same letters as G major - G♭ A♭ B♭ C♭ D♭ E♭ F. Every note
+keeps its place on the stave and only the signature changes. A semitone up
+from B flat is B, and that does it too, which is why the same button behaved
+differently on the two charts.
+
+Five of the seven letters do this going down a semitone. It is not an edge
+case, and it is not wrong, and there is nothing to fix in it.
+
+What there was to fix is that the page said nothing. A result that is
+indistinguishable from a failure has to be told apart from one by the thing
+that produced it, because nobody holding the phone can do it: the key line
+and the report now say that the notes stay, why they stay, what the signature
+went from and to, and that two semitones will move them.
+
+The hour before that went on looking for the fault in the reading - the
+staves were found, the notes were found, the signature was redrawn, so the
+shift must be failing - and the shift was doing exactly what it was asked.
+The report that would have ended it in a minute is the one the page could not
+give, which is the same lesson as the release before this one, arriving from
+the other side.
+
