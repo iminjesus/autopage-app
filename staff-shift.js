@@ -1244,7 +1244,8 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
     replaceSignature(ctx, scale, staff, read, signature);
     moved += notes.length;
     done.push({ clef: read.kind, fromKey, toKey, steps, notes: notes.length,
-      drawn, stemsTurned: did.stemsTurned, stemsLeft: leftAlone, accidentals: did.accidentals,
+      drawn, toSignature: signature,
+      stemsTurned: did.stemsTurned, stemsLeft: leftAlone, accidentals: did.accidentals,
       accidentalsWritten: did.accidentalsWritten,
       was: notes.slice(0, 8).map((n) => n.letter + (n.alter < 0 ? "b" : n.alter > 0 ? "#" : "") + n.octave),
       // For a test rather than for a reader: where every note was, and the

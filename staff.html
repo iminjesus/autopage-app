@@ -140,19 +140,38 @@ async function draw() {
   el("next").disabled = pageNo >= doc.numPages;
 
   const first = report.perStaff?.[0];
+  // Some moves do not move anything, and that is not a fault.
+  //
+  // A semitone down from G is G flat, and G flat major is spelt with the
+  // same letters as G major — G♭ A♭ B♭ C♭ D♭ E♭ F — so every note keeps its
+  // place on the stave and only the key signature changes. Same for a
+  // semitone up from B flat, which is B. Reported as "조 시그니쳐 샵
+  // 플랫은 바뀌는데 노트는 그대로임", which is exactly what happened and
+  // exactly what should have happened, with nothing on the page saying so.
+  const marks = (sig) => !sig || !sig.count ? "no sharps or flats"
+    : `${sig.count} ${sig.kind === "sharp" ? "sharp" : "flat"}${sig.count === 1 ? "" : "s"}`;
+  const still = first && first.steps === 0;
   el("key").innerHTML = semitones
     ? (first
         ? `${first.fromKey} → ${first.toKey}<small>${semitones > 0 ? "+" : ""}${semitones} semitones · ` +
-          `${Math.abs(first.steps)} ${Math.abs(first.steps) === 1 ? "step" : "steps"} ` +
-          `${first.steps < 0 ? "down" : "up"} the stave</small>`
+          (still
+            ? `the notes stay where they are — ${first.toKey} is spelt with the same ` +
+              `letters as ${first.fromKey}, so only the key signature changes`
+            : `${Math.abs(first.steps)} ${Math.abs(first.steps) === 1 ? "step" : "steps"} ` +
+              `${first.steps < 0 ? "down" : "up"} the stave`) + `</small>`
         : `<small>nothing moved</small>`)
     : `<small>as written</small>`;
 
   const lines = [];
   if (semitones) {
-    lines.push(report.notes
-      ? `moved ${report.notes} notes on ${report.perStaff.length} staves, in ${report.took}ms`
-      : `NOTHING MOVED — ${report.why ?? "the staves were found but no notes were read off them"}`);
+    lines.push(!report.notes
+      ? `NOTHING MOVED — ${report.why ?? "the staves were found but no notes were read off them"}`
+      : still
+      ? `${first.fromKey} → ${first.toKey}: nought steps, so the ${report.notes} notes ` +
+        `stay exactly where they are. Only the key signature moves, ` +
+        `${marks(report.perStaff[0].signature)} to ${marks(report.perStaff[0].toSignature)}. ` +
+        `Try two semitones for a key that moves them.`
+      : `moved ${report.notes} notes on ${report.perStaff.length} staves, in ${report.took}ms`);
     lines.push(`staves ${report.staves}   notes moved ${report.notes}` +
       (report.musicFont ? `   music font ${report.musicFont}` : ""));
     const sum = (k) => (report.perStaff ?? []).reduce((a, s) => a + (s[k] ?? 0), 0);

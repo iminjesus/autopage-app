@@ -247,6 +247,29 @@ check(rules.none.steps === 0 && rules.none.toKey === "D",
   `and a chart that has not moved does not move: ${JSON.stringify(rules.none)}`);
 check(rules.sigs.join(" ") === "G Bb C", `signatures name their keys: ${rules.sigs.join(" ")}`);
 
+// --------------------------------------------- when nothing is supposed to --
+//
+// A semitone down from G is G flat, and G flat major is spelt with the same
+// letters as G major: G♭ A♭ B♭ C♭ D♭ E♭ F. Every note keeps its place and
+// only the key signature changes. The same going up a semitone from B flat,
+// which is B. Both are right, and both look exactly like a broken button —
+// reported as "조 시그니쳐 샵 플랫은 바뀌는데 노트는 그대로임", on a chart
+// where the other five moves all worked.
+const still = await p.evaluate(async () => {
+  const { plan } = await import("./staff-shift.js");
+  return { gDown: plan("G", -1), bbUp: plan("Bb", 1), dDown: plan("D", -1),
+           gDownTwo: plan("G", -2), bbDown: plan("Bb", -1) };
+});
+check(still.gDown.toKey === "Gb" && still.gDown.steps === 0,
+  `a semitone down from G is G flat, and nothing moves: ${JSON.stringify(still.gDown)}`);
+check(still.bbUp.toKey === "B" && still.bbUp.steps === 0,
+  `a semitone up from B flat is B, and nothing moves: ${JSON.stringify(still.bbUp)}`);
+check(still.dDown.toKey === "Db" && still.dDown.steps === 0,
+  `nor from D to D flat: ${JSON.stringify(still.dDown)}`);
+check(still.gDownTwo.steps === -1 && still.bbDown.steps === -1,
+  `while a tone from G, or a semitone from B flat, does: ` +
+  `${JSON.stringify([still.gDownTwo, still.bbDown])}`);
+
 // ------------------------------------------------- the sign beside a note --
 //
 // A note with no sign never grows one: transposing maps a scale degree to a
