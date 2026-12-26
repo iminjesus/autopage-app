@@ -237,6 +237,33 @@ const rowsNow = await solidRows(157, 161);
 check(rowsWas >= 4 && rowsNow === rowsWas,
   `and as black after a move of half a pixel: ${rowsNow} solid rows of ${rowsWas}`);
 
+// A move of no steps leaves the music exactly as it was.
+//
+// A semitone down from G is G flat, and the two keys share their letters, so
+// not one note changes place. The band was lifted, rubbed out and put back
+// in the same place anyway, and every rule in there that is not perfect
+// spent that pass damaging the page — a slur grazing a stave line came back
+// nicked by a move that moved nothing. The signature changes and the
+// accidentals are worked out again; nothing else is touched.
+const zeroStep = await p.evaluate(async () => {
+  const box = () => {
+    const c = document.querySelector("canvas"), s = window.__staff.scale;
+    return c.getContext("2d").getImageData(
+      Math.round(200 * s), Math.round(130 * s), Math.round(320 * s), Math.round(60 * s)).data;
+  };
+  await window.__staff.move(0);
+  const was = Uint8ClampedArray.from(box());
+  const report = await window.__staff.move(-1);
+  const now = box();
+  let diff = 0;
+  for (let i = 0; i < was.length; i += 4) if (was[i] !== now[i]) diff++;
+  return { diff, key: report.perStaff[0].toKey, steps: report.perStaff[0].steps };
+});
+check(zeroStep.key === "Gb" && zeroStep.steps === 0,
+  `a semitone down from G is G flat and no steps: ${zeroStep.key} ${zeroStep.steps}`);
+check(zeroStep.diff === 0,
+  `and the music is left exactly as it was: ${zeroStep.diff} pixels changed`);
+
 // And a mark resting against a line does not bring the line with it.
 //
 // Where something rests on a line the two are one run of ink, and a rule

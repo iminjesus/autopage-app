@@ -8028,3 +8028,29 @@ text", it means "this is a word". A chord symbol of one letter is text with
 `text: false`, and sizing its guard like a drawn mark cut the top off every
 G and D on the page. A flag named for what it is used for rather than what it
 holds reads correctly right up until somebody uses it for something else.
+
+### Nothing to move is nothing to touch
+
+A semitone down from G is G flat. The two keys use the same seven letters, so
+not one note changes place: the signature goes from one sharp to six flats
+and every notehead stays exactly where it is. Five of the seven letters do
+this going down a semitone, so it is not a corner case, it is most of them.
+
+The code moved the band by zero anyway. It lifted the music, rubbed the five
+lines out of the copy, took the bar lines out, masked the words, wiped the
+strip white, drew the lines back, put the music down in the same place and
+restored the words. Every rule in that pass that is not perfect spent it
+damaging the page, and some of them are not perfect: a slur grazing a stave
+line came back nicked, for a move that moved nothing.
+
+> "G에서 g flat으로 바꾸면 음표는 하나도 안 바꿀텐데 이미 slur가 깨져있어"
+
+Which is the whole report, and the whole diagnosis with it. A pass that is
+known to be lossy has to be skipped when there is nothing to gain from it,
+not merely made less lossy. The signature still changes and an accidental in
+the music is still worked out again for the new key; the music is not
+touched.
+
+The test is the strongest kind available here: render as written, render a
+semitone down, and require the two to be **the same pixels**. Taking the
+guard out changes 4,853 of them.
