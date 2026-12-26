@@ -112,9 +112,9 @@ def main(path):
         # the lines are a fifth of an inch apart, so this happens all day.
         #
         # A third of a space thick, like the inner beam of a group of
-        # semiquavers, and sitting just over the line rather than astride it.
+        # semiquavers, and lying across the line the way a beam does.
         beamed = (10, 11)
-        beam_y = bottom - SP * 0.21
+        beam_y = bottom - SP * 0.13
         x = LEFT + 50
         for i, deg in enumerate(TUNE):
             cy = bottom + deg * (SP / 2)
@@ -128,6 +128,30 @@ def main(path):
             x += 26
         left = LEFT + 50 + 26 * beamed[0] - SP * 0.6
         body.append(f"{left:.2f} {beam_y:.2f} {26:.2f} {SP * 0.33:.2f} re f")
+
+        # A curve under the stave with a lyric rule below it.
+        #
+        # The fourth trap. Marks that stay put are lifted off under a
+        # rectangle, and for anything not a word that rectangle was a fixed
+        # two and a half spaces tall - around a rule half a space tall. It
+        # reached up through the curve, so a piece of the curve was held
+        # still while the rest of it went down a step, and a slur that comes
+        # back in two pieces at two heights reads as a broken slur.
+        cx = LEFT + 50 + 26 * 2
+        body.append(f"{cx:.2f} {bottom - SP * 2.0:.2f} m "
+                    f"{cx + 20:.2f} {bottom - SP * 1.4:.2f} "
+                    f"{cx + 40:.2f} {bottom - SP * 1.4:.2f} "
+                    f"{cx + 60:.2f} {bottom - SP * 2.0:.2f} c S")
+        body.append(f"{cx - 2:.2f} {bottom - SP * 4:.2f} {64:.2f} {SP * 0.2:.2f} re f")
+
+        # A thin bar tucked under the bottom line, between two notes.
+        #
+        # The fifth trap, and the smallest. Where something rests against a
+        # line the two are one run of ink, and a rule that keeps whatever is
+        # thicker than a line keeps the line's own rows too - so a sliver of
+        # stave travelled down with it. Under every slur and half the
+        # noteheads on a real chart, which is what "조금씩 깨지네" looks like.
+        body.append(f"{LEFT + 50 + 26 * 5 + 6:.2f} {bottom - SP * 0.2:.2f} {14:.2f} {SP * 0.2:.2f} re f")
 
         # one rest, in the middle of the stave, which must not move
         body.append(f"{x:.2f} {bottom + SP * 1.6:.2f} {SP * 0.9:.2f} {SP * 2.2:.2f} re f")

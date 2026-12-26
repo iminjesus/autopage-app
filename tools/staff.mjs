@@ -237,6 +237,45 @@ const rowsNow = await solidRows(157, 161);
 check(rowsWas >= 4 && rowsNow === rowsWas,
   `and as black after a move of half a pixel: ${rowsNow} solid rows of ${rowsWas}`);
 
+// And a mark resting against a line does not bring the line with it.
+//
+// Where something rests on a line the two are one run of ink, and a rule
+// that keeps whatever is thicker than a line keeps the line's rows as well
+// — so a sliver of stave travelled down with it and sat on the mark's
+// shoulder. Under every slur and half the noteheads of a real chart, which
+// is what a page that is subtly wrong everywhere looks like. The fixture
+// tucks a thin bar under the bottom line between two notes; it has to land
+// no thicker than it started.
+const restingWas = await p.evaluate(async () => {
+  await window.__staff.move(0);
+  return window.__staff.inkIn(257, 162, 269, 163.2);
+});
+const restingNow = await p.evaluate(async () => {
+  await window.__staff.move(-3);
+  return window.__staff.inkIn(257, 166.3, 269, 168.6);
+});
+check(restingWas > 50 && restingNow >= restingWas * 0.9 && restingNow <= restingWas * 1.25,
+  `a mark resting on a line leaves the line behind: ${restingNow} of ${restingWas}`);
+
+// A curve above a lyric rule comes down in one piece.
+//
+// Marks that stay put are lifted off under a rectangle, and for anything
+// that is not a word that rectangle was a fixed two and a half spaces tall —
+// around a rule half a space tall. It reached up through the curve above it,
+// so a piece of the curve was held back while the rest went down a step, and
+// a slur in two pieces at two heights reads as a broken slur. A drawn mark
+// has a height of its own in the file, and that is what its guard is now.
+const curveWas = await p.evaluate(async () => {
+  await window.__staff.move(0);
+  return window.__staff.inkIn(172, 169, 234, 173);
+});
+const curveNow = await p.evaluate(async () => {
+  await window.__staff.move(-3);
+  return window.__staff.inkIn(172, 174, 234, 178);
+});
+check(curveWas > 100 && curveNow >= curveWas * 0.95,
+  `a curve over a lyric rule moves whole: ${curveNow} of ${curveWas}`);
+
 // And the stem it hangs off is not turned.
 //
 // The lower of the pair crosses the middle line on the way down, so the rule

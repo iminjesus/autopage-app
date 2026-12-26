@@ -7975,3 +7975,56 @@ name, and the user named it exactly: *"전체적으로 조금씩 깨지네"*.
 The five lines were already redrawn on whole pixels, with a comment saying
 why. The music was not. Rounding the drop costs under half a pixel of pitch,
 a tenth of a space, which nobody can see.
+
+### A line is the rows its own ink is on, not the rows that get rubbed
+
+The release before this one decided which ink on a stave line was the line by
+thickness: a stave line is the thinnest ink on a stave, so anything thicker
+stays. That fixed the beams and it was still wrong twice.
+
+A slur that runs *along* a line rather than across it is no thicker than the
+line where the two meet, so it was rubbed out in pieces - and a slur that
+comes back in pieces is the thing the user sees, because it is a long smooth
+curve and the eye follows it.
+
+And a notehead resting against a line reads as one tall run of ink with it,
+so the line's own rows were kept, travelled down with the note and sat on its
+shoulder as a little black cap. Every note in a space under a line grew one.
+
+The rubbing has to be cut wider than the line, to take the soft edges with
+it. That gives a line two extents, and the fix is to stop using one of them
+for both jobs: decide against the rows the line's own ink is on, apply to the
+rows that get rubbed.
+
+  - Ink carrying on above the line's own rows *and* below them is something
+    passing through, and all of it stays.
+  - Ink in the rubbed rows but not on the line's own, carrying on out of the
+    rubbing, is something resting against the line. It stays, and the line's
+    rows go.
+  - Anything else is the line.
+
+What is left is only what is genuinely ambiguous: something exactly as thin
+as a line, lying exactly on it, is not telling anybody anything.
+
+### A guard the size of the thing it guards
+
+Marks that stay put are lifted off the page before the music moves and put
+back after, each under a rectangle. For a word the rectangle is the height of
+its letters. For everything else it was two and a half spaces up and nearly
+two down - a fixed size, chosen once for marks of every size.
+
+The rules under the lyrics are half a space tall. Their guards reached up
+through the slurs above them, so a piece of each slur was lifted with the
+rule, held still, and put back while the rest of the curve went down a step.
+The slur came back in pieces at two heights, which looks like the curve
+itself is broken.
+
+A drawn mark arrives with a height - it is a path, and a path has a box. So
+the guard is that box and a sliver more, and a mark no longer carries off
+whatever happens to be lying near it.
+
+The catch, and it cost an hour: `text` on these marks does not mean "this is
+text", it means "this is a word". A chord symbol of one letter is text with
+`text: false`, and sizing its guard like a drawn mark cut the top off every
+G and D on the page. A flag named for what it is used for rather than what it
+holds reads correctly right up until somebody uses it for something else.
