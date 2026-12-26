@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26h slurs and the marks beside them` — the curves came back whole
 
-- commit `PENDING`
+- commit `0ed402ee53e9bcf80ffc154aa468dd77d671720a`
 - cache `autopage-v217`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26h PENDING -m "slurs and the marks beside them" && git push origin v2026-12-26h`
+  `git tag -a v2026-12-26h 0ed402e -m "slurs and the marks beside them" && git push origin v2026-12-26h`
 
 **Take this one if the slurs come back in pieces, or the noteheads have
 little black caps on their shoulders.**
