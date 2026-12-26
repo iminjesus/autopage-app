@@ -111,6 +111,37 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26i nothing to move is nothing to touch` — a move that moved nothing
+
+- commit `320983133f0a5763ad476b2a69b7d4cfe1750f7a`
+- cache `autopage-v218`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26i 3209831 -m "nothing to move is nothing to touch" && git push origin v2026-12-26i`
+
+**Take this one if a key change that moves no notes still spoils the page.**
+*"G에서 g flat으로 바꾸면 음표는 하나도 안 바꿀텐데 이미 slur가 깨져있어"* —
+which is the report and the diagnosis in one line.
+
+A semitone down from G is G flat, and the two keys use the same seven
+letters, so not one note changes place: the signature goes from one sharp to
+six flats and every notehead stays where it is. Five of the seven letters do
+this going down a semitone, so it is most of them rather than a corner case.
+
+The band was moved by zero anyway — lifted, the lines rubbed out of the copy,
+the bar lines taken out, the words masked, the strip wiped white, the lines
+drawn back, the music put down in the same place. Every rule in that pass
+that is not perfect spent it damaging the page, and the one that is not
+perfect is a slur that grazes a stave line rather than crossing it.
+
+So the pass is skipped when there is nothing to gain from it. The signature
+still changes and an accidental in the music is still worked out again for
+the new key; nothing else is touched.
+
+The test is as strong as this gets: render the page as written, render it a
+semitone down, and require the two to be the same pixels. Taking the guard
+out changes 4,853 of them.
+
 ### `2026-12-26h slurs and the marks beside them` — the curves came back whole
 
 - commit `0ed402ee53e9bcf80ffc154aa468dd77d671720a`

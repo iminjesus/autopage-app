@@ -742,6 +742,47 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   const dropPx = Math.round(steps * staff.half * scale);
   const dy = dropPx / scale;
   const thick = Math.max(1, Math.round(staff.weight * scale));
+
+  // Nothing to move is nothing to touch.
+  //
+  // A semitone down from G is G flat, and the two share their letters, so
+  // every note stays exactly where it is: a change of key signature and no
+  // change of position at all. Five of the seven letters do this going down
+  // a semitone.
+  //
+  // The band was lifted, rubbed out and put back down in the same place
+  // anyway — and every rule in here that is not perfect spends that pass
+  // damaging the page. A slur grazing a stave line came back nicked by a
+  // move that moved nothing, which is a page made worse for no reason:
+  // "G에서 G flat으로 바꾸면 음표는 하나도 안 바꿀텐데 이미 slur가 깨져 있어".
+  //
+  // The signature still changes, and an accidental in the music still has to
+  // be worked out again for the new key. That is the whole of the work.
+  if (!steps) {
+    let written = 0;
+    for (const a of opts.accidentals ?? []) {
+      // Its place is still right; what it says is not. So only its own box
+      // is rubbed out, with the lines put back through it.
+      const x0 = a.x - staff.space * 0.14, x1 = a.x + a.w + staff.space * 0.14;
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(Math.round(x0 * scale), Math.round((a.ty - staff.space * 1.75) * scale),
+        Math.round((x1 - x0) * scale), Math.round(staff.space * 3.5 * scale));
+      ctx.fillStyle = "#000";
+      for (const l of staff.lines) {
+        if (l.y < a.ty - staff.space * 1.75 || l.y > a.ty + staff.space * 1.75) continue;
+        ctx.fillRect(Math.round(x0 * scale), Math.round(l.y * scale - thick / 2),
+          Math.round((x1 - x0) * scale), thick);
+      }
+      ctx.restore();
+      if (a.to === undefined || a.to === null) continue;
+      drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], a.x + a.w * 0.45, a.ty, staff.space, scale);
+      written++;
+    }
+    return { moved: 0, pinned: 0, stemsTurned: 0,
+      accidentals: (opts.accidentals ?? []).length, accidentalsWritten: written };
+  }
+
   // How far above and below the stave the band reaches. Six spaces is about
   // as far as a ledger note ever goes, but a piano brace puts the next stave
   // closer than that — and a band that reaches into its neighbour lifts the
