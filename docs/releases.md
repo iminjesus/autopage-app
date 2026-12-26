@@ -111,6 +111,41 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26a nothing between Calibrate and the next heading` — three lines fewer
+
+- commit `COMMIT`
+- cache `autopage-v210`
+- **97 of 98 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26a COMMITSHORT -m "nothing between Calibrate and the next heading" && git push origin v2026-12-26a`
+
+**Take this one if Setup still shows numbers under Calibrate.** Three things
+went, all of them text under a control:
+
+- the calibration line and the live readout between **Calibrate** and
+  **This device** — `Calibrated 2026-12-08 · x2.4 separation`, `tilt roll
+  -2° (forward) moving 0°/0.3s held 0/280ms`, `needs past 14°, flicked there
+  faster than 7°/0.3s`, `hand no hand, none yet in 89 reads`;
+- *"Writing as christina's record. Tap Everyone in Score to come back out."*
+  under People;
+- the hint in the address box, `email, if you send to them`, now `email`.
+
+**Both readouts are still written and still travel in Copy diagnostics.**
+They are `hidden`, not deleted: the report quotes them verbatim, and the
+numbers are worth having on the day a gesture will not fire.
+
+**One thing moved rather than went.** Switching between Head tilt and Wink
+used to put "Not calibrated for this gesture." in the line that is now
+hidden. That is the only part of it a player acts on, so it is said on the
+card instead — *Not calibrated for this gesture yet — tap Calibrate* — for
+eight seconds, and only when it is true.
+
+`panel-reach` was pointed at what is left. It used to grow the panel by
+pasting a twelve-line turn report into the line that is now hidden, so it
+would have gone on passing while measuring nothing. It now grows the panel
+with the rows a gesture player really has — the mode, swap and hold fields,
+the screen-dim warning, a refused name.
+
 ### `2026-12-25c the panel keeps the controls, the report travels` — nothing under the buttons
 
 - commit `8e7186623a35ca1767dad6ed2fae76ff56758886`
