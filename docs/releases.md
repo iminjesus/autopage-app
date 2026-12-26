@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26a nothing between Calibrate and the next heading` — three lines fewer
 
-- commit `COMMIT`
+- commit `cbc32d03320bd703cd3d7caac88e2fda51f889ef`
 - cache `autopage-v210`
 - **97 of 98 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26a COMMITSHORT -m "nothing between Calibrate and the next heading" && git push origin v2026-12-26a`
+  `git tag -a v2026-12-26a cbc32d0 -m "nothing between Calibrate and the next heading" && git push origin v2026-12-26a`
 
 **Take this one if Setup still shows numbers under Calibrate.** Three things
 went, all of them text under a control:
