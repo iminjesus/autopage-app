@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26c the staff page says what happened` — and what a stave is not
 
-- commit `COMMIT`
+- commit `5d956bfdb846bf2111e9c777850e7dc2054c32da`
 - cache `autopage-v212`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26c COMMITSHORT -m "the staff page says what happened" && git push origin v2026-12-26c`
+  `git tag -a v2026-12-26c 5d956bf -m "the staff page says what happened" && git push origin v2026-12-26c`
 
 **Take this one if the staff page opens a chart and then does nothing.** It
 still might do nothing — but it will say why, which the last one could not:
