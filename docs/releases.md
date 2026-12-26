@@ -111,6 +111,32 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26c the staff page says what happened` — and what a stave is not
+
+- commit `COMMIT`
+- cache `autopage-v212`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26c COMMITSHORT -m "the staff page says what happened" && git push origin v2026-12-26c`
+
+**Take this one if the staff page opens a chart and then does nothing.** It
+still might do nothing — but it will say why, which the last one could not:
+the report sat under the score, and a page of music on a phone is a thousand
+pixels tall. *"아무 반응이 없음"*, from a chart that had plenty to say.
+
+The report is above the score now, the call is wrapped so a page that throws
+says so, the first line is the verdict in words, and the button says
+"working…" while it runs — a few million pixels read twice is seconds on a
+phone, and a button that does nothing for three seconds is a button that does
+nothing.
+
+Also, a guess at the cause, fixed either way: a volta bracket a space above a
+stave was being counted as one of its five lines. The five lines of a stave
+are the same length, from the same place, the same distance apart; a bracket
+is not. And `fixtures/lead-sheet-in-g` is new — one stave, chords over, two
+verses under, voltas, boxed marks — because both other fixtures are piano
+scores and the shape a worship team actually opens had never been tested.
+
 ### `2026-12-26b the staff page opens` — a page the worker was swallowing
 
 - commit `e055127187b354982bc59971ea952860e3805a5d`
