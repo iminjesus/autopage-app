@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26e a move that moves nothing says so` — and it was right all along
 
-- commit `COMMIT`
+- commit `82947e3b351a7ead62081307b928977dc4c0ac65`
 - cache `autopage-v214`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26e COMMITSHORT -m "a move that moves nothing says so" && git push origin v2026-12-26e`
+  `git tag -a v2026-12-26e 82947e3 -m "a move that moves nothing says so" && git push origin v2026-12-26e`
 
 **Take this one if a chart changes its key signature and leaves its notes
 alone.** *"조 시그니쳐 샵 플랫은 바뀌는데 노트는 그대로임"*, on a chart in G
