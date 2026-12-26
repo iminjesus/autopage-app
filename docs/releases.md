@@ -111,6 +111,39 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26j the chords move with the notes` — one key on the page, not two
+
+- commit `PENDING`
+- cache `autopage-v219`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26j PENDING -m "the chords move with the notes" && git push origin v2026-12-26j`
+
+**Take this one for a preview page that moves the whole chart.**
+*"이제 코드랑 같이 바꿔줘"*
+
+The app has moved chord symbols since long before it could move a note, and
+the stave page moved notes without touching the chords. Either on its own is
+coherent; both on one page with only one of them done is a chart that says
+one key in letters and another in notes — and the letters are what a
+guitarist reads, so the band plays the wrong key with the evidence sitting
+on the stand.
+
+So the page paints the chords too, with the app's own painter on the app's
+own reading of the symbols. One copy of that code: the whole point of a
+preview is to be checked against, and two copies would drift. Which spelling
+the new chords take is decided by the key signature the stave reader found,
+and only guessed from the chords when there is no stave to read.
+
+And the key signature itself now takes the room there is. One sharp becomes
+six flats going from G to G flat, and the box that rubs the old one out was
+cut to what the new one wanted — six times the room a single sharp was
+printed in — so it took the time signature with it and reached into the
+first bar. It stops at the time signature now, or at the first note where
+there is none, and the accidentals are set closer together to fit. Six flats
+where one sharp stood are cramped; they are also all there, and so is the
+bar after them.
+
 ### `2026-12-26i nothing to move is nothing to touch` — a move that moved nothing
 
 - commit `320983133f0a5763ad476b2a69b7d4cfe1750f7a`

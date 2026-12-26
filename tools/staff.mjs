@@ -144,13 +144,38 @@ check(lead.staves === 2, `two systems, two staves: ${lead.staves}`);
 check(lead.perStaff.every((s) => s.clef === "treble" && s.fromKey === "G"),
   `read as G major through a treble clef: ${JSON.stringify(lead.perStaff.map((s) => [s.clef, s.fromKey]))}`);
 check(lead.notes >= 40, `and its notes moved: ${lead.notes}`);
-// The words and the chord symbols stay where they are; only the stave moves.
+// The words stay where they are. The chord symbols stay where they are and
+// say something else — see below.
 for (const [i, s] of lead.perStaff.entries()) {
   let landed = 0;
   for (const n of s.list) if (await landedAt(n, s) > 0.2) landed++;
   check(landed >= s.list.length * 0.92,
     `lead sheet stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
 }
+
+// The chords move with the notes.
+//
+// Moving the notes and leaving the chord symbols is worse than moving
+// neither: the page then says two different keys at once, and the one it
+// says in letters is the one a guitarist reads. The painter is the app's
+// own, on the app's own reading of the symbols, so a chart checked on this
+// page is checked against what the stand will show.
+check(lead.chords.found >= 3 && lead.chords.moved === lead.chords.found,
+  `every chord symbol on the lead sheet moved: ${lead.chords.moved} of ${lead.chords.found}`);
+const chordRow = await p.evaluate(async (g) => {
+  const c = document.querySelector("canvas"), s = window.__staff.scale;
+  const box = () => c.getContext("2d").getImageData(
+    Math.round(g.x0 * s), Math.round((g.top - g.space * 3.4) * s),
+    Math.round((g.x1 - g.x0) * s), Math.round(g.space * 2.6 * s)).data;
+  await window.__staff.move(-3);
+  const moved = Uint8ClampedArray.from(box());
+  await window.__staff.move(0);
+  const was = box();
+  let diff = 0;
+  for (let i = 0; i < was.length; i += 4) if (was[i] !== moved[i]) diff++;
+  return diff;
+}, lead.perStaff[0].geometry);
+check(chordRow > 200, `and the row they are printed on was repainted: ${chordRow} pixels`);
 
 // ------------------------------------------------- a score that is drawn --
 //
@@ -236,6 +261,30 @@ await p.evaluate(() => window.__staff.move(2));
 const rowsNow = await solidRows(157, 161);
 check(rowsWas >= 4 && rowsNow === rowsWas,
   `and as black after a move of half a pixel: ${rowsNow} solid rows of ${rowsWas}`);
+
+// A key signature takes the room there is, not the room it wants.
+//
+// One sharp becomes six flats on the way from G to G flat. The box that
+// rubs out the old signature was cut to what the new one wanted, so it took
+// the time signature beside it with it and reached on into the first bar. A
+// key change that deletes the music is worse than one that is tight to read.
+const crowded = await p.evaluate(async () => {
+  const c = document.querySelector("canvas"), s = window.__staff.scale;
+  // From the time signature to past the first note, which is nothing to do
+  // with the key signature and must come through untouched.
+  const box = () => c.getContext("2d").getImageData(
+    Math.round(97 * s), Math.round(138 * s), Math.round(38 * s), Math.round(28 * s)).data;
+  await window.__staff.move(0);
+  const was = Uint8ClampedArray.from(box());
+  const report = await window.__staff.move(-1);
+  const now = box();
+  let diff = 0;
+  for (let i = 0; i < was.length; i += 4) if (was[i] !== now[i]) diff++;
+  return { diff, count: report.perStaff[0].toSignature.count };
+});
+check(crowded.count === 6, `G flat wants six flats where one sharp stood: ${crowded.count}`);
+check(crowded.diff === 0,
+  `and takes none of the time signature or the first bar: ${crowded.diff} pixels changed`);
 
 // A move of no steps leaves the music exactly as it was.
 //
