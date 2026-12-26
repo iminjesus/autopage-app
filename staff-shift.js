@@ -1041,7 +1041,12 @@ export function readDrawnStaff(staff, shapes, staves) {
   const mine = shapes
     .filter((sh) => nearestStaff(staves, sh.mid).staff === staff)
     .sort((a, b) => a.x - b.x);
-  const heads = mine.filter((sh) => looksLikeHead(sh, sp));
+  // Within reach of the stave. A tempo mark is a note and a number set well
+  // above it, and its notehead read as a note put a ledger ladder up the
+  // page while its stem was counted into the key signature — three sharps
+  // on a chart in one, and a system transposed to the wrong key.
+  const near = (sh, spaces) => sh.mid > staff.top - sp * spaces && sh.mid < staff.bottom + sp * spaces;
+  const heads = mine.filter((sh) => looksLikeHead(sh, sp) && near(sh, 4));
   if (!heads.length) return null;
   const firstHead = heads.reduce((a, b) => (b.x < a.x ? b : a));
 
@@ -1050,7 +1055,7 @@ export function readDrawnStaff(staff, shapes, staves) {
   const kind = clef.h > sp * 5.6 || clef.ty1 > staff.bottom + sp * 0.6 ? "treble" : "bass";
 
   const between = mine.filter((sh) => sh.x > clef.x1 - sp * 0.2 && sh.x < firstHead.x - sp * 0.3
-    && sh.h > sp * 0.9 && sh.h < sp * 3.4 && !looksLikeHead(sh, sp));
+    && sh.h > sp * 0.9 && sh.h < sp * 3.4 && !looksLikeHead(sh, sp) && near(sh, 1.6));
   const columns = [];
   for (const sh of between) {
     const last = columns[columns.length - 1];

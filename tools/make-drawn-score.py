@@ -54,6 +54,23 @@ def stave(top):
     return out, bottom
 
 
+def tempo(top):
+    """A tempo mark: a note and a number, set well above the stave.
+
+    It is the shape of a trap. Its notehead is a notehead and its stem is a
+    stem, so one was read as a very high note and given a ladder of ledger
+    lines, and the other was counted into the key signature — three sharps on
+    a chart in one, and that system transposed to the wrong key. Nothing
+    about the marks says otherwise; what says otherwise is that they are
+    nowhere near the stave.
+    """
+    y = top + SP * 5.5
+    out = ellipse(LEFT + 12, y, SP * 0.65, SP * 0.47)
+    out.append(f"{LEFT + 15:.2f} {y:.2f} m {LEFT + 15:.2f} {y + SP * 3:.2f} l S")
+    out.append(f"{LEFT + 22:.2f} {y - SP * 0.4:.2f} {SP * 2:.2f} {SP * 1.5:.2f} re f")
+    return out
+
+
 def main(path):
     body = ["0 0 0 rg", "0 0 0 RG", "0.5 w"]
     degrees = []
@@ -61,6 +78,8 @@ def main(path):
         top = TOP - system * 120
         lines, bottom = stave(top)
         body += lines
+        if system == 0:
+            body += tempo(top)
         x = LEFT + 50
         for i, deg in enumerate(TUNE):
             cy = bottom + deg * (SP / 2)
