@@ -54,6 +54,22 @@ def stave(top):
     return out, bottom
 
 
+def section(top):
+    """A boxed section mark - INTRO, VERSE - above the start of a stave.
+
+    It begins before the first note and reaches past it, which is the shape
+    of the second trap: the band of music that moves starts after whatever is
+    set at the head of the stave, and taking that as "after the right-hand
+    edge of the last of them" put the band's edge in the middle of the first
+    bar. The notes in front of it stood still while the rest of the line
+    moved, with a beam stretched between.
+    """
+    y = top + SP * 3.4
+    w, h = SP * 13, SP * 1.6
+    x = LEFT + 30
+    return [f"{x:.2f} {y:.2f} {w:.2f} {h:.2f} re S"]
+
+
 def tempo(top):
     """A tempo mark: a note and a number, set well above the stave.
 
@@ -80,6 +96,7 @@ def main(path):
         body += lines
         if system == 0:
             body += tempo(top)
+        body += section(top)
         x = LEFT + 50
         for i, deg in enumerate(TUNE):
             cy = bottom + deg * (SP / 2)

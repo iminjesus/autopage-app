@@ -7886,3 +7886,25 @@ The report that would have ended it in a minute is the one the page could not
 give, which is the same lesson as the release before this one, arriving from
 the other side.
 
+### The band can never start after the first note
+
+What moves is a band of the page, and it begins after whatever is set at the
+head of the stave. "After" was computed as the right-hand edge of the last
+such mark - which is fine for a clef, a key signature and a time signature,
+and wrong for the thing nobody listed: a boxed section mark, INTRO or VERSE,
+that begins before the first note and reaches well past it.
+
+So the band's left edge landed in the middle of the first bar. Three notes a
+line stood still while the rest of the line moved, with a beam stretched
+between them, and the key signature changed as if everything had worked.
+
+The fix is a floor rather than a better list of what can be up there: the
+band starts before the first note, whatever else is found. A rule shaped like
+"after the last of these" has to be paired with one shaped like "and never
+past that", because the first is a description of what was thought of and the
+second is a description of what has to be true.
+
+The fixture now has a section box across the start of its first bar, and
+taking the clamp out drops two notes off the front of the melody - which is
+the symptom as reported, arriving in a test.
+

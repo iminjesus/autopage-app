@@ -111,6 +111,34 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26f the band starts before the first note` — three notes left behind
+
+- commit `3636ef05353e3766c74f7305f187b5d890daaaa2`
+- cache `autopage-v215`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26f 3636ef0 -m "the band starts before the first note" && git push origin v2026-12-26f`
+
+**Take this one if the first notes of a line stand still while the rest move.**
+*"-2로 해보니까 3번째 음부터 적용됨"* - and with a beam stretched between the
+notes that moved and the ones that did not.
+
+The band of music that moves begins after whatever is set at the head of the
+stave: the clef, the key signature, the time signature. That was taken as
+"after the right-hand edge of the last of them", and a boxed section mark -
+INTRO, VERSE - begins before the first note and reaches well past it. So the
+band's left edge landed in the middle of the first bar, and everything in
+front of it was left exactly where it was.
+
+It can never start after the first note now, whatever is up there. The
+drawn-score fixture has a section box over the start of its first bar, and
+taking the clamp out again drops two notes off the front of the melody:
+
+```
+FAIL stave 0 reads the degrees it was drawn with: 6,4,2,0,2,4,6,8,...
+                                      instead of 2,4,6,4,2,0,2,4,6,8,...
+```
+
 ### `2026-12-26e a move that moves nothing says so` — and it was right all along
 
 - commit `82947e3b351a7ead62081307b928977dc4c0ac65`
