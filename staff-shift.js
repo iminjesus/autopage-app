@@ -367,48 +367,53 @@ export function plan(fromKey, semitones) {
  * it: on every row the line runs down, ink that is thicker than the line is
  * something else lying on it, and it stays.
  */
-function stripLines(band, bw, bh, lineRows, fat, from = 0, to = bw) {
+function stripLines(band, bw, bh, cores, pad, from = 0, to = bw) {
   const d = band.data;
   const at = (x, y) => (y * bw + x) * 4;
   const ink = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && d[at(x, y)] < 128;
-  const rows = new Set(lineRows);
   const a = Math.max(0, Math.round(from)), b = Math.min(bw, Math.round(to));
   if (b <= a) return;
-  // What stays: ink that is thicker than a line is.
+
+  // The rubbing is cut a row or two wider than the line, to take the soft
+  // edges the renderer puts on it. So a line has two extents: the rows its
+  // own ink is on, and the rows that get rubbed out. What is kept is decided
+  // against the first and applied to the second.
   //
-  // The rubbing is cut wider than the line, to take its soft edges with it,
-  // so something has to put back the stems and noteheads the line runs
-  // through. This used to ask whether there was ink above the line and ink
-  // below it, within half a space, and keep the pixel if there was. That
-  // reads the page as a person does — "something is passing through here" —
-  // and it is wrong twice over.
+  //   - Ink carrying on above the line's own rows *and* below them is
+  //     something passing through: a stem, a notehead the line runs across,
+  //     a beam lying over it, a slur crossing it. All of it stays. This is
+  //     what the old test — ink above, ink below, within half a space — was
+  //     reaching for, but it asked about ink anywhere up there rather than
+  //     ink joined to this pixel, so a slur ending over a note on a line
+  //     counted as one thing passing through and kept a piece of the line.
   //
-  // It keeps too little. The top beam of a group of semiquavers lands along
-  // a line often enough to notice, and it has nothing above it but paper, so
-  // it was rubbed out with the line. What came back was a grey smear where
-  // the beam that makes them semiquavers should be.
+  //   - Ink in the rubbed rows but not on the line's own, carrying on out of
+  //     the rubbing, is something resting against the line: the edge of a
+  //     slur that hugs it, the shoulder of a notehead in the space below.
+  //     That stays, and the line's own rows go — because they are the line,
+  //     and leaving them meant a sliver of stave travelling down with the
+  //     music under every slurred note and half the noteheads.
   //
-  // And it keeps too much. Where a slur ends just above a notehead that sits
-  // on a line, there is ink above and ink below, belonging to two different
-  // things with the line in between — so a short piece of the line was kept,
-  // and travelled down with the music to sit as a dash above the note. Every
-  // slurred note on the page grew one.
+  //   - Anything else is the line and its soft edges.
   //
-  // Thickness has neither failure. A stave line is its own weight of ink and
-  // no more; a beam, a stem, a notehead, a slur crossing the line are all
-  // thicker than that where they meet it. So the run of ink through the
-  // pixel is measured and the thick ones stay — whatever is or is not
-  // somewhere else on the page.
+  // What this cannot do is tell a line from something exactly as thin lying
+  // exactly on it. There is nothing there to tell apart.
+  const rows = [];
+  for (const c of cores) {
+    for (let y = c.top - pad; y <= c.bot + pad; y++) if (y >= 0 && y < bh) rows.push([y, c]);
+  }
   const keep = [];
-  for (const y of rows) {
+  for (const [y, c] of rows) {
     for (let x = a; x < b; x++) {
       if (!ink(x, y)) continue;
       let top = y; while (top > 0 && ink(x, top - 1)) top--;
       let bot = y; while (bot < bh - 1 && ink(x, bot + 1)) bot++;
-      if (bot - top + 1 > fat) keep.push(at(x, y));
+      const through = top < c.top && bot > c.bot;
+      const resting = (y < c.top && top < c.top - pad) || (y > c.bot && bot > c.bot + pad);
+      if (through || resting) keep.push(at(x, y));
     }
   }
-  for (const y of rows) for (let x = a; x < b; x++) { const i = at(x, y); d[i] = d[i + 1] = d[i + 2] = 255; }
+  for (const [y] of rows) for (let x = a; x < b; x++) { const i = at(x, y); d[i] = d[i + 1] = d[i + 2] = 255; }
   for (const i of keep) { d[i] = d[i + 1] = d[i + 2] = 0; }
 }
 
@@ -760,8 +765,25 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     // carries the width of the whole run — so a proportional word comes
     // apart, the guards land between the letters, and the title above the
     // top stave comes back with pieces rubbed out of it.
-    const high = g.text ? g.size * 1.05 : staff.space * 2.4;
-    const low = g.text ? g.size * 0.4 : staff.space * 1.8;
+    //
+    // A drawn mark is kept to its own outline. A rest, a lyric rule, a
+    // repeat dot has a bounding box in the file, and a guard two and a half
+    // spaces tall around something half a space tall takes whatever else is
+    // near it: the rules under the words reach up through the slurs, so a
+    // piece of every slur stayed behind while the rest of it went down a
+    // step, and the curve came back in pieces at two heights.
+    //
+    // A mark that was drawn rather than set is kept to its own outline. It
+    // came out of the file with a height, and a guard two and a half spaces
+    // tall around something half a space tall takes whatever else is near
+    // it: the rules under the words reach up through the slurs, so a piece
+    // of every slur stayed behind while the rest of it went down a step, and
+    // the curve came back in pieces at two heights.
+    const drawn = g.chars === undefined;
+    const edge = staff.space * 0.14;
+    const high = g.text ? g.size * 1.05 : drawn ? g.size / 2 + edge : staff.space * 2.4;
+    const low = g.text ? g.size * 0.4 : drawn ? g.size / 2 + edge : staff.space * 1.8;
+    const side = drawn ? edge : staff.space * 0.45;
     // Whether the band reaches it at all, not whether its baseline is
     // inside. A band edge that falls through the middle of the second verse
     // takes the top half of every word a step down and leaves the bottom
@@ -769,26 +791,23 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     // badly. The guard is clamped to the band below, so the half outside is
     // left alone either way.
     if (g.ty + low < staff.top - up || g.ty - high > staff.bottom + down) continue;
-    const px = Math.max(bx, Math.round((g.x - staff.space * 0.45) * scale));
+    const px = Math.max(bx, Math.round((g.x - side) * scale));
     const py = Math.max(0, Math.round((g.ty - high) * scale));
-    const pw = Math.min(ctx.canvas.width - px, Math.round((g.w + staff.space * 0.9) * scale));
+    const pw = Math.min(ctx.canvas.width - px, Math.round((g.w + side * 2) * scale));
     const ph = Math.min(ctx.canvas.height - py, Math.round((high + low) * scale));
     if (pw > 1 && ph > 1) pins.push({ px, py, data: ctx.getImageData(px, py, pw, ph) });
   }
 
   // 2. the band, with the five lines taken out of the copy
   const band = ctx.getImageData(bx, by, bw, bh);
-  const lineRows = [];
-  const half = Math.ceil((staff.weight * scale) / 2) + 1;
-  for (const l of staff.lines) {
-    const centre = Math.round(l.y * scale) - by;
-    for (let k = -half; k <= half; k++) lineRows.push(centre + k);
-  }
+  // Where a line's own ink is, and how far past it the rubbing goes.
+  const coreOf = (y) => {
+    const top = Math.round(y * scale - thick / 2) - by;
+    return { top, bot: top + thick - 1 };
+  };
+  const pad = Math.max(1, Math.round(thick * 0.6));
   const reach = Math.max(2, Math.round(staff.space * scale * 0.4));
-  // The tallest run of ink that is still just a line: its own weight, and a
-  // row for the soft edge the renderer puts on it.
-  const fat = thick + 1;
-  stripLines(band, bw, bh, lineRows.filter((y) => y >= 0 && y < bh), fat);
+  stripLines(band, bw, bh, staff.lines.map((l) => coreOf(l.y)), pad);
 
   // And the bar lines, which span the stave and must go on spanning it.
   const cols = [];
@@ -806,11 +825,8 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   const ledgerOver = (n) => n.w * 0.45;
   for (const n of notes) {
     for (const deg of ledgersFor(n.degree)) {
-      const centre = Math.round((staff.bottom - deg * staff.half) * scale) - by;
-      const rows = [];
-      for (let k = -half; k <= half; k++) if (centre + k >= 0 && centre + k < bh) rows.push(centre + k);
       const over = ledgerOver(n);
-      stripLines(band, bw, bh, rows, fat,
+      stripLines(band, bw, bh, [coreOf(staff.bottom - deg * staff.half)], pad,
         (n.x - over) * scale - bx, (n.x + n.w + over) * scale - bx);
     }
   }

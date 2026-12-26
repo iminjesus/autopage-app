@@ -111,6 +111,53 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26h slurs and the marks beside them` — the curves came back whole
+
+- commit `0ed402ee53e9bcf80ffc154aa468dd77d671720a`
+- cache `autopage-v217`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26h 0ed402e -m "slurs and the marks beside them" && git push origin v2026-12-26h`
+
+**Take this one if the slurs come back in pieces, or the noteheads have
+little black caps on their shoulders.**
+*"곡선, 점음표 등이 좀 지저분하게나와"* — zoomed in on a phone, after the page
+had stopped looking faded.
+
+The release before this one decided which ink on a stave line was the line by
+thickness: a stave line is the thinnest ink on a stave, so anything thicker
+stays. That fixed the beams, and it was still wrong twice. A slur running
+*along* a line is no thicker than the line where they meet, so it was rubbed
+out in pieces. And a notehead resting against a line reads as one tall run of
+ink with it, so the line's own rows were kept, came down with the note and
+sat on its shoulder.
+
+A line has two extents — the rows its own ink is on, and the wider band that
+gets rubbed to take the soft edges — and the fix is to stop using one of them
+for both jobs. Ink carrying on above the line's own rows *and* below them is
+passing through, and stays. Ink in the rubbed rows but not on the line's own,
+carrying on out of the rubbing, is resting against the line: it stays and the
+line's rows go.
+
+The other half was the guards. Marks that stay put are lifted off under a
+rectangle, and for anything that is not a word that rectangle was a fixed two
+and a half spaces — around rules half a space tall. The rules under the
+lyrics reached up through the slurs above them, so a piece of each slur was
+held back while the rest went down a step. A drawn mark arrives with a height
+of its own, and that is its guard now.
+
+That one cost an hour: `text` on these marks means "this is a word", not
+"this is text", so a one-letter chord symbol is text with `text: false` — and
+sizing its guard like a drawn mark cut the top off every G and D on the page.
+
+The fixture grew a curve over a lyric rule and a thin bar tucked under the
+bottom line. Reverting either fix turns one of them red: the curve lands with
+nothing of it in the right place, or the bar comes down half as thick again
+as it went up.
+
+Still not right: where a slur runs along a stave line rather than across it,
+the two are the same piece of ink and the slur loses a pixel or two there.
+
 ### `2026-12-26g the beams come back black` — the page stopped looking photocopied
 
 - commit `f7628b5b733c7bf477807a79ba404bdd13df0c18`
