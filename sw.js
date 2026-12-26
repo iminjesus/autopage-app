@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v210";
+const CACHE = "autopage-v211";
 
 /**
  * Which release this is, in the words the player reads in Setup.
@@ -10,7 +10,7 @@ const CACHE = "autopage-v210";
  * agrees for ever. This is the thing that can be compared against what the
  * page is actually running.
  */
-const BUILD = "2026-12-26a nothing between Calibrate and the next heading";
+const BUILD = "2026-12-26b the staff page opens";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -47,6 +47,15 @@ const ASSETS = [
   // kilobytes is cheaper than that.
   "./mic-check.html",
   "./open-check.html",
+  // Same reason, and it caught us out the same way: every navigation is
+  // treated as the shell, and a navigation this release never cached is
+  // answered with index.html. So opening the staff page on a device that
+  // has the app simply opened the app again — "오선지 쪽은 하나도 안 변하고
+  // 있음" — while the file sat on the server answering 200 to anything
+  // without a worker in front of it.
+  "./staff.html",
+  "./staff-shift.js",
+  "./chords.html",
   "./style.css",
   "./app.js",
   "./qr.js",
