@@ -7584,3 +7584,146 @@ two sentences of instruction, in Setup, about a control in Score. Somebody
 who wants back out is looking at the chips, where their name is the lit one;
 somebody in Setup is doing something else entirely. The state is already
 drawn where the action is, and the sentence was only ever in the way.
+
+### A change of key moves every note by the same number of steps
+
+The chords above a chart are text and move by arithmetic. The notes under
+them are not: a notehead is a glyph whose pitch is its height on the stave,
+and the stem, beam, slur and ledger lines beside it are paths with nothing in
+the file to say which notehead they belong to. On one real chart, 20,145
+drawing operations on a page, 415 of them glyphs. Moving a notehead leaves
+its stem behind.
+
+What makes it tractable is a fact about keys rather than about PDFs. B flat
+major to G major is two steps down for the first note and two steps down for
+the last one — B♭→G, A→F♯, G→E, F→D, E♭→C — because transposing renames the
+letters and does nothing else. So there is no per-note arithmetic on the page
+at all: lift the music off the five lines, put the lines back where they
+were, and drop the music two steps lower. The stems, beams, slurs and dots
+come along precisely because nothing ever told them what they were attached
+to.
+
+The step count is therefore taken from the two key names and never from the
+semitones. C down one is B, one step down, not C flat and no steps.
+
+### A test fixture that came with its own answer
+
+The reader was checked against `fixtures/menuet-in-g.ly`, the LilyPond source
+the PDF was engraved from: "d'' g' a' b' c''" is D5 G4 A4 B4 C5. That is a
+ground truth nothing in the reader has ever seen, and it caught what a
+plausible-looking output never would — a clef read wrongly puts every note
+out by a sixth and still looks like music.
+
+The second check is the chart's own chord symbols. On the worship chart, 12
+of 12 piano chord columns spell the printed symbol exactly. The page was
+carrying the answer key all along.
+
+### The hole a rubbed-out line leaves is only a hole if you cannot see past it
+
+Lifting the music off the stave means rubbing out five rows of pixels and
+keeping the ink that has ink above and below it — that is a stem crossing the
+line rather than the line itself. The rule is right and it did not work: a
+line found at one pixel is rubbed out over five, to take its soft edges with
+it, and the sweep was looking a fixed two pixels either way. Two pixels never
+got out of the five being rubbed out, so every stem failed the test and the
+page came back with its stems in dashes.
+
+The distance has three jobs at once: clear the rubbing, reach the body of a
+notehead the line runs through, and stop short of the next note up or down,
+or a ledger line with a chord stacked round it looks like ink too and is
+kept. Two fifths of a space sits between all three.
+
+### Whose glyph is it
+
+A treble stave asked "is this note within seven spaces of me?" says yes to
+the bass stave's high notes in a piano brace. It then transposes them twice —
+once as its own and once as the bass stave's — and draws them a ladder of six
+ledger lines down from its own bottom line. The question has to be "is this
+nearer to me than to anybody else?", which is a different question and the
+only one with one answer.
+
+### Pinning is two halves, and a word is not a mark
+
+Everything that is not a notehead stays where it is: the rests, the lyrics,
+the chord symbols, the bar numbers. Lifting them out before the move and
+putting them back after it is only half of it — left in the band they are
+drawn a second time, a step lower, and the page comes back with a ghost of
+its own words under them. They have to be taken out of the copy as well.
+
+And the guard round each one has to be the size of the thing it guards. A
+lyric is set at ten point and an augmentation dot is set at the size of the
+stave, twenty — so sizing every guard by its own font punched holes six
+spaces tall through the middle of the music. The rule that separates them is
+not the font but the length: a word has more than one character in it.
+
+### The raised fourth of B flat is the raised fourth of G
+
+The caveat list on the prototype page said, in so many words, that an E
+natural in B flat becomes a C natural in G and no longer needs its sign. That
+is what you get by moving the letters and leaving the sign where it is, and it
+is a semitone wrong. E natural is the raised fourth of B flat; the raised
+fourth of G is C **sharp**.
+
+So the sign beside a note is not moved, it is worked out again: keep the
+pitch, take the letter the move gives it, and see what is left over. Then
+compare that with what the new key signature already says, and write the sign
+only if the two differ — which is how an accidental disappears when the new
+key happens to contain it.
+
+A note with nothing beside it is never touched, and that is not a shortcut:
+transposing maps a scale degree to a scale degree, so a note the old
+signature spelt is a note the new one spells.
+
+### A notehead is an oblique ellipse and its stem stands at its widest point
+
+Finding which side a note's stem is on by walking out from the notehead and
+stopping at the first gap finds the ellipse, not the stem. A quarter of a
+space above the widest point there is paper between the two, so the walk
+stops short and the note is reported as having no stem at all. On one chart
+that was 138 notes out of 143 — and the first version of the test, which only
+counted how many stems were turned, called that zero and passed.
+
+Counting ink in a box beside the note instead of following an edge takes it
+to four out of 143.
+
+### A stem ends on a stave line about half the time
+
+A beam is ink spreading sideways at the end of a stem. So is a stave line,
+and a stem is a whole number of half-spaces long, so its end lands on one
+about half the time — which made 118 of 143 plain quarter notes look beamed
+and left their stems alone.
+
+A beam is half a space thick and a line is a fraction of one, so the
+narrowest of three readings a couple of pixels apart separates them: through
+a beam all three are wide, through a line only the one that crosses it is.
+
+### Only turn a stem that was following the rule
+
+Of the eleven notes a page that cross the middle line, two can have their
+stems turned. The rest are in beamed groups — and a beam is drawn from where
+its stems end, so turning one means redrawing the beam, which means knowing
+what the group is, which is a rhythm.
+
+The other refusal is subtler. A stem that was already pointing against the
+rule is pointing that way for a reason, usually a second voice sharing the
+stave. Turning it would take a side in an argument nobody asked about. So
+the test is not "should this stem point the other way" but "was this stem
+following the rule, and does the rule now say something else".
+
+Both counts are reported, because "turned 2" on its own reads like a failure
+and "turned 2, left 9 on their beams" reads like what it is.
+
+### A dot belongs to its note
+
+Everything that is not a notehead was pinned: lifted out before the move and
+put back after it, so the rests and the lyrics and the chord symbols stay
+where they are. A dotted half note then arrived with its dot a space and a
+half above it, which does not look like a mistake — it looks like a different
+note.
+
+A dot is not furniture. Nor is an accidental. The line is not what a mark is
+but what it is attached to, and attachment is a position: a dot is small, it
+sits a little to the right of a notehead, and it is at that note's own
+height. Engravers do not even agree on what it is made of — LilyPond sets it
+in the music font and Sibelius in a second font of its own — so the test has
+to be where it is.

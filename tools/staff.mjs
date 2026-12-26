@@ -1,0 +1,209 @@
+// Can the notes on a stave be put into another key without redrawing them?
+//
+// The claim this checks is a claim about music, not about PDFs: a change of
+// key moves every note by the same number of stave steps. If that is true
+// then transposing a page is one vertical move of the ink, and the only
+// per-note work left is the ledger lines, which belong to the stave rather
+// than to the note.
+//
+// So the test is in two halves. The first reads a score and checks it was
+// read right — against the LilyPond source the fixture was engraved from,
+// which is a ground truth nothing in the reader has ever seen. The second
+// moves it and goes back to the pixels: is there ink where each note should
+// have landed, is the old place now paper, and are the five lines still
+// there and still straight.
+import { chromium } from "playwright-core";
+import { executablePath } from "./browser.mjs";
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+const b = await chromium.launch({ executablePath });
+const ctx = await b.newContext({ viewport: { width: 1200, height: 900 } });
+const p = await ctx.newPage();
+p.on("pageerror", (e) => { bad++; console.log("FAIL page error:", e.message); });
+await p.goto("http://localhost:8123/staff.html", { waitUntil: "networkidle" });
+
+// ---------------------------------------------------------------- reading --
+//
+// fixtures/menuet-in-g.ly is the score this PDF was engraved from. Its first
+// bars are "d'' g' a' b' c'' | d'' g' g'", which in the names this reader
+// uses is D5 G4 A4 B4 C5 D5 G4 G4 — G major, one sharp, treble over bass.
+await p.evaluate(() => window.__staff.open("fixtures/menuet-in-g.pdf"));
+let got = await p.evaluate(() => window.__staff.move(0));
+got = await p.evaluate(() => window.__staff.move(-3));
+
+check(got.staves === 4, `four staves on the page: ${got.staves}`);
+check(got.perStaff.length === 4, `and all four were read: ${got.perStaff.length}`);
+check(got.perStaff.map((s) => s.clef).join(" ") === "treble bass treble bass",
+  `clefs, from where the clef glyph sits: ${got.perStaff.map((s) => s.clef).join(" ")}`);
+check(got.perStaff.every((s) => s.signature.kind === "sharp" && s.signature.count === 1),
+  `one sharp on every stave: ${JSON.stringify(got.perStaff.map((s) => s.signature))}`);
+check(got.perStaff.every((s) => s.fromKey === "G"), "which is G major");
+
+const melody = got.perStaff[0].was.join(" ");
+check(melody === "D5 G4 A4 B4 C5 D5 G4 G4",
+  `the first bars, against the LilyPond they were engraved from: ${melody}`);
+
+// The bass of the same fixture is one long note a bar: g g c' b, which is
+// G3 G3 C4 B3 — and it is read through a bass clef, so a reader that had the
+// clef wrong would be out by a sixth and would still look plausible.
+check(got.perStaff[1].was.slice(0, 4).join(" ") === "G3 G3 C4 B3",
+  `and the bass, through the other clef: ${got.perStaff[1].was.slice(0, 4).join(" ")}`);
+
+// ------------------------------------------------------------------ moving --
+//
+// G major down three semitones is E major. The letters move G→E, two down,
+// and that number is the same for every note on the page — which is the
+// thing worth checking, because it is why none of this needs to understand
+// what it is moving.
+check(got.perStaff.every((s) => s.toKey === "E" && s.steps === -2),
+  `G major down three is E major, two steps down, on every stave: ` +
+  `${JSON.stringify(got.perStaff.map((s) => [s.toKey, s.steps]))}`);
+check(got.notes > 30, `and every note went: ${got.notes}`);
+
+// Back to the pixels, which is the only place the claim can be checked: the
+// report says where every note went, and the report is written by the same
+// code that did the moving.
+const inkAt = (x, ty, across) => p.evaluate(([a, b, c]) => window.__staff.inkAt(a, b, c), [x, ty, across]);
+const landedAt = async (n, s) => inkAt(n.x + n.w / 2, n.ty - s.steps * s.geometry.half, s.geometry.space);
+
+for (const [i, s] of got.perStaff.entries()) {
+  let landed = 0;
+  for (const n of s.list) if (await landedAt(n, s) > 0.2) landed++;
+  check(landed >= s.list.length * 0.92,
+    `stave ${i}: ${landed}/${s.list.length} notes have ink where they should have landed`);
+}
+
+// And nothing was left behind. Only the notes that sat in a space are asked:
+// a note on a line leaves the line behind when it goes, and a box drawn round
+// a line is never paper, so those would read as "still there" for ever.
+for (const [i, s] of got.perStaff.entries()) {
+  const inSpaces = s.list.filter((n) => Math.abs(n.degree % 2) === 1);
+  let gone = 0;
+  for (const n of inSpaces) {
+    if (await inkAt(n.x + n.w / 2, n.ty, s.geometry.space * 0.5) < 0.12) gone++;
+  }
+  check(inSpaces.length === 0 || gone === inSpaces.length,
+    `stave ${i}: ${gone}/${inSpaces.length} of the places they left are paper ` +
+    `(the ones that were not sitting on a line)`);
+}
+
+// The five lines are the one thing that must not have moved, and they are the
+// thing the move is most likely to break: the music is lifted off them by
+// rubbing them out of the copy, and a rub that takes too much leaves a dashed
+// stave behind.
+for (const [i, s] of got.perStaff.entries()) {
+  const g = s.geometry;
+  const solid = [];
+  for (const y of g.lines) {
+    solid.push(await p.evaluate(([y, a, z]) => window.__staff.rowInk(y, a, z),
+      [y, g.musicStartX + g.space, g.x1 - g.space]));
+  }
+  const worst = Math.min(...solid);
+  check(worst > 0.9, `stave ${i}: the five lines are still solid (thinnest ${(worst * 100).toFixed(0)}%)`);
+}
+
+// --------------------------------------------------------- the other font --
+//
+// A different engraver, a different music font, a different stave size and
+// flats rather than sharps. Nothing in the reader names a glyph code, so if
+// anything here is secretly a list of Emmentaler's numbering this is where
+// it shows.
+await p.evaluate(() => window.__staff.open("fixtures/nocturne-in-e-flat.pdf"));
+const noc = await p.evaluate(() => window.__staff.move(2));
+check(noc.staves >= 2, `the nocturne has staves too: ${noc.staves}`);
+check(noc.perStaff.every((s) => s.signature.kind === "flat"),
+  `read as flats, not sharps: ${JSON.stringify(noc.perStaff.map((s) => s.signature))}`);
+check(noc.perStaff.every((s) => s.fromKey === "Eb"),
+  `three flats is E flat: ${JSON.stringify(noc.perStaff.map((s) => s.fromKey))}`);
+check(noc.perStaff.every((s) => s.toKey === "F" && s.steps === 1),
+  `up a tone is F, one step up: ${JSON.stringify(noc.perStaff.map((s) => [s.toKey, s.steps]))}`);
+check(noc.notes > 40, `and its notes moved: ${noc.notes}`);
+
+// One step is half the distance of the menuet's two, so the old place and
+// the new one overlap and only the landing can be checked — but the landing
+// is the claim.
+for (const [i, s] of noc.perStaff.entries()) {
+  let landed = 0;
+  for (const n of s.list) if (await landedAt(n, s) > 0.2) landed++;
+  check(landed >= s.list.length * 0.92,
+    `nocturne stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
+}
+
+// ------------------------------------------------------------- the rules ---
+//
+// The step count comes from the key names, never from the semitones, and
+// that is checked here rather than through a rendering because it is the
+// one piece of arithmetic the whole thing rests on.
+const rules = await p.evaluate(async () => {
+  const { plan, keyOfSignature } = await import("./staff-shift.js");
+  return {
+    bbDown3: plan("Bb", -3),
+    gUp2: plan("G", 2),
+    cDown1: plan("C", -1),
+    cUp6: plan("C", 6),
+    none: plan("D", 0),
+    sigs: [keyOfSignature({ kind: "sharp", count: 1 }), keyOfSignature({ kind: "flat", count: 2 }),
+           keyOfSignature({ kind: "none", count: 0 })],
+  };
+});
+check(rules.bbDown3.toKey === "G" && rules.bbDown3.steps === -2,
+  `B flat down three is G, two steps down: ${JSON.stringify(rules.bbDown3)}`);
+check(rules.gUp2.toKey === "A" && rules.gUp2.steps === 1,
+  `G up two is A, one step up: ${JSON.stringify(rules.gUp2)}`);
+check(rules.cDown1.toKey === "B" && rules.cDown1.steps === -1,
+  `C down one is B, one step down — not C flat: ${JSON.stringify(rules.cDown1)}`);
+check(Math.abs(rules.cUp6.steps) <= 3,
+  `a tritone goes the short way round the stave: ${JSON.stringify(rules.cUp6)}`);
+check(rules.none.steps === 0 && rules.none.toKey === "D",
+  `and a chart that has not moved does not move: ${JSON.stringify(rules.none)}`);
+check(rules.sigs.join(" ") === "G Bb C", `signatures name their keys: ${rules.sigs.join(" ")}`);
+
+// ------------------------------------------------- the sign beside a note --
+//
+// A note with no sign never grows one: transposing maps a scale degree to a
+// scale degree. A note with one has to be worked out again, and the working
+// is the place a plausible answer hides — E natural in B flat is the raised
+// fourth, and the raised fourth of G is C sharp. C natural is what you get by
+// moving the letters and leaving the sign alone, and it is a semitone wrong.
+const signs = await p.evaluate(async () => {
+  const { respell, keySignFor } = await import("./staff-shift.js");
+  return {
+    raisedFourth: respell("E", 0, -3, -2),
+    flatSeventh: respell("A", -1, -3, -2),
+    dFlatUpATone: respell("D", -1, 2, 1),
+    plain: respell("C", 0, 2, 1),
+    inKey: [keySignFor({ kind: "sharp", count: 1 }, "F"), keySignFor({ kind: "sharp", count: 1 }, "C"),
+            keySignFor({ kind: "flat", count: 2 }, "E")],
+  };
+});
+check(signs.raisedFourth.letter === "C" && signs.raisedFourth.sign === 1,
+  `E natural in B flat is C sharp in G, not C natural: ${JSON.stringify(signs.raisedFourth)}`);
+check(signs.flatSeventh.letter === "F" && signs.flatSeventh.sign === 0,
+  `A flat in B flat is F natural in G — the sign goes, the pitch does not: ${JSON.stringify(signs.flatSeventh)}`);
+check(signs.dFlatUpATone.letter === "E" && signs.dFlatUpATone.sign === -1,
+  `D flat up a tone is E flat: ${JSON.stringify(signs.dFlatUpATone)}`);
+check(signs.plain.letter === "D" && signs.plain.sign === 0,
+  `and a note with nothing beside it stays that way: ${JSON.stringify(signs.plain)}`);
+check(signs.inKey.join(" ") === "1 0 -1",
+  `what a key signature already says: ${signs.inKey.join(" ")}`);
+
+// On the page: the nocturne's D flat is the only accidental in its music, and
+// up a tone into F major it is an E flat — still worth writing, because F
+// major does not flatten E. So it is found, and it is written again.
+const noted = noc.perStaff.reduce((a, s) => a + s.accidentals, 0);
+const kept = noc.perStaff.reduce((a, s) => a + s.accidentalsWritten, 0);
+check(noted >= 2 && kept === noted,
+  `the accidentals in the music were found and rewritten: ${kept}/${noted}`);
+
+// And the stems. Most of the notes that cross the middle line are in beamed
+// groups and are left, which is the point of counting both.
+const turned = got.perStaff.reduce((a, s) => a + s.stemsTurned, 0);
+const leftAlone = got.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
+check(turned >= 1, `stems were turned where they could be: ${turned}`);
+check(leftAlone >= 1, `and left where a beam is drawn off them: ${leftAlone}`);
+
+await b.close();
+console.log(bad ? `\n${bad} failed` : "\nthe notes move, and the lines stay");
+process.exit(bad ? 1 : 0);
