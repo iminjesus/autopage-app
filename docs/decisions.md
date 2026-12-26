@@ -8054,3 +8054,34 @@ touched.
 The test is the strongest kind available here: render as written, render a
 semitone down, and require the two to be **the same pixels**. Taking the
 guard out changes 4,853 of them.
+
+### A page that says two keys at once
+
+The app has moved chord symbols since long before it could move a note, and
+the stave page moved notes without touching the chords. Either on its own is
+coherent. Both on the same page, with only one of them done, is a chart that
+says one key in letters and another in notes — and the letters are the ones
+the guitarist reads, so the band plays the wrong key with the evidence right
+there on the stand.
+
+So the preview page paints the chords too, with the app's own painter on the
+app's own reading of the symbols. One copy of that code, because the whole
+point of a preview is to be checked against, and two copies would drift.
+
+Which spelling the new chords take is decided by the key signature the stave
+reader found, when it found one, and only inferred from the chords
+themselves when there is no stave to read. A printed key signature is
+evidence; a key guessed from a list of chords is not.
+
+### A key signature takes the room there is
+
+One sharp becomes six flats on the way from G to G flat. The box that rubs
+out the old signature was cut to the size the new one wanted, which on that
+move is six times the room a single sharp was printed in — so it rubbed out
+the time signature beside it and reached on into the first bar.
+
+A key change that deletes the music is worse than a key change that is tight
+to read. The box now takes the room there is, as far as the time signature or
+the first note, and the accidentals are set closer together to fit. Six flats
+where one sharp stood are cramped. They are also all there, and so is the bar
+after them.

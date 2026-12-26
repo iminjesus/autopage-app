@@ -275,7 +275,16 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
       : firstHead.x - staff.space * 1.2,
     firstHead.x - staff.space * 0.5);
 
-  return { clef, kind, signature, firstHead, musicStartX,
+  // Where the next fixed mark after the key signature begins — the time
+  // signature, usually. The new key signature may need more room than the
+  // old one had, and this is how much there is before it starts rubbing out
+  // something that is not its to rub out.
+  const keyEnd = run.length ? run[run.length - 1].x + run[run.length - 1].w : clef.x + clef.w;
+  const afterKey = beforeNote.filter((g) => g.x > keyEnd - staff.space * 0.1 && g.code !== accCode);
+  const nextX = afterKey.length
+    ? Math.max(keyEnd, afterKey[0].x - staff.space * 0.25) : musicStartX;
+
+  return { clef, kind, signature, firstHead, musicStartX, nextX,
     // The key signature is a labelled example of one of the three signs:
     // anything else on the stave drawn with this glyph is the same sign.
     accidentalCode: run.length ? run[0].code : null,
@@ -980,7 +989,26 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
 export function replaceSignature(ctx, scale, staff, read, signature) {
   const space = staff.space;
   const from = read.keyX - space * 0.45;
-  const width = Math.max(read.keyW + space * 0.9, signature.count * space * 0.95 + space * 0.5);
+
+  // What it wants, and what there is.
+  //
+  // One sharp becomes six flats on the way from G to G flat, and the room a
+  // single sharp was printed in is a sixth of what six flats would like. The
+  // box was cut to what the new signature wanted, so it rubbed out the time
+  // signature beside it and reached on into the first bar, and a key change
+  // that deletes the music is worse than one that is tight to read.
+  //
+  // So it takes the room there is — up to the time signature, or up to the
+  // first note when there is none — and sets the accidentals closer together
+  // to fit. Six flats where one sharp stood are cramped. They are also all
+  // there, and so is the bar after them.
+  const least = read.keyW + space * 0.9;
+  const room = Math.max(least, (read.nextX ?? read.musicStartX) - from);
+  const want = Math.max(least, signature.count * space * 0.95 + space * 0.5);
+  const width = Math.min(want, room);
+  const pitch = signature.count > 1
+    ? Math.min(space * 0.92, (width - space) / (signature.count - 1))
+    : space * 0.92;
   ctx.save();
   ctx.fillStyle = "#fff";
   ctx.fillRect(from * scale, (staff.top - space * 2.2) * scale, width * scale, (staff.bottom - staff.top + space * 4.4) * scale);
@@ -993,7 +1021,7 @@ export function replaceSignature(ctx, scale, staff, read, signature) {
   const lift = read.kind === "bass" ? 2 : 0;
   const degrees = (signature.kind === "sharp" ? SHARP_DEGREES : FLAT_DEGREES).slice(0, signature.count);
   degrees.forEach((deg, i) => {
-    const cx = from + space * 0.5 + i * space * 0.92;
+    const cx = from + space * 0.5 + i * pitch;
     const cy = staff.bottom - (deg - lift) * staff.half;
     drawAccidental(ctx, signature.kind, cx, cy, space, scale);
   });
@@ -1205,7 +1233,14 @@ export function readDrawnStaff(staff, shapes, staves) {
       alter: altered.has(letter) ? (signature.kind === "sharp" ? 1 : -1) : 0 };
   }).sort((a, b) => a.x - b.x);
 
-  return { clef: { x: clef.x, w: clef.w, font: null }, kind, signature, firstHead, musicStartX,
+  // A stacked column is a time signature, and it is where the room for a new
+  // key signature runs out.
+  const stacked = columns.filter((col) => col.length > 1);
+  const keyEndX = marks.length ? marks[marks.length - 1].x1 : clef.x1;
+  const nextX = stacked.length
+    ? Math.max(keyEndX, stacked[0][0].x - sp * 0.25) : musicStartX;
+
+  return { clef: { x: clef.x, w: clef.w, font: null }, kind, signature, firstHead, musicStartX, nextX,
     accidentalCode: null, keyX: marks.length ? marks[0].x : clef.x1 + sp * 0.3,
     keyW: marks.length ? marks[marks.length - 1].x1 - marks[0].x : 0,
     notes, drawn: true };

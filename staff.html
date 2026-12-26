@@ -85,6 +85,9 @@
       <li>Notes that move a long way can run into the lyric line or the stave above.</li>
       <li>Where a slur runs along a stave line rather than across it, the two are the same
           piece of ink and the slur loses a pixel or two there.</li>
+      <li>A key signature takes the room there is. One sharp becoming six flats — G to
+          G flat — leaves them crowded into the space one sharp was printed in, because
+          the alternative is rubbing out the time signature and the first bar.</li>
       <li>A scanned PDF has no noteheads to find, and nothing here will touch it.</li>
     </ul>
   </div>
@@ -92,6 +95,11 @@
 <script type="module">
 import * as pdfjsLib from "./vendor/pdf.js";
 import { transposePage, shapesOf } from "./staff-shift.js";
+// The same painter the app uses on the same chord symbols. One copy, so the
+// two cannot drift: a chart checked here is checked against what the stand
+// will show.
+import { findMarks, movedText, placeChords } from "./chord-paint.js";
+import { keyFromChords, spelling } from "./transpose.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
@@ -134,6 +142,34 @@ async function draw() {
     // on a music stand can open.
     report = { staves: null, notes: 0, perStaff: [], why: `it threw: ${err?.message ?? err}` };
   }
+  // And the chords, which the app has always moved on their own.
+  //
+  // Moving the notes and leaving the chord symbols is worse than moving
+  // neither: the page then says two different keys at once, and the one it
+  // says in letters is the one a guitarist reads. They are painted after the
+  // notes because the stave's band is redrawn in that pass, and the chord
+  // symbols sit inside it — pinned, so they come back where they were, which
+  // is where the new ones have to go.
+  //
+  // Which spelling: the key signature the stave reader found, when it found
+  // one, because that is printed evidence. Only when there is no stave to
+  // read does the key get inferred from the chords themselves.
+  let chords = { found: 0, moved: 0 };
+  if (semitones) {
+    const marksOnPage = findMarks(text);
+    const sig = report.perStaff?.[0]?.toSignature;
+    const flats = sig ? sig.kind === "flat"
+      : spelling(keyFromChords(marksOnPage.map((c) => c.text)), semitones);
+    chords = {
+      found: marksOnPage.length,
+      moved: marksOnPage.filter((c) => {
+        const to = movedText(c, semitones, flats);
+        return to && to !== c.text;
+      }).length,
+    };
+    placeChords(ctx, marksOnPage, semitones, flats, SCALE);
+  }
+  report.chords = chords;
   report.took = Math.round(performance.now() - began);
   lastReport = report;
 
@@ -174,7 +210,8 @@ async function draw() {
         `${marks(report.perStaff[0].signature)} to ${marks(report.perStaff[0].toSignature)}. ` +
         `Try two semitones for a key that moves them.`
       : `moved ${report.notes} notes on ${report.perStaff.length} staves, in ${report.took}ms`);
-    lines.push(`staves ${report.staves}   notes moved ${report.notes}` +
+    lines.push(`staves ${report.staves}   notes moved ${report.notes}   ` +
+      `chord symbols ${report.chords.moved} of ${report.chords.found}` +
       (report.musicFont ? `   music font ${report.musicFont}` : ""));
     const sum = (k) => (report.perStaff ?? []).reduce((a, s) => a + (s[k] ?? 0), 0);
     lines.push(`stems turned ${sum("stemsTurned")}, left on their beams ${sum("stemsLeft")}   ` +
