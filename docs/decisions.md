@@ -7727,3 +7727,30 @@ sits a little to the right of a notehead, and it is at that note's own
 height. Engravers do not even agree on what it is made of — LilyPond sets it
 in the music font and Sibelius in a second font of its own — so the test has
 to be where it is.
+
+### A page left out of the worker's list does not fail, it opens the app
+
+The worker treats every navigation as the shell, and a navigation it has no
+copy of is answered with `index.html`. That is right for a deep link into the
+app and wrong for a page of its own: there is no 404 and no error, the app
+simply opens instead. From the outside it looks exactly like the page having
+never been deployed — which is what it looked like, while `curl` got the file
+with a 200 because nothing without a worker in front of it is affected.
+
+It has now happened twice. The first time, `mic-check.html`: you ask whether
+the device can record and the app opens, saying nothing. The second time,
+`staff.html`, after two pull requests had been merged: *"오선지 쪽은 하나도
+안 변하고 있음."*
+
+So it is a rule now rather than a memory. `tools/pages.mjs` checks that every
+`.html` at the root is in the list, and that everything each page imports is
+too — a page that opens and then cannot load its own module is the same
+failure one step later.
+
+The live version of that test was written and thrown away. It installed the
+worker and asked a browser what it got, which is the claim that actually
+matters, and the worker would not finish installing against the test server —
+so it reported the pages opening correctly with no worker in charge, which is
+to say it reported nothing at all. A test that cannot reach the state it is
+about is worse than no test, because the row of `ok` reads the same.
+

@@ -111,6 +111,29 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26b the staff page opens` — a page the worker was swallowing
+
+- commit `COMMIT`
+- cache `autopage-v211`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26b COMMITSHORT -m "the staff page opens" && git push origin v2026-12-26b`
+
+**Take this one if a page of this site opens the app instead.** `staff.html`
+and `chords.html` were not in the worker's list, and the worker treats every
+navigation as the shell: a navigation it has no copy of is answered with
+`index.html`. So opening the staff page on a device that has the app simply
+opened the app again, with no error and no 404, while the server answered
+200 to anyone without a worker in front of them. Reported as *"오선지 쪽은
+하나도 안 변하고 있음"* — and it had happened once before, to `mic-check.html`.
+
+`tools/pages.mjs` is new and makes it a rule: every `.html` at the root is in
+the list, and so is everything each of them imports. Checked by taking
+`staff.html` back out, where it fails.
+
+Nothing else changed. The new files are a prototype and nothing in the app
+imports them — the bump is only so the worker learns they exist.
+
 ### `2026-12-26a nothing between Calibrate and the next heading` — three lines fewer
 
 - commit `cbc32d03320bd703cd3d7caac88e2fda51f889ef`
