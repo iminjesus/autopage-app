@@ -7554,3 +7554,33 @@ cost nothing today.
 The tests followed the same line. Six of them read the panel; they now read
 the report, which is what they were ever about. One of the six was missed on
 the first pass and the suite caught it, which is the arrangement working.
+
+### Hidden is not deleted, and the difference is the day it breaks
+
+The two readouts under Calibrate went the same way the records above them
+went the day before: out of sight, still written. `hidden` on the element,
+every `textContent` assignment left alone, and Copy diagnostics unaffected
+because it was already built from the readings rather than scraped off the
+panel.
+
+There was one line in there that is not instrumentation. "Not calibrated
+for this gesture." is told to somebody who has just switched to Wink with a
+tilt calibration behind them, and the next thing that happens is a page that
+does not turn. Hiding it would have been a silent regression dressed up as
+tidying, so it moved to the card, where the panel leaves room for it, and it
+is only said when it is true.
+
+The test that filled the panel had to move with it. `panel-reach` pasted a
+twelve-line turn report into `#calibStatus` to make the panel long; with
+that element hidden it would have measured a panel nothing had grown, and
+passed. A test that fakes its input survives the input being taken away —
+which is the whole problem. It fills the panel with the rows a gesture
+player really has instead.
+
+### Where to say a thing is part of saying it
+
+"Writing as christina's record. Tap Everyone in Score to come back out." was
+two sentences of instruction, in Setup, about a control in Score. Somebody
+who wants back out is looking at the chips, where their name is the lit one;
+somebody in Setup is doing something else entirely. The state is already
+drawn where the action is, and the sentence was only ever in the way.

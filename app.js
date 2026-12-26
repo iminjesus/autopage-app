@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-25c the panel keeps the controls, the report travels";
+const BUILD = "2026-12-26a nothing between Calibrate and the next heading";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -8081,15 +8081,25 @@ function showFolders() {
   }
 }
 
-/** Names, in Setup, beside the list they are managed in. */
+/**
+ * Names, in Setup, beside the list they are managed in.
+ *
+ * Nothing is said once a name is picked. "Writing as christina's record. Tap
+ * Everyone in Score to come back out." was two sentences of instruction for a
+ * state the chips in Score already show - that name is the lit one - and it
+ * sat in Setup, which is not where anybody is looking when they want back out.
+ */
 function showFolderSetup() {
   if (!el.peopleWho) return;
   const list = readPeople();
   const here = list.find((x) => x.folderId && x.folderId === folderNow);
-  el.peopleWho.textContent = list.length
-    ? (here ? `Writing as ${here.name}'s record. Tap Everyone in Score to come back out.`
-            : "Pick a name in Score to keep that person's notes separately.")
+  const said = here
+    ? ""
+    : list.length
+    ? "Pick a name in Score to keep that person's notes separately."
     : "Add the people who share this iPad, or who you send markings to. An address is only needed for sending.";
+  el.peopleWho.textContent = said;
+  el.peopleWho.hidden = !said;
 }
 
 /**
@@ -10351,10 +10361,18 @@ function onModeChange() {
   describeGesture();
   // The two are measured on different scales, so a calibration for one says
   // nothing about the other.
+  const ready = calibration?.mode === gestureMode;
   el.calibStatus.textContent =
-    calibration?.mode === gestureMode
-      ? "Calibrated for this gesture."
-      : "Not calibrated for this gesture.";
+    ready ? "Calibrated for this gesture." : "Not calibrated for this gesture.";
+  // That line is in the report now rather than on the screen, and one half of
+  // it is worth more than a line in a report: somebody who has just switched
+  // to wink with a tilt calibration behind them is about to find out by the
+  // page not turning. Said on the card, where the panel leaves room for it,
+  // and only when there is something to act on.
+  if (!ready) {
+    setCardMessage("Not calibrated for this gesture yet — tap Calibrate.");
+    setTimeout(() => setCardMessage(""), 8000);
+  }
 }
 
 on("pinsInput", "change", () => setPins(el.pinsInput.checked));
