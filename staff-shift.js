@@ -269,9 +269,11 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   // the last of them.
   const beforeNote = mine.filter((g) => g.x < firstHead.x - staff.space * 0.3 && !music.heads.has(g.code));
   const lastFixed = beforeNote[beforeNote.length - 1];
-  const musicStartX = lastFixed
-    ? Math.max(lastFixed.x + lastFixed.w + staff.space * 0.35, firstHead.x - staff.space * 1.6)
-    : firstHead.x - staff.space * 1.2;
+  const musicStartX = Math.min(
+    lastFixed
+      ? Math.max(lastFixed.x + lastFixed.w + staff.space * 0.35, firstHead.x - staff.space * 1.6)
+      : firstHead.x - staff.space * 1.2,
+    firstHead.x - staff.space * 0.5);
 
   return { clef, kind, signature, firstHead, musicStartX,
     // The key signature is a labelled example of one of the three signs:
@@ -1076,8 +1078,16 @@ export function readDrawnStaff(staff, shapes, staves) {
 
   const fixed = mine.filter((sh) => sh.x < firstHead.x - sp * 0.3 && sh.h > sp * 0.8);
   const last = fixed[fixed.length - 1];
-  const musicStartX = last ? Math.max(last.x1 + sp * 0.35, firstHead.x - sp * 1.6)
-    : firstHead.x - sp * 1.2;
+  // Never past the first note. The band starts after whatever is set at the
+  // head of the stave, and that was taken as "after the right-hand edge of
+  // the last of them" — but a mark can begin before the first note and reach
+  // well past it, and then the band began in the middle of the first bar and
+  // the notes in front of it were left exactly where they were. Reported as
+  // "-2로 해보니까 3번째 음부터 적용됨": three notes of each system standing
+  // still while the rest of the line moved, with a beam stretched between.
+  const musicStartX = Math.min(
+    last ? Math.max(last.x1 + sp * 0.35, firstHead.x - sp * 1.6) : firstHead.x - sp * 1.2,
+    firstHead.x - sp * 0.5);
 
   const altered = new Set(signatureLetters(signature));
   const notes = heads.filter((sh) => sh.x >= musicStartX - sp).map((sh) => {
