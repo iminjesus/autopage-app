@@ -131,6 +131,59 @@ for (const [i, s] of noc.perStaff.entries()) {
     `nocturne stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
 }
 
+// ------------------------------------------------------------- lead sheet --
+//
+// One stave to a system, chord symbols over it, two verses of words under
+// it, volta brackets, boxed section marks and a tempo mark whose note is set
+// in the same music font as the music. Both other fixtures are piano scores,
+// so until this one existed the shape most worship teams actually read had
+// never been through any of it.
+await p.evaluate(() => window.__staff.open("fixtures/lead-sheet-in-g.pdf"));
+const lead = await p.evaluate(() => window.__staff.move(-3));
+check(lead.staves === 2, `two systems, two staves: ${lead.staves}`);
+check(lead.perStaff.every((s) => s.clef === "treble" && s.fromKey === "G"),
+  `read as G major through a treble clef: ${JSON.stringify(lead.perStaff.map((s) => [s.clef, s.fromKey]))}`);
+check(lead.notes >= 40, `and its notes moved: ${lead.notes}`);
+// The words and the chord symbols stay where they are; only the stave moves.
+for (const [i, s] of lead.perStaff.entries()) {
+  let landed = 0;
+  for (const n of s.list) if (await landedAt(n, s) > 0.2) landed++;
+  check(landed >= s.list.length * 0.92,
+    `lead sheet stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
+}
+
+// ------------------------------------------------ what is not a stave line --
+//
+// A volta bracket, a long hairpin and the rule under a title are all a row
+// of ink most of the way across the page. One of them a space above a stave
+// gets swept into it, the grid is built on the bracket, every note is read a
+// step out, and the fifth line is left over to start a group of its own that
+// is thrown away for being too short — so the stave comes back wrong, or does
+// not come back at all.
+const grouping = await p.evaluate(async () => {
+  const { findStaves } = await import("./staff-shift.js");
+  const w = 600, h = 200;
+  const paint = (rows) => {
+    const d = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (const [y, x0, x1] of rows) {
+      for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = 0; }
+    }
+    return findStaves(d, w, h, 1);
+  };
+  const stave = (top) => [0, 1, 2, 3, 4].map((k) => [top + k * 10, 40, 560]);
+  return {
+    plain: paint(stave(60)).map((s) => s.lines.map((l) => l.y)),
+    withBracket: paint([[48, 300, 560], ...stave(60)]).map((s) => s.lines.map((l) => l.y)),
+    withRule: paint([[20, 40, 560], ...stave(60)]).map((s) => s.lines.map((l) => l.y)),
+  };
+});
+check(grouping.plain.length === 1 && grouping.plain[0].join(",") === "60,70,80,90,100",
+  `five even lines are one stave: ${JSON.stringify(grouping.plain)}`);
+check(grouping.withBracket.length === 1 && grouping.withBracket[0].join(",") === "60,70,80,90,100",
+  `a bracket starting half way across is not one of them: ${JSON.stringify(grouping.withBracket)}`);
+check(grouping.withRule.length === 1 && grouping.withRule[0].join(",") === "60,70,80,90,100",
+  `nor is a rule four spaces above: ${JSON.stringify(grouping.withRule)}`);
+
 // ------------------------------------------------------------- the rules ---
 //
 // The step count comes from the key names, never from the semitones, and

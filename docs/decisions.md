@@ -7754,3 +7754,46 @@ so it reported the pages opening correctly with no worker in charge, which is
 to say it reported nothing at all. A test that cannot reach the state it is
 about is worse than no test, because the row of `ok` reads the same.
 
+### A report under a thousand pixels of score is a report nobody reads
+
+The staff page put its verdict in a box below the canvas, and a page of music
+on a phone is a thousand pixels tall. So a chart that opened, read nothing
+and said exactly why came back as "아무 반응이 없음" — with another chart on
+the same phone working, which is the part that made it a puzzle rather than a
+bug report.
+
+Three things, none of them about the transposing. The box goes above the
+score. The call is wrapped, so a page that throws says so rather than looking
+identical to a page that did nothing. And the button disables itself and says
+"working…", because this reads a few million pixels twice and on a phone that
+is seconds, not milliseconds — a button that does nothing for three seconds
+is a button that does nothing.
+
+### Five rows of ink in a row are not a stave
+
+A volta bracket, a long hairpin and the rule under a title are each a row of
+ink most of the way across a page. One of them a space above a stave was
+swept into it: the grid was then built on the bracket, every note read a step
+out, and the fifth real line left over to start a group of its own that was
+thrown away for being too short. The stave comes back wrong, or does not come
+back at all.
+
+What separates them is that the five lines of a stave are drawn as one thing:
+the same length, from the same place, the same distance apart. Both other
+tests are whole PDFs, so this one is a painted bitmap — five even lines, a
+bracket half way across, a rule four spaces up — because the fastest way to
+check that something is not mistaken for a stave is to draw the thing it
+might be mistaken for.
+
+### The shape most people read was the shape never tested
+
+Both fixtures were piano scores: two staves to a system, braced, no words.
+The charts a worship team actually opens are lead sheets — one stave, chords
+over it, two verses under it, volta brackets, boxed section marks, and a
+tempo mark whose note is set in the same font as the music. None of that had
+been through any of this code.
+
+`fixtures/lead-sheet-in-g.ly` is that shape, and it passes, which is why the
+fault above is still a guess rather than a fix. Writing it was worth it
+anyway: the next thing that breaks on a lead sheet now breaks in a test.
+

@@ -65,13 +65,37 @@ export function findStaves(data, w, h, scale) {
     else thick.push({ y0: r.y, y1: r.y, first: r.first, last: r.last });
   }
 
+  const lines = thick.map((t) => ({
+    y: (t.y0 + t.y1) / 2 / scale, x0: t.first / scale, x1: t.last / scale,
+    weight: (t.y1 - t.y0 + 1) / scale,
+  }));
+
+  // Five lines, evenly spaced, starting and ending together.
+  //
+  // Taking any five rows in a row is not enough. A volta bracket, a long
+  // hairpin and the rule under a title are all a row of ink most of the way
+  // across the page, and one of them sitting a space above a stave gets
+  // swept into it: the grid is then built on the bracket, every note is read
+  // a step out, and the fifth line is left over to start a group of its own
+  // that is thrown away for being too short. The stave comes back wrong, or
+  // does not come back at all.
+  //
+  // What separates them is that the five lines of a stave are drawn as one
+  // thing: the same length, from the same place, the same distance apart.
   const staves = [];
-  for (const t of thick) {
-    const line = { y: (t.y0 + t.y1) / 2 / scale, x0: t.first / scale, x1: t.last / scale,
-      weight: (t.y1 - t.y0 + 1) / scale };
-    const s = staves[staves.length - 1];
-    if (s && line.y - s.lines[s.lines.length - 1].y < 15 && s.lines.length < 5) s.lines.push(line);
-    else staves.push({ lines: [line] });
+  for (let i = 0; i + 4 < lines.length; i++) {
+    const five = lines.slice(i, i + 5);
+    const gaps = [1, 2, 3, 4].map((k) => five[k].y - five[k - 1].y);
+    const lo = Math.min(...gaps), hi = Math.max(...gaps);
+    if (lo < 1 || hi > lo * 1.4) continue;
+    const left = five.map((l) => l.x0), right = five.map((l) => l.x1);
+    const span = Math.max(...right) - Math.min(...left);
+    if (Math.max(...left) - Math.min(...left) > span * 0.12) continue;
+    if (Math.max(...right) - Math.min(...right) > span * 0.12) continue;
+    const last = staves[staves.length - 1];
+    if (last && five[0].y - last.lines[4].y < lo * 1.6) continue;   // overlapping windows
+    staves.push({ lines: five });
+    i += 4;
   }
 
   return staves.filter((s) => s.lines.length === 5).map((s) => {
