@@ -588,8 +588,19 @@
           </label>
 
           <button id="calibrateBtn" class="btn btn-secondary btn-block">Calibrate</button>
-          <div class="trainer-status" id="calibStatus"></div>
-          <div class="diag" id="gestureAsym"></div>
+
+          <!-- Both of these are still written, and still go into Copy
+               diagnostics, but nobody reads them on the stand. The levels
+               line and the frame-by-frame readout under it were four lines
+               of numbers between the button and the next heading, and the
+               one thing they said that a player acts on - whether the
+               calibration took - is already said on the card, in words, for
+               twelve seconds after calibrating. Kept in the page rather than
+               deleted because the report quotes them verbatim, and a number
+               that is only interesting on the day something is wrong is
+               exactly what the report is for. -->
+          <div class="trainer-status" id="calibStatus" hidden></div>
+          <div class="diag" id="gestureAsym" hidden></div>
 
           <div class="panel-group">This device</div>
 
@@ -632,7 +643,7 @@
           <p class="field-hint" id="peopleWho"></p>
           <div class="panel-row">
             <input type="text" id="personName" maxlength="40" placeholder="name" autocomplete="off" />
-            <input type="email" id="personMail" maxlength="80" placeholder="email, if you send to them"
+            <input type="email" id="personMail" maxlength="80" placeholder="email"
                    autocomplete="off" />
             <button type="button" id="addPersonBtn" class="btn btn-secondary">Add</button>
           </div>

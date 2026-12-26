@@ -33,18 +33,24 @@ for (const [label, viewport] of [
   await p.setInputFiles("#fileInput", "/workspace/autopage-app/fixtures/menuet-in-g.pdf");
   await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
 
-  // Fill it the way a session fills it: a turn report is the longest thing in
-  // there and it is written on every gesture-driven turn.
+  // Fill it the way a session fills it. The twelve-line frame-by-frame dump
+  // this used to paste into #calibStatus is no longer part of the height:
+  // that element and the live readout under it are hidden now, written for
+  // the report only. What is left is what a gesture player really sees - the
+  // rows that are hidden until a camera exists, the longest warning in the
+  // panel, and a refused name - so the panel is grown by the same things
+  // that grow it on a stand rather than by a string this test invented.
   await p.evaluate(() => {
-    document.getElementById("calibStatus").textContent =
-      "Turned by tilt forward. The frames before it:\n" +
-      Array.from({ length: 12 }, (_, i) =>
-        `  ${(384 + i * 0.04).toFixed(2)}s openL0.037 openR0.054 diff-0.18 yaw+0.48 swing0.13 TURNED`
-      ).join("\n");
+    for (const id of ["modeField", "swapField", "holdField"]) {
+      document.getElementById(id).hidden = false;
+    }
     document.getElementById("screenState").hidden = false;
     document.getElementById("screenState").textContent =
       "The screen is not being held awake and may dim. Tap the score once; " +
       "if it stays like this, turn off Auto-Lock in Settings › Display & Brightness.";
+    document.getElementById("peopleNote").textContent =
+      "There is already a Christina on this iPad. Use the name you want on " +
+      "the markings you send, and add a surname if two people share one.";
   });
 
   await p.click("#setupToggle"); // open it
