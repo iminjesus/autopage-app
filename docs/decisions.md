@@ -7554,3 +7554,74 @@ cost nothing today.
 The tests followed the same line. Six of them read the panel; they now read
 the report, which is what they were ever about. One of the six was missed on
 the first pass and the suite caught it, which is the arrangement working.
+
+### A change of key moves every note by the same number of steps
+
+The chords above a chart are text and move by arithmetic. The notes under
+them are not: a notehead is a glyph whose pitch is its height on the stave,
+and the stem, beam, slur and ledger lines beside it are paths with nothing in
+the file to say which notehead they belong to. On one real chart, 20,145
+drawing operations on a page, 415 of them glyphs. Moving a notehead leaves
+its stem behind.
+
+What makes it tractable is a fact about keys rather than about PDFs. B flat
+major to G major is two steps down for the first note and two steps down for
+the last one — B♭→G, A→F♯, G→E, F→D, E♭→C — because transposing renames the
+letters and does nothing else. So there is no per-note arithmetic on the page
+at all: lift the music off the five lines, put the lines back where they
+were, and drop the music two steps lower. The stems, beams, slurs and dots
+come along precisely because nothing ever told them what they were attached
+to.
+
+The step count is therefore taken from the two key names and never from the
+semitones. C down one is B, one step down, not C flat and no steps.
+
+### A test fixture that came with its own answer
+
+The reader was checked against `fixtures/menuet-in-g.ly`, the LilyPond source
+the PDF was engraved from: "d'' g' a' b' c''" is D5 G4 A4 B4 C5. That is a
+ground truth nothing in the reader has ever seen, and it caught what a
+plausible-looking output never would — a clef read wrongly puts every note
+out by a sixth and still looks like music.
+
+The second check is the chart's own chord symbols. On the worship chart, 12
+of 12 piano chord columns spell the printed symbol exactly. The page was
+carrying the answer key all along.
+
+### The hole a rubbed-out line leaves is only a hole if you cannot see past it
+
+Lifting the music off the stave means rubbing out five rows of pixels and
+keeping the ink that has ink above and below it — that is a stem crossing the
+line rather than the line itself. The rule is right and it did not work: a
+line found at one pixel is rubbed out over five, to take its soft edges with
+it, and the sweep was looking a fixed two pixels either way. Two pixels never
+got out of the five being rubbed out, so every stem failed the test and the
+page came back with its stems in dashes.
+
+The distance has three jobs at once: clear the rubbing, reach the body of a
+notehead the line runs through, and stop short of the next note up or down,
+or a ledger line with a chord stacked round it looks like ink too and is
+kept. Two fifths of a space sits between all three.
+
+### Whose glyph is it
+
+A treble stave asked "is this note within seven spaces of me?" says yes to
+the bass stave's high notes in a piano brace. It then transposes them twice —
+once as its own and once as the bass stave's — and draws them a ladder of six
+ledger lines down from its own bottom line. The question has to be "is this
+nearer to me than to anybody else?", which is a different question and the
+only one with one answer.
+
+### Pinning is two halves, and a word is not a mark
+
+Everything that is not a notehead stays where it is: the rests, the lyrics,
+the chord symbols, the bar numbers. Lifting them out before the move and
+putting them back after it is only half of it — left in the band they are
+drawn a second time, a step lower, and the page comes back with a ghost of
+its own words under them. They have to be taken out of the copy as well.
+
+And the guard round each one has to be the size of the thing it guards. A
+lyric is set at ten point and an augmentation dot is set at the size of the
+stave, twenty — so sizing every guard by its own font punched holes six
+spaces tall through the middle of the music. The rule that separates them is
+not the font but the length: a word has more than one character in it.
