@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26g the beams come back black` — the page stopped looking photocopied
 
-- commit `PENDING`
+- commit `f7628b5b733c7bf477807a79ba404bdd13df0c18`
 - cache `autopage-v216`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26g PENDING -m "the beams come back black" && git push origin v2026-12-26g`
+  `git tag -a v2026-12-26g f7628b5 -m "the beams come back black" && git push origin v2026-12-26g`
 
 **Take this one if a transposed page comes back faded, or a stem ends up
 standing on its own above the stave.**
