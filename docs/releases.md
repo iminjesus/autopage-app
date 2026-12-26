@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26b the staff page opens` — a page the worker was swallowing
 
-- commit `COMMIT`
+- commit `e055127187b354982bc59971ea952860e3805a5d`
 - cache `autopage-v211`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26b COMMITSHORT -m "the staff page opens" && git push origin v2026-12-26b`
+  `git tag -a v2026-12-26b e055127 -m "the staff page opens" && git push origin v2026-12-26b`
 
 **Take this one if a page of this site opens the app instead.** `staff.html`
 and `chords.html` were not in the worker's list, and the worker treats every
