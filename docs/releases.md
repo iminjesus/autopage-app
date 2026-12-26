@@ -111,6 +111,44 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26g the beams come back black` — the page stopped looking photocopied
+
+- commit `f7628b5b733c7bf477807a79ba404bdd13df0c18`
+- cache `autopage-v216`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26g f7628b5 -m "the beams come back black" && git push origin v2026-12-26g`
+
+**Take this one if a transposed page comes back faded, or a stem ends up
+standing on its own above the stave.**
+*"잘했는데 전체적으로 조금씩 깨지네"* — the notes were landing in the right
+places by then, and the page still looked wrong. Three faults, all of them
+small and all of them everywhere.
+
+The band of music was dropped by a fraction of a pixel, which resamples it
+rather than moving it: every horizontal edge mixed across two rows at half
+strength, and half strength going back on with multiply is grey. The drop is
+rounded to whole pixels now, as the five lines already were.
+
+The lines are lifted out of the music before it moves, and what decided which
+ink was the line was whether there was ink above the pixel and ink below it.
+The top beam of a group has nothing above it but paper, so it went with the
+line; and where a slur ended over a note on a line there was ink both ways,
+so a piece of the line was kept and came down with the music as a dash over
+the note. It is decided by thickness now — a stave line is the only thing on
+a stave drawn that thin.
+
+And whether a beam lies at a stem's end was read by how far the ink spread
+sideways, which a stave line does too. Between two beams there is a gap, and
+a reading taken in the gap is as narrow as the stem, so every semiquaver read
+as free and the ones crossing the middle line were turned — a stem on its own
+above the stave with its beam still under it. Thickness again.
+
+The fixture now hangs a beam off two stems along the bottom line. Taking any
+of the three fixes out turns a check in `tools/staff.mjs` red: the beam comes
+back at half strength, or four solid rows instead of five, or two stems
+turned that should have been left.
+
 ### `2026-12-26f the band starts before the first note` — three notes left behind
 
 - commit `3636ef05353e3766c74f7305f187b5d890daaaa2`

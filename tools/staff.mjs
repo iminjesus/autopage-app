@@ -164,7 +164,7 @@ for (const [i, s] of lead.perStaff.entries()) {
 // one of the same shape and this checks it back. The degrees are the ones
 // the generator put there, which makes this the only test here whose answer
 // was decided before the PDF existed.
-const TUNE = [2, 4, 6, 4, 2, 0, 2, 4, 6, 8, 6, 4, 2, 4, 6, 7];
+const TUNE = [2, 4, 6, 4, 2, 0, 2, 4, 6, 8, 7, 5, 2, 4, 6, 7];
 await p.evaluate(() => window.__staff.open("fixtures/drawn-score-in-g.pdf"));
 const drawn = await p.evaluate(() => window.__staff.move(-3));
 check(drawn.drawn === true, `read as a drawn score, not a set one: ${drawn.musicFont}`);
@@ -185,6 +185,71 @@ for (const [i, s] of drawn.perStaff.entries()) {
   for (const n of s.list) if (await landedAt(n, s) > 0.2) landed++;
   check(landed === s.list.length, `drawn stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
 }
+
+// A beam that lies along a stave line has to come back a beam.
+//
+// The lines are lifted out of the music before it moves, and what used to
+// decide which ink was the line and which was something crossing it was
+// whether there was ink above the pixel and ink below it. Between two stems
+// a beam has neither — paper above, paper below — so it went with the line
+// and came back as a grey smear, and on semiquavers that is the beam that
+// says they are semiquavers. The fixture hangs one off the pair at 10 and
+// 11, along the bottom line; the slice measured here is between the two
+// stems, on the row the line runs down.
+const beamWas = await p.evaluate(async () => {
+  await window.__staff.move(0);
+  return window.__staff.inkIn(385, 161.5, 400, 162);
+});
+const beamNow = await p.evaluate(async () => {
+  await window.__staff.move(-3);
+  return window.__staff.inkIn(385, 166.5, 400, 167);
+});
+check(beamWas > 30 && beamNow >= beamWas * 0.9,
+  `a beam lying along a stave line is still solid after the move: ${beamNow} of ${beamWas}`);
+
+// And it is solid ink, not the grey a resampled copy leaves.
+//
+// A step is half a space, and half a space is rarely a whole number of
+// pixels. Dropping the band by two and a half pixels does not move it, it
+// resamples it: every horizontal edge is mixed across two rows at half
+// strength, and because the band goes back on with multiply, half strength
+// is grey. Nothing is missing and nothing is in the wrong place, and the
+// page still comes back looking like a bad photocopy. So the drop is rounded
+// to whole pixels first, and this counts the rows of the beam that are
+// properly black before and after a move of one step — which at this size is
+// seven and a half pixels, the worst case there is.
+const solidRows = (ty0, ty1) => p.evaluate(([a, z]) => {
+  const c = document.querySelector("canvas"), s = window.__staff.scale;
+  const g = c.getContext("2d");
+  let rows = 0;
+  for (let y = Math.round(a * s); y < Math.round(z * s); y++) {
+    const d = g.getImageData(Math.round(385 * s), y, Math.round(15 * s), 1).data;
+    let solid = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 40) solid++;
+    if (solid >= d.length / 4 - 5) rows++;
+  }
+  return rows;
+}, [ty0, ty1]);
+await p.evaluate(() => window.__staff.move(0));
+const rowsWas = await solidRows(160, 164);
+await p.evaluate(() => window.__staff.move(2));
+const rowsNow = await solidRows(157, 161);
+check(rowsWas >= 4 && rowsNow === rowsWas,
+  `and as black after a move of half a pixel: ${rowsNow} solid rows of ${rowsWas}`);
+
+// And the stem it hangs off is not turned.
+//
+// The lower of the pair crosses the middle line on the way down, so the rule
+// says its stem should now point the other way — and it is the rule that is
+// wrong here, because the beam is drawn from where the stem ends. Turning it
+// leaves a stem standing on its own above the stave with its beam still
+// lying under it. Whether a beam is there was read by how far the ink spread
+// either side of the stem's end, which a stave line does too; it is read now
+// by how thick that ink is, which only a beam is.
+const drawnStems = drawn.perStaff.reduce((a, s) => a + s.stemsTurned, 0);
+const drawnLeft = drawn.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
+check(drawnStems === 0 && drawnLeft >= 2,
+  `a stem with a beam at the end of it is left alone: ${drawnStems} turned, ${drawnLeft} left`);
 
 // ------------------------------------------------ what is not a stave line --
 //

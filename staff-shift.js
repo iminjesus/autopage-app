@@ -362,39 +362,50 @@ export function plan(fromKey, semitones) {
 /**
  * Take the staff lines out of a copied band.
  *
- * A stave line is ink with paper above and below it. A stem crossing that
- * line is ink with more ink above and below. That one test is the whole of
- * it, and it is why a beam survives the removal with its edges intact: every
- * column of a beam has ink on both sides of the line it crosses.
+ * A stave line is the thinnest ink on a stave — thinner than a stem, than a
+ * beam, than the waist of a notehead. That one measurement is the whole of
+ * it: on every row the line runs down, ink that is thicker than the line is
+ * something else lying on it, and it stays.
  */
-function stripLines(band, bw, bh, lineRows, reach, from = 0, to = bw) {
+function stripLines(band, bw, bh, lineRows, fat, from = 0, to = bw) {
   const d = band.data;
   const at = (x, y) => (y * bw + x) * 4;
   const ink = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && d[at(x, y)] < 128;
   const rows = new Set(lineRows);
   const a = Math.max(0, Math.round(from)), b = Math.min(bw, Math.round(to));
   if (b <= a) return;
-  // How far past the rubbed-out band to look, in pixels. It has to clear the
-  // band itself — a line found at one pixel is rubbed out over five, to take
-  // its soft edges with it, and a reach shorter than that never sees past the
-  // rubbing, so every stem fails the test and the page comes back with its
-  // stems in dashes. It also has to reach the body of a notehead the line
-  // runs through, which on a small stave is most of a space away. And it
-  // must stop well short of the next note up or down, or a ledger line with
-  // a chord stacked round it looks like ink too and is kept. Two fifths of a
-  // space sits between those three. The sweep walks out of the band first
-  // and then looks.
-  const extra = Math.max(2, Math.round(reach));
+  // What stays: ink that is thicker than a line is.
+  //
+  // The rubbing is cut wider than the line, to take its soft edges with it,
+  // so something has to put back the stems and noteheads the line runs
+  // through. This used to ask whether there was ink above the line and ink
+  // below it, within half a space, and keep the pixel if there was. That
+  // reads the page as a person does — "something is passing through here" —
+  // and it is wrong twice over.
+  //
+  // It keeps too little. The top beam of a group of semiquavers lands along
+  // a line often enough to notice, and it has nothing above it but paper, so
+  // it was rubbed out with the line. What came back was a grey smear where
+  // the beam that makes them semiquavers should be.
+  //
+  // And it keeps too much. Where a slur ends just above a notehead that sits
+  // on a line, there is ink above and ink below, belonging to two different
+  // things with the line in between — so a short piece of the line was kept,
+  // and travelled down with the music to sit as a dash above the note. Every
+  // slurred note on the page grew one.
+  //
+  // Thickness has neither failure. A stave line is its own weight of ink and
+  // no more; a beam, a stem, a notehead, a slur crossing the line are all
+  // thicker than that where they meet it. So the run of ink through the
+  // pixel is measured and the thick ones stay — whatever is or is not
+  // somewhere else on the page.
   const keep = [];
   for (const y of rows) {
     for (let x = a; x < b; x++) {
       if (!ink(x, y)) continue;
-      let above = false, below = false;
-      let u = y; while (rows.has(u)) u--;
-      for (let k = 0; k < extra; k++) if (ink(x, u - k)) { above = true; break; }
-      let d2 = y; while (rows.has(d2)) d2++;
-      for (let k = 0; k < extra; k++) if (ink(x, d2 + k)) { below = true; break; }
-      if (above && below) keep.push(at(x, y));
+      let top = y; while (top > 0 && ink(x, top - 1)) top--;
+      let bot = y; while (bot < bh - 1 && ink(x, bot + 1)) bot++;
+      if (bot - top + 1 > fat) keep.push(at(x, y));
     }
   }
   for (const y of rows) for (let x = a; x < b; x++) { const i = at(x, y); d[i] = d[i + 1] = d[i + 2] = 255; }
@@ -646,20 +657,39 @@ export function readStems(data, w, h, scale, staff, notes) {
     const tipY = y;
     const length = Math.abs(tipY - Math.round((side === "up" ? foot.ty : top.ty) * scale));
 
-    // A beam or a flag is ink spreading sideways at the end of the stem — but
-    // so is a stave line, and a stem is a whole number of half-spaces long, so
-    // its end lands on one about half the time. A beam is half a space thick
-    // and a line is a fraction of one, so the narrowest of three readings a
-    // couple of pixels apart tells them apart: through a beam all three are
-    // wide, through a line only the one that crosses it is.
-    const arm = Math.round(sp * 1.3);
-    const spreadAt = (y) => {
-      let n = 0;
-      for (let dx = -arm; dx <= arm; dx++) if (ink(stemX + dx, y)) n++;
-      return n;
+    // A beam or a flag is ink lying sideways at the end of the stem — but so
+    // is a stave line, and a stem is a whole number of half-spaces long, so
+    // its end lands on one about half the time.
+    //
+    // Width cannot tell them apart. This asked how far the ink spread either
+    // side of the stem: a line spreads the width of the page, and so does a
+    // beam over four semiquavers. Thickness can. A stave line is drawn at a
+    // fraction of a space and a beam at about half of one, which is why a
+    // beam reads as black and a line as grey at any size. So the ink beside
+    // the stem is measured the short way, at two distances out on each side,
+    // and anything thicker than a line is a beam.
+    //
+    // It matters because of what is done with the answer: a stem is only
+    // turned if it is free, and a semiquaver whose stem is turned is left
+    // standing on its own above the stave with its beam still lying under
+    // it. The reading before this one called every semiquaver on the page
+    // free, because it took the narrowest of three readings and the gap
+    // between two beams is as narrow as the stem.
+    const fatAt = (x, y) => {
+      if (!ink(x, y)) return 0;
+      let t = y, b2 = y;
+      while (ink(x, t - 1)) t--;
+      while (ink(x, b2 + 1)) b2++;
+      return b2 - t + 1;
     };
-    const spread = Math.min(spreadAt(tipY - step * 2), spreadAt(tipY - step * 4), spreadAt(tipY - step * 6));
-    const beamed = spread > sp * 0.75;
+    const lineThick = staff.weight * scale;
+    let spread = 0;
+    for (const dx of [-sp * 1.1, -sp * 0.6, sp * 0.6, sp * 1.1]) {
+      for (let k = 0; k <= Math.round(sp * 0.6); k++) {
+        spread = Math.max(spread, fatAt(Math.round(stemX + dx), tipY - step * k));
+      }
+    }
+    const beamed = spread > lineThick + 1.5;
 
     let thick = 1;
     const mid = tipY - step * length / 2;
@@ -690,7 +720,22 @@ export function stemWanted(col, shift = 0) {
  * @returns what it did, for a test to check rather than a person to read
  */
 export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts = {}) {
-  const dy = steps * staff.half;                 // up the page is up in pitch
+  // Up the page is up in pitch — and the drop is a whole number of pixels.
+  //
+  // A step is half a space, and half a space is rarely a whole number of
+  // pixels. Drop the band by two and a half of them and the browser does not
+  // move it: it *resamples* it. Every beam, stem and notehead is mixed across
+  // two rows at roughly half strength each, and because the band goes back on
+  // with multiply, half strength is grey. Nothing is in the wrong place and
+  // nothing is missing, yet the whole stave comes back looking like a bad
+  // photocopy — the inner beam of a group of semiquavers fades to almost
+  // nothing, and that is the beam that says whether they are semiquavers.
+  //
+  // So the drop is rounded first and the music lands on a whole pixel, as the
+  // five lines already do. It costs under half a pixel of pitch — a tenth of
+  // a space, which nobody can see — and it buys back black that is black.
+  const dropPx = Math.round(steps * staff.half * scale);
+  const dy = dropPx / scale;
   const thick = Math.max(1, Math.round(staff.weight * scale));
   // How far above and below the stave the band reaches. Six spaces is about
   // as far as a ledger note ever goes, but a piano brace puts the next stave
@@ -740,7 +785,10 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     for (let k = -half; k <= half; k++) lineRows.push(centre + k);
   }
   const reach = Math.max(2, Math.round(staff.space * scale * 0.4));
-  stripLines(band, bw, bh, lineRows.filter((y) => y >= 0 && y < bh), reach);
+  // The tallest run of ink that is still just a line: its own weight, and a
+  // row for the soft edge the renderer puts on it.
+  const fat = thick + 1;
+  stripLines(band, bw, bh, lineRows.filter((y) => y >= 0 && y < bh), fat);
 
   // And the bar lines, which span the stave and must go on spanning it.
   const cols = [];
@@ -762,7 +810,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       const rows = [];
       for (let k = -half; k <= half; k++) if (centre + k >= 0 && centre + k < bh) rows.push(centre + k);
       const over = ledgerOver(n);
-      stripLines(band, bw, bh, rows, reach,
+      stripLines(band, bw, bh, rows, fat,
         (n.x - over) * scale - bx, (n.x + n.w + over) * scale - bx);
     }
   }
@@ -827,7 +875,8 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   tmp.width = bw; tmp.height = bh;
   tmp.getContext("2d").putImageData(band, 0, 0);
   ctx.globalCompositeOperation = "multiply";
-  ctx.drawImage(tmp, bx, by - dy * scale);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(tmp, bx, by - dropPx);
   ctx.restore();
 
   // 4. the marks that do not move, back where they were
