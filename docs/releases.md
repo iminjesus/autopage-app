@@ -111,6 +111,60 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26d notes that are drawn, not set` — the chart that would not open
+
+- commit `50789cb56c5d6d3f1555192329e42b7ee1e74c75`
+- cache `autopage-v213`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26d 50789cb -m "notes that are drawn, not set" && git push origin v2026-12-26d`
+
+**Take this one if a SongSelect chart reads nothing.** A lead sheet in G
+opened and did nothing while another chart on the same phone worked. It has
+no music font at all: it was built in a browser by jsPDF, so the words and
+the chord symbols are text and the stave, the clef, the key signature and
+every notehead are **drawn**. The reader looked for glyphs, found none, and
+said the notes were not glyphs - true, and useless.
+
+They are still exactly where they are. The page is now walked a second way,
+through its drawing operations, keeping the transform stack so each shape
+comes back in page coordinates. A notehead is an ellipse about a space tall
+and half again as wide; a treble clef is the only thing at the head of a
+stave seven spaces tall; a time signature is two marks at the same x and an
+accidental is alone where it stands. **118 notes on the first page**, read
+and moved, in 95ms.
+
+`fixtures/drawn-score-in-g.pdf` is new, written by `tools/make-drawn-score.py`
+- rectangles for a stave, a blob for a clef, an ellipse of four curves for
+each notehead, at degrees the generator chose and the test checks back. The
+chart that found the fault belongs to its publisher.
+
+### `2026-12-26c the staff page says what happened` — and what a stave is not
+
+- commit `5d956bfdb846bf2111e9c777850e7dc2054c32da`
+- cache `autopage-v212`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26c 5d956bf -m "the staff page says what happened" && git push origin v2026-12-26c`
+
+**Take this one if the staff page opens a chart and then does nothing.** It
+still might do nothing — but it will say why, which the last one could not:
+the report sat under the score, and a page of music on a phone is a thousand
+pixels tall. *"아무 반응이 없음"*, from a chart that had plenty to say.
+
+The report is above the score now, the call is wrapped so a page that throws
+says so, the first line is the verdict in words, and the button says
+"working…" while it runs — a few million pixels read twice is seconds on a
+phone, and a button that does nothing for three seconds is a button that does
+nothing.
+
+Also, a guess at the cause, fixed either way: a volta bracket a space above a
+stave was being counted as one of its five lines. The five lines of a stave
+are the same length, from the same place, the same distance apart; a bracket
+is not. And `fixtures/lead-sheet-in-g` is new — one stave, chords over, two
+verses under, voltas, boxed marks — because both other fixtures are piano
+scores and the shape a worship team actually opens had never been tested.
+
 ### `2026-12-26b the staff page opens` — a page the worker was swallowing
 
 - commit `e055127187b354982bc59971ea952860e3805a5d`

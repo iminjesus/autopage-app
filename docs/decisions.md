@@ -7754,3 +7754,109 @@ so it reported the pages opening correctly with no worker in charge, which is
 to say it reported nothing at all. A test that cannot reach the state it is
 about is worse than no test, because the row of `ok` reads the same.
 
+### A report under a thousand pixels of score is a report nobody reads
+
+The staff page put its verdict in a box below the canvas, and a page of music
+on a phone is a thousand pixels tall. So a chart that opened, read nothing
+and said exactly why came back as "아무 반응이 없음" — with another chart on
+the same phone working, which is the part that made it a puzzle rather than a
+bug report.
+
+Three things, none of them about the transposing. The box goes above the
+score. The call is wrapped, so a page that throws says so rather than looking
+identical to a page that did nothing. And the button disables itself and says
+"working…", because this reads a few million pixels twice and on a phone that
+is seconds, not milliseconds — a button that does nothing for three seconds
+is a button that does nothing.
+
+### Five rows of ink in a row are not a stave
+
+A volta bracket, a long hairpin and the rule under a title are each a row of
+ink most of the way across a page. One of them a space above a stave was
+swept into it: the grid was then built on the bracket, every note read a step
+out, and the fifth real line left over to start a group of its own that was
+thrown away for being too short. The stave comes back wrong, or does not come
+back at all.
+
+What separates them is that the five lines of a stave are drawn as one thing:
+the same length, from the same place, the same distance apart. Both other
+tests are whole PDFs, so this one is a painted bitmap — five even lines, a
+bracket half way across, a rule four spaces up — because the fastest way to
+check that something is not mistaken for a stave is to draw the thing it
+might be mistaken for.
+
+### The shape most people read was the shape never tested
+
+Both fixtures were piano scores: two staves to a system, braced, no words.
+The charts a worship team actually opens are lead sheets — one stave, chords
+over it, two verses under it, volta brackets, boxed section marks, and a
+tempo mark whose note is set in the same font as the music. None of that had
+been through any of this code.
+
+`fixtures/lead-sheet-in-g.ly` is that shape, and it passes, which is why the
+fault above is still a guess rather than a fix. Writing it was worth it
+anyway: the next thing that breaks on a lead sheet now breaks in a test.
+
+### Some scores have no music font at all
+
+A chart from SongSelect opened the staff page and did nothing, while another
+chart on the same phone worked. It is built in a browser by jsPDF: the words
+and the chord symbols are text, and the stave, the clef, the key signature
+and every notehead are drawn. Every reader here looked for glyphs, found
+none, and reported that the notes were not glyphs.
+
+They are still exactly where they are. A shape has a size and a place, and
+that is all a notehead has ever needed to be read: an ellipse about a space
+tall and half again as wide, sitting on a step of a stave. So the page is
+walked a second way, through its drawing operations, keeping the transform
+stack.
+
+The things at the head of a stave give themselves away the same way. A treble
+clef is seven spaces tall and hangs below the bottom line; a bass clef is
+half that and sits in the top half; nothing else up there is that big. A time
+signature is two marks at the same x, one above the other, and an accidental
+is alone where it stands - which is what separates a key signature from the
+4/4 beside it without knowing what either looks like.
+
+And the difference ends there. From the list of notes onwards it is the same
+code, because the move was always pixels and never glyphs.
+
+### A stem is a rest's height, and a rest is not a stem's width
+
+On a drawn stave the only marks that stay put are the rests, and the first
+rule for finding them - narrow, one to three spaces tall, inside the stave -
+is a description of a stem. Pinning the stems left every beam hanging off a
+stub with its noteheads a space below. A stem is a tenth of a space across
+and a rest is most of one, so width is the whole of it.
+
+An accidental is the same height and nearly the same width as a rest, and
+there the shape gives nothing away at all: what separates them is the
+company. An accidental has a notehead immediately to its right at its own
+height, and a rest has the bar to itself.
+
+### A guard that catches half a word
+
+Whether a mark stays put was decided by its baseline being inside the band.
+So a band edge that fell through the second verse took the top half of every
+word a step down and left the bottom half where it was, and the line read as
+having been printed twice, badly. The test has to be whether the band reaches
+the mark at all, with the guard clamped to the band afterwards.
+
+The rule after a held syllable went the other way: it is stroked rather than
+filled, so it was not in the list of shapes at all, and it walked off a step
+while its word stayed. Both halves of "what moves" have to be looked for in
+the same place.
+
+### A fixture for the fault, when the score that found it is not ours
+
+The chart that found all of this belongs to its publisher. So
+`tools/make-drawn-score.py` writes one of the same shape - rectangles for a
+stave, a blob for a clef, a small one for a sharp, two stacked for a time
+signature, and an ellipse of four bezier curves for each notehead - at
+degrees the generator chose. The test reads them back and compares.
+
+It is the only test here whose answer was decided before the PDF existed,
+which is a stronger thing than it sounds: every other one checks that the
+reader agrees with a score, and this one checks that it agrees with an
+intention.
+

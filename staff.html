@@ -67,8 +67,11 @@
     </div>
   </div>
 
-  <canvas id="canvas"></canvas>
+  <!-- Above the score, not under it. A page is a thousand pixels tall on a
+       phone and a report under it is a report nobody reads: this one came
+       back as "아무 반응이 없음" from a chart that had plenty to say. -->
   <div class="report" id="report" hidden></div>
+  <canvas id="canvas"></canvas>
 
   <div class="caveat">
     <h2>What this does not do yet</h2>
@@ -86,7 +89,7 @@
 
 <script type="module">
 import * as pdfjsLib from "./vendor/pdf.js";
-import { transposePage } from "./staff-shift.js";
+import { transposePage, shapesOf } from "./staff-shift.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
@@ -112,9 +115,24 @@ async function draw() {
   await page.render({ canvasContext: ctx, viewport: vp }).promise;
 
   const text = await page.getTextContent();
-  const report = semitones
-    ? transposePage(ctx, SCALE, text, vp.height / SCALE, semitones)
-    : { staves: null, notes: 0, perStaff: [] };
+  // Some charts draw their notes instead of setting them, so the drawing is
+  // read as well as the text. It costs one more pass over the page and is
+  // the only way in for anything built by jsPDF, which is what SongSelect
+  // hands a worship team.
+  const shapes = shapesOf(await page.getOperatorList(), pdfjsLib.OPS, vp.height / SCALE);
+  const began = performance.now();
+  let report;
+  try {
+    report = semitones
+      ? transposePage(ctx, SCALE, text, vp.height / SCALE, semitones, shapes)
+      : { staves: null, notes: 0, perStaff: [] };
+  } catch (err) {
+    // A page that throws looks exactly like a page that does nothing, and
+    // the only place the difference was written down was a console nobody
+    // on a music stand can open.
+    report = { staves: null, notes: 0, perStaff: [], why: `it threw: ${err?.message ?? err}` };
+  }
+  report.took = Math.round(performance.now() - began);
   lastReport = report;
 
   el("pageNo").textContent = `${pageNo} / ${doc.numPages}`;
@@ -132,6 +150,9 @@ async function draw() {
 
   const lines = [];
   if (semitones) {
+    lines.push(report.notes
+      ? `moved ${report.notes} notes on ${report.perStaff.length} staves, in ${report.took}ms`
+      : `NOTHING MOVED — ${report.why ?? "the staves were found but no notes were read off them"}`);
     lines.push(`staves ${report.staves}   notes moved ${report.notes}` +
       (report.musicFont ? `   music font ${report.musicFont}` : ""));
     const sum = (k) => (report.perStaff ?? []).reduce((a, s) => a + (s[k] ?? 0), 0);
@@ -160,8 +181,28 @@ el("file").addEventListener("change", async (e) => {
   await draw();
 });
 
-el("up").addEventListener("click", () => { semitones = Math.min(11, semitones + 1); draw(); });
-el("down").addEventListener("click", () => { semitones = Math.max(-11, semitones - 1); draw(); });
+// A page of music is a few million pixels and this reads all of them, twice.
+// On a phone that is seconds, not milliseconds, and a button that does
+// nothing for three seconds is a button that does nothing.
+let working = false;
+async function step(by) {
+  if (working) return;
+  working = true;
+  for (const id of ["up", "down", "prev", "next"]) el(id).disabled = true;
+  const box = el("report");
+  box.hidden = false;
+  box.className = "report";
+  box.textContent = "working…";
+  semitones = Math.min(11, Math.max(-11, semitones + by));
+  try { await draw(); } finally {
+    working = false;
+    for (const id of ["up", "down"]) el(id).disabled = false;
+    el("prev").disabled = pageNo <= 1;
+    el("next").disabled = pageNo >= (doc?.numPages ?? 1);
+  }
+}
+el("up").addEventListener("click", () => step(1));
+el("down").addEventListener("click", () => step(-1));
 el("prev").addEventListener("click", () => { pageNo = Math.max(1, pageNo - 1); draw(); });
 el("next").addEventListener("click", () => { pageNo = Math.min(doc.numPages, pageNo + 1); draw(); });
 

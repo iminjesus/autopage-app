@@ -131,6 +131,93 @@ for (const [i, s] of noc.perStaff.entries()) {
     `nocturne stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
 }
 
+// ------------------------------------------------------------- lead sheet --
+//
+// One stave to a system, chord symbols over it, two verses of words under
+// it, volta brackets, boxed section marks and a tempo mark whose note is set
+// in the same music font as the music. Both other fixtures are piano scores,
+// so until this one existed the shape most worship teams actually read had
+// never been through any of it.
+await p.evaluate(() => window.__staff.open("fixtures/lead-sheet-in-g.pdf"));
+const lead = await p.evaluate(() => window.__staff.move(-3));
+check(lead.staves === 2, `two systems, two staves: ${lead.staves}`);
+check(lead.perStaff.every((s) => s.clef === "treble" && s.fromKey === "G"),
+  `read as G major through a treble clef: ${JSON.stringify(lead.perStaff.map((s) => [s.clef, s.fromKey]))}`);
+check(lead.notes >= 40, `and its notes moved: ${lead.notes}`);
+// The words and the chord symbols stay where they are; only the stave moves.
+for (const [i, s] of lead.perStaff.entries()) {
+  let landed = 0;
+  for (const n of s.list) if (await landedAt(n, s) > 0.2) landed++;
+  check(landed >= s.list.length * 0.92,
+    `lead sheet stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
+}
+
+// ------------------------------------------------- a score that is drawn --
+//
+// Some charts have no music font at all. The one that sent us looking was
+// from SongSelect, built in a browser by jsPDF: the words and the chord
+// symbols are text and everything else — the stave, the clef, the key
+// signature, every notehead — is drawn. It opened, read nothing, and said
+// the notes were not glyphs, which was true and useless.
+//
+// That chart belongs to its publisher, so tools/make-drawn-score.py writes
+// one of the same shape and this checks it back. The degrees are the ones
+// the generator put there, which makes this the only test here whose answer
+// was decided before the PDF existed.
+const TUNE = [2, 4, 6, 4, 2, 0, 2, 4, 6, 8, 6, 4, 2, 4, 6, 7];
+await p.evaluate(() => window.__staff.open("fixtures/drawn-score-in-g.pdf"));
+const drawn = await p.evaluate(() => window.__staff.move(-3));
+check(drawn.drawn === true, `read as a drawn score, not a set one: ${drawn.musicFont}`);
+check(drawn.staves === 2 && drawn.perStaff.length === 2, `two staves: ${drawn.staves}`);
+check(drawn.perStaff.every((s) => s.clef === "treble"),
+  `a clef seven spaces tall is a treble clef: ${JSON.stringify(drawn.perStaff.map((s) => s.clef))}`);
+check(drawn.perStaff.every((s) => s.signature.kind === "sharp" && s.signature.count === 1),
+  `one sharp, and the time signature beside it is not a second one: ` +
+  `${JSON.stringify(drawn.perStaff.map((s) => s.signature))}`);
+check(drawn.perStaff.every((s) => s.fromKey === "G" && s.toKey === "E" && s.steps === -2),
+  `G major down three is E major, two steps: ${JSON.stringify(drawn.perStaff.map((s) => [s.fromKey, s.toKey, s.steps]))}`);
+for (const [i, s] of drawn.perStaff.entries()) {
+  const got = s.list.map((n) => n.degree).join(",");
+  check(got === TUNE.join(","), `stave ${i} reads the degrees it was drawn with: ${got}`);
+}
+for (const [i, s] of drawn.perStaff.entries()) {
+  let landed = 0;
+  for (const n of s.list) if (await landedAt(n, s) > 0.2) landed++;
+  check(landed === s.list.length, `drawn stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
+}
+
+// ------------------------------------------------ what is not a stave line --
+//
+// A volta bracket, a long hairpin and the rule under a title are all a row
+// of ink most of the way across the page. One of them a space above a stave
+// gets swept into it, the grid is built on the bracket, every note is read a
+// step out, and the fifth line is left over to start a group of its own that
+// is thrown away for being too short — so the stave comes back wrong, or does
+// not come back at all.
+const grouping = await p.evaluate(async () => {
+  const { findStaves } = await import("./staff-shift.js");
+  const w = 600, h = 200;
+  const paint = (rows) => {
+    const d = new Uint8ClampedArray(w * h * 4).fill(255);
+    for (const [y, x0, x1] of rows) {
+      for (let x = x0; x < x1; x++) { const i = (y * w + x) * 4; d[i] = d[i + 1] = d[i + 2] = 0; }
+    }
+    return findStaves(d, w, h, 1);
+  };
+  const stave = (top) => [0, 1, 2, 3, 4].map((k) => [top + k * 10, 40, 560]);
+  return {
+    plain: paint(stave(60)).map((s) => s.lines.map((l) => l.y)),
+    withBracket: paint([[48, 300, 560], ...stave(60)]).map((s) => s.lines.map((l) => l.y)),
+    withRule: paint([[20, 40, 560], ...stave(60)]).map((s) => s.lines.map((l) => l.y)),
+  };
+});
+check(grouping.plain.length === 1 && grouping.plain[0].join(",") === "60,70,80,90,100",
+  `five even lines are one stave: ${JSON.stringify(grouping.plain)}`);
+check(grouping.withBracket.length === 1 && grouping.withBracket[0].join(",") === "60,70,80,90,100",
+  `a bracket starting half way across is not one of them: ${JSON.stringify(grouping.withBracket)}`);
+check(grouping.withRule.length === 1 && grouping.withRule[0].join(",") === "60,70,80,90,100",
+  `nor is a rule four spaces above: ${JSON.stringify(grouping.withRule)}`);
+
 // ------------------------------------------------------------- the rules ---
 //
 // The step count comes from the key names, never from the semitones, and
