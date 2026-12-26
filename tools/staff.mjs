@@ -160,6 +160,50 @@ check(rules.none.steps === 0 && rules.none.toKey === "D",
   `and a chart that has not moved does not move: ${JSON.stringify(rules.none)}`);
 check(rules.sigs.join(" ") === "G Bb C", `signatures name their keys: ${rules.sigs.join(" ")}`);
 
+// ------------------------------------------------- the sign beside a note --
+//
+// A note with no sign never grows one: transposing maps a scale degree to a
+// scale degree. A note with one has to be worked out again, and the working
+// is the place a plausible answer hides — E natural in B flat is the raised
+// fourth, and the raised fourth of G is C sharp. C natural is what you get by
+// moving the letters and leaving the sign alone, and it is a semitone wrong.
+const signs = await p.evaluate(async () => {
+  const { respell, keySignFor } = await import("./staff-shift.js");
+  return {
+    raisedFourth: respell("E", 0, -3, -2),
+    flatSeventh: respell("A", -1, -3, -2),
+    dFlatUpATone: respell("D", -1, 2, 1),
+    plain: respell("C", 0, 2, 1),
+    inKey: [keySignFor({ kind: "sharp", count: 1 }, "F"), keySignFor({ kind: "sharp", count: 1 }, "C"),
+            keySignFor({ kind: "flat", count: 2 }, "E")],
+  };
+});
+check(signs.raisedFourth.letter === "C" && signs.raisedFourth.sign === 1,
+  `E natural in B flat is C sharp in G, not C natural: ${JSON.stringify(signs.raisedFourth)}`);
+check(signs.flatSeventh.letter === "F" && signs.flatSeventh.sign === 0,
+  `A flat in B flat is F natural in G — the sign goes, the pitch does not: ${JSON.stringify(signs.flatSeventh)}`);
+check(signs.dFlatUpATone.letter === "E" && signs.dFlatUpATone.sign === -1,
+  `D flat up a tone is E flat: ${JSON.stringify(signs.dFlatUpATone)}`);
+check(signs.plain.letter === "D" && signs.plain.sign === 0,
+  `and a note with nothing beside it stays that way: ${JSON.stringify(signs.plain)}`);
+check(signs.inKey.join(" ") === "1 0 -1",
+  `what a key signature already says: ${signs.inKey.join(" ")}`);
+
+// On the page: the nocturne's D flat is the only accidental in its music, and
+// up a tone into F major it is an E flat — still worth writing, because F
+// major does not flatten E. So it is found, and it is written again.
+const noted = noc.perStaff.reduce((a, s) => a + s.accidentals, 0);
+const kept = noc.perStaff.reduce((a, s) => a + s.accidentalsWritten, 0);
+check(noted >= 2 && kept === noted,
+  `the accidentals in the music were found and rewritten: ${kept}/${noted}`);
+
+// And the stems. Most of the notes that cross the middle line are in beamed
+// groups and are left, which is the point of counting both.
+const turned = got.perStaff.reduce((a, s) => a + s.stemsTurned, 0);
+const leftAlone = got.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
+check(turned >= 1, `stems were turned where they could be: ${turned}`);
+check(leftAlone >= 1, `and left where a beam is drawn off them: ${leftAlone}`);
+
 await b.close();
 console.log(bad ? `\n${bad} failed` : "\nthe notes move, and the lines stay");
 process.exit(bad ? 1 : 0);

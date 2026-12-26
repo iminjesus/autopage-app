@@ -7625,3 +7625,76 @@ lyric is set at ten point and an augmentation dot is set at the size of the
 stave, twenty — so sizing every guard by its own font punched holes six
 spaces tall through the middle of the music. The rule that separates them is
 not the font but the length: a word has more than one character in it.
+
+### The raised fourth of B flat is the raised fourth of G
+
+The caveat list on the prototype page said, in so many words, that an E
+natural in B flat becomes a C natural in G and no longer needs its sign. That
+is what you get by moving the letters and leaving the sign where it is, and it
+is a semitone wrong. E natural is the raised fourth of B flat; the raised
+fourth of G is C **sharp**.
+
+So the sign beside a note is not moved, it is worked out again: keep the
+pitch, take the letter the move gives it, and see what is left over. Then
+compare that with what the new key signature already says, and write the sign
+only if the two differ — which is how an accidental disappears when the new
+key happens to contain it.
+
+A note with nothing beside it is never touched, and that is not a shortcut:
+transposing maps a scale degree to a scale degree, so a note the old
+signature spelt is a note the new one spells.
+
+### A notehead is an oblique ellipse and its stem stands at its widest point
+
+Finding which side a note's stem is on by walking out from the notehead and
+stopping at the first gap finds the ellipse, not the stem. A quarter of a
+space above the widest point there is paper between the two, so the walk
+stops short and the note is reported as having no stem at all. On one chart
+that was 138 notes out of 143 — and the first version of the test, which only
+counted how many stems were turned, called that zero and passed.
+
+Counting ink in a box beside the note instead of following an edge takes it
+to four out of 143.
+
+### A stem ends on a stave line about half the time
+
+A beam is ink spreading sideways at the end of a stem. So is a stave line,
+and a stem is a whole number of half-spaces long, so its end lands on one
+about half the time — which made 118 of 143 plain quarter notes look beamed
+and left their stems alone.
+
+A beam is half a space thick and a line is a fraction of one, so the
+narrowest of three readings a couple of pixels apart separates them: through
+a beam all three are wide, through a line only the one that crosses it is.
+
+### Only turn a stem that was following the rule
+
+Of the eleven notes a page that cross the middle line, two can have their
+stems turned. The rest are in beamed groups — and a beam is drawn from where
+its stems end, so turning one means redrawing the beam, which means knowing
+what the group is, which is a rhythm.
+
+The other refusal is subtler. A stem that was already pointing against the
+rule is pointing that way for a reason, usually a second voice sharing the
+stave. Turning it would take a side in an argument nobody asked about. So
+the test is not "should this stem point the other way" but "was this stem
+following the rule, and does the rule now say something else".
+
+Both counts are reported, because "turned 2" on its own reads like a failure
+and "turned 2, left 9 on their beams" reads like what it is.
+
+### A dot belongs to its note
+
+Everything that is not a notehead was pinned: lifted out before the move and
+put back after it, so the rests and the lyrics and the chord symbols stay
+where they are. A dotted half note then arrived with its dot a space and a
+half above it, which does not look like a mistake — it looks like a different
+note.
+
+A dot is not furniture. Nor is an accidental. The line is not what a mark is
+but what it is attached to, and attachment is a position: a dot is small, it
+sits a little to the right of a notehead, and it is at that note's own
+height. Engravers do not even agree on what it is made of — LilyPond sets it
+in the music font and Sibelius in a second font of its own — so the test has
+to be where it is.
+
