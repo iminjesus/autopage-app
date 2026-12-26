@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26d notes that are drawn, not set` — the chart that would not open
 
-- commit `COMMIT`
+- commit `50789cb56c5d6d3f1555192329e42b7ee1e74c75`
 - cache `autopage-v213`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26d COMMITSHORT -m "notes that are drawn, not set" && git push origin v2026-12-26d`
+  `git tag -a v2026-12-26d 50789cb -m "notes that are drawn, not set" && git push origin v2026-12-26d`
 
 **Take this one if a SongSelect chart reads nothing.** A lead sheet in G
 opened and did nothing while another chart on the same phone worked. It has
