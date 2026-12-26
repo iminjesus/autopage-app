@@ -23,7 +23,7 @@ RIGHT = 520.0
 
 # Degrees, counting half-spaces up from the bottom line. G major, treble:
 # 0 is E4, 2 is G4, 4 is B4.
-TUNE = [2, 4, 6, 4, 2, 0, 2, 4, 6, 8, 6, 4, 2, 4, 6, 7]
+TUNE = [2, 4, 6, 4, 2, 0, 2, 4, 6, 8, 7, 5, 2, 4, 6, 7]
 
 
 def ellipse(cx, cy, rx, ry):
@@ -97,14 +97,38 @@ def main(path):
         if system == 0:
             body += tempo(top)
         body += section(top)
+        # A beam, lying along the bottom line, with the stems of the pair
+        # at 10 and 11 hanging down to it and stopping there.
+        #
+        # It is the third trap, and it broke the page two ways at once. The
+        # stave lines are lifted out of the music before it moves, by asking
+        # of each pixel on a line whether something is passing through it —
+        # and between two stems there is nothing above the beam and nothing
+        # below it, so the beam went with the line and came back a grey
+        # smear. And a stem is only turned when it is free, which is read
+        # from whether a beam lies at its end; read wrong, the lower of these
+        # two is turned, and stands on its own above the stave with its beam
+        # still lying under it. A beam is drawn wherever the stems end and
+        # the lines are a fifth of an inch apart, so this happens all day.
+        #
+        # A third of a space thick, like the inner beam of a group of
+        # semiquavers, and sitting just over the line rather than astride it.
+        beamed = (10, 11)
+        beam_y = bottom - SP * 0.21
         x = LEFT + 50
         for i, deg in enumerate(TUNE):
             cy = bottom + deg * (SP / 2)
             body += ellipse(x, cy, SP * 0.65, SP * 0.47)
             # a stem, which is narrow and must not be taken for a rest
-            body.append(f"{x + SP * 0.6:.2f} {cy:.2f} m {x + SP * 0.6:.2f} {cy + SP * 3.2:.2f} l S")
+            if i in beamed:
+                body.append(f"{x - SP * 0.6:.2f} {cy:.2f} m {x - SP * 0.6:.2f} {beam_y:.2f} l S")
+            else:
+                body.append(f"{x + SP * 0.6:.2f} {cy:.2f} m {x + SP * 0.6:.2f} {cy + SP * 3.2:.2f} l S")
             degrees.append(deg)
             x += 26
+        left = LEFT + 50 + 26 * beamed[0] - SP * 0.6
+        body.append(f"{left:.2f} {beam_y:.2f} {26:.2f} {SP * 0.33:.2f} re f")
+
         # one rest, in the middle of the stave, which must not move
         body.append(f"{x:.2f} {bottom + SP * 1.6:.2f} {SP * 0.9:.2f} {SP * 2.2:.2f} re f")
 

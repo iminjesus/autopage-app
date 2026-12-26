@@ -7908,3 +7908,70 @@ The fixture now has a section box across the start of its first bar, and
 taking the clamp out drops two notes off the front of the melody - which is
 the symptom as reported, arriving in a test.
 
+
+### A stave line is the only thing on the page that thin
+
+The five lines are lifted out of the music before it moves, and something has
+to decide, pixel by pixel, which ink on a line is the line and which is a
+stem or a notehead passing through it. The rubbing is cut wider than the line
+to take its soft edges with it, so whatever is kept has to be put back.
+
+The test was: is there ink above this pixel, and ink below it? That reads the
+page the way a person does - something is passing through here - and it is
+wrong in both directions.
+
+It keeps too little. The top beam of a group of semiquavers has nothing above
+it but paper, and a beam lands along a line often, because the lines are a
+fifth of an inch apart and a beam is drawn wherever the stems end. So it went
+with the line, and what came back was a grey smear where the beam that makes
+them semiquavers should be. Every group on the page.
+
+And it keeps too much. Where a slur ends just above a notehead that sits on a
+line there is ink above and ink below belonging to two different things, with
+the line in between - so a piece of the line was kept and travelled down with
+the music, to sit as a dash over the note.
+
+Thickness has neither failure, and it is not a reading of the page at all: a
+stave line is drawn at a fraction of a space and nothing else on a stave is.
+So the run of ink through the pixel is measured, and anything thicker than a
+line stays, whatever is or is not somewhere else.
+
+What is left is only what is actually ambiguous: a note resting against a
+line really is one piece of ink with it, and comes down with a sliver on its
+shoulder. That is in the list of what the page does not do yet.
+
+### Width cannot tell a beam from a stave line, but thickness can
+
+A stem is only turned when it is free, and whether it is free is whether a
+beam lies at its end. That was read as how far the ink spread either side of
+the stem's tip - and a stave line spreads the width of the page, so the
+narrowest of three readings a couple of pixels apart was taken, on the
+grounds that a line is crossed once and a beam is wide all the way through.
+
+Two beams are not. Between the beam of a quaver group and the second beam
+that makes it semiquavers there is a gap of white, and a reading taken in the
+gap is as narrow as the stem. So every semiquaver on a real chart read as
+free, and the ones that crossed the middle line were turned: a stem standing
+on its own above the stave with its beam still lying under it.
+
+The answer is the same one as the line-rubbing above, which is the point of
+writing both down. A beam is thick and a line is thin - that is why a beam
+reads as black and a line as grey at any size - so the ink beside the stem is
+measured the short way instead of the long way, and the question of how far
+it spreads does not come up.
+
+### Half a pixel is a photocopy
+
+A step is half a space; half a space is rarely a whole number of pixels. The
+band of music was dropped by that fraction, and `drawImage` at a fraction of
+a pixel does not move an image, it resamples it. Every horizontal edge is
+mixed across two rows at half strength, and because the band goes back on
+with multiply, half strength is grey.
+
+Nothing was missing and nothing was in the wrong place. The page just came
+back looking like a bad photocopy - which is the hardest kind of fault to
+name, and the user named it exactly: *"전체적으로 조금씩 깨지네"*.
+
+The five lines were already redrawn on whole pixels, with a comment saying
+why. The music was not. Rounding the drop costs under half a pixel of pitch,
+a tenth of a space, which nobody can see.
