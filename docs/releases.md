@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26j the chords move with the notes` — one key on the page, not two
 
-- commit `PENDING`
+- commit `a345facee35bb0c964f73a40278e16f9d5b5564c`
 - cache `autopage-v219`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26j PENDING -m "the chords move with the notes" && git push origin v2026-12-26j`
+  `git tag -a v2026-12-26j a345fac -m "the chords move with the notes" && git push origin v2026-12-26j`
 
 **Take this one for a preview page that moves the whole chart.**
 *"이제 코드랑 같이 바꿔줘"*
