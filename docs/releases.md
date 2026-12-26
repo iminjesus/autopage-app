@@ -111,6 +111,34 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-26d notes that are drawn, not set` — the chart that would not open
+
+- commit `COMMIT`
+- cache `autopage-v213`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-26d COMMITSHORT -m "notes that are drawn, not set" && git push origin v2026-12-26d`
+
+**Take this one if a SongSelect chart reads nothing.** A lead sheet in G
+opened and did nothing while another chart on the same phone worked. It has
+no music font at all: it was built in a browser by jsPDF, so the words and
+the chord symbols are text and the stave, the clef, the key signature and
+every notehead are **drawn**. The reader looked for glyphs, found none, and
+said the notes were not glyphs - true, and useless.
+
+They are still exactly where they are. The page is now walked a second way,
+through its drawing operations, keeping the transform stack so each shape
+comes back in page coordinates. A notehead is an ellipse about a space tall
+and half again as wide; a treble clef is the only thing at the head of a
+stave seven spaces tall; a time signature is two marks at the same x and an
+accidental is alone where it stands. **118 notes on the first page**, read
+and moved, in 95ms.
+
+`fixtures/drawn-score-in-g.pdf` is new, written by `tools/make-drawn-score.py`
+- rectangles for a stave, a blob for a clef, an ellipse of four curves for
+each notehead, at degrees the generator chose and the test checks back. The
+chart that found the fault belongs to its publisher.
+
 ### `2026-12-26c the staff page says what happened` — and what a stave is not
 
 - commit `5d956bfdb846bf2111e9c777850e7dc2054c32da`

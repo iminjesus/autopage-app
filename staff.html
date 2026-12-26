@@ -89,7 +89,7 @@
 
 <script type="module">
 import * as pdfjsLib from "./vendor/pdf.js";
-import { transposePage } from "./staff-shift.js";
+import { transposePage, shapesOf } from "./staff-shift.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
 
@@ -115,11 +115,16 @@ async function draw() {
   await page.render({ canvasContext: ctx, viewport: vp }).promise;
 
   const text = await page.getTextContent();
+  // Some charts draw their notes instead of setting them, so the drawing is
+  // read as well as the text. It costs one more pass over the page and is
+  // the only way in for anything built by jsPDF, which is what SongSelect
+  // hands a worship team.
+  const shapes = shapesOf(await page.getOperatorList(), pdfjsLib.OPS, vp.height / SCALE);
   const began = performance.now();
   let report;
   try {
     report = semitones
-      ? transposePage(ctx, SCALE, text, vp.height / SCALE, semitones)
+      ? transposePage(ctx, SCALE, text, vp.height / SCALE, semitones, shapes)
       : { staves: null, notes: 0, perStaff: [] };
   } catch (err) {
     // A page that throws looks exactly like a page that does nothing, and

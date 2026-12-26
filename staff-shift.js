@@ -708,7 +708,6 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   const pins = [];
   for (const g of others) {
     if (g.x + g.w < x0 || g.x > x1) continue;
-    if (g.ty < staff.top - up || g.ty > staff.bottom + down) continue;
     // A word is kept as a word. Splitting a run of text into letters and
     // guarding each one needs every letter's width, and a text item only
     // carries the width of the whole run — so a proportional word comes
@@ -716,6 +715,13 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     // top stave comes back with pieces rubbed out of it.
     const high = g.text ? g.size * 1.05 : staff.space * 2.4;
     const low = g.text ? g.size * 0.4 : staff.space * 1.8;
+    // Whether the band reaches it at all, not whether its baseline is
+    // inside. A band edge that falls through the middle of the second verse
+    // takes the top half of every word a step down and leaves the bottom
+    // half where it was, which reads as the line having been printed twice,
+    // badly. The guard is clamped to the band below, so the half outside is
+    // left alone either way.
+    if (g.ty + low < staff.top - up || g.ty - high > staff.bottom + down) continue;
     const px = Math.max(bx, Math.round((g.x - staff.space * 0.45) * scale));
     const py = Math.max(0, Math.round((g.ty - high) * scale));
     const pw = Math.min(ctx.canvas.width - px, Math.round((g.w + staff.space * 0.9) * scale));
@@ -924,6 +930,192 @@ export function findBarlines(data, w, h, scale, staff, limit = {}) {
   });
 }
 
+
+// ============================================================
+// Scores whose notes are drawn rather than set
+// ============================================================
+
+/**
+ * Every filled shape on a page, in the page's own coordinates with y down.
+ *
+ * Some scores have no music font at all. A chart from SongSelect is built in
+ * a browser by jsPDF: the words and the chord symbols are text, and the
+ * stave, the notes, the clef and the key signature are drawn — a notehead is
+ * a filled ellipse of twenty-five points, not a glyph. The whole of the
+ * reader above looks for glyphs and finds none, and reports that the notes
+ * are not glyphs, which is true and useless.
+ *
+ * They are still exactly where they are. A shape has a size and a place, and
+ * that is all a notehead has ever needed to be read: a notehead is an
+ * ellipse about one space tall and a third as wide again, sitting on a step
+ * of a stave. So the page is walked a second way, through its drawing
+ * operations, keeping the transform stack so each shape can be put back into
+ * page coordinates.
+ */
+export function shapesOf(opList, OPS, pageHeight) {
+  const mul = (m, n) => [
+    m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
+    m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
+    m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
+  ];
+  const at = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+
+  let ctm = [1, 0, 0, 1, 0, 0];
+  const stack = [];
+  const out = [];
+  let pending = null;
+  for (let i = 0; i < opList.fnArray.length; i++) {
+    const fn = opList.fnArray[i], args = opList.argsArray[i];
+    if (fn === OPS.save) stack.push(ctm.slice());
+    else if (fn === OPS.restore) ctm = stack.pop() ?? ctm;
+    else if (fn === OPS.transform) ctm = mul(ctm, args);
+    else if (fn === OPS.constructPath) {
+      const cmds = args[0], coords = args[1];
+      const xs = [], ys = [];
+      let k = 0;
+      for (const cmd of cmds) {
+        // A rectangle is four numbers that are not two points: x, y, then a
+        // width and a height. Read as points it puts the shape's corner at
+        // the origin and every stave line comes back the height of the page.
+        if (cmd === OPS.rectangle) {
+          const [x, y, rw, rh] = [coords[k], coords[k + 1], coords[k + 2], coords[k + 3]];
+          const a = at(ctm, x, y), b = at(ctm, x + rw, y + rh);
+          xs.push(a[0], b[0]); ys.push(a[1], b[1]);
+          k += 4;
+        } else {
+          const take = cmd === OPS.moveTo || cmd === OPS.lineTo ? 2
+            : cmd === OPS.curveTo ? 6
+            : cmd === OPS.curveTo2 || cmd === OPS.curveTo3 ? 4 : 0;
+          for (let j = 0; j < take; j += 2) {
+            const q = at(ctm, coords[k + j], coords[k + j + 1]);
+            xs.push(q[0]); ys.push(q[1]);
+          }
+          k += take;
+        }
+      }
+      if (!xs.length) { pending = null; continue; }
+      const y0 = Math.min(...ys), y1 = Math.max(...ys);
+      // Whether the outline bends. A notehead is an ellipse and a stave
+      // line is a rectangle, and counting commands cannot tell them apart
+      // across engravers — one draws an ellipse in four curves, another in
+      // more. Having any curve at all is the thing they share.
+      pending = { x: Math.min(...xs), x1: Math.max(...xs),
+        ty: pageHeight - y1, ty1: pageHeight - y0,
+        curved: cmds.some((cmd) => cmd === OPS.curveTo || cmd === OPS.curveTo2 || cmd === OPS.curveTo3) };
+    } else if (pending && (fn === OPS.fill || fn === OPS.eoFill || fn === OPS.fillStroke
+      || fn === OPS.eoFillStroke || fn === OPS.closeFillStroke || fn === OPS.closeEOFillStroke
+      // Stroked as well as filled. The rule after a held syllable is a line
+      // somebody drew rather than a shape they filled, and left out of this
+      // it is left out of everything that keeps still — so the words stay
+      // and the line under them walks off a step.
+      || fn === OPS.stroke || fn === OPS.closeStroke)) {
+      out.push({ ...pending, w: pending.x1 - pending.x, h: pending.ty1 - pending.ty,
+        mid: (pending.ty + pending.ty1) / 2,
+        stroked: fn === OPS.stroke || fn === OPS.closeStroke });
+      pending = null;
+    }
+  }
+  return out;
+}
+
+/** A notehead: an ellipse about a space tall and half again as wide. */
+const looksLikeHead = (sh, space) =>
+  !sh.stroked && sh.h > space * 0.68 && sh.h < space * 1.3 &&
+  sh.w / sh.h > 1.05 && sh.w / sh.h < 1.85 &&
+  sh.curved;
+
+/**
+ * Read a stave whose music is drawn, not set.
+ *
+ * The clef gives itself away by its size: a treble clef is seven spaces tall
+ * and hangs below the bottom line, a bass clef is half that and sits in the
+ * top half. Nothing else at the head of a stave is that big.
+ *
+ * What follows it, up to the first note, is the key signature and then the
+ * time signature. They are told apart by shape rather than by drawing: a
+ * time signature is two marks at the same x, one above the other, and an
+ * accidental is alone where it stands.
+ */
+export function readDrawnStaff(staff, shapes, staves) {
+  const sp = staff.space;
+  const mine = shapes
+    .filter((sh) => nearestStaff(staves, sh.mid).staff === staff)
+    .sort((a, b) => a.x - b.x);
+  const heads = mine.filter((sh) => looksLikeHead(sh, sp));
+  if (!heads.length) return null;
+  const firstHead = heads.reduce((a, b) => (b.x < a.x ? b : a));
+
+  const clef = mine.find((sh) => sh.x < firstHead.x && sh.h > sp * 4.6 && sh.w < sp * 4);
+  if (!clef) return null;
+  const kind = clef.h > sp * 5.6 || clef.ty1 > staff.bottom + sp * 0.6 ? "treble" : "bass";
+
+  const between = mine.filter((sh) => sh.x > clef.x1 - sp * 0.2 && sh.x < firstHead.x - sp * 0.3
+    && sh.h > sp * 0.9 && sh.h < sp * 3.4 && !looksLikeHead(sh, sp));
+  const columns = [];
+  for (const sh of between) {
+    const last = columns[columns.length - 1];
+    if (last && Math.abs(sh.x - last[0].x) < sp * 0.5) last.push(sh);
+    else columns.push([sh]);
+  }
+  // A column of two stacked marks is a time signature, not two accidentals.
+  const marks = columns.filter((col) => col.length === 1).map((col) => col[0]);
+
+  const base = BOTTOM[kind];
+  const lift = kind === "bass" ? 2 : 0;
+  let signature = { kind: "none", count: 0 };
+  if (marks.length) {
+    const first = Math.round(degreeOf(staff, marks[0].mid)) + lift;
+    const sharp = Math.abs(first - SHARP_DEGREES[0]) < Math.abs(first - FLAT_DEGREES[0]);
+    signature = { kind: sharp ? "sharp" : "flat", count: marks.length };
+  }
+
+  const fixed = mine.filter((sh) => sh.x < firstHead.x - sp * 0.3 && sh.h > sp * 0.8);
+  const last = fixed[fixed.length - 1];
+  const musicStartX = last ? Math.max(last.x1 + sp * 0.35, firstHead.x - sp * 1.6)
+    : firstHead.x - sp * 1.2;
+
+  const altered = new Set(signatureLetters(signature));
+  const notes = heads.filter((sh) => sh.x >= musicStartX - sp).map((sh) => {
+    const degree = Math.round(degreeOf(staff, sh.mid));
+    const dn = base + degree;
+    const letter = LETTERS[((dn % 7) + 7) % 7];
+    return { x: sh.x, ty: sh.mid, w: sh.w, degree, letter,
+      octave: Math.floor(dn / 7),
+      alter: altered.has(letter) ? (signature.kind === "sharp" ? 1 : -1) : 0 };
+  }).sort((a, b) => a.x - b.x);
+
+  return { clef: { x: clef.x, w: clef.w, font: null }, kind, signature, firstHead, musicStartX,
+    accidentalCode: null, keyX: marks.length ? marks[0].x : clef.x1 + sp * 0.3,
+    keyW: marks.length ? marks[marks.length - 1].x1 - marks[0].x : 0,
+    notes, drawn: true };
+}
+
+/** Marks that stay put on a drawn stave: rests, which live inside the stave. */
+export function drawnFurniture(staff, shapes, staves) {
+  const sp = staff.space;
+  // The rules a lyric is written on: the long thin line after a held
+  // syllable and the dash between two of them. They belong to the words,
+  // not to the notes, and a word that keeps still with its underline a step
+  // below it looks like a different kind of mistake. A ledger line is the
+  // same shape, so the test is distance: these sit well clear of the stave,
+  // where no ledger line on a lead sheet ever gets to.
+  const rules = shapes.filter((sh) =>
+    nearestStaff(staves, sh.mid).staff === staff &&
+    sh.h < sp * 0.3 && sh.w > sp * 0.8 && sh.w < sp * 30 &&
+    (sh.mid > staff.bottom + sp * 2.2 || sh.mid < staff.top - sp * 2.2))
+    .map((sh) => ({ x: sh.x, ty: sh.mid, w: sh.w, size: sp * 0.6, text: false }));
+
+  return rules.concat(shapes.filter((sh) =>
+    nearestStaff(staves, sh.mid).staff === staff &&
+    !looksLikeHead(sh, sp) &&
+    // Wide enough to be a rest and not a stem. A stem is a tenth of a space
+    // across and two or three tall, which is a rest's height exactly — pin
+    // one and the note goes without it, leaving the beam hanging off a stub.
+    sh.w > sp * 0.35 && sh.w < sp * 1.6 && sh.h > sp * 1.1 && sh.h < sp * 3.4 &&
+    sh.ty > staff.top - sp * 0.8 && sh.ty1 < staff.bottom + sp * 0.8)
+    .map((sh) => ({ x: sh.x, ty: sh.mid, w: sh.w, size: sh.h, text: false })));
+}
+
 // ============================================================
 // All of it, for one page
 // ============================================================
@@ -935,7 +1127,7 @@ export function findBarlines(data, w, h, scale, staff, limit = {}) {
  * symbols already: the page is drawn, and then the parts that the key
  * changes are painted over. Nothing is written back to the PDF.
  */
-export function transposePage(ctx, scale, textContent, pageHeight, semitones) {
+export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   const pixels = ctx.getImageData(0, 0, w, h).data;
   const staves = findStaves(pixels, w, h, scale);
@@ -943,22 +1135,31 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones) {
 
   const glyphs = glyphsOf(textContent, pageHeight);
   const music = classifyGlyphs(glyphs, staves);
-  if (!music.musicFont) return { staves: staves.length, notes: 0, why: "no noteheads — the notes are not glyphs" };
+  // Two kinds of score, read two ways. An engraved one sets its notes in a
+  // music font; a chart built in a browser draws them. The difference ends
+  // here: from the next line down both are a list of notes with places.
+  const drawn = !music.musicFont;
+  if (drawn && !shapes?.length) {
+    return { staves: staves.length, notes: 0,
+      why: "no noteheads — the notes are neither glyphs nor shapes" };
+  }
 
   const done = [];
   let moved = 0;
   for (const staff of staves) {
-    const read = readStaff(staff, glyphs, music, staves);
+    const read = drawn ? readDrawnStaff(staff, shapes, staves)
+      : readStaff(staff, glyphs, music, staves);
     if (!read) continue;
-    const notes = nameNotes(staff, read, music.heads, glyphs, staves);
+    const notes = drawn ? read.notes : nameNotes(staff, read, music.heads, glyphs, staves);
     if (!notes.length) continue;
     const fromKey = keyOfSignature(read.signature);
     const { toKey, steps, signature } = plan(fromKey, semitones);
     // The accidentals written beside the notes, and the stems the notes
     // share. Both are read from the page as it was drawn, before anything
     // on it has been touched.
-    const accidentals = findAccidentals(staff, read, notes, glyphs, music, staves,
-      { data: pixels, width: w, height: h, scale });
+    const accidentals = drawn ? []
+      : findAccidentals(staff, read, notes, glyphs, music, staves,
+        { data: pixels, width: w, height: h, scale });
     for (const a of accidentals) {
       const to = respell(a.note.letter, a.sign, semitones, steps);
       const given = keySignFor(signature, to.letter);
@@ -1011,9 +1212,18 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones) {
         .filter((g) => g.chars > 1 || !travels(g)),
       // An accidental this move is redrawing is neither pinned nor moved: it
       // is rubbed out and written again, in whatever the new key needs.
-      ...glyphs.filter((g) => g.font === music.musicFont && !music.heads.has(g.code)
-        && !handledAt.has(`${g.x.toFixed(2)}:${g.ty.toFixed(2)}`)
-        && !travels(g)),
+      ...(drawn
+        // On a drawn stave the only marks that stay are the rests. An
+        // accidental is the same height and nearly the same width as one,
+        // and what tells them apart is not the shape but the company: an
+        // accidental has a notehead immediately to its right, at its own
+        // height, and a rest has the bar to itself.
+        ? drawnFurniture(staff, shapes, staves).filter((g) => !notes.some((n) =>
+            n.x > g.x && n.x - (g.x + g.w) < staff.space * 1.4 &&
+            Math.abs(n.ty - g.ty) < staff.space * 0.6))
+        : glyphs.filter((g) => g.font === music.musicFont && !music.heads.has(g.code)
+            && !handledAt.has(`${g.x.toFixed(2)}:${g.ty.toFixed(2)}`)
+            && !travels(g))),
     ];
     const i = staves.indexOf(staff);
     const gapAbove = i > 0 ? staff.top - staves[i - 1].bottom : undefined;
@@ -1029,7 +1239,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones) {
     replaceSignature(ctx, scale, staff, read, signature);
     moved += notes.length;
     done.push({ clef: read.kind, fromKey, toKey, steps, notes: notes.length,
-      stemsTurned: did.stemsTurned, stemsLeft: leftAlone, accidentals: did.accidentals,
+      drawn, stemsTurned: did.stemsTurned, stemsLeft: leftAlone, accidentals: did.accidentals,
       accidentalsWritten: did.accidentalsWritten,
       was: notes.slice(0, 8).map((n) => n.letter + (n.alter < 0 ? "b" : n.alter > 0 ? "#" : "") + n.octave),
       // For a test rather than for a reader: where every note was, and the
@@ -1040,5 +1250,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones) {
         lines: staff.lines.map((l) => l.y), musicStartX: read.musicStartX },
       signature: read.signature });
   }
-  return { staves: staves.length, notes: moved, musicFont: music.musicFont, perStaff: done };
+  return { staves: staves.length, notes: moved, drawn,
+    musicFont: music.musicFont ?? "none — the notes are drawn", perStaff: done,
+    why: moved ? undefined : "the staves were found, but no notes were read off them" };
 }

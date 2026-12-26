@@ -152,6 +152,40 @@ for (const [i, s] of lead.perStaff.entries()) {
     `lead sheet stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
 }
 
+// ------------------------------------------------- a score that is drawn --
+//
+// Some charts have no music font at all. The one that sent us looking was
+// from SongSelect, built in a browser by jsPDF: the words and the chord
+// symbols are text and everything else — the stave, the clef, the key
+// signature, every notehead — is drawn. It opened, read nothing, and said
+// the notes were not glyphs, which was true and useless.
+//
+// That chart belongs to its publisher, so tools/make-drawn-score.py writes
+// one of the same shape and this checks it back. The degrees are the ones
+// the generator put there, which makes this the only test here whose answer
+// was decided before the PDF existed.
+const TUNE = [2, 4, 6, 4, 2, 0, 2, 4, 6, 8, 6, 4, 2, 4, 6, 7];
+await p.evaluate(() => window.__staff.open("fixtures/drawn-score-in-g.pdf"));
+const drawn = await p.evaluate(() => window.__staff.move(-3));
+check(drawn.drawn === true, `read as a drawn score, not a set one: ${drawn.musicFont}`);
+check(drawn.staves === 2 && drawn.perStaff.length === 2, `two staves: ${drawn.staves}`);
+check(drawn.perStaff.every((s) => s.clef === "treble"),
+  `a clef seven spaces tall is a treble clef: ${JSON.stringify(drawn.perStaff.map((s) => s.clef))}`);
+check(drawn.perStaff.every((s) => s.signature.kind === "sharp" && s.signature.count === 1),
+  `one sharp, and the time signature beside it is not a second one: ` +
+  `${JSON.stringify(drawn.perStaff.map((s) => s.signature))}`);
+check(drawn.perStaff.every((s) => s.fromKey === "G" && s.toKey === "E" && s.steps === -2),
+  `G major down three is E major, two steps: ${JSON.stringify(drawn.perStaff.map((s) => [s.fromKey, s.toKey, s.steps]))}`);
+for (const [i, s] of drawn.perStaff.entries()) {
+  const got = s.list.map((n) => n.degree).join(",");
+  check(got === TUNE.join(","), `stave ${i} reads the degrees it was drawn with: ${got}`);
+}
+for (const [i, s] of drawn.perStaff.entries()) {
+  let landed = 0;
+  for (const n of s.list) if (await landedAt(n, s) > 0.2) landed++;
+  check(landed === s.list.length, `drawn stave ${i}: ${landed}/${s.list.length} notes landed where they should`);
+}
+
 // ------------------------------------------------ what is not a stave line --
 //
 // A volta bracket, a long hairpin and the rule under a title are all a row

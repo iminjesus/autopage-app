@@ -7797,3 +7797,66 @@ been through any of this code.
 fault above is still a guess rather than a fix. Writing it was worth it
 anyway: the next thing that breaks on a lead sheet now breaks in a test.
 
+### Some scores have no music font at all
+
+A chart from SongSelect opened the staff page and did nothing, while another
+chart on the same phone worked. It is built in a browser by jsPDF: the words
+and the chord symbols are text, and the stave, the clef, the key signature
+and every notehead are drawn. Every reader here looked for glyphs, found
+none, and reported that the notes were not glyphs.
+
+They are still exactly where they are. A shape has a size and a place, and
+that is all a notehead has ever needed to be read: an ellipse about a space
+tall and half again as wide, sitting on a step of a stave. So the page is
+walked a second way, through its drawing operations, keeping the transform
+stack.
+
+The things at the head of a stave give themselves away the same way. A treble
+clef is seven spaces tall and hangs below the bottom line; a bass clef is
+half that and sits in the top half; nothing else up there is that big. A time
+signature is two marks at the same x, one above the other, and an accidental
+is alone where it stands - which is what separates a key signature from the
+4/4 beside it without knowing what either looks like.
+
+And the difference ends there. From the list of notes onwards it is the same
+code, because the move was always pixels and never glyphs.
+
+### A stem is a rest's height, and a rest is not a stem's width
+
+On a drawn stave the only marks that stay put are the rests, and the first
+rule for finding them - narrow, one to three spaces tall, inside the stave -
+is a description of a stem. Pinning the stems left every beam hanging off a
+stub with its noteheads a space below. A stem is a tenth of a space across
+and a rest is most of one, so width is the whole of it.
+
+An accidental is the same height and nearly the same width as a rest, and
+there the shape gives nothing away at all: what separates them is the
+company. An accidental has a notehead immediately to its right at its own
+height, and a rest has the bar to itself.
+
+### A guard that catches half a word
+
+Whether a mark stays put was decided by its baseline being inside the band.
+So a band edge that fell through the second verse took the top half of every
+word a step down and left the bottom half where it was, and the line read as
+having been printed twice, badly. The test has to be whether the band reaches
+the mark at all, with the guard clamped to the band afterwards.
+
+The rule after a held syllable went the other way: it is stroked rather than
+filled, so it was not in the list of shapes at all, and it walked off a step
+while its word stayed. Both halves of "what moves" have to be looked for in
+the same place.
+
+### A fixture for the fault, when the score that found it is not ours
+
+The chart that found all of this belongs to its publisher. So
+`tools/make-drawn-score.py` writes one of the same shape - rectangles for a
+stave, a blob for a clef, a small one for a sharp, two stacked for a time
+signature, and an ellipse of four bezier curves for each notehead - at
+degrees the generator chose. The test reads them back and compares.
+
+It is the only test here whose answer was decided before the PDF existed,
+which is a stronger thing than it sounds: every other one checks that the
+reader agrees with a score, and this one checks that it agrees with an
+intention.
+
