@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-26i nothing to move is nothing to touch` — a move that moved nothing
 
-- commit `PENDING`
+- commit `320983133f0a5763ad476b2a69b7d4cfe1750f7a`
 - cache `autopage-v218`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-26i PENDING -m "nothing to move is nothing to touch" && git push origin v2026-12-26i`
+  `git tag -a v2026-12-26i 3209831 -m "nothing to move is nothing to touch" && git push origin v2026-12-26i`
 
 **Take this one if a key change that moves no notes still spoils the page.**
 *"G에서 g flat으로 바꾸면 음표는 하나도 안 바꿀텐데 이미 slur가 깨져있어"* —
