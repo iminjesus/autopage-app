@@ -14,7 +14,7 @@
 // there and still straight.
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
-import { readStaff } from "../staff-shift.js";
+import { glyphsOf, placeRuns, readStaff } from "../staff-shift.js";
 
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
@@ -483,6 +483,37 @@ check(viola.scan?.key === "G" && viola.scan.agree >= 3,
 check((viola.scan?.read ?? []).every((r) => !r.clef || r.key === "G"),
   `which every stave that was read is then given: ` +
   `${(viola.scan?.read ?? []).map((r) => r.key ?? "-").join(" ")}`);
+
+// --------------------------------------- what in a run is really a guess --
+//
+// Only the glyphs after the first, and only where the run holds more than
+// one mark of its own. Two things were being called guesses that are not,
+// and a guess is not pinned — so both of them travelled with the music.
+//
+//   - A clef. It is set as "& ", one glyph and a space, and the space
+//     counts as a character for spacing. Every clef on the page.
+//   - A rest, and the dot after it. What a run loses is the places of the
+//     chunks pdf.js joined together, and it joins them because they follow
+//     one another along a line, which is what a row of noteheads does. A
+//     rest and its dot are written in one go.
+{
+  const item = (str, x, y, w, size) =>
+    ({ str, width: w, fontName: "m", transform: [size, 0, 0, size, x, y] });
+  const got = glyphsOf({ items: [
+    item("& ", 40, 700, 17, 18),        // a clef, with the space it is set with
+    item("\u2030.", 170, 690, 10, 18),   // a rest and its dot, written in one go
+    item("\u0153 \u0153\u0153", 200, 690, 26, 18),  // and a run of noteheads
+  ] }, 800);
+  const show = () => got.map((g) => `${g.ch}${g.guessed ? "?" : ""}`).join(" ");
+  check(show() === "& \u2030 .? \u0153 \u0153? \u0153?",
+    `a clef is not a guess, nor is the first mark of a run: ${show()}`);
+  // And the dot after a rest is settled by placeRuns, which knows what a
+  // notehead is: a run that does not begin with one was written in a single
+  // go, so nothing in it is a guess.
+  placeRuns(null, 0, 0, 3, [], got, { musicFont: "m", heads: new Set([0x153]) });
+  check(show() === "& \u2030 . \u0153 \u0153? \u0153?",
+    `and the dot after a rest belongs to the rest: ${show()}`);
+}
 
 // ------------------------------------ a stem is not a bar line, and a run --
 //

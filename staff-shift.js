@@ -122,26 +122,36 @@ export function findStaves(data, w, h, scale) {
  */
 export function glyphsOf(textContent, pageHeight) {
   const out = [];
+  let run = 0;
   for (const item of textContent.items ?? []) {
+    run++;
     const chars = [...(item.str ?? "")];
     const real = chars.filter((ch) => ch.trim());
     if (!real.length) continue;
     const step = (item.width ?? 0) / Math.max(1, chars.length);
-    let n = 0;
+    let n = 0, seen = 0;
     for (const ch of chars) {
       if (ch.trim()) {
+        seen++;
         out.push({
           ch, code: ch.codePointAt(0), font: item.fontName,
           x: item.transform[4] + (chars.length > 1 ? n * step : 0),
           ty: pageHeight - item.transform[5],
           w: chars.length > 1 ? step : (item.width ?? 0),
           size: Math.abs(item.transform[3]) || 10,
-          // Where a run holds more than one glyph, every one of them is
-          // reported at the run's own baseline and spaced evenly across its
-          // width. For words that is near enough. For music it is not: five
-          // noteheads drawn with one show-text operation come back as five
-          // notes at one pitch, evenly spaced. See placeRuns.
-          guessed: chars.length > 1,
+          // Where a run holds more than one glyph, every one of them after
+          // the first is reported at the run's own baseline and spaced
+          // evenly across its width. For words that is near enough. For
+          // music it is not: five noteheads drawn with one show-text
+          // operation come back as five notes at one pitch, evenly spaced.
+          // See placeRuns.
+          //
+          // The first is not a guess: its place is the item's own. Nor is a
+          // single glyph followed by a space, which counts as one character
+          // for spacing and had been making a guess of every clef on the
+          // page — the clef is set as "& " and so looked like a run.
+          guessed: real.length > 1 && seen > 1,
+          run,
         });
       }
       n++;
@@ -1043,14 +1053,50 @@ export function replaceSignature(ctx, scale, staff, read, signature) {
   const pitch = signature.count > 1
     ? Math.min(space * 0.92, (width - space) / (signature.count - 1))
     : space * 0.92;
+  // Whole pixels, and the same whole pixels for both.
+  //
+  // The rubbing was cut on the fraction and the lines put back on the
+  // round, so wherever the two disagreed a column came out white with no
+  // line drawn over it: a one-pixel break through all five lines, just
+  // after the key signature, on every system of the page.
+  const x0 = Math.round(from * scale);
+  const wide = Math.round(width * scale);
+  const y0 = Math.round((staff.top - space * 2.2) * scale);
+  const high = Math.round((staff.bottom - staff.top + space * 4.4) * scale);
+  const thick = Math.max(1, Math.round(staff.weight * scale));
   ctx.save();
   ctx.fillStyle = "#fff";
-  ctx.fillRect(from * scale, (staff.top - space * 2.2) * scale, width * scale, (staff.bottom - staff.top + space * 4.4) * scale);
+  ctx.fillRect(x0, y0, wide, high);
+  // The lines go back across the whole head of the stave, not just the box.
+  //
+  // The page's own line is drawn with soft edges — three rows of 64, 0 and
+  // 191 — and the one put back is a hard bar of three black rows a shade
+  // higher. Wherever a strip of the original survived between two redrawn
+  // stretches it read lighter, and two of them did: a few pixels at each
+  // end of the key signature, on every system of the page. The box was cut
+  // to what the signature needs, which is not where the music starts.
+  //
+  // Drawing the lines from the stave's own edge to where the band begins
+  // leaves no strip of the original between them, and adds no ink anywhere
+  // the lines were not already: the clef and the time signature are drawn
+  // over the lines, not instead of them.
+  // As far as the music, when there is nothing in between.
+  //
+  // The page's own line is soft — three rows of 64, 0 and 191 — and the one
+  // put back is a hard bar of three black rows. Wherever a strip of the
+  // original survives between two redrawn stretches it reads lighter, and
+  // one did: the box is cut to what the signature needs, which stopped four
+  // pixels short of where the moved band begins, on every system.
+  //
+  // Only over empty stave. Where a time signature stands between the key
+  // and the music the box stops at it, because drawing anything across it
+  // is how this used to rub it out.
+  const toward = read.nextX !== undefined && read.nextX < read.musicStartX
+    ? x0 + wide
+    : Math.max(x0 + wide, Math.round(read.musicStartX * scale));
   ctx.fillStyle = "#000";
   for (const l of staff.lines) {
-    const thick = Math.max(1, Math.round(staff.weight * scale));
-    ctx.fillRect(Math.round(from * scale), Math.round(l.y * scale - thick / 2),
-      Math.round(width * scale), thick);
+    ctx.fillRect(x0, Math.round(l.y * scale - thick / 2), toward - x0, thick);
   }
   const lift = read.kind === "bass" ? 2 : 0;
   const degrees = (signature.kind === "sharp" ? SHARP_DEGREES : FLAT_DEGREES).slice(0, signature.count);
@@ -1111,13 +1157,50 @@ export function findBarlines(data, w, h, scale, staff, limit = {}) {
  * move and a bar line drawn back over the gap. That is what shredded the
  * beams.
  *
- * What tells them apart is not the column but what is attached to it. A
- * stem has a notehead at its foot; a bar line has nothing beside it at all.
+ * Two things tell them apart, and neither is the column itself.
+ *
+ * A bar line closes the stave and stops: nothing of it carries on above the
+ * top line. A stem carries on, because it is reaching for its beam — a
+ * space and a half to three spaces of it, measured on the chart this was
+ * found on, against seven hundredths of a space for every real bar line on
+ * the page. The exception is a piano brace, whose bar line carries on all
+ * the way down to the stave below, so what is rejected is a column that
+ * leaves the stave and then stops in mid-air.
+ *
+ * And a stem has a notehead at its foot, where a bar line has nothing
+ * beside it at all. That catches the stems whose beam lies inside the
+ * stave, which never leave it.
  */
 export function barlinesOf(data, w, h, scale, staff, limit, notes = []) {
-  return findBarlines(data, w, h, scale, staff, limit)
-    .filter((bar) => !notes.some((n) =>
-      Math.abs(n.x + n.w / 2 - bar.at) < staff.space * 0.8));
+  const ink = (x, y) => y >= 0 && y < h && data[(y * w + x) * 4] < 128;
+  const top = Math.round(staff.top * scale);
+  const ceiling = Math.round((limit.top ?? staff.top) * scale);
+  // How far above the top line the column carries on. A bar line stops at
+  // the stave; a stem carries on to its beam. The exception is the bar line
+  // of a piano brace, which carries on all the way to the stave above — so
+  // what is rejected is a column that leaves the stave and then stops in
+  // mid-air, which only a stem does.
+  // How far the column itself carries on above the top line.
+  //
+  // Joined to the stave, not merely somewhere above it: a slur or a tie
+  // passes over a bar line a space and a half up, with paper in between,
+  // and counting that rubbed out half the real bar lines on the page. One
+  // blank row is allowed through, because a stem meets its beam across the
+  // top line's own soft edge.
+  const above = (bar) => {
+    const x = Math.round(bar.at * scale);
+    let up = 0, blank = 0;
+    for (let k = 1; top - k >= ceiling; k++) {
+      if (ink(x, top - k)) { up = k; blank = 0; continue; }
+      if (++blank > 1) break;
+    }
+    return { up: up / (staff.space * scale), reached: top - up <= ceiling + 1 };
+  };
+  return findBarlines(data, w, h, scale, staff, limit).filter((bar) => {
+    if (notes.some((n) => Math.abs(n.x + n.w / 2 - bar.at) < staff.space * 0.8)) return false;
+    const { up, reached } = above(bar);
+    return up <= 0.3 || reached;
+  });
 }
 
 // ============================================================
@@ -1352,6 +1435,19 @@ export function drawnFurniture(staff, shapes, staves) {
 export function placeRuns(data, w, h, scale, staves, glyphs, music) {
   if (!music?.musicFont) return 0;
   const isHead = (g) => music.heads.has(g.code) && g.font === music.musicFont;
+
+  // A run that does not start with a notehead is one piece of drawing.
+  //
+  // What is lost in a run is the places of the chunks pdf.js joined
+  // together, and it joins them because they follow one another along a
+  // line — which is what a row of noteheads does. A rest and its dot are
+  // written in one go, so the dot really is at the rest's own height, and
+  // treating it as a guess sent it up a step on its own while the rest
+  // stayed where it belonged.
+  const first = new Map();
+  for (const g of glyphs) if (g.run !== undefined && !first.has(g.run)) first.set(g.run, g);
+  for (const g of glyphs) if (g.guessed && !isHead(first.get(g.run))) g.guessed = false;
+
   if (!glyphs.some((g) => g.guessed && isHead(g))) return 0;
 
   let put = 0;

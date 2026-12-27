@@ -111,6 +111,61 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27h the rests stay where they are` — and the seam at the key signature
+
+- commit `f319ea5`
+- cache `autopage-v227`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27h f319ea5 -m "the rests stay where they are" && git push origin v2026-12-27h`
+
+*"오선지를 안움직이고 음표만 움직이고있는거라면 쉼표들은 움직일필요 없음"* — right,
+and they were moving. `27g` stopped pinning any mark whose place was a
+guess, because a pin in the wrong place stamps the old page over the new
+one. That was too broad by two kinds of mark.
+
+**A clef is set as `"& "`** — one glyph and the space it is spaced with —
+and a space counts as a character, so every clef on the page was called a
+run and left unpinned. It stayed put only because the band begins after it.
+
+**And a rest, with the dot beside it.** What a run loses is the places of
+the chunks pdf.js joined together, and it joins them because they follow
+one another along a line — which is what a row of noteheads does. A rest
+and its dot are written in one go, so the dot really is at the rest's own
+height. Treating it as a guess sent the dot up a step on its own while the
+rest stayed where it belonged.
+
+Only the marks after the first in a run that begins with a notehead are
+guesses now. All twelve rests on the chart are pinned again, and so are all
+eight clefs; the dots after noteheads still travel with their note, which
+is where they belong.
+
+**The seam at the key signature.** The page's own stave line is drawn soft —
+three rows of 64, 0 and 191 — and the one put back after a key change is a
+hard bar of three black rows. The box is cut to what the new signature
+needs, which stopped four pixels short of where the moved band begins, so a
+strip of the original survived between two redrawn stretches and read
+lighter: a hairline break through all five lines, just after the key
+signature, on every system. The lines now go back as far as the music when
+there is nothing in between, and stop at the time signature when there is.
+
+**And the bar lines, once more.** *"오선지를 완전히 닫는건 마디야"* — a bar line
+closes the stave and stops; a stem carries on to its beam. That is in the
+reader now, and it is worth having: on the chart it rejects the stems that
+reach above the stave. Two other readings of the same idea were measured
+and do not hold, which is worth writing down —
+
+| | real bar lines | stems |
+|---|---|---|
+| fills the stave top to bottom | 100% | **100%** |
+| ink touching it within a space | 0–37 rows | 0–28 rows |
+| carries on above the top line | 0.00–0.07sp | 1.66–2.98sp |
+
+So "closes it completely" does not separate them, because a stem under a
+high beam closes it too; and neither does "stands apart", because engraved
+music sets a note hard against a bar line. What separates them is what is
+attached: a notehead at the foot, or a beam above.
+
 ### `2026-12-27g where the note really is` — four things that were shredding a page
 
 - commit `f34578d`
