@@ -111,6 +111,77 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27k a note that had a sign still has one` — courtesy accidentals
+
+- commit `093cd31`
+- cache `autopage-v230`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27k 093cd31 -m "a note that had a sign still has one" && git push origin v2026-12-27k`
+
+*"제자리있는곳에 음표하나가 올라갔는데 거기에 제자리 기호가 빠지면 안됨. 플랫있던곳은
+제자리 기호 붙여야 하는데 여전히 안붙어있음"*
+
+A sign the new key already gives is a sign an engraver setting the page fresh
+would not write, and that was the rule here: work out what the note needs,
+compare it with what the key signature already does to that letter, and write
+nothing when they agree.
+
+The page is not being set fresh. The old sign is rubbed out either way — it
+has to be, because it says the wrong thing now — so "write nothing" means the
+reader, who saw a flat beside that note a moment ago, is handed a note with
+nothing beside it at all. A flat in E flat that becomes a plain note in E
+came back bare. So did a note that had moved a step in order to be spelt
+properly.
+
+**A note that carried a sign carries one.** Writing it again where the key
+already gives it is a courtesy accidental, which is what an engraver
+transposing a part does, and which is never wrong to read. `keySignFor` had
+no other caller and has gone with the rule.
+
+## And then the chart itself
+
+The chart the report came from was read back, and it had four more faults on
+it. All four were invisible on fixtures engraved by LilyPond and plain on a
+page out of Finale.
+
+**A natural was read as a sharp.** The three signs were told apart by width,
+and this font draws a natural four fifths of a space wide — the far side of a
+threshold set where LilyPond's two thirds and one and a tenth sit. Every
+natural in the music was read as a sharp, which is why the note went up a
+step and came back with a sign that said the wrong thing.
+
+Width cannot do this job. The shapes can: a sharp is two uprights crossed by
+two bars and reads the same upside down; a natural is two uprights joined by
+two bars, the left one high and the right one low. Measured across three
+fonts, a natural's uprights are offset by a fifth of the glyph (0.18 to 0.23)
+and a sharp's by a twenty-fifth (0.04). A flat has one upright, and that is
+read two ways now — one upright, or ink nearly all above the line.
+
+**A flat in the music was thrown out for being a rest.** A rest is about two
+spaces wide and a sign about one, so anything wider than one and a half was
+not a sign. But Finale sets a line of music as runs of text and the width
+that comes back is the run's share, not the glyph's: the three flats of the
+key signature came back as 1.01, 1.01 and 0.85 spaces, and the one flat in
+the music as 1.49. A mark drawn with the key signature's own glyph is that
+sign at any width — the key signature is a labelled example — and only an
+unfamiliar glyph is measured.
+
+**Rubbing out the old sign took a bite out of the beam over it.** The box is
+two spaces wide and nearly four tall and it was whited, with the stave lines
+drawn back across it. Everything else inside went: a beam passing a space
+above the note, a slur, a tie. The mark is rubbed out now and not the box —
+the ink inside that does not carry on outside it — with the rows a stave line
+runs along put back from the line's own pixels either side.
+
+**The new sign was set from the old one's claimed width** and landed on top
+of the note. It is set from the old one's ink now, measured no further right
+than the notehead it belongs to.
+
+And one that is not about accidentals at all: **A♭mM7 was not a chord.** A
+minor-major seventh has two quality words and the pattern allowed one, so the
+root was rewritten and `mM7` was left beside it in the old font.
+
 ### `2026-12-27j the spelling a player reads` — and the note that goes with it
 
 - commit `5713552`

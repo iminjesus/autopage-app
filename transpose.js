@@ -43,7 +43,10 @@ const SHARP_KEYS = new Set([7, 2, 9, 4, 11]); // G D A E B
  * is worse than not moving the chart at all.
  */
 export const CHORD_RE =
-  /^([A-G])([#b♯♭]?)((?:maj|min|m|M|dim|aug|sus|add|°|ø|\+)?\d*(?:sus[24]|add\d+)?(?:\s?no\s?[35])?(?:[#b♯♭]\d{1,2})?(?:\([^)]*\))?)(?:\/([A-G])([#b♯♭]?))?$/;
+  // Two quality words, not one: a minor-major seventh is written mM7, and
+  // one alternation only parsed the m — so A flat minor-major seventh was
+  // not a chord at all, and the symbol was left half rewritten on the page.
+  /^([A-G])([#b♯♭]?)((?:maj|min|m|M|dim|aug|sus|add|°|ø|\+)?(?:maj|Maj|M|Δ)?\d*(?:sus[24]|add\d+)?(?:\s?no\s?[35])?(?:[#b♯♭]\d{1,2})?(?:\([^)]*\))?)(?:\/([A-G])([#b♯♭]?))?$/;
 
 const semitone = (letter, accidental) => {
   const sharp = accidental === "#" || accidental === "♯";

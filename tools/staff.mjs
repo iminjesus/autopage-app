@@ -402,8 +402,11 @@ check(semitoneUp.key === "E" && semitoneUp.steps === 0,
   `a semitone up from E flat is E, and no note changes letter: ${semitoneUp.key} ${semitoneUp.steps} steps`);
 const upSaid = semitoneUp.signs.map(said).sort().join(", ");
 // The flat becomes a natural where it stands; the two naturals keep their
-// natural and go up a step; the sharpened fourth stays put and sharpens.
-const upWant = ["Db natural", "A sharp", "B natural up", "E natural up"].sort().join(", ");
+// natural and go up a step; the sharpened fourth stays put and sharpens; and
+// the flat the key already gave still gets a sign of its own, because a note
+// the reader just saw marked must not come back bare.
+const upWant = ["Db natural", "A sharp", "B natural up", "E natural up",
+  "Bb natural"].sort().join(", ");
 check(upSaid === upWant, `and each sign is the one a player would rather read: ${upSaid}`);
 
 // Which way a head went, read off the page: the half-space band above it
@@ -421,12 +424,47 @@ const whichWay = async (g) => {
   return band.above > 40 && band.below > 40;
 };
 
+// Is there a sign beside the note, on the page, where the note now is?
+//
+// A note that carried one must carry one, whatever the new key signature
+// says: the old mark is rubbed out whether anything replaces it or not, so
+// a decision to write nothing leaves the note looking as though it was
+// never altered. "플랫있던곳은 제자리 기호 붙여야 하는데 여전히 안붙어있음".
+const signBeside = async (g) => await p.evaluate(([x, w, ty, half, extra]) =>
+  window.__staff.inkIn(x - 0.3, ty - extra * half - half * 1.6,
+    x + w + 0.3, ty - extra * half + half * 1.6),
+  [g.x, g.nw * 0.75, g.ty, g.half, g.extra]);
+
 // The note really goes. A head half a space from where its neighbours
 // landed is a head that had to be lifted off the page on its own.
 const landed = [];
 for (const g of semitoneUp.signs) landed.push(await whichWay(g));
-check(landed.length === 4 && landed.every(Boolean),
+check(landed.length === 5 && landed.every(Boolean),
   `and the head is where the spelling put it: ${landed.filter(Boolean).length} of ${landed.length}`);
+
+const marked = [];
+for (const g of semitoneUp.signs) marked.push(await signBeside(g) > 80);
+check(marked.length === 5 && marked.every(Boolean),
+  `and every note that had a sign has one: ${marked.filter(Boolean).length} of ${marked.length}`);
+
+// A slur over an accidental is not cut when the accidental is rubbed out.
+//
+// What the old sign says is wrong in the new key, so it goes whatever
+// replaces it — and what went was its box, two spaces wide and nearly four
+// tall, whited and the lines drawn back across it. Everything else inside
+// went too: on a real chart that was a bite out of the beam over every
+// sign in the music. The mark is rubbed out now, not the box.
+const overSign = semitoneUp.signs.find((g) => g.letter === "A");
+const slurOver = overSign ? await p.evaluate(async ([x, w, ty, half]) => {
+  await window.__staff.move(0);
+  const was = window.__staff.inkIn(x - 0.3, ty - half * 4.2, x + w + 0.3, ty - half * 2.6);
+  await window.__staff.move(1);
+  return { was, now: window.__staff.inkIn(x - 0.3, ty - half * 4.2, x + w + 0.3, ty - half * 2.6) };
+}, [overSign.x, overSign.nw, overSign.ty, overSign.half]) : null;
+check(slurOver && slurOver.was > 40 && slurOver.now >= slurOver.was * 0.85,
+  `a slur over an accidental survives rubbing the accidental out:`
+  + ` ${slurOver ? slurOver.now : "?"} of ${slurOver ? slurOver.was : "?"}`);
+
 
 // The same when the whole stave is moving too, which is the harder case:
 // the head has to be found where the band has just put it.
@@ -488,6 +526,11 @@ for (const g of semitoneDown.signs) fell.push(await whichWay(g));
 check(fell.length === 5 && fell.every(Boolean),
   `and each head came down with its spelling: ${fell.filter(Boolean).length} of ${fell.length}`);
 
+const stillMarked = [];
+for (const g of semitoneDown.signs) stillMarked.push(await signBeside(g) > 80);
+check(stillMarked.length === 5 && stillMarked.every(Boolean),
+  `and going down too: ${stillMarked.filter(Boolean).length} of ${stillMarked.length} notes keep a sign`);
+
 // The ledger line the A flat was sitting on. Its note is a step lower now
 // and nothing else on that stave moved, so the line has nobody left to
 // belong to.
@@ -527,6 +570,75 @@ const tips = tip ? await p.evaluate(async ([x0, x1, ty, space]) => {
 }, [tip.x, tip.x + tip.nw * 0.5, tip.ty, tip.half * 2]) : null;
 check(tips && tips.was > 4 && tips.now === 0,
   `and the top of the old flat goes with it: ${tips ? tips.was : "?"} before, ${tips ? tips.now : "?"} after`);
+
+// A mark drawn with the key signature's own glyph is that sign, however
+// wide the file says it is.
+//
+// The width test is there to throw out a rest that happened to line up with
+// a notehead: a rest is about two spaces wide and a sign about one. But the
+// widths in the file are not always the mark's — Finale sets a line of music
+// as runs of text and gives back the run's share of the width, so on one
+// chart the three flats of the key signature came back as 1.01, 1.01 and
+// 0.85 spaces and the single flat in the music as 1.49. It was thrown out
+// for being a rest, and the note under it kept a flat that now meant
+// something else.
+const byCode = await p.evaluate(async () => {
+  const sh = await import("/staff-shift.js");
+  const space = 10;
+  const staff = { top: 60, bottom: 100, space, half: space / 2, weight: 1, x0: 0, x1: 500 };
+  const read = { accidentalCode: 98, signature: { kind: "flat", count: 3 }, musicStartX: 0 };
+  const notes = [{ x: 60, ty: 90, w: 7, degree: 2, letter: "B", octave: 4, alter: 0 }];
+  const music = { musicFont: "M", heads: new Set([1]) };
+  const wide = { code: 98, font: "M", x: 40, ty: 90, w: space * 1.49 };
+  const found = (g) => sh.findAccidentals(staff, read, notes, [g], music, [staff], null);
+  return {
+    key: found(wide).map((a) => a.sign),
+    other: found({ ...wide, code: 99 }).length,
+    narrow: found({ ...wide, code: 99, w: space * 0.8 }).length,
+  };
+});
+check(byCode.key.length === 1 && byCode.key[0] === -1,
+  `the key signature's own glyph is that sign at any width: ${JSON.stringify(byCode.key)}`);
+check(byCode.other === 0 && byCode.narrow === 1,
+  `and a glyph it has never seen is still measured: ${byCode.other} wide, ${byCode.narrow} narrow`);
+
+// Which of the three signs it is, read off its shape rather than its width.
+//
+// Width cannot do it. Across the two fonts in these fixtures and the one on
+// the chart this came from, a natural measures 0.66 to 0.80 of a space, a
+// flat 0.79 to 0.80, and a sharp 1.09 — so a threshold that tells a natural
+// from a sharp in one font reads the other's naturals as sharps, which is a
+// note moved a semitone too far. A sharp is two uprights crossed by two
+// bars and reads the same upside down; a natural is two uprights joined by
+// two bars, the left one high and the right one low.
+const shapes = await p.evaluate(async () => {
+  await window.__staff.open("fixtures/accidentals-in-g.pdf");
+  const r = await window.__staff.move(-1);
+  const sh = await import("/staff-shift.js");
+  const c = document.querySelector("canvas");
+  await window.__staff.move(0);
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  const pixels = { data: d, width: c.width, height: c.height, scale: 3 };
+  const out = {};
+  for (const s of r.perStaff) {
+    const staff = { bottom: s.geometry.bottom, half: s.geometry.half, space: s.geometry.space };
+    for (const g of s.signs) {
+      const shape = sh.signShape(pixels, { x: g.x, ty: g.ty, w: g.nw * 0.8 }, staff, g.nx - 0.5);
+      out[`${g.letter}${g.was > 0 ? "#" : g.was < 0 ? "b" : "n"}`] =
+        { ups: shape.uprights, offset: Number(shape.offset.toFixed(2)) };
+    }
+  }
+  return out;
+});
+check(shapes.Fn && shapes.Fn.ups === 2 && shapes.Fn.offset > 0.12,
+  `a natural's uprights are offset: ${JSON.stringify(shapes.Fn)}`);
+check(shapes["C#"] && shapes["C#"].ups === 2 && shapes["C#"].offset < 0.12,
+  `a sharp's are level: ${JSON.stringify(shapes["C#"])}`);
+check(shapes.Eb && shapes.Eb.ups === 1,
+  `and a flat has one: ${JSON.stringify(shapes.Eb)}`);
+await p.evaluate(() => window.__staff.open("fixtures/accidentals-in-g.pdf"));
+const backDown = await spelling(-1);
+check(backDown.signs.length === 5, `(the page is back where the checks left it: ${backDown.signs.length})`);
 
 // And the six flats go where one sharp stood.
 //
@@ -1044,14 +1156,12 @@ check(still.gDownTwo.steps === -1 && still.bbDown.steps === -1,
 // fourth, and the raised fourth of G is C sharp. C natural is what you get by
 // moving the letters and leaving the sign alone, and it is a semitone wrong.
 const signs = await p.evaluate(async () => {
-  const { respell, keySignFor } = await import("./staff-shift.js");
+  const { respell } = await import("./staff-shift.js");
   return {
     raisedFourth: respell("E", 0, -3, -2),
     flatSeventh: respell("A", -1, -3, -2),
     dFlatUpATone: respell("D", -1, 2, 1),
     plain: respell("C", 0, 2, 1),
-    inKey: [keySignFor({ kind: "sharp", count: 1 }, "F"), keySignFor({ kind: "sharp", count: 1 }, "C"),
-            keySignFor({ kind: "flat", count: 2 }, "E")],
   };
 });
 check(signs.raisedFourth.letter === "C" && signs.raisedFourth.sign === 1,
@@ -1062,12 +1172,9 @@ check(signs.dFlatUpATone.letter === "E" && signs.dFlatUpATone.sign === -1,
   `D flat up a tone is E flat: ${JSON.stringify(signs.dFlatUpATone)}`);
 check(signs.plain.letter === "D" && signs.plain.sign === 0,
   `and a note with nothing beside it stays that way: ${JSON.stringify(signs.plain)}`);
-check(signs.inKey.join(" ") === "1 0 -1",
-  `what a key signature already says: ${signs.inKey.join(" ")}`);
-
 // On the page: the nocturne's D flat is the only accidental in its music, and
-// up a tone into F major it is an E flat — still worth writing, because F
-// major does not flatten E. So it is found, and it is written again.
+// up a tone into F major it is an E flat. So it is found, and it is written
+// again — every note that had a sign gets one back.
 const noted = noc.perStaff.reduce((a, s) => a + s.accidentals, 0);
 const kept = noc.perStaff.reduce((a, s) => a + s.accidentalsWritten, 0);
 check(noted >= 2 && kept === noted,
