@@ -572,11 +572,8 @@ function drawAccidental(ctx, kind, cx, cy, space, scale) {
 
 const NAME_OF_SIGN = { "-1": "flat", "0": "natural", "1": "sharp" };
 
-/** What a key signature does to a letter, before anything is written beside it. */
-export function keySignFor(signature, letter) {
-  if (!signatureLetters(signature).includes(letter)) return 0;
-  return signature.kind === "sharp" ? 1 : -1;
-}
+/** Where to set the new sign: where the old one's ink was. */
+const signAt = (a) => (a.inkL ?? a.x) + (a.inkW ?? a.w) * 0.45;
 
 /**
  * The same sounding note, named in the new key.
@@ -656,9 +653,21 @@ export function findAccidentals(staff, read, notes, glyphs, music, staves, pixel
       && n.x - (g.x + g.w) < staff.space * 1.4
       && Math.abs(n.degree - deg) < 0.4);
     if (!note) continue;
+    // A mark drawn with the key signature's own glyph is that sign, whatever
+    // width the file claims for it.
+    //
+    // The width is there to throw out a rest that happened to line up with a
+    // notehead — a rest is about two spaces wide and a sign about one — and
+    // the file's widths are not always the mark's. Finale sets a line of
+    // music as runs of text and the width that comes back is the run's
+    // share, not the glyph's: on one chart the three flats of the key
+    // signature came back as 1.01, 1.01 and 0.85 spaces, and the one flat in
+    // the music as 1.49. It was thrown out for being a rest, so the note
+    // under it kept its flat and sounded a semitone wrong in the new key.
+    const known = read.accidentalCode === g.code;
     const wide = g.w / staff.space;
-    if (wide > 1.45) continue;                       // a rest that happened to line up
-    // A flat has one upright; the other two have two.
+    if (!known && wide > 1.45) continue;
+    // Which of the three it is, read off its shape.
     //
     // Width was asked first and it answered for the flats as well. A flat
     // is wider than a natural — four fifths of a space against two thirds —
@@ -675,42 +684,103 @@ export function findAccidentals(staff, read, notes, glyphs, music, staves, pixel
     // key; width then separates the sharp from the natural, which it does
     // well once the flat is out of the way.
     let sign;
-    if (read.accidentalCode === g.code) sign = read.signature.kind === "sharp" ? 1 : -1;
-    else if (pixels && uprights(pixels, g, staff) === 1) sign = -1;
-    else if (!pixels && wide > 0.72 && wide < 0.95) sign = -1;
-    else sign = wide > 0.78 ? 1 : 0;
-    out.push({ ...g, note, sign });
+    //
+    // Two readings of the shape rather than one, because a font this has
+    // never seen may draw any of them a little differently and a flat read
+    // as a sharp is a note moved the wrong way. Both are things only a flat
+    // does; a sharp and a natural are symmetrical about the line they sit
+    // on and built on two uprights apiece.
+    const shape = pixels ? signShape(pixels, g, staff, note.x - staff.space * 0.08) : null;
+    if (known) sign = read.signature.kind === "sharp" ? 1 : -1;
+    else if (!shape) sign = wide > 0.72 && wide < 0.95 ? -1 : wide > 0.78 ? 1 : 0;
+    else {
+      sign = shape.uprights === 1 || mostlyAbove(pixels, g, staff) ? -1
+        : shape.uprights === 2 ? (shape.offset > 0.12 ? 0 : 1)
+        : wide > 0.78 ? 1 : 0;
+    }
+    out.push({ ...g, note, sign,
+      inkL: shape?.inkL ?? g.x, inkW: shape?.inkW ?? g.w });
   }
   return out;
 }
 
 /**
- * How many tall columns of ink a mark is made of.
+ * The shape of one of the three signs: how many uprights, and whether they
+ * are level with each other.
  *
- * A sharp and a natural are each built on two uprights; a flat has one,
- * with a bowl hung off the bottom of it. Nothing else about the three is
- * as steady across fonts: the flat is wider than the natural and narrower
- * than the sharp, so width alone puts it on whichever side the threshold
- * happens to fall.
+ * Width is no use for telling them apart. Across two fonts a natural
+ * measures two thirds of a space and four fifths of one, a flat four fifths,
+ * and a sharp one and a tenth — so any threshold that separates a natural
+ * from a sharp in one font reads the other font's naturals as sharps, which
+ * is a note moved a semitone too far.
+ *
+ * The shapes do not move:
+ *
+ *   a flat    one upright, with a bowl hung off the bottom of it.
+ *   a sharp   two uprights crossed by two bars, level with each other —
+ *             the glyph reads the same turned upside down.
+ *   a natural two uprights joined by two bars, the left one high and the
+ *             right one low, offset by about a fifth of the glyph.
+ *
+ * Measured: a fifth (0.18 to 0.23 of the box) for every natural in three
+ * fonts, against a twenty-fifth (0.04) for a sharp.
  */
-function uprights(p, g, staff) {
+export function signShape(p, g, staff, limit = Infinity) {
   const { data, width, height, scale } = p;
   const ink = (x, y) => x >= 0 && y >= 0 && x < width && y < height && data[((y | 0) * width + (x | 0)) * 4] < 128;
-  const x0 = Math.round(g.x * scale), x1 = Math.round((g.x + g.w) * scale);
+  const x0 = Math.round(g.x * scale);
+  // Never past the notehead it belongs to. A sign is always left of its
+  // note, and on a page where the two touch there is no blank column to
+  // stop at — the ink runs straight on into the head and the sign measures
+  // half as wide again as it is.
+  const x1 = Math.round(Math.min(g.x + Math.min(g.w, staff.space * 1.3), limit) * scale);
   const yTop = Math.round((g.ty - staff.space * 1.7) * scale);
   const yBot = Math.round((g.ty + staff.space * 1.2) * scale);
   const tall = Math.round(staff.space * 0.95 * scale);
-  let runs = 0, was = false;
+  // The tallest unbroken run of ink in each column, and where it sits.
+  const cols = [];
   for (let x = x0; x <= x1; x++) {
-    let best = 0, run = 0;
+    let best = 0, run = 0, from = -1, lo = -1, hi = -1;
     for (let y = yTop; y <= yBot; y++) {
-      if (ink(x, y)) { run++; if (run > best) best = run; } else run = 0;
+      if (!ink(x, y)) { run = 0; continue; }
+      if (run === 0) from = y;
+      run++;
+      if (run > best) { best = run; lo = from; hi = y; }
     }
-    const up = best >= tall;
-    if (up && !was) runs++;
-    was = up;
+    cols.push(best >= tall ? { lo, hi } : null);
   }
-  return runs;
+  const groups = [];
+  for (let i = 0; i < cols.length; i++) {
+    if (!cols[i]) continue;
+    let lo = cols[i].lo, hi = cols[i].hi;
+    while (i < cols.length && cols[i]) {
+      lo = Math.min(lo, cols[i].lo);
+      hi = Math.max(hi, cols[i].hi);
+      i++;
+    }
+    groups.push((lo + hi) / 2);
+  }
+  const box = Math.max(1, yBot - yTop);
+  // And where its ink actually is: the first unbroken group of columns from
+  // the left of the box. The width a file gives a glyph is the width of its
+  // place in a run of text, which on some engravers' output is nearly twice
+  // the mark — and a new sign set from that width lands on top of the note
+  // it belongs to.
+  let left = -1, right = -1;
+  for (let x = x0; x <= x1; x++) {
+    let any = false;
+    for (let y = yTop; y <= yBot && !any; y++) if (ink(x, y)) any = true;
+    if (any) { if (left < 0) left = x; right = x; }
+    else if (left >= 0 && x > right + 1) break;
+  }
+  return {
+    uprights: groups.length,
+    // How far the right upright hangs below the left, as a fraction of the
+    // glyph. Only a natural does this.
+    offset: groups.length === 2 ? (groups[1] - groups[0]) / box : 0,
+    inkL: left < 0 ? null : left / scale,
+    inkW: left < 0 ? null : (right - left + 1) / scale,
+  };
 }
 
 /** Is a mark's ink nearly all above the line it sits on? Only a flat's is. */
@@ -884,6 +954,98 @@ export function stemWanted(col, shift = 0) {
  * A head in a chord is left alone. The column shares one stem and one set of
  * ledger lines, and moving a single head out of it is a different problem.
  */
+/**
+ * Rub out an old accidental, and nothing else.
+ *
+ * What it says is wrong in the new key, so it has to go whatever replaces
+ * it — and what went was its box: a column two spaces wide and nearly four
+ * tall, whited and the stave lines drawn back across it. Everything else
+ * inside went with it. On a beamed group the beam passes a space above the
+ * notehead, which is inside the box, so every sign in the music took a bite
+ * out of the beam over it.
+ *
+ * A mark that runs out of the box is not the mark the box is for — the same
+ * rule a pin is cut by. The lines are rubbed out of a copy first, so that
+ * the sign is a piece of ink in its own right rather than part of the stave
+ * it crosses; what is left inside is the sign and it goes, and the rows a
+ * line runs along come back from the line's own pixels either side.
+ */
+function rubAccidental(ctx, scale, staff, a, thick) {
+  const space = staff.space;
+  const edge = space * 0.2;
+  const bx = Math.round((a.x - edge) * scale);
+  const bw = Math.round((Math.min(a.w, space * 1.3) + edge * 2) * scale);
+  const by = Math.round((a.ty - space * 2.05) * scale);
+  const bh = Math.round(space * 3.8 * scale);
+  if (bw < 3 || bh < 3 || bx < 1 || by < 1
+    || bx + bw + 1 > ctx.canvas.width || by + bh + 1 > ctx.canvas.height) return false;
+
+  // The box and a one-pixel ring of the page around it, so that a mark can
+  // be asked whether it carries on outside.
+  const rw = bw + 2, rh = bh + 2;
+  const ring = ctx.getImageData(bx - 1, by - 1, rw, rh);
+  const marks = { data: new Uint8ClampedArray(ring.data) };
+  const pad = Math.max(1, Math.round(thick * 0.6));
+  const coreOf = (y) => {
+    const top = Math.round(y * scale - thick / 2) - (by - 1);
+    return { top, bot: top + thick - 1 };
+  };
+  const online = new Uint8Array(rh);
+  for (const l of staff.lines) {
+    const c = coreOf(l.y);
+    for (let y = c.top - pad; y <= c.bot + pad; y++) if (y >= 0 && y < rh) online[y] = 1;
+  }
+  stripLines(marks, rw, rh, staff.lines.map((l) => coreOf(l.y)), pad);
+
+  const dark = (x, y) => marks.data[(y * rw + x) * 4] < 250;
+  const state = new Uint8Array(rw * rh);
+  const doomed = new Uint8Array(rw * rh);
+  for (let y = 1; y < rh - 1; y++) {
+    for (let x = 1; x < rw - 1; x++) {
+      if (state[y * rw + x] || !dark(x, y)) continue;
+      const stack = [x, y], mine = [];
+      state[y * rw + x] = 1;
+      let out = false;
+      while (stack.length) {
+        const qy = stack.pop(), qx = stack.pop();
+        mine.push(qy * rw + qx);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = qx + dx, ny = qy + dy;
+            if (nx < 1 || ny < 1 || nx >= rw - 1 || ny >= rh - 1) {
+              if (nx >= 0 && ny >= 0 && nx < rw && ny < rh && dark(nx, ny)) out = true;
+              continue;
+            }
+            if (state[ny * rw + nx] || !dark(nx, ny)) continue;
+            state[ny * rw + nx] = 1;
+            stack.push(nx, ny);
+          }
+        }
+      }
+      if (!out) for (const i of mine) doomed[i] = 1;
+    }
+  }
+
+  const back = ctx.getImageData(bx, by, bw, bh);
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      if (!doomed[(y + 1) * rw + (x + 1)]) continue;
+      const i = (y * bw + x) * 4;
+      let j = -1;
+      if (online[y + 1]) {
+        for (let k = 1; k < bw && j < 0; k++) {
+          if (x - k >= 0 && !doomed[(y + 1) * rw + (x - k + 1)]) j = (y * bw + x - k) * 4;
+          else if (x + k < bw && !doomed[(y + 1) * rw + (x + k + 1)]) j = (y * bw + x + k) * 4;
+        }
+      }
+      for (let c = 0; c < 3; c++) back.data[i + c] = j < 0 ? 255 : back.data[j + c];
+      back.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(back, bx, by);
+  return true;
+}
+
 function nudgeHead(ctx, scale, staff, note, stem, extra, dy, thick, ledgers = []) {
   const lift = Math.round(extra * staff.half * scale);
   if (!lift) return false;
@@ -946,11 +1108,18 @@ function nudgeHead(ctx, scale, staff, note, stem, extra, dy, thick, ledgers = []
   for (let y = 0; y < hh; y++) {
     for (let x = 0; x < hw; x++) {
       const i = (y * hw + x) * 4;
-      const clear = rubbed[y] && !online[y];
-      if (!clear && marks.data[i] >= 250) continue;
+      // Everything that was ink goes, except what the rubbing called the
+      // stave line. Clearing only what the copy carries away is not the
+      // same thing: where a notehead sits on a line the rubbing takes a
+      // row or two of the head with the line, and those rows are in
+      // neither picture — not carried up with the head, not cleared from
+      // where it was. They stayed behind as a grey shadow under the note.
+      const line = online[y] && marks.data[i] >= 250;
+      const clear = rubbed[y] ? !online[y] : back.data[i] < 250 && !line;
+      if (!clear) continue;
       // Off a line there was nothing but paper under the head.
       let j = -1;
-      if (online[y] && marks.data[i] < 250) {
+      if (online[y]) {
         for (let k = 1; k < hw && j < 0; k++) {
           if (x - k >= 0 && marks.data[(y * hw + x - k) * 4] >= 250) j = (y * hw + x - k) * 4;
           else if (x + k < hw && marks.data[(y * hw + x + k) * 4] >= 250) j = (y * hw + x + k) * 4;
@@ -1048,24 +1217,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     for (const a of opts.accidentals ?? []) {
       // Its place is still right; what it says is not. So only its own box
       // is rubbed out, with the lines put back through it.
-      // Two spaces above, not one and three quarters. A flat is drawn as a
-      // stem with a bowl hung off the bottom of it, so almost all of its
-      // ink is above the note it belongs to and it reaches higher than the
-      // other two: the old box stopped two pixels short of the top of every
-      // flat on the page and left the tip of each one behind.
-      const x0 = a.x - staff.space * 0.14, x1 = a.x + a.w + staff.space * 0.14;
-      const high = staff.space * 2.05, low = staff.space * 1.75;
-      ctx.save();
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(Math.round(x0 * scale), Math.round((a.ty - high) * scale),
-        Math.round((x1 - x0) * scale), Math.round((high + low) * scale));
-      ctx.fillStyle = "#000";
-      for (const l of staff.lines) {
-        if (l.y < a.ty - high || l.y > a.ty + low) continue;
-        ctx.fillRect(Math.round(x0 * scale), Math.round(l.y * scale - thick / 2),
-          Math.round((x1 - x0) * scale), thick);
-      }
-      ctx.restore();
+      rubAccidental(ctx, scale, staff, a, thick);
       const stem = (opts.stems ?? []).find((t) => t.col.includes(a.note));
       const went = a.extra
         ? nudgeHead(ctx, scale, staff, a.note, stem, a.extra, 0, thick, ledgersFor(a.note.degree))
@@ -1079,7 +1231,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
         ctx.restore();
       }
       if (a.to === undefined || a.to === null) continue;
-      drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], a.x + a.w * 0.45,
+      drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], signAt(a),
         a.ty - (went ? a.extra * staff.half : 0), staff.space, scale);
       written++;
     }
@@ -1391,7 +1543,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   for (const a of opts.accidentals ?? []) {
     if (a.to === undefined || a.to === null) continue;
     const extra = a.note && nudged.has(a.note) ? a.extra : 0;
-    drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], a.x + a.w * 0.45,
+    drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], signAt(a),
       a.ty - dy - extra * staff.half, staff.space, scale);
     written++;
   }
@@ -2030,9 +2182,20 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         { data: pixels, width: w, height: h, scale });
     for (const a of accidentals) {
       const to = bestSpelling(a.note.letter, a.sign, semitones, steps);
-      const given = keySignFor(signature, to.letter);
-      // A sign the new key already gives is a sign nobody writes.
-      a.to = Math.abs(to.sign) > 1 ? undefined : to.sign === given ? null : to.sign;
+      // A note that carried a sign still carries one.
+      //
+      // A sign the new key already gives is a sign an engraver setting the
+      // page fresh would not write, and that was the rule here. But this
+      // page is not being set fresh: there was a sign beside that note a
+      // moment ago, the reader saw it, and taking it away leaves a note
+      // that looks like it was never altered at all. A flat in E flat that
+      // becomes a plain note in E came back with nothing beside it —
+      // "플랫있던곳은 제자리 기호 붙여야 하는데 여전히 안붙어있음" — and so
+      // did a note that had moved a step to be spelt properly.
+      //
+      // Writing it again is a courtesy accidental, which is what an
+      // engraver transposing a part does and is never wrong to read.
+      a.to = Math.abs(to.sign) > 1 ? undefined : to.sign;
       a.handled = Math.abs(to.sign) <= 1;
       // And the note itself, where the spelling took a letter it was not
       // given. The step is the note's alone, so it is kept on the note.

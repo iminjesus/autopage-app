@@ -74,5 +74,17 @@ check(transposeChord("AbM9", -1, false) === "GM9",
 check(transposeChord("Cm7", -1, false) === "Bm7",
   `as the plainer ones already did: ${transposeChord("Cm7", -1, false)}`);
 
+// Two quality words, not one. A minor-major seventh is written mM7 — the
+// minor triad with a major seventh on it — and one alternation only ever
+// matched the m, so the symbol was not a chord at all: the root was
+// rewritten and "mM7" was left beside it in the old font.
+check(parseChord("AbmM7") !== null, `a minor-major seventh is a chord: ${JSON.stringify(parseChord("AbmM7"))}`);
+check(transposeChord("AbmM7", 1, false) === "AmM7",
+  `and moves whole: ${transposeChord("AbmM7", 1, false)}`);
+check(transposeChord("EbmMaj9", 1, false) === "EmMaj9",
+  `spelt out as well: ${transposeChord("EbmMaj9", 1, false)}`);
+check(transposeChord("Am7", 1, false) === "A#m7" && transposeChord("Cmaj7", 1, false) === "C#maj7",
+  `and the plainer ones are untouched: ${transposeChord("Am7", 1, false)} ${transposeChord("Cmaj7", 1, false)}`);
+
 console.log(bad ? `\n${bad} failed` : "\na chord is read as the whole chord");
 process.exit(bad ? 1 : 0);

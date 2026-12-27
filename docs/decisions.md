@@ -8681,3 +8681,53 @@ clear of the first notehead — measured across four systems of two fixtures,
 the closest was two and a hundredth. A sign that belongs to that note is set
 tight against it: a third of a space, at the note's own height. A space is a
 wide enough line to draw between them.
+
+### A note that carried a sign carries one
+
+A sign the new key signature already gives is a sign nobody writes — that is
+how a page is engraved, and it was the rule here. Work out what the note
+needs in the new key, compare it with what the signature already does to that
+letter, write nothing when they agree.
+
+It is the wrong rule for a page that is being changed rather than set. The
+old sign is rubbed out whatever happens next, because it says the wrong thing
+in the new key; so writing nothing in its place hands the reader a note that
+looks as though it was never altered. A flat in E flat whose note becomes a
+plain note in E came back bare, and so did a note that had been moved a step
+to be spelt properly.
+
+Writing it again is a courtesy accidental. An engraver transposing a part
+writes them for exactly this reason — the reader's eye has just been told
+something about that note — and one is never wrong to read, only redundant.
+A note with nothing beside it still grows nothing: that rule is untouched,
+and it is the one that matters, because it is what makes transposing a map
+from scale degree to scale degree.
+
+### Which of the three signs it is, read off its shape
+
+A sharp, a flat and a natural were told apart by width: a sharp is half again
+as wide as a natural, and a flat was caught before them by its own test.
+
+Width does not survive a change of font. Measured across three — LilyPond's
+default, LilyPond at another size, and the Maestro a Finale 2008 export uses
+— a natural is 0.66 to 0.80 of a space, a flat 0.79 to 0.80, and a sharp
+1.09. Any threshold that separates a natural from a sharp in one of them
+reads the other's naturals as sharps, and a natural read as a sharp is a note
+moved a semitone too far with a sign beside it that says the wrong thing.
+
+The shapes do not move. A flat is one upright with a bowl hung off the bottom
+of it. A sharp is two uprights crossed by two bars, level with each other —
+the glyph reads the same turned upside down. A natural is two uprights joined
+by two bars, the left one high and the right one low. Counting the tall
+columns of ink says which: one upright is a flat, and two uprights offset by
+a fifth of the glyph (0.18 to 0.23 measured, against 0.04 for a sharp) is a
+natural.
+
+Width is still the fallback where there are no pixels to look at, and it
+still throws out a rest that happened to line up with a notehead — except for
+a mark drawn with the key signature's own glyph, which is that sign whatever
+width the file claims. The file's widths are not always the mark's: Finale
+sets a line of music as runs of text and reports each glyph's share of the
+run, so one chart's key signature flats measured 1.01, 1.01 and 0.85 spaces
+and its one flat in the music 1.49 — thrown out as a rest, leaving the note
+under it with a flat that meant something else in the new key.
