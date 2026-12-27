@@ -296,7 +296,20 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   // the stave. The clef, the key and the time signature stay exactly where
   // they are when the music moves, so the band that moves has to begin after
   // the last of them.
-  const beforeNote = mine.filter((g) => g.x < firstHead.x - staff.space * 0.3 && !music.heads.has(g.code));
+  // An accidental on the first note of a system is not furniture.
+  //
+  // Everything fixed at the head of a stave — clef, key, time — stands at
+  // least two spaces clear of the first notehead; a sign that belongs to
+  // that note is set tight against it, about a third of a space away, at
+  // its own height. Counting it with the furniture put the left edge of
+  // the moving band to the right of it, so the note moved and its sign
+  // stayed behind — and findAccidentals, which starts where the band does,
+  // never saw it at all.
+  const headDeg = degreeOf(staff, firstHead.ty);
+  const ownsFirst = (g) => (firstHead.x - (g.x + g.w)) < staff.space
+    && Math.abs(degreeOf(staff, g.ty) - headDeg) < 0.4;
+  const beforeNote = mine.filter((g) => g.x < firstHead.x - staff.space * 0.3
+    && !music.heads.has(g.code) && !ownsFirst(g));
   const lastFixed = beforeNote[beforeNote.length - 1];
   const musicStartX = Math.min(
     lastFixed
@@ -589,6 +602,35 @@ export function respell(letter, sign, semitones, steps) {
 }
 
 /**
+ * The spelling a player would rather read.
+ *
+ * respell() keeps the letter the move gives it, which is right by the numbers
+ * and sometimes unreadable. In E flat, up a semitone, into E:
+ *
+ *   B natural  ->  B sharp,  which is C
+ *   E natural  ->  E sharp,  which is F
+ *   F sharp    ->  F double sharp, which is G — and there is no sign for it,
+ *                  so nothing was written at all and the note came out wrong.
+ *
+ * Each of those is a plain note one letter along, and that is what the page
+ * should say. So the three spellings of the arriving pitch are compared and
+ * the one with the fewest accidentals wins; the move's own letter breaks a
+ * tie, which keeps A natural as A sharp rather than respelling it B flat.
+ *
+ * The note itself then has to go up or down the extra step, which is what
+ * `extra` is for: "제자리 있는 음표를 한칸만 올리고 플랫은 제자리로 바꿔줘".
+ */
+export function bestSpelling(letter, sign, semitones, steps) {
+  let best = null;
+  for (const extra of [0, 1, -1]) {
+    const to = respell(letter, sign, semitones, steps + extra);
+    const score = Math.abs(to.sign) * 10 + Math.abs(extra);
+    if (!best || score < best.score) best = { letter: to.letter, sign: to.sign, extra, score };
+  }
+  return { letter: best.letter, sign: best.sign, extra: best.extra };
+}
+
+/**
  * The accidentals written in the music, and the note each belongs to.
  *
  * Not the key signature, which is set once at the head of the stave and is
@@ -616,13 +658,59 @@ export function findAccidentals(staff, read, notes, glyphs, music, staves, pixel
     if (!note) continue;
     const wide = g.w / staff.space;
     if (wide > 1.45) continue;                       // a rest that happened to line up
+    // A flat has one upright; the other two have two.
+    //
+    // Width was asked first and it answered for the flats as well. A flat
+    // is wider than a natural — four fifths of a space against two thirds —
+    // so in a sharp key, where the key signature is no help because its
+    // glyphs are sharps, every flat in the music was read as a sharp. Down
+    // a semitone from G that is most of the page: a chart in G going to G
+    // flat has a flat beside half the notes that carry a sign at all, and
+    // each one was moved as though it said the opposite.
+    //
+    // What tells a flat from the other two is its shape, not its size. A
+    // sharp is two uprights crossed by two bars, a natural is two uprights
+    // joined by two bars, and a flat is one upright with a bowl hung off
+    // it. Counting the tall columns of ink says which, in any font and any
+    // key; width then separates the sharp from the natural, which it does
+    // well once the flat is out of the way.
     let sign;
     if (read.accidentalCode === g.code) sign = read.signature.kind === "sharp" ? 1 : -1;
-    else if (wide > 0.78) sign = 1;
-    else sign = pixels && mostlyAbove(pixels, g, staff) ? -1 : 0;
+    else if (pixels && uprights(pixels, g, staff) === 1) sign = -1;
+    else if (!pixels && wide > 0.72 && wide < 0.95) sign = -1;
+    else sign = wide > 0.78 ? 1 : 0;
     out.push({ ...g, note, sign });
   }
   return out;
+}
+
+/**
+ * How many tall columns of ink a mark is made of.
+ *
+ * A sharp and a natural are each built on two uprights; a flat has one,
+ * with a bowl hung off the bottom of it. Nothing else about the three is
+ * as steady across fonts: the flat is wider than the natural and narrower
+ * than the sharp, so width alone puts it on whichever side the threshold
+ * happens to fall.
+ */
+function uprights(p, g, staff) {
+  const { data, width, height, scale } = p;
+  const ink = (x, y) => x >= 0 && y >= 0 && x < width && y < height && data[((y | 0) * width + (x | 0)) * 4] < 128;
+  const x0 = Math.round(g.x * scale), x1 = Math.round((g.x + g.w) * scale);
+  const yTop = Math.round((g.ty - staff.space * 1.7) * scale);
+  const yBot = Math.round((g.ty + staff.space * 1.2) * scale);
+  const tall = Math.round(staff.space * 0.95 * scale);
+  let runs = 0, was = false;
+  for (let x = x0; x <= x1; x++) {
+    let best = 0, run = 0;
+    for (let y = yTop; y <= yBot; y++) {
+      if (ink(x, y)) { run++; if (run > best) best = run; } else run = 0;
+    }
+    const up = best >= tall;
+    if (up && !was) runs++;
+    was = up;
+  }
+  return runs;
 }
 
 /** Is a mark's ink nearly all above the line it sits on? Only a flat's is. */
@@ -777,6 +865,150 @@ export function stemWanted(col, shift = 0) {
  *
  * @returns what it did, for a test to check rather than a person to read
  */
+/**
+ * One notehead, half a space from where the rest of the music landed.
+ *
+ * A change of key moves every note by the same number of steps — that is the
+ * whole principle the band move rests on. Respelling breaks it for one note
+ * at a time: where B natural has to read as C, that head alone goes up a step
+ * further than its neighbours.
+ *
+ * It is the band move again, the size of a notehead. The head is lifted with
+ * the stave lines rubbed out of the copy, its place is whited and the lines
+ * drawn back through it, and the copy goes down half a space higher with
+ * multiply. The stem comes along for free: the piece of it inside the box
+ * rises with the head, which is exactly what a stem does when its note moves,
+ * and the only thing left to do is fill the gap where the rest of the stem
+ * carries on the other way.
+ *
+ * A head in a chord is left alone. The column shares one stem and one set of
+ * ledger lines, and moving a single head out of it is a different problem.
+ */
+function nudgeHead(ctx, scale, staff, note, stem, extra, dy, thick, ledgers = []) {
+  const lift = Math.round(extra * staff.half * scale);
+  if (!lift) return false;
+  if (stem && stem.col.length > 1) return false;
+  const at = note.ty - dy;
+  const over = Math.max(2, Math.round(note.w * 0.45 * scale));
+  const hx = Math.round(note.x * scale) - over;
+  const hw = Math.round(note.w * scale) + over * 2;
+  const hy = Math.round((at - staff.space * 0.8) * scale);
+  const hh = Math.max(2, Math.round(staff.space * 1.6 * scale));
+  if (hw < 4 || hx < 0 || hy < 0 || hx + hw > ctx.canvas.width || hy + hh > ctx.canvas.height) return false;
+
+  // The mark alone, with the stave lines rubbed out of the copy.
+  const marks = ctx.getImageData(hx, hy, hw, hh);
+  const pad = Math.max(1, Math.round(thick * 0.6));
+  const coreOf = (y) => {
+    const top = Math.round(y * scale - thick / 2) - hy;
+    return { top, bot: top + thick - 1 };
+  };
+  stripLines(marks, hw, hh, staff.lines.map((l) => coreOf(l.y)), pad);
+
+  // What the box looks like once the head has left it. Not white with the
+  // lines drawn back across it: a line drawn again is a hard bar of black
+  // where the page's own is one row of black between two of grey, and a
+  // stretch of it the width of a notehead reads as a thickening of the
+  // stave. The line is already in the box, on both sides of the head, so
+  // the gap the head leaves is filled from the row it is in — the page's
+  // own line, its own grey, put back where it was.
+  const rows = (ys) => {
+    const out = new Uint8Array(hh);
+    for (const y of ys) {
+      const c = coreOf(y);
+      for (let k = c.top - pad; k <= c.bot + pad; k++) if (k >= 0 && k < hh) out[k] = 1;
+    }
+    return out;
+  };
+  const online = rows(staff.lines.map((l) => l.y));
+  // A ledger line belongs to the note, not to the stave, so it does not
+  // stay behind and it does not travel either: a note that has come down
+  // off its ledger is not on a ledger any more.
+  //
+  // It cannot simply be rubbed out of the copy the way a stave line is.
+  // Where it runs through the notehead the two are one piece of ink, so
+  // the rule that keeps what passes through a line keeps the ledger either
+  // side of the head — and those two stubs went down with it. What the
+  // copy keeps is the ledger inside the head's own width, where it cannot
+  // be seen; what the page keeps is nothing at all.
+  const rubbed = rows(ledgers.map((deg) => staff.bottom - deg * staff.half));
+  const headL = Math.round(note.x * scale) - hx;
+  const headR = Math.round((note.x + note.w) * scale) - hx;
+  for (let y = 0; y < hh; y++) {
+    if (!rubbed[y] || online[y]) continue;
+    for (let x = 0; x < hw; x++) {
+      if (x > headL && x < headR) continue;
+      const i = (y * hw + x) * 4;
+      marks.data[i] = marks.data[i + 1] = marks.data[i + 2] = 255;
+    }
+  }
+  const back = ctx.getImageData(hx, hy, hw, hh);
+  for (let y = 0; y < hh; y++) {
+    for (let x = 0; x < hw; x++) {
+      const i = (y * hw + x) * 4;
+      const clear = rubbed[y] && !online[y];
+      if (!clear && marks.data[i] >= 250) continue;
+      // Off a line there was nothing but paper under the head.
+      let j = -1;
+      if (online[y] && marks.data[i] < 250) {
+        for (let k = 1; k < hw && j < 0; k++) {
+          if (x - k >= 0 && marks.data[(y * hw + x - k) * 4] >= 250) j = (y * hw + x - k) * 4;
+          else if (x + k < hw && marks.data[(y * hw + x + k) * 4] >= 250) j = (y * hw + x + k) * 4;
+        }
+      }
+      for (let c = 0; c < 3; c++) back.data[i + c] = j < 0 ? 255 : back.data[j + c];
+      back.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(back, hx, hy);
+
+  // The stem on the far side of the box does not move, so where the head has
+  // gone one way the stem has to be made up the other. It is made up out of
+  // itself: the first row the box did not touch is carried across the gap,
+  // which gets the stem's own width and its own grey without having to
+  // measure either.
+  //
+  // Only a column whose ink carries on well past the box — a stem does, a
+  // stave line is three rows and does not — or the donor row would be a
+  // stave line and the gap would fill in solid.
+  const gap = Math.abs(lift);
+  const edge = lift > 0 ? hy + hh : hy - 1;
+  const beyond = lift > 0 ? edge + gap : edge - gap;
+  if (gap > 0 && edge >= 0 && edge < ctx.canvas.height && beyond >= 0 && beyond < ctx.canvas.height) {
+    const donor = ctx.getImageData(hx, edge, hw, 1);
+    const far = ctx.getImageData(hx, beyond, hw, 1).data;
+    const fill = ctx.createImageData(hw, gap);
+    let any = false;
+    for (let x = 0; x < hw; x++) {
+      const carry = donor.data[x * 4] < 200 && far[x * 4] < 200;
+      for (let k = 0; k < gap; k++) {
+        const i = (k * hw + x) * 4;
+        for (let c = 0; c < 3; c++) fill.data[i + c] = carry ? donor.data[x * 4 + c] : 255;
+        fill.data[i + 3] = carry ? 255 : 0;
+      }
+      if (carry) any = true;
+    }
+    if (any) {
+      const pad2 = document.createElement("canvas");
+      pad2.width = hw;
+      pad2.height = gap;
+      pad2.getContext("2d").putImageData(fill, 0, 0);
+      ctx.drawImage(pad2, hx, lift > 0 ? hy + hh - gap : hy);
+    }
+  }
+
+  const pen = document.createElement("canvas");
+  pen.width = hw;
+  pen.height = hh;
+  pen.getContext("2d").putImageData(marks, 0, 0);
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(pen, hx, hy - lift);
+  ctx.restore();
+  return true;
+}
+
 export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts = {}) {
   // Up the page is up in pitch — and the drop is a whole number of pixels.
   //
@@ -816,20 +1048,39 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     for (const a of opts.accidentals ?? []) {
       // Its place is still right; what it says is not. So only its own box
       // is rubbed out, with the lines put back through it.
+      // Two spaces above, not one and three quarters. A flat is drawn as a
+      // stem with a bowl hung off the bottom of it, so almost all of its
+      // ink is above the note it belongs to and it reaches higher than the
+      // other two: the old box stopped two pixels short of the top of every
+      // flat on the page and left the tip of each one behind.
       const x0 = a.x - staff.space * 0.14, x1 = a.x + a.w + staff.space * 0.14;
+      const high = staff.space * 2.05, low = staff.space * 1.75;
       ctx.save();
       ctx.fillStyle = "#fff";
-      ctx.fillRect(Math.round(x0 * scale), Math.round((a.ty - staff.space * 1.75) * scale),
-        Math.round((x1 - x0) * scale), Math.round(staff.space * 3.5 * scale));
+      ctx.fillRect(Math.round(x0 * scale), Math.round((a.ty - high) * scale),
+        Math.round((x1 - x0) * scale), Math.round((high + low) * scale));
       ctx.fillStyle = "#000";
       for (const l of staff.lines) {
-        if (l.y < a.ty - staff.space * 1.75 || l.y > a.ty + staff.space * 1.75) continue;
+        if (l.y < a.ty - high || l.y > a.ty + low) continue;
         ctx.fillRect(Math.round(x0 * scale), Math.round(l.y * scale - thick / 2),
           Math.round((x1 - x0) * scale), thick);
       }
       ctx.restore();
+      const stem = (opts.stems ?? []).find((t) => t.col.includes(a.note));
+      const went = a.extra
+        ? nudgeHead(ctx, scale, staff, a.note, stem, a.extra, 0, thick, ledgersFor(a.note.degree))
+        : false;
+      if (went) {
+        ctx.save();
+        ctx.fillStyle = "#000";
+        for (const deg of ledgersFor(a.note.degree + a.extra)) {
+          drawLedger(ctx, staff, scale, a.note.x, a.note.w, deg, thick);
+        }
+        ctx.restore();
+      }
       if (a.to === undefined || a.to === null) continue;
-      drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], a.x + a.w * 0.45, a.ty, staff.space, scale);
+      drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], a.x + a.w * 0.45,
+        a.ty - (went ? a.extra * staff.half : 0), staff.space, scale);
       written++;
     }
     return { moved: 0, pinned: 0, stemsTurned: 0,
@@ -1017,7 +1268,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     }
   };
   for (const a of opts.accidentals ?? []) {
-    wipe(a.x - staff.space * 0.14, a.ty - staff.space * 1.75,
+    wipe(a.x - staff.space * 0.14, a.ty - staff.space * 2.05,
          a.x + a.w + staff.space * 0.14, a.ty + staff.space * 1.75);
   }
 
@@ -1108,9 +1359,20 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       thick, Math.round((bar.y1 - bar.y0) * scale));
   }
 
+  // 5b. the heads whose spelling took a letter the move did not give them
+  const nudged = new Set();
+  for (const a of opts.accidentals ?? []) {
+    if (!a.extra || !a.note) continue;
+    const stem = (opts.stems ?? []).find((t) => t.col.includes(a.note));
+    if (nudgeHead(ctx, scale, staff, a.note, stem, a.extra, dy, thick)) nudged.add(a.note);
+  }
+
   // 6. the ledger lines the notes need where they have landed
   for (const n of notes) {
-    for (const deg of ledgersFor(n.degree + steps)) drawLedger(ctx, staff, scale, n.x, n.w, deg, thick);
+    const extra = nudged.has(n) ? (n.extraStep ?? 0) : 0;
+    for (const deg of ledgersFor(n.degree + steps + extra)) {
+      drawLedger(ctx, staff, scale, n.x, n.w, deg, thick);
+    }
   }
 
   // 7. the stems that have changed sides
@@ -1128,7 +1390,9 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   let written = 0;
   for (const a of opts.accidentals ?? []) {
     if (a.to === undefined || a.to === null) continue;
-    drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], a.x + a.w * 0.45, a.ty - dy, staff.space, scale);
+    const extra = a.note && nudged.has(a.note) ? a.extra : 0;
+    drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], a.x + a.w * 0.45,
+      a.ty - dy - extra * staff.half, staff.space, scale);
     written++;
   }
 
@@ -1153,12 +1417,20 @@ export function replaceSignature(ctx, scale, staff, read, signature) {
   // first note when there is none — and sets the accidentals closer together
   // to fit. Six flats where one sharp stood are cramped. They are also all
   // there, and so is the bar after them.
+  //
+  // Closer together is not enough on its own. Six flats set at a sixth of
+  // their own width are six flats printed on top of one another, which is
+  // a black smudge where the key used to be. So they are drawn smaller as
+  // well as closer, by the same fraction: six small flats in a row say
+  // what the key is, and a smudge does not.
   const least = read.keyW + space * 0.9;
   const room = Math.max(least, (read.nextX ?? read.musicStartX) - from);
   const want = Math.max(least, signature.count * space * 0.95 + space * 0.5);
-  const width = Math.min(want, room);
+  const shrink = Math.max(0.33, Math.min(1, room / want));
+  const size = space * shrink;
+  const width = Math.max(least, Math.min(want * shrink, room));
   const pitch = signature.count > 1
-    ? Math.min(space * 0.92, (width - space) / (signature.count - 1))
+    ? Math.min(space * 0.92, (width - size * 0.95) / (signature.count - 1))
     : space * 0.92;
   // Whole pixels, and the same whole pixels for both.
   //
@@ -1208,9 +1480,9 @@ export function replaceSignature(ctx, scale, staff, read, signature) {
   const lift = read.kind === "bass" ? 2 : 0;
   const degrees = (signature.kind === "sharp" ? SHARP_DEGREES : FLAT_DEGREES).slice(0, signature.count);
   degrees.forEach((deg, i) => {
-    const cx = from + space * 0.5 + i * pitch;
+    const cx = from + size * 0.5 + i * pitch;
     const cy = staff.bottom - (deg - lift) * staff.half;
-    drawAccidental(ctx, signature.kind, cx, cy, space, scale);
+    drawAccidental(ctx, signature.kind, cx, cy, size, scale);
   });
   ctx.restore();
   return degrees.length;
@@ -1757,11 +2029,15 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       : findAccidentals(staff, read, notes, glyphs, music, staves,
         { data: pixels, width: w, height: h, scale });
     for (const a of accidentals) {
-      const to = respell(a.note.letter, a.sign, semitones, steps);
+      const to = bestSpelling(a.note.letter, a.sign, semitones, steps);
       const given = keySignFor(signature, to.letter);
       // A sign the new key already gives is a sign nobody writes.
       a.to = Math.abs(to.sign) > 1 ? undefined : to.sign === given ? null : to.sign;
       a.handled = Math.abs(to.sign) <= 1;
+      // And the note itself, where the spelling took a letter it was not
+      // given. The step is the note's alone, so it is kept on the note.
+      a.extra = a.handled ? to.extra : 0;
+      a.note.extraStep = a.extra;
     }
     const kept = new Set(accidentals.filter((a) => a.handled).map((a) => a));
 
@@ -1851,12 +2127,19 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       stemsTurned: did.stemsTurned, stemsLeft: leftAlone, accidentals: did.accidentals,
       accidentalsWritten: did.accidentalsWritten,
       was: notes.slice(0, 8).map((n) => n.letter + (n.alter < 0 ? "b" : n.alter > 0 ? "#" : "") + n.octave),
+      // The accidentals in the music, and what each was made into: the sign
+      // (-1 flat, 0 natural, 1 sharp, null for one the new key already
+      // gives) and how many steps the note went on its own account.
+      signs: accidentals.map((a) => ({ x: a.x, ty: a.note.ty, letter: a.note.letter,
+        nx: a.note.x, nw: a.note.w, half: staff.half,
+        was: a.sign, to: a.to, extra: a.extra ?? 0, handled: Boolean(a.handled) })),
       // For a test rather than for a reader: where every note was, and the
       // geometry to work out where it should have landed.
       list: notes,
       geometry: { top: staff.top, bottom: staff.bottom, space: staff.space, half: staff.half,
         weight: staff.weight, x0: staff.x0, x1: staff.x1,
-        lines: staff.lines.map((l) => l.y), musicStartX: read.musicStartX },
+        lines: staff.lines.map((l) => l.y), musicStartX: read.musicStartX,
+        keyX: read.keyX, keyW: read.keyW },
       signature: read.signature });
   }
   return { staves: staves.length, notes: moved, drawn, scan: scanned,

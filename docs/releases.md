@@ -111,6 +111,99 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27j the spelling a player reads` — and the note that goes with it
+
+- commit `5713552`
+- cache `autopage-v229`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27j 5713552 -m "the spelling a player reads" && git push origin v2026-12-27j`
+
+*"임시표 제자리가 있으면 반키 올릴때 제자리 있는 음표를 한칸만 올리고 플랫은 제자리로
+바꿔줘"* — and that is exactly the rule, once you follow it back.
+
+A key signature is replaced wholesale. The accidentals **in the music** have
+to be worked out one at a time, because what each one says depends on the key
+it is read in, and that arithmetic was already here and already exact. Exact
+and, taken literally, unreadable. In E flat, up a semitone into E:
+
+| written | sounds | the numbers say | a player wants |
+|---|---|---|---|
+| D♭ | D♭ | D♮ | D♮ — same place |
+| A♮ | A | A♯ | A♯ — same place |
+| B♮ | B | **B♯** | C♮, a step up |
+| E♮ | E | **E♯** | F♮, a step up |
+| F♯ | F♯ | **F𝄪** | G♮, a step up |
+
+The last one was worse than ugly: there is no sign for a double sharp in the
+three this draws, so nothing was written at all and the note was left sounding
+a semitone wrong.
+
+Each of those is a plain note one letter along. So the three spellings of the
+arriving pitch are compared and **the one with the fewest accidentals wins**,
+the move's own letter breaking a tie — which is what keeps A natural as A
+sharp instead of respelling it B flat. Across all twelve keys and all
+twenty-three moves, no note now needs two signs to spell.
+
+And then the note has to go. A change of key moves every note by the same
+number of steps; that is the whole principle the band move rests on, and
+respelling breaks it for one note at a time. So that head is lifted on its
+own — the band move, the size of a notehead: the stave lines rubbed out of
+the copy, the gap the head leaves filled from the line's own pixels on either
+side of it, the copy laid down half a space higher with multiply. The stem
+comes along for free, because the piece of it inside the box rises with the
+head, which is what a stem does when its note moves; all that is left is to
+carry the stem across the gap on the other side, out of its own row.
+
+## And then lowering one
+
+*"반키 내리는것도 해줘"*. The arithmetic was already symmetrical. The page
+was not, and looking at it turned up four separate faults, three of them old
+and one of them the reason the other three had never shown.
+
+Going down a semitone from a **sharp** key is where the flats are. A chart in
+G lowered a semitone is in G flat, the letters do not change, and almost every
+accidental in the music has to be respelt a step lower: F♮→E♮, B♭→A♮, E♭→D♮,
+A♭→G♮. That is the common case, not a corner one — and it was the one path
+nothing had ever been run down.
+
+**A flat in a sharp key was read as a sharp.** The three signs were told
+apart by width, and a flat is wider than a natural and narrower than a sharp,
+so the threshold put it on the wrong side. In a flat key it never showed,
+because the key signature is a labelled example of a flat and every flat in
+the music matched it. In a sharp key the example is a sharp and there is
+nothing to match, so every flat on the page was moved as though it said the
+opposite. They are told apart by shape now: a sharp and a natural are each
+built on two uprights, a flat has one with a bowl hung off it. Width then
+separates the other two, which it does well once the flat is out of the way.
+
+**An accidental on the first note of a system was not in the music.** The
+fixed furniture at the head of a stave — clef, key, time — is everything
+before the first notehead, and that swept up the sign belonging to that note.
+It set the left edge of the moving band to the right of it, so the note moved
+and its sign stayed behind, and the sign was never even read. Everything
+fixed stands at least two spaces clear of the first notehead; a sign that
+belongs to it is set about a third of a space away, at its own height. That
+is the test now.
+
+**A ledger line followed its note down.** A note that comes off its ledger
+is not on a ledger any more, and the line cannot simply be rubbed out of the
+copy the way a stave line is: where it runs through the notehead the two are
+one piece of ink, so the rule that keeps what passes through a line kept a
+stub of ledger on each side of the head. The copy keeps the ledger inside the
+head's own width, where it cannot be seen; the page keeps nothing.
+
+**Six flats were printed on top of one another.** One sharp becomes six flats
+on the way from G to G flat, and the room a single sharp was printed in is a
+sixth of what six flats would like. They were already being set closer
+together to fit — close enough, on a system with no time signature to stop
+at, that they landed one on top of the next and the key came out as a black
+smudge. They are drawn smaller as well as closer now.
+
+And **the top of a flat is higher than the box that rubbed it out**: a flat
+is nearly all above the note it belongs to, and the box reached one and three
+quarter spaces, which left a tick of every flat on the page behind.
+
 ### `2026-12-27i the slur comes back whole` — a pin is a mark, not a box
 
 - commit `c33421b`

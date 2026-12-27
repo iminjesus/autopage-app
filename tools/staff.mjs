@@ -367,6 +367,195 @@ const drawnLeft = drawn.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
 check(drawnStems === 0 && drawnLeft >= 2,
   `a stem with a beam at the end of it is left alone: ${drawnStems} turned, ${drawnLeft} left`);
 
+// ------------------------------------- the signs beside the notes --
+//
+// A key signature is replaced; the accidentals in the music have to be
+// worked out one at a time, because what each says depends on the key it
+// is read in. The arithmetic for that is exact and, taken literally, writes
+// things nobody wants to read: in E flat, up a semitone into E, B natural
+// comes out as B sharp and E natural as E sharp, and a sharp already in the
+// music comes out as a double sharp, for which there is no sign at all — so
+// nothing was written and the note was left sounding wrong.
+//
+// Each of those is a plain note one letter along. The spelling with the
+// fewest accidentals is the one the page gets, and the note itself goes the
+// extra step: "제자리 있는 음표를 한칸만 올리고 플랫은 제자리로 바꿔줘".
+await p.evaluate(() => window.__staff.open("fixtures/accidentals-in-e-flat.pdf"));
+const SIGN = { "-1": "flat", "0": "natural", "1": "sharp" };
+const spelling = async (by) => {
+  const r = await p.evaluate(async (s) => await window.__staff.move(s), by);
+  return {
+    key: r.perStaff[0].toKey,
+    steps: r.perStaff[0].steps,
+    // The second system, which has no time signature to stop the key
+    // signature running into: the tightest room on the page.
+    geometry: (r.perStaff[1] ?? r.perStaff[0]).geometry,
+    signs: r.perStaff.flatMap((st) => st.signs),
+  };
+};
+const said = (g) => `${g.letter}${g.was === 0 ? "" : g.was > 0 ? "#" : "b"}`
+  + ` ${g.to === null ? "(key)" : SIGN[String(g.to)] ?? g.to}`
+  + (g.extra ? (g.extra > 0 ? " up" : " down") : "");
+
+const semitoneUp = await spelling(1);
+check(semitoneUp.key === "E" && semitoneUp.steps === 0,
+  `a semitone up from E flat is E, and no note changes letter: ${semitoneUp.key} ${semitoneUp.steps} steps`);
+const upSaid = semitoneUp.signs.map(said).sort().join(", ");
+// The flat becomes a natural where it stands; the two naturals keep their
+// natural and go up a step; the sharpened fourth stays put and sharpens.
+const upWant = ["Db natural", "A sharp", "B natural up", "E natural up"].sort().join(", ");
+check(upSaid === upWant, `and each sign is the one a player would rather read: ${upSaid}`);
+
+// Which way a head went, read off the page: the half-space band above it
+// and the half-space band below. A head that has gone up leaves the lower
+// band empty, one that has gone down leaves the upper band empty, and one
+// that stayed fills both. Neither band ever holds a stave line, whether
+// the note sits on a line or in a space.
+const whichWay = async (g) => {
+  const band = await p.evaluate(([x0, x1, ty, half]) => ({
+    above: window.__staff.inkIn(x0, ty - half * 0.9, x1, ty - half * 0.3),
+    below: window.__staff.inkIn(x0, ty + half * 0.3, x1, ty + half * 0.9),
+  }), [g.nx + g.nw * 0.2, g.nx + g.nw * 0.8, g.ty, g.half]);
+  if (g.extra > 0) return band.below < 8 && band.above > 40;
+  if (g.extra < 0) return band.above < 8 && band.below > 40;
+  return band.above > 40 && band.below > 40;
+};
+
+// The note really goes. A head half a space from where its neighbours
+// landed is a head that had to be lifted off the page on its own.
+const landed = [];
+for (const g of semitoneUp.signs) landed.push(await whichWay(g));
+check(landed.length === 4 && landed.every(Boolean),
+  `and the head is where the spelling put it: ${landed.filter(Boolean).length} of ${landed.length}`);
+
+// The same when the whole stave is moving too, which is the harder case:
+// the head has to be found where the band has just put it.
+const threeUp = await spelling(6);
+const nudgedThere = threeUp.signs.filter((g) => g.extra).length;
+const whereB = threeUp.signs.find((g) => g.letter === "B");
+const bLanded = whereB ? await p.evaluate(([x, ty, half, steps]) => ({
+  moved: window.__staff.inkAt(x, ty - half * (steps + 1), 1.1),
+  band: window.__staff.inkAt(x, ty - half * steps, 1.1),
+}), [whereB.nx + whereB.nw / 2, whereB.ty, whereB.half, threeUp.steps]) : null;
+check(nudgedThere === 1 && bLanded && bLanded.moved > bLanded.band,
+  `a step of its own on top of the stave's three: ${bLanded ? bLanded.moved.toFixed(2) : "?"}`
+  + ` where the spelling puts it, ${bLanded ? bLanded.band.toFixed(2) : "?"} where the band did`);
+
+// And a double sharp is never asked for.
+const everyKey = await p.evaluate(async () => {
+  const sh = await import("/staff-shift.js");
+  let worst = 0, doubles = 0;
+  for (const key of ["C", "G", "D", "A", "E", "B", "F", "Bb", "Eb", "Ab", "Db", "Gb"]) {
+    for (let by = -11; by <= 11; by++) {
+      const { steps } = sh.plan(key, by);
+      for (const letter of "CDEFGAB") for (const sign of [-1, 0, 1]) {
+        const to = sh.bestSpelling(letter, sign, by, steps);
+        worst = Math.max(worst, Math.abs(to.sign));
+        if (Math.abs(to.sign) > 1) doubles++;
+      }
+    }
+  }
+  return { worst, doubles };
+});
+check(everyKey.worst <= 1 && everyKey.doubles === 0,
+  `no note in any key needs two signs to spell: worst is ${everyKey.worst}`);
+
+// The same going down, which is where the flats are.
+//
+// A chart in G lowered a semitone is in G flat, and the letters do not
+// change — so every flat already in the music has to be respelt, and in a
+// sharp key the key signature is no help in reading one: its glyphs are
+// sharps. The page is also where the rest of the trouble is. The note on
+// the first beat of a system carries its sign in the only gap the stave
+// has, between the key signature and the note itself; a note that comes
+// down off a ledger line leaves the line behind; and six flats have to go
+// where one sharp stood.
+await p.evaluate(() => window.__staff.open("fixtures/accidentals-in-g.pdf"));
+const semitoneDown = await spelling(-1);
+check(semitoneDown.key === "Gb" && semitoneDown.steps === 0,
+  `a semitone down from G is G flat, and no note changes letter: ${semitoneDown.key} ${semitoneDown.steps} steps`);
+const downSaid = semitoneDown.signs.map(said).sort().join(", ");
+const downWant = ["F natural down", "Eb natural down", "Bb natural down",
+  "C# natural", "Ab natural down"].sort().join(", ");
+check(downSaid === downWant, `and a flat in a sharp key is read as a flat: ${downSaid}`);
+
+// Five, not four. The A flat is on the first note of its system.
+check(semitoneDown.signs.length === 5,
+  `the sign on the first note of a system is one of the music: ${semitoneDown.signs.length} of 5`);
+
+const fell = [];
+for (const g of semitoneDown.signs) fell.push(await whichWay(g));
+check(fell.length === 5 && fell.every(Boolean),
+  `and each head came down with its spelling: ${fell.filter(Boolean).length} of ${fell.length}`);
+
+// The ledger line the A flat was sitting on. Its note is a step lower now
+// and nothing else on that stave moved, so the line has nobody left to
+// belong to.
+//
+// It must not be left where it was, and it must not come along either: the
+// ledger runs through the notehead, so the two are one piece of ink and the
+// rule that keeps whatever passes through a line keeps a stub of ledger on
+// each side of the head.
+const onLedger = semitoneDown.signs.find((g) => g.letter === "A");
+const ledger = onLedger ? await p.evaluate(async ([nx, nw, ty, half]) => {
+  await window.__staff.move(0);
+  const was = window.__staff.inkIn(nx - nw * 0.4, ty - half * 0.4, nx - nw * 0.1, ty + half * 0.4);
+  await window.__staff.move(-1);
+  return {
+    was,
+    left: window.__staff.inkIn(nx - nw * 0.4, ty - half * 0.4, nx - nw * 0.1, ty + half * 0.4),
+    came: window.__staff.inkIn(nx + nw * 1.02, ty + half * 0.65, nx + nw * 1.45, ty + half * 1.35),
+  };
+}, [onLedger.nx, onLedger.nw, onLedger.ty, onLedger.half]) : null;
+check(ledger && ledger.was > 6 && ledger.left === 0 && ledger.came === 0,
+  `the ledger line stays behind and does not follow: ${ledger ? ledger.was : "?"} before,`
+  + ` ${ledger ? ledger.left : "?"} left, ${ledger ? ledger.came : "?"} followed`);
+
+// The old flat goes entirely.
+//
+// A flat is a stem with a bowl hung off the bottom of it, so nearly all its
+// ink is above the note it belongs to and it stands taller than a sharp or
+// a natural. The box that rubs one out reached up one and three quarter
+// spaces, which stopped two pixels short of the top of every flat on the
+// page and left a tick of each one behind.
+const tip = semitoneDown.signs.find((g) => g.letter === "A");
+const tips = tip ? await p.evaluate(async ([x0, x1, ty, space]) => {
+  await window.__staff.move(0);
+  const was = window.__staff.inkIn(x0, ty - space * 2.0, x1, ty - space * 1.7);
+  await window.__staff.move(-1);
+  return { was, now: window.__staff.inkIn(x0, ty - space * 2.0, x1, ty - space * 1.7) };
+}, [tip.x, tip.x + tip.nw * 0.5, tip.ty, tip.half * 2]) : null;
+check(tips && tips.was > 4 && tips.now === 0,
+  `and the top of the old flat goes with it: ${tips ? tips.was : "?"} before, ${tips ? tips.now : "?"} after`);
+
+// And the six flats go where one sharp stood.
+//
+// The room a single sharp was printed in is a sixth of what six flats would
+// like, and the answer was to set them closer together — close enough, on a
+// system with no time signature to stop at, that they were printed on top of
+// one another and the key came out as a black smudge. They are drawn smaller
+// as well as closer now: small flats in a row say what the key is.
+const keyMarks = await p.evaluate((g) => {
+  const c = document.querySelector("canvas");
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  const thick = Math.max(1, Math.round(g.weight * 3));
+  const online = (y) => g.lines.some((ly) => Math.abs(y - ly * 3) <= thick);
+  const yTop = Math.round((g.top - g.space * 1.4) * 3), yBot = Math.round((g.bottom + g.space * 1.4) * 3);
+  let runs = 0, was = false;
+  for (let x = Math.round(g.keyX * 3); x <= Math.round(g.musicStartX * 3); x++) {
+    let n = 0;
+    for (let y = yTop; y <= yBot; y++) {
+      if (!online(y) && d[(y * c.width + x) * 4] < 128) n++;
+    }
+    const on = n >= 2;
+    if (on && !was) runs++;
+    was = on;
+  }
+  return runs;
+}, semitoneDown.geometry);
+check(keyMarks >= 4,
+  `six flats where one sharp stood are six flats, not a smudge: ${keyMarks} marks across`);
+
 // And a slur that runs through a word's guard is not taken with the word.
 //
 // Trimming a guard to the ink in it is not enough when something else runs
