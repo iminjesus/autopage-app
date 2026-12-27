@@ -8204,3 +8204,98 @@ round a notehead is, and a ring round a lyric is too. Nothing moves on a
 photograph until the key signature can be read off one as well, and showing
 the working is what makes the gap between "found" and "usable" visible
 instead of a claim.
+
+### Read a photograph by where things sit, not by what they look like
+
+A sharp and a flat on a scan are both a blob half a space wide and two
+spaces tall. Telling them apart by shape at that size is a coin toss, and
+the same goes for a treble clef against a bass one once the curls have
+blurred together.
+
+Position survives where shape does not, and position is what these marks
+*are*. A clef is placed by the line it names: a treble clef is seven spaces
+tall and hangs below the stave, a bass clef is half that and sits in the top
+half, touching neither end. And a key signature starts on the top line but
+one if it is sharps and on the middle line if it is flats — two spaces
+apart, which no amount of blur closes.
+
+So nothing here looks at the shape of anything. It measures extents.
+
+### A key signature is not a row of accidentals, it is *the* row
+
+Three things came out of that, each of them a specific wrong answer.
+
+**The first note was counted as a second sharp.** A continuation system has
+no time signature, so nothing stood between the key signature and the music.
+The fix is that a key signature's places are fixed and in order — a sharp
+three spaces under the one before it, then four over, then three under — so
+a mark that is not where the next accidental goes is not an accidental.
+
+**The steps between them, not the places.** A flat is measured a degree
+high: its bowl sits on the line it names and its stem goes up, so the middle
+of its ink is above the note it means. Matching absolute places lost the
+third flat of the nocturne; matching the steps between them is immune to a
+constant bias, and the first mark only has to answer sharp or flat, which is
+a two-space difference.
+
+**Touching accidentals are still two accidentals.** Three flats in a row on
+a blurred scan run into each other, and one mark three spaces wide is not an
+accidental — so the run was thrown away and the signature read as empty. But
+a key signature puts its accidentals at different heights by design, so a
+jump in the middle of the ink, going across, ends one mark and starts the
+next as surely as a gap does. Only after the clef, and only on marks too
+wide to be one accidental: a clef's own ink wanders up and down the stave,
+and splitting on that shatters it into nine pieces.
+
+### The clef is not the first thing on the stave
+
+The brace and the bar line that open a system are both tall, both come
+first, and both sit on the stave's left edge — which the clef never does,
+because they are in front of it. Taking the first mark as the clef read the
+brace of a piano stave as a treble clef on every system of the page.
+
+### Using the notes to find the key signature is circular
+
+The first attempt bounded the search at the first notehead found, which is
+tidy and wrong: the notehead finder takes a flat or a figure for a note
+often enough, and then the search stops short of the key signature it was
+looking for. A clef, seven sharps and a time signature fit in fourteen
+spaces, and fourteen spaces is a fact about music rather than about this
+page.
+
+### A line with holes in it is still a line
+
+Nine pages of a scanned Faber edition, and two of them read nothing while
+seven read every stave. The difference was not faintness or lean: it was
+that a tired photocopy prints a stave line in *lengths*. Two hundred pixels
+of it, eighty of nothing, two hundred more.
+
+The gap-closing already there filled anything narrower than a point, which
+is right for the speckle a scanner adds and useless against a hole that big.
+So a row that was plainly a line to anybody looking at it never reached the
+four fifths of ink a line has to have, and a page of perfectly visible
+staves gave up none of them.
+
+What makes the long bridge safe is asking first: a row that is already half
+ink, across most of the page, is a line with holes in it. Nothing else on a
+page of music is that shape — a row of noteheads is a fifteenth of ink at
+best, a beam is dense but short, lyrics are dense but low. So those rows,
+and only those, have their holes filled however long they are.
+
+Pages 2, 8 and 9 went from seven, eleven and nine staves to twelve each.
+Pages 1 and 5 still read nothing: on those the line is not in lengths, it is
+gone for most of the width, and no threshold, lean, thickness or bridge
+brings back ink that was never scanned.
+
+### The page that gets opened is page one
+
+The two pages this cannot read are the first page of the file and one in the
+middle, and the user opened the file and pressed the button — which opens
+page one. The honest measurement, "seven of nine pages", was in the release
+note and the pull request, and it was worthless as a guide to what would
+happen because it never occurred to me which page they would be looking at.
+
+Nothing in the code was wrong, and the report said exactly the right thing.
+It was still a failure of the work: a feature that works on seven pages in
+nine, where the two it cannot do are the ones you see first, is a feature
+that does not work.

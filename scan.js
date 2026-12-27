@@ -176,17 +176,43 @@ export function hardCopy(data, cut, w, close = 0) {
   }
   if (close > 0 && w > 0) {
     const h = data.length / 4 / w;
+    const fill = (y, from, to) => {
+      for (let z = from + 1; z < to; z++) {
+        const j = (y * w + z) * 4;
+        out[j] = out[j + 1] = out[j + 2] = 0;
+      }
+    };
     for (let y = 0; y < h; y++) {
       let last = -1;
       for (let x = 0; x < w; x++) {
         if (out[(y * w + x) * 4] !== 0) continue;
-        if (last >= 0 && x - last <= close + 1) {
-          for (let z = last + 1; z < x; z++) {
-            const j = (y * w + z) * 4;
-            out[j] = out[j + 1] = out[j + 2] = 0;
-          }
-        }
+        if (last >= 0 && x - last <= close + 1) fill(y, last, x);
         last = x;
+      }
+    }
+    // And then the long way, on rows that are already most of a line.
+    //
+    // A line on a tired photocopy comes back in lengths: two hundred pixels
+    // of it, eighty of nothing, two hundred more. Closing a point's worth of
+    // gap does nothing for that, and the row never reaches the four fifths
+    // of ink a line has to have, so a page of perfectly visible staves gives
+    // up none of them. A row that is already half a line, across most of the
+    // page, is a line with holes in it — nothing else on a page of music is
+    // that shape — so its holes are filled however long they are, up to a
+    // twentieth of the width.
+    const bridge = Math.round(w * 0.05);
+    for (let y = 0; y < h; y++) {
+      let ink = 0, first = -1, last = -1;
+      for (let x = 0; x < w; x++) {
+        if (out[(y * w + x) * 4] !== 0) continue;
+        ink++; if (first < 0) first = x; last = x;
+      }
+      if (last - first < w * 0.4 || ink < (last - first) * 0.45) continue;
+      let prev = -1;
+      for (let x = first; x <= last; x++) {
+        if (out[(y * w + x) * 4] !== 0) continue;
+        if (prev >= 0 && x - prev <= bridge) fill(y, prev, x);
+        prev = x;
       }
     }
   }
@@ -397,4 +423,152 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
     out.push({ x: (k.x + x0) / scale, ty, degree, space: staff.space });
   }
   return out;
+}
+
+// Where the first sharp and the first flat of a key signature sit, counting
+// half-spaces up from the bottom line of a treble stave. They are two spaces
+// apart, which is what makes them worth measuring on a photograph: nothing
+// about the shape of a blurred accidental is that reliable.
+const FIRST_SHARP = 8;   // F, the top line but one
+const FIRST_FLAT = 4;    // B, the middle line
+// And where the rest of them go, in order, on a treble stave.
+const SHARP_SIGNATURE = [8, 5, 9, 6, 3, 7, 4];   // F C G D A E B
+const FLAT_SIGNATURE = [4, 7, 3, 6, 2, 5, 1];    // B E A D G C F
+
+/**
+ * The clef and the key signature on a photographed stave.
+ *
+ * Both are read by where they sit rather than by what they look like, which
+ * is the only thing a photograph gives you reliably. A clef is placed by the
+ * line it names, so its own extent says which clef it is: a treble clef is
+ * seven spaces tall and hangs below the stave, a bass clef sits in the top
+ * half and touches neither end.
+ *
+ * And a key signature is a run of marks of the same size between the clef
+ * and the first note. Which sign they are is decided by where the first one
+ * is — sharps start on the top line but one, flats start on the middle line,
+ * two spaces apart — because a sharp and a flat on a scan are both a blob
+ * about half a space wide and two tall, and telling them apart by shape at
+ * that size is a coin toss.
+ */
+export function readSignature(data, w, h, scale, staff, heads = []) {
+  const sp = staff.space * scale;
+  const half = staff.half * scale;
+  const yTop = Math.round((staff.top - staff.space * 2.2) * scale);
+  const yBot = Math.round((staff.bottom + staff.space * 2.2) * scale);
+  const x0 = Math.max(0, Math.round(staff.x0 * scale));
+  // Far enough to hold a clef, seven sharps and a time signature, and no
+  // further. Using the first notehead as the limit was the first try and it
+  // is circular: the finder takes a flat or a figure for a note often
+  // enough, and then the region stops before the key signature it was
+  // looking for.
+  const x1 = Math.min(w - 1, Math.round(staff.x1 * scale),
+    Math.round((staff.x0 + staff.space * 14) * scale));
+  if (x1 - x0 < sp * 2 || yBot - yTop < sp * 4) return null;
+
+  // Ink per column, with the stave's own lines left out: every column has
+  // five rows of them and they say nothing about what is standing there.
+  const online = new Uint8Array(Math.max(0, yBot - yTop));
+  for (const l of staff.lines) {
+    const at = Math.round(l.y * scale) - yTop;
+    for (let k = -1; k <= 1; k++) if (at + k >= 0 && at + k < online.length) online[at + k] = 1;
+  }
+  // Marks, split where there is white between them.
+  const column = (x) => {
+    let n = 0, lo = -1, hi = -1;
+    for (let y = yTop; y < yBot; y++) {
+      if (online[y - yTop]) continue;
+      if (data[(y * w + x) * 4] < 128) { n++; if (lo < 0) lo = y; hi = y; }
+    }
+    return { n, lo, hi };
+  };
+  const marks = [];
+  let run = null;
+  for (let x = x0; x <= x1; x++) {
+    const { n, lo, hi } = column(x);
+    if (n >= 2) {
+      if (!run) run = { x0: x, x1: x, lo, hi };
+      else { run.x1 = x; run.lo = Math.min(run.lo, lo); run.hi = Math.max(run.hi, hi); }
+    } else if (run && x - run.x1 > sp * 0.22) { marks.push(run); run = null; }
+  }
+  if (run) marks.push(run);
+  if (!marks.length) return null;
+
+  // Everything here is in half-spaces up from the bottom line, and a mark's
+  // own extent is what says what it is.
+  const deg = (y) => (staff.bottom * scale - y) / half;
+  const span = (m) => deg(m.lo) - deg(m.hi);
+
+  // The clef, which is not the first thing on the stave. The brace and the
+  // bar line that start a system are both tall, and both sit on the stave's
+  // left edge — which the clef never does, because they are in front of it.
+  const after = marks.filter((m) => m.x0 > x0 + sp * 0.4);
+  const at = after.findIndex((m) => (m.x1 - m.x0 + 1) > sp * 0.8 && span(m) > 5);
+  if (at < 0) return null;
+  const clef = after[at];
+  // A treble clef is seven spaces tall and hangs below the stave; a bass
+  // clef is half that and sits in the top half, touching neither end.
+  const kind = span(clef) > 11 || deg(clef.hi) < -1.2 ? "treble"
+    : deg(clef.lo) > 6.5 && deg(clef.hi) > -0.5 ? "bass" : null;
+
+  // Accidentals that are touching are still two accidentals.
+  //
+  // Three flats in a row on a blurred scan run into each other, and one mark
+  // three spaces wide is not an accidental, so the run was thrown away and
+  // the key signature read as empty. But a key signature puts its
+  // accidentals at different heights by design — B is two spaces under F, E
+  // is a space and a half over B — so a jump in the middle of the ink, going
+  // across, ends one mark and starts the next as surely as a gap does.
+  //
+  // Only after the clef, and only on marks too wide to be one accidental: a
+  // clef's own ink wanders up and down the stave, and splitting on that
+  // shatters it.
+  const split = (m) => {
+    if ((m.x1 - m.x0 + 1) <= sp * 1.25) return [m];
+    const out2 = [];
+    let part = null;
+    for (let x = m.x0; x <= m.x1; x++) {
+      const { n, lo, hi } = column(x);
+      if (n < 2) continue;
+      const mid = (lo + hi) / 2;
+      if (part && Math.abs(mid - (part.lo + part.hi) / 2) > half * 1.6) { out2.push(part); part = null; }
+      if (!part) part = { x0: x, x1: x, lo, hi };
+      else { part.x1 = x; part.lo = Math.min(part.lo, lo); part.hi = Math.max(part.hi, hi); }
+    }
+    if (part) out2.push(part);
+    return out2;
+  };
+
+  const lift = kind === "bass" ? 2 : 0;
+  const pieces = [];
+  for (const m of after.slice(at + 1).flatMap(split)) {
+    const wide = (m.x1 - m.x0 + 1) / sp;
+    const tall = (m.hi - m.lo + 1) / sp;
+    if (wide < 0.2 || wide > 1.25 || tall < 0.9 || tall > 3.2) break;
+    pieces.push(deg((m.lo + m.hi) / 2) + lift);
+  }
+  if (!kind || !pieces.length) return { kind, signature: { kind: "none", count: 0 }, clef };
+
+  // A key signature is not a row of accidentals, it is *the* row: a sharp
+  // three spaces under the one before it, then four over, then three under,
+  // every time, in that order. So each mark after the first has somewhere it
+  // has to be, and a mark that is not there is not part of the signature —
+  // it is the first note, or a figure, or a smudge. Without this the first
+  // note of a system with no time signature was counted as a second sharp.
+  //
+  // The steps between them rather than the places themselves, because a
+  // flat is measured a degree high: its bowl sits on the line it names and
+  // its stem goes up, so the middle of its ink is above the note it means.
+  // The steps are the same either way, and the first mark only has to say
+  // sharp or flat, which is a two-space difference and survives the bias.
+  const sharp = Math.abs(pieces[0] - FIRST_SHARP) < Math.abs(pieces[0] - FIRST_FLAT);
+  const want = sharp ? SHARP_SIGNATURE : FLAT_SIGNATURE;
+  let count = 1;
+  while (count < pieces.length && count < want.length
+    && Math.abs((pieces[count] - pieces[count - 1]) - (want[count] - want[count - 1])) <= 1.2) count++;
+  if (Math.abs(pieces[0] - (sharp ? FIRST_SHARP : FIRST_FLAT)) > 2) {
+    return { kind, signature: { kind: "none", count: 0 }, clef };
+  }
+  return { kind, clef, first: +pieces[0].toFixed(2),
+    signature: { kind: sharp ? "sharp" : "flat", count } };
 }

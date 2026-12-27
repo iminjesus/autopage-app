@@ -30,7 +30,7 @@
  * scan.js, which is given the page when nothing else can read it — and no
  * further: finding a notehead in a photograph is a different trade.
  */
-import { cleanScan, findHeads, looksPhotographed } from "./scan.js";
+import { cleanScan, findHeads, looksPhotographed, readSignature } from "./scan.js";
 
 // ============================================================
 // Reading the page
@@ -1320,13 +1320,24 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       img.data.set(scan.level);
       ctx.putImageData(img, 0, 0);
     }
-    // And the noteheads, which is as far as a photograph goes for now.
+    // And the noteheads, and the clef and key signature over them, which is
+    // as far as a photograph goes for now.
     const heads = [];
+    const read = [];
     for (const [i, st] of scan.staves.entries()) {
-      for (const hd of findHeads(scan.pixels, w, h, scale, st)) heads.push({ ...hd, staff: i });
+      const mine = findHeads(scan.pixels, w, h, scale, st);
+      for (const hd of mine) heads.push({ ...hd, staff: i });
+      const sig = readSignature(scan.pixels, w, h, scale, st, mine);
+      read.push({
+        clef: sig?.kind ?? null,
+        signature: sig?.signature ?? null,
+        key: sig?.signature && sig.signature.count !== undefined && sig.kind
+          ? keyOfSignature(sig.signature) : null,
+        notes: mine.length,
+      });
     }
     scanned = { cut: scan.cut, slope: scan.slope, straightened: scan.straightened,
-      staves: scan.staves.length, heads };
+      staves: scan.staves.length, heads, read };
   }
   if (!staves.length) {
     return { staves: 0, notes: 0, scan: scanned,

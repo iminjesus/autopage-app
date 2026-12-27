@@ -111,6 +111,49 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27c the key signature on a photograph` — and the lines with holes in them
+
+- commit `e651fc0dcf4ca6335e245f637dd2d4ae03ee5d77`
+- cache `autopage-v222`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27c e651fc0 -m "the key signature on a photograph" && git push origin v2026-12-27c`
+
+**Take this one if a scanned page says it is too faint to read.**
+*"조표도 해줘"*, and then a screenshot of page one of nine saying nothing
+moved.
+
+**The clef and the key signature, read off a photograph.** Both by where
+they sit rather than what they look like, which is the only thing a
+photograph gives reliably: a sharp and a flat on a scan are both a blob half
+a space wide and two tall. A clef is placed by the line it names, and a key
+signature starts on the top line but one if it is sharps and the middle line
+if it is flats — two spaces apart, which no amount of blur closes. On our
+own photographed fixtures: `treble G (1 sharp) · bass G (1 sharp) · treble G
+(1 sharp)` and `treble Eb (3 flats)`, both exact. On a real scan it is right
+on some staves and silent on others, and it refuses the viola's alto clef
+rather than guessing.
+
+**And the two pages that read nothing now read almost everything.** A tired
+photocopy prints a stave line in lengths — two hundred pixels of it, eighty
+of nothing, two hundred more — and the gap-closing here filled anything
+narrower than a point, which is useless against a hole that big. A row that
+is already half ink across most of the page is a line with holes in it;
+nothing else on a page of music is that shape. Those rows, and only those,
+now have their holes filled however long they are.
+
+| page of the scanned Faber edition | before | after |
+| --- | --- | --- |
+| 3, 4, 6, 7 | 12 | 12 |
+| 2 | 7 | **12** |
+| 8 | 11 | **12** |
+| 9 | 9 | **12** |
+| 1, 5 | 0 | 0 |
+
+Pages 1 and 5 are still unread, and that is the honest state: on those the
+line is not in lengths, it is gone for most of the width. Threshold, lean,
+thickness and bridge were all tried and measured.
+
 ### `2026-12-27b the noteheads on a photograph` — and they are ringed on the page
 
 - commit `4af97e2ec826b567ab6c15d45c3c75ffc826c5fe`

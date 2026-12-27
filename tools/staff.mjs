@@ -431,6 +431,27 @@ check(matched >= 33,
 check(found.length - matched <= 6,
   `and little else was taken for one: ${found.length - matched} that are not notes`);
 
+// The clef and the key signature, off the photograph.
+//
+// Both are read by where they sit rather than by what they look like, which
+// is the only thing a photograph gives reliably: a clef is placed by the
+// line it names, and a key signature puts its accidentals in a fixed order
+// at fixed heights. A sharp and a flat on a scan are both a blob half a
+// space wide and two tall, and telling those apart by shape is a coin toss.
+const named = scanned.scan.read.map((r) =>
+  `${r.clef ?? "?"} ${r.key ?? "?"}${r.signature?.count ? `/${r.signature.count}` : ""}`).join(" ");
+check(named === "treble G/1 bass G/1 treble G/1",
+  `the menuet photographed is still a menuet in G: ${named}`);
+
+// And a signature of flats, which is the other half of the question. Three
+// flats in a row on a blurred scan touch each other, and what separates them
+// is that a key signature puts them at different heights by design.
+await p.evaluate(() => window.__staff.open("fixtures/scanned-nocturne.pdf"));
+const flats = await p.evaluate(() => window.__staff.move(-3));
+const spelt = (flats.scan?.read ?? []).map((r) =>
+  `${r.clef ?? "?"} ${r.key ?? "?"}${r.signature?.count ? `/${r.signature.count}` : ""}`).join(" ");
+check(spelt === "treble Eb/3", `and the nocturne is still in E flat: ${spelt}`);
+
 // And a page that was written as music never goes near any of that.
 await p.evaluate(() => window.__staff.open("fixtures/menuet-in-g.pdf"));
 const engraved = await p.evaluate(() => window.__staff.move(-3));

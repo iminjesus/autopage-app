@@ -13,13 +13,14 @@
  *   - **Dirt.** JPEG at eighty per cent, over a little noise, which breaks a
  *     thin line into dashes the way paper texture does.
  *
- * Run: node tools/make-scanned-score.mjs fixtures/scanned-menuet.pdf
+ * Run: node tools/make-scanned-score.mjs <source.pdf> <out.pdf>
  */
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
 import { writeFileSync } from "node:fs";
 
-const out = process.argv[2] ?? "fixtures/scanned-menuet.pdf";
+const src = process.argv[2] ?? "fixtures/menuet-in-g.pdf";
+const out = process.argv[3] ?? "fixtures/scanned-menuet.pdf";
 
 // What a scanner does, as numbers rather than adjectives.
 const PAPER = 250;      // white comes back just under white
@@ -33,8 +34,8 @@ const page = await browser.newPage();
 await page.goto("http://localhost:8123/staff.html");
 await page.waitForFunction("window.__staff");
 
-const shot = await page.evaluate(async ([paper, ink, lean, noise, quality]) => {
-  const doc = await pdfjsLib.getDocument("fixtures/menuet-in-g.pdf").promise;
+const shot = await page.evaluate(async ([paper, ink, lean, noise, quality, from]) => {
+  const doc = await pdfjsLib.getDocument(from).promise;
   const p = await doc.getPage(1);
   const vp = p.getViewport({ scale: 2 });
   const c = document.createElement("canvas");
@@ -67,7 +68,7 @@ const shot = await page.evaluate(async ([paper, ink, lean, noise, quality]) => {
   g.putImageData(img, 0, 0);
   return { jpeg: c.toDataURL("image/jpeg", quality), w: c.width, h: c.height,
     pw: vp.width / 2, ph: vp.height / 2 };
-}, [PAPER, INK, LEAN, NOISE, QUALITY]);
+}, [PAPER, INK, LEAN, NOISE, QUALITY, src]);
 await browser.close();
 
 const jpeg = Buffer.from(shot.jpeg.split(",")[1], "base64");
@@ -101,4 +102,4 @@ const xref = [Buffer.from(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`)];
 for (const off of offsets) xref.push(Buffer.from(`${String(off).padStart(10, "0")} 00000 n \n`));
 xref.push(Buffer.from(`trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`));
 writeFileSync(out, Buffer.concat([...parts, ...xref]));
-console.log(`${out}: ${shot.w}x${shot.h}, ink ${INK} on paper ${PAPER}, leaning ${(Math.atan(LEAN) * 180 / Math.PI).toFixed(2)}°`);
+console.log(`${out}: from ${src}, ${shot.w}x${shot.h}, ink ${INK} on paper ${PAPER}, leaning ${(Math.atan(LEAN) * 180 / Math.PI).toFixed(2)}°`);
