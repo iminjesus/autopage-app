@@ -111,6 +111,56 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27g where the note really is` — four things that were shredding a page
+
+- commit `f34578d`
+- cache `autopage-v226`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27g f34578d -m "where the note really is" && git push origin v2026-12-27g`
+
+**Take this one if a transposed page comes back with its beams in pieces
+and bites out of its noteheads.** *"한키올렸더니 여전히 깨지는데 하나씩
+해결해보자"* — the same Finale chart, up a tone. Four separate faults, found
+one at a time by taking each step of the move away and putting it back.
+
+**A PDF does not have to draw one note at a time.** Finale draws a beamed
+group with a single show-text operation — `"œ œ œœœ"` — and pdf.js reports
+that as one item with one position, so every notehead in it comes back at
+the run's own baseline, evenly spaced across its width. On this chart that
+is **115 of the noteheads, on every stave**: read as rows of notes at one
+pitch, in the wrong places. Everything downstream believed them.
+
+The page itself knows better. A notehead is the one solid thing of its size
+on a stave, and the finder written for photographs finds it on a rendered
+page without any trouble. So the glyph says *that* there is a note and
+roughly where along the stave; the ink says where it sits. **111 of the 115
+were put back.**
+
+**A mark whose place is a guess cannot be pinned.** A pin is a rectangle of
+the page kept back and laid down again after the move, so a pin in the wrong
+place stamps the old page over the new one. The rests, dots and flags that
+Finale draws in the same operation as the notes were pinned at those guessed
+positions.
+
+**A notehead's shoulder is as thin as the line it sits on.** The rubbing
+that takes a stave line out of the moving music is cut "a row or two wider
+than the line" — on this chart seven pixels against an eight-pixel notehead.
+Ink that reaches past the line is kept, and a shoulder does not reach. Now
+ink *outside* the line's own rows whose run is taller than the line stays
+where it is; the line's own rows still go, and since the line is drawn again
+across the band afterwards, a beam that touched one reads as whole.
+
+**A stem is a column of ink spanning the stave, and so is a bar line.** When
+a beamed group hangs low notes under a high beam every stem runs the full
+height. Six stems of one group were taken for bar lines, and each had its
+column cut out of the music and a bar line drawn back over the gap. What
+tells them apart is what is attached: a stem has a notehead at its foot.
+
+New fixture `fixtures/small-and-beamed-in-g.ly` — a point of stave line
+against an eight-pixel notehead, and low notes under high beams. On it,
+seven columns span the stave and four of them are bar lines.
+
 ### `2026-12-27f the chord is the whole chord` — and a readable page is left readable
 
 - commit `25b92e7`
