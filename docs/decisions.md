@@ -8578,3 +8578,35 @@ The lines now go back as far as the music when there is nothing in between.
 Where a time signature stands between the key and the music they still stop
 at it, because drawing anything across it is how this used to rub it out —
 and there is a check that says so.
+
+### A mark that runs out of its guard is not the mark the guard is for
+
+Marks that must not move are lifted off the page under a rectangle, rubbed
+out of the copy that travels, and laid back down afterwards. The rectangle
+is a guess at how much room a mark needs, and it has to be generous or it
+clips the mark — a lyric rule is a dash half a space tall and its guard is
+a text line two and a half spaces tall.
+
+Two things were wrong with that, and the first one hid the second.
+
+The rectangle was lifted and stamped back whole, paper and all. What was
+inside it and did not belong to the mark was rubbed out of the music that
+moved, and then the old page was printed over the new. Cutting the box down
+to the ink in it answers that, and a guard holding nothing at all stops
+being a pin.
+
+But the ink inside a guard is not all the guard's ink. A slur passing over
+a word crosses the word's box, so the slur's own pixels are in it, and
+trimming the box still took them: the curve came back with a gap and a
+stray piece under it.
+
+What tells the two apart is whether the mark carries on outside. Everything
+that is passing through — a slur, a tie, a beam, a hairpin — leaves by one
+side and comes back in on the other. The word, the rest, the clef, the rule
+the guard was drawn around sits inside it. So each piece of ink in a guard
+is followed, and one that carries on outside is put back to paper before
+the box is used as a pin.
+
+Not every edge counts the same way, which is why the test is the ink
+outside and not the box's border: a mark's own ink often touches the border
+of a box drawn tightly around it.

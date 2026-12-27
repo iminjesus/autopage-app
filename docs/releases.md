@@ -111,6 +111,46 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27i the slur comes back whole` — a pin is a mark, not a box
+
+- commit `PENDING`
+- cache `autopage-v228`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27i PENDING -m "the slur comes back whole" && git push origin v2026-12-27i`
+
+*"이음줄 안깨지게 하는건 안어려울것 같은데 엉청어렵나봐"* — it was not hard. It
+was two faults wearing the same face, and the first one hid the second.
+
+Marks that must not move are **pinned**: lifted off the page before the
+move, rubbed out of the copy that travels, and laid back down afterwards.
+A pin was a rectangle, and the rectangle is a guess at how much room a mark
+needs — a guess that has to be generous or it clips the mark. A lyric rule
+is a dash half a space tall; the guard around it is a text line two and a
+half spaces tall. A slur arching over the words is inside that guard.
+
+So the slur was rubbed out of the music that moved, and the old rectangle —
+paper and all — was stamped back over whatever had moved into its place.
+The curve came back in two pieces with the middle missing.
+
+**A pin is now trimmed to the ink in it**, only the mark's own non-paper
+pixels come out of the copy, and it is laid back with `multiply` so what
+moved underneath is still there around it. A guard holding nothing at all
+is not a pin.
+
+That fixed the chart the report came from. It did not fix the fixture
+written to prove it, because the rest of the fault was one level further
+in: **the ink inside a guard is not all the guard's ink.** Where the slur
+crosses the word, the slur's own pixels are in the word's box, so trimming
+the box still took them.
+
+A mark that runs out of its guard is not the mark the guard is for.
+Everything that passes through — a slur, a tie, a beam, a hairpin — leaves
+by one side and comes back in on the other; the word, the rest, the clef,
+the rule the guard was drawn around sits inside it. Each piece of ink in a
+guard is now followed, and one that carries on outside is put back to paper
+before the box is used.
+
 ### `2026-12-27h the rests stay where they are` — and the seam at the key signature
 
 - commit `f319ea5`

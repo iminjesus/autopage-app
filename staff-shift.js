@@ -852,6 +852,11 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
 
   // 1. everything in the band that is not a notehead, kept aside
   const pins = [];
+  // The page as it stands, read once: a guard has to know whether the ink
+  // inside it carries on outside.
+  const page = pins.length === 0 && others.length
+    ? ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height)
+    : null;
   for (const g of others) {
     if (g.x + g.w < x0 || g.x > x1) continue;
     // A word is kept as a word. Splitting a run of text into letters and
@@ -889,7 +894,82 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     const py = Math.max(0, Math.round((g.ty - high) * scale));
     const pw = Math.min(ctx.canvas.width - px, Math.round((g.w + side * 2) * scale));
     const ph = Math.min(ctx.canvas.height - py, Math.round((high + low) * scale));
-    if (pw > 1 && ph > 1) pins.push({ px, py, data: ctx.getImageData(px, py, pw, ph) });
+    if (pw <= 1 || ph <= 1) continue;
+    // Trimmed to the ink that is actually in it.
+    //
+    // Every number above is a guess at how much room a mark needs, and the
+    // guess has to be generous or it clips the mark. The part of the box
+    // that turns out to be paper belongs to whatever is moving underneath:
+    // a lyric rule is a dash half a space tall, its guard is a text line
+    // two and a half spaces tall, and the slur arching over it was inside
+    // the guard. The slur came back in two pieces with the middle left
+    // behind.
+    //
+    // So the box is read, the ink in it is found, and the pin is cut to
+    // that. A guard that holds nothing at all is not a pin: it was rubbing
+    // a hole in the music for a mark that is not there.
+    const seen = ctx.getImageData(px, py, pw, ph);
+    // And to the ink that belongs to it. Trimming the box is not enough
+    // when something else runs through the middle of it: a slur passing
+    // over a word is inside the word's guard, so the slur's own pixels were
+    // taken out of the copy and laid back down where they had been, and the
+    // curve came back with a gap and a stray piece below it.
+    //
+    // A mark that runs out of the guard is not the mark the guard is for.
+    // Everything that is passing through — a slur, a tie, a beam, a
+    // hairpin — leaves by one side and comes back in on the other, while
+    // the word, the rest, the clef, the rule the guard was drawn around
+    // sits inside it. So each piece of ink in the box is followed, and one
+    // that touches the edge with more of itself outside is put back to
+    // paper before the box is used as a pin.
+    const spread = (x, y) => {
+      const stack = [x, y], mine = [];
+      let out = false;
+      state[y * pw + x] = 1;
+      while (stack.length) {
+        const qy = stack.pop(), qx = stack.pop();
+        mine.push(qy * pw + qx);
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const nx = qx + dx, ny = qy + dy;
+          if (nx < 0 || ny < 0 || nx >= pw || ny >= ph) {
+            const ax = px + nx, ay = py + ny;
+            if (ax >= 0 && ay >= 0 && ax < ctx.canvas.width && ay < ctx.canvas.height
+              && page.data[(ay * ctx.canvas.width + ax) * 4] < 250) out = true;
+            continue;
+          }
+          if (state[ny * pw + nx] || seen.data[(ny * pw + nx) * 4] >= 250) continue;
+          state[ny * pw + nx] = 1;
+          stack.push(nx, ny);
+        }
+      }
+      return { mine, out };
+    };
+    const state = new Uint8Array(pw * ph);
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        if (state[y * pw + x] || seen.data[(y * pw + x) * 4] >= 250) continue;
+        const blob = spread(x, y);
+        if (!blob.out) continue;
+        for (const at of blob.mine) {
+          seen.data[at * 4] = seen.data[at * 4 + 1] = seen.data[at * 4 + 2] = 255;
+        }
+      }
+    }
+    let top = -1, bot = -1, left = -1, right = -1;
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        if (seen.data[(y * pw + x) * 4] >= 250) continue;
+        if (top < 0) top = y;
+        bot = y;
+        if (left < 0 || x < left) left = x;
+        if (x > right) right = x;
+      }
+    }
+    if (top < 0) continue;
+    const qx = px + Math.max(0, left - 1), qy = py + Math.max(0, top - 1);
+    const qw = Math.min(ctx.canvas.width - qx, right - left + 3);
+    const qh = Math.min(ctx.canvas.height - qy, bot - top + 3);
+    if (qw > 0 && qh > 0) pins.push({ px: qx, py: qy, data: ctx.getImageData(qx, qy, qw, qh) });
   }
 
   // 2. the band, with the five lines taken out of the copy
@@ -958,12 +1038,27 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // it back afterwards is only half of pinning: left in the band it is drawn
   // a second time, a step or two lower, and the page comes back with a ghost
   // of its own words under them.
+  // Its own ink, not its box.
+  //
+  // A pin is a mark that must not move, so what has to come out of the copy
+  // is the mark — and what had been coming out was the rectangle round it.
+  // Anything else inside that rectangle was rubbed out of the music for no
+  // reason, and then the rectangle was stamped back over whatever had moved
+  // into its place. A slur arching over a lyric rule came back in two
+  // pieces with the middle missing, because the rule's box was a text line
+  // tall and the slur was inside it.
   for (const pin of pins) {
     const px0 = Math.max(0, pin.px - bx), py0 = Math.max(0, pin.py - by);
     const px1 = Math.min(bw, pin.px - bx + pin.data.width);
     const py1 = Math.min(bh, pin.py - by + pin.data.height);
     for (let y = py0; y < py1; y++) {
       for (let x = px0; x < px1; x++) {
+        // Anything that is not paper, not merely what is dark: a mark's
+        // soft edge is pale enough to pass a test for ink and dark enough
+        // to see, and leaving it in the copy sent a ghost of every lyric
+        // rule up a step above the rule itself.
+        const j = ((y + by - pin.py) * pin.data.width + (x + bx - pin.px)) * 4;
+        if (pin.data.data[j] >= 250) continue;
         const i = (y * bw + x) * 4;
         band.data[i] = band.data[i + 1] = band.data[i + 2] = 255;
       }
@@ -989,8 +1084,20 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   ctx.drawImage(tmp, bx, by - dropPx);
   ctx.restore();
 
-  // 4. the marks that do not move, back where they were
-  for (const p of pins) ctx.putImageData(p.data, p.px, p.py);
+  // 4. the marks that do not move, back where they were — their ink only,
+  // so that what moved underneath them is still there around it.
+  if (pins.length) {
+    const pen = document.createElement("canvas");
+    const pctx = pen.getContext("2d");
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    for (const p of pins) {
+      pen.width = p.data.width; pen.height = p.data.height;
+      pctx.putImageData(p.data, 0, 0);
+      ctx.drawImage(pen, p.px, p.py);
+    }
+    ctx.restore();
+  }
 
   // 5. bar lines, which belong to the stave and not to the notes
   ctx.save();
