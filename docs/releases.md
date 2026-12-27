@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27g where the note really is` — four things that were shredding a page
 
-- commit `PENDING`
+- commit `f34578d`
 - cache `autopage-v226`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27g PENDING -m "where the note really is" && git push origin v2026-12-27g`
+  `git tag -a v2026-12-27g f34578d -m "where the note really is" && git push origin v2026-12-27g`
 
 **Take this one if a transposed page comes back with its beams in pieces
 and bites out of its noteheads.** *"한키올렸더니 여전히 깨지는데 하나씩
