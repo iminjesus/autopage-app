@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27i the slur comes back whole` — a pin is a mark, not a box
 
-- commit `PENDING`
+- commit `c33421b`
 - cache `autopage-v228`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27i PENDING -m "the slur comes back whole" && git push origin v2026-12-27i`
+  `git tag -a v2026-12-27i c33421b -m "the slur comes back whole" && git push origin v2026-12-27i`
 
 *"이음줄 안깨지게 하는건 안어려울것 같은데 엉청어렵나봐"* — it was not hard. It
 was two faults wearing the same face, and the first one hid the second.
