@@ -468,11 +468,45 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
 
   // Ink per column, with the stave's own lines left out: every column has
   // five rows of them and they say nothing about what is standing there.
-  const online = new Uint8Array(Math.max(0, yBot - yTop));
+  //
+  // How many rows a line is cannot be assumed. On an engraved page it is
+  // one, and three was a generous allowance. A photocopier draws it four
+  // rows thick and fading, and the row left over puts ink in every single
+  // column of the stave — which welds the brace, the clef, the key
+  // signature and the first bar of music into one mark running from the
+  // left edge, and then there is no clef to find at all. Six staves of the
+  // twelve on a real page read nothing for exactly that reason.
+  //
+  // So each line is grown from its middle for as long as the row is still
+  // mostly ink the whole way across, which on this strip of the page is
+  // what only a stave line ever is. A beam is as dark but it is not
+  // touching a line; a word is not that dark.
+  (globalThis.__band ??= []).push([yTop, yBot]);
+  const across = x1 - x0 + 1;
+  const rowInk = new Float32Array(Math.max(0, yBot - yTop));
+  for (let y = yTop; y < yBot; y++) {
+    let n = 0;
+    for (let x = x0; x <= x1; x++) if (data[(y * w + x) * 4] < 128) n++;
+    rowInk[y - yTop] = n / across;
+  }
+  const online = new Uint8Array(rowInk.length);
   for (const l of staff.lines) {
     const at = Math.round(l.y * scale) - yTop;
-    for (let k = -1; k <= 1; k++) if (at + k >= 0 && at + k < online.length) online[at + k] = 1;
+    let peak = 0;
+    for (let k = -1; k <= 1; k++) peak = Math.max(peak, rowInk[at + k] ?? 0);
+    const keep = Math.max(0.25, peak * 0.4);
+    for (const dir of [-1, 1]) {
+      for (let k = 0; k <= 5; k++) {
+        const r = at + dir * k;
+        if (r < 0 || r >= online.length) break;
+        if (k > 1 && rowInk[r] < keep) break;
+        online[r] = 1;
+      }
+    }
   }
+  // And what is left of a line still counts for something, so a column is
+  // not a mark until it holds more ink than the fading edge of one.
+  const least = Math.max(2, Math.round(sp * 0.25));
   // Marks, split where there is white between them.
   const column = (x) => {
     let n = 0, lo = -1, hi = -1;
@@ -482,17 +516,41 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
     }
     return { n, lo, hi };
   };
+  // Where a mark starts and stops, by the rows it has real ink on.
+  //
+  // One stray pixel used to decide it. A stave line's fading edge leaves
+  // three pixels under the bottom line — too faint for the mask to see,
+  // since across the whole strip that row is mostly paper — and those three
+  // were enough to stretch a bass clef down over ground it never covers,
+  // giving it exactly an alto clef's shape. The old pair of clef tests had
+  // no floor under the bass clef and so never noticed. A row counts for a
+  // mark only if the mark is standing on it in more than a few columns.
+  const measure = (m) => {
+    const need = Math.max(2, Math.round((m.x1 - m.x0 + 1) * 0.08));
+    let lo = -1, hi = -1;
+    for (let y = yTop; y < yBot; y++) {
+      if (online[y - yTop]) continue;
+      let n = 0;
+      for (let x = m.x0; x <= m.x1; x++) if (data[(y * w + x) * 4] < 128) n++;
+      if (n < need) continue;
+      if (lo < 0) lo = y;
+      hi = y;
+    }
+    return lo < 0 ? m : { ...m, lo, hi };
+  };
+
   const marks = [];
   let run = null;
   for (let x = x0; x <= x1; x++) {
     const { n, lo, hi } = column(x);
-    if (n >= 2) {
+    if (n >= least) {
       if (!run) run = { x0: x, x1: x, lo, hi };
       else { run.x1 = x; run.lo = Math.min(run.lo, lo); run.hi = Math.max(run.hi, hi); }
     } else if (run && x - run.x1 > sp * 0.22) { marks.push(run); run = null; }
   }
   if (run) marks.push(run);
   if (!marks.length) return null;
+  for (let i = 0; i < marks.length; i++) marks[i] = measure(marks[i]);
 
   // Everything here is in half-spaces up from the bottom line, and a mark's
   // own extent is what says what it is.
@@ -506,10 +564,41 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
   const at = after.findIndex((m) => (m.x1 - m.x0 + 1) > sp * 0.8 && span(m) > 5);
   if (at < 0) return null;
   const clef = after[at];
-  // A treble clef is seven spaces tall and hangs below the stave; a bass
-  // clef is half that and sits in the top half, touching neither end.
-  const kind = span(clef) > 11 || deg(clef.hi) < -1.2 ? "treble"
-    : deg(clef.lo) > 6.5 && deg(clef.hi) > -0.5 ? "bass" : null;
+  // Which clef it is, by where the glyph's weight lies.
+  //
+  // The old pair of tests knew two clefs and asked how far down the stave
+  // each came: a treble clef hangs below the bottom line, a bass clef sits
+  // in the top half. There was no floor under the bass one, so a C clef —
+  // which covers everything a bass clef covers and more — answered to it,
+  // and a viola part read as a bass part. On the page this was written for
+  // a third of the staves are viola staves, and every one of them would
+  // have been moved by a sixth.
+  //
+  // Telling those two apart by their outlines is a coin toss on a scan:
+  // they measure six half-spaces tall against seven. But a bass clef keeps
+  // everything it has in the top half of the stave — a quarter of its ink
+  // below the middle line, at most — while a C clef is drawn symmetrically
+  // about that line and puts half of its ink below. That is a difference
+  // of three times over, and it is the difference the clefs are for: each
+  // one is a drawing of the line it names, so the line it names is where
+  // its weight is.
+  let ink = 0, under = 0, mass = 0;
+  for (let y = yTop; y < yBot; y++) {
+    if (online[y - yTop]) continue;
+    let n = 0;
+    for (let x = clef.x0; x <= clef.x1; x++) if (data[(y * w + x) * 4] < 128) n++;
+    ink += n;
+    mass += n * deg(y);
+    if (deg(y) < 4) under += n;
+  }
+  const low = ink ? under / ink : 0;
+  const centre = ink ? mass / ink : 0;
+  const top = deg(clef.lo), bot = deg(clef.hi), tall = span(clef);
+  const kind = tall > 11 || bot < -1.2 ? "treble"
+    : top < 6 || tall < 3.2 || tall > 11 ? null
+    : low < 0.42 ? "bass"
+    : tall > 6.4 ? (Math.abs(centre - 6) < Math.abs(centre - 4) ? "tenor" : "alto")
+    : null;
 
   // Accidentals that are touching are still two accidentals.
   //
@@ -529,7 +618,7 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
     let part = null;
     for (let x = m.x0; x <= m.x1; x++) {
       const { n, lo, hi } = column(x);
-      if (n < 2) continue;
+      if (n < least) continue;
       const mid = (lo + hi) / 2;
       if (part && Math.abs(mid - (part.lo + part.hi) / 2) > half * 1.6) { out2.push(part); part = null; }
       if (!part) part = { x0: x, x1: x, lo, hi };
@@ -539,15 +628,26 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
     return out2;
   };
 
-  const lift = kind === "bass" ? 2 : 0;
+  // Where the first sharp goes is a different place in every clef, because
+  // it is the same note in all of them: F. On a treble stave that is the
+  // top line but one, and everything here is counted in those terms, so
+  // each other clef is read and then lifted onto that ruler.
+  //
+  // Tenor is left out on purpose rather than guessed at: F falls twice on
+  // that stave and which of the two an engraver uses is a convention, not
+  // a calculation, and a key signature read off the wrong one is worse
+  // than one not read at all.
+  const LIFT = { treble: 0, bass: 2, alto: 1 };
+  const lift = LIFT[kind] ?? 0;
   const pieces = [];
-  for (const m of after.slice(at + 1).flatMap(split)) {
+  for (const m of after.slice(at + 1).flatMap(split).map(measure)) {
     const wide = (m.x1 - m.x0 + 1) / sp;
     const tall = (m.hi - m.lo + 1) / sp;
     if (wide < 0.2 || wide > 1.25 || tall < 0.9 || tall > 3.2) break;
     pieces.push(deg((m.lo + m.hi) / 2) + lift);
   }
-  if (!kind || !pieces.length) return { kind, signature: { kind: "none", count: 0 }, clef };
+  if (!kind || kind === "tenor") return { kind, signature: null, clef };
+  if (!pieces.length) return { kind, signature: { kind: "none", count: 0 }, clef };
 
   // A key signature is not a row of accidentals, it is *the* row: a sharp
   // three spaces under the one before it, then four over, then three under,

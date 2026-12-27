@@ -8299,3 +8299,68 @@ Nothing in the code was wrong, and the report said exactly the right thing.
 It was still a failure of the work: a feature that works on seven pages in
 nine, where the two it cannot do are the ones you see first, is a feature
 that does not work.
+
+### A clef is a drawing of the line it names
+
+The reader knew two clefs and asked each one how far down the stave it came:
+a treble clef hangs below the bottom line, a bass clef sits in the top half.
+There was no floor under the second question, so a C clef — which passes
+over everything a bass clef covers and keeps going — answered to it. A viola
+part read as a bass part, and would have been moved by a sixth without
+anything looking wrong, because a bass part is a perfectly ordinary thing
+for a stave to be.
+
+Adding a floor is not enough. On a photocopy the two measure six half-spaces
+tall against seven, which is no difference at all, and the measurement moves
+by more than that when a stave line's fading edge leaves three pixels under
+the bottom line.
+
+What separates them is where the weight is. A bass clef keeps everything in
+the top half of the stave: a quarter of its ink below the middle line, at
+most, and usually a fifth. A C clef is drawn symmetrically about that line
+and puts half of it below. Measured on the real scan: 0.16, 0.22, 0.24, 0.25
+and 0.40 for the bass clefs against 0.47, 0.51, 0.52 and 0.55 for the alto
+ones. Three times over rather than a tenth, and it is the difference the
+clefs are for — each one is a drawing of the line it names, so the line it
+names is where its ink is.
+
+### How thick a line is cannot be assumed
+
+Three rows was a generous allowance for a stave line, and on an engraved
+page it is. A photocopier draws one four rows thick and fading. The row left
+over puts ink in *every column* of the stave, so the brace, the clef, the
+key signature and the first bar of music come back as one shape starting at
+the left edge, and there is no clef in it to find. Six staves in twelve read
+nothing at all for this reason, and the report said "clef?" twelve times
+over a page where every clef was perfectly visible.
+
+A line is now grown from its middle for as long as the row is still mostly
+ink the whole way across the strip, which is what only a stave line is there
+— a beam is as dark but is not touching a line, and a word is not that dark.
+
+The same page then showed the other half of it: three stray pixels under the
+bottom line, far too faint for that test to see, were enough to stretch a
+bass clef down over ground it never covers and give it a C clef's shape
+exactly. So a row counts towards a mark's height only if the mark is
+standing on it in more than a few columns. On the real scan that one is
+worth a clef: twelve of twelve on page two instead of eleven.
+
+### One page is in one key, whatever its staves say one at a time
+
+A lone sharp standing after the clef and a crotchet standing after the clef
+are the same width, the same height, and at the same place on the stave.
+There is nothing left to measure. Shape fails because a photocopy blurs a
+sharp into a blob; position fails because the top line but one is both where
+the first sharp goes and a thoroughly ordinary note.
+
+But every stave of a system carries the same key signature, and so does
+every system on the page, so these are not twelve readings of twelve things
+— they are twelve readings of one thing, and they can hold each other up.
+Page two of the scan: nine staves said C, two said F, one said G. Page
+three: nine said G, two said C, one said D. Taking what most of them say
+gives C and G, and both are right — the piece changes key between the pages.
+
+The cost is a page where the key changes half way down, which is rare,
+against three wrong staves on every page, which was happening every time.
+A wrong key is not a cosmetic error: it is the number of steps everything
+moves by.

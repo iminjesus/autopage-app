@@ -452,6 +452,37 @@ const spelt = (flats.scan?.read ?? []).map((r) =>
   `${r.clef ?? "?"} ${r.key ?? "?"}${r.signature?.count ? `/${r.signature.count}` : ""}`).join(" ");
 check(spelt === "treble Eb/3", `and the nocturne is still in E flat: ${spelt}`);
 
+// A viola reads a third clef, and it is the one that hides.
+//
+// A C clef covers every part of the stave a bass clef covers and more, so a
+// reader that knows only two clefs answers "bass" to it and the whole part
+// is moved by a sixth — silently, since a bass part is a perfectly ordinary
+// thing for a stave to be. The two are six half-spaces tall against seven,
+// which on a photocopy is no difference at all. What is a difference is
+// where the weight sits: a bass clef keeps a quarter of its ink below the
+// middle line at most, a C clef is drawn symmetrically about that line and
+// puts half of it there.
+await p.evaluate(() => window.__staff.open("fixtures/scanned-viola.pdf"));
+const viola = await p.evaluate(() => window.__staff.move(-1));
+const clefs = (viola.scan?.read ?? []).map((r) => r.clef ?? "?").join(" ");
+check(clefs === "alto treble bass alto treble",
+  `the viola's own clef is read as a viola's: ${clefs}`);
+
+// And one page is in one key, whatever its staves say one at a time.
+//
+// A lone sharp standing after the clef and a crotchet standing after the
+// clef are the same width, the same height, and at the same place on the
+// stave. Nothing about one stave settles which it is. The other staves do:
+// they are all written in the same key, so they are eleven more readings of
+// the same thing. On the scan this was written for, three staves of every
+// page were giving a key of their own and the other nine agreed.
+check(viola.scan?.key === "G" && viola.scan.agree >= 3,
+  `and the page is in one key, by what its staves agree on: ` +
+  `${viola.scan?.key} by ${viola.scan?.agree} of ${viola.scan?.voted}`);
+check((viola.scan?.read ?? []).every((r) => !r.clef || r.key === "G"),
+  `which every stave that was read is then given: ` +
+  `${(viola.scan?.read ?? []).map((r) => r.key ?? "-").join(" ")}`);
+
 // And a page that was written as music never goes near any of that.
 await p.evaluate(() => window.__staff.open("fixtures/menuet-in-g.pdf"));
 const engraved = await p.evaluate(() => window.__staff.move(-3));

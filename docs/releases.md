@@ -111,6 +111,62 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27d the clef a viola reads` — and one page, one key
+
+- commit `PENDING`
+- cache `autopage-v223`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27d PENDING -m "the clef a viola reads" && git push origin v2026-12-27d`
+
+**Take this one if a scanned page reads the wrong clef, or no clef at all.**
+A screenshot of page two of nine: twelve staves found, two hundred and
+seventy-nine noteheads ringed, and under them `bass C · clef? · bass C ·
+bass C · clef? · treble C · clef? · clef? · clef? · clef? · clef? · clef?`.
+
+**Six staves in twelve read nothing because a line is thicker than it was
+allowed to be.** Three rows was a generous allowance for a stave line on an
+engraved page. A photocopier lays one down four rows thick and fading, and
+the row left over puts ink in every column of the stave — which welds the
+brace, the clef, the key signature and the first bar of music into a single
+shape running from the left edge, with no clef in it to find. Each line is
+now grown from its middle for as long as the row is still mostly ink the
+whole way across, which on that strip of the page is what only a stave line
+ever is. All twelve staves now offer their clef.
+
+**And a viola's clef was being read as a bass clef.** A C clef covers every
+part of the stave a bass clef covers and more, and the test for a bass clef
+had no floor under it, so the C clef answered to it. A third of the staves
+on this score are viola staves and every one of them would have been moved
+by a sixth — silently, since a bass part is an ordinary thing for a stave to
+be. The two measure six half-spaces tall against seven, which on a
+photocopy is no difference at all; what is a difference is where the weight
+sits. A bass clef keeps everything in the top half of the stave — a quarter
+of its ink below the middle line at most — and a C clef is drawn
+symmetrically about that line and puts half of it there. Three times over,
+and it is the difference the clefs are for: each one is a drawing of the
+line it names.
+
+On the scan this was written for: **twelve clefs in twelve on page two**,
+and 76 of 84 over the seven pages it can read — several of the eight being
+pages where the top staff really is a treble clef, not a viola staff.
+
+**One page, one key.** A lone sharp standing after the clef and a crotchet
+standing after the clef are the same width, the same height and at the same
+place on the stave, and no amount of measuring one stave tells them apart.
+Twelve staves of a page are twelve readings of the same key signature, so
+they are now read as one: whatever most of them say. Page two of that scan
+had nine staves saying C and three saying F or G; page three had nine saying
+G. Both now read one key for the page, and both are right — the piece
+changes key between them.
+
+Costs a page where the key changes half way down, which is rare against
+three wrong staves on every page, which was happening every time.
+
+New fixture: `fixtures/viola-and-piano-in-g.ly` and the photograph of it,
+`fixtures/scanned-viola.pdf` — three staves to a system with the top one in
+alto clef, which is the shape of the score that sent us looking.
+
 ### `2026-12-27c the key signature on a photograph` — and the lines with holes in them
 
 - commit `e651fc0dcf4ca6335e245f637dd2d4ae03ee5d77`

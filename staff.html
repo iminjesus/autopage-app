@@ -94,6 +94,14 @@
           it and reported; the noteheads are ringed so you can see what it saw. Nothing
           moves yet: a photograph has no text layer, so nothing on it is known to be a
           word, and the lyrics would go down a step with the notes.</li>
+      <li>The key is taken as whatever most of a page's staves say, because they are all
+          written in the same one. On a photograph a lone sharp standing after the clef and
+          a crotchet standing after the clef are the same shape at the same height, and one
+          stave on its own cannot tell them apart. The cost is a page where the key changes
+          half way down.</li>
+      <li>A photocopy heavy enough to lay the stave lines down four or five pixels thick
+          is read as having more staves than it has. The lines are still found, but one
+          thick line can be taken for two thin ones.</li>
     </ul>
   </div>
 
@@ -233,10 +241,13 @@ async function draw() {
       lines.push(`a photograph: read at ${report.scan.cut} of 255` +
         (report.scan.straightened ? `, straightened by ${deg}°` : `, already straight`) +
         `   staves ${report.scan.staves}   noteheads ${report.scan.heads.length}, ringed below`);
-      const say = (r) => !r.clef ? "clef?"
-        : `${r.clef} ${r.key ?? "?"}${r.signature?.count
-            ? ` (${r.signature.count} ${r.signature.kind}${r.signature.count === 1 ? "" : "s"})` : ""}`;
-      lines.push("read off it: " + report.scan.read.map(say).join(" · "));
+      lines.push("clefs: " + report.scan.read.map((r) => r.clef ?? "?").join(" "));
+      const sig = report.scan.signature;
+      lines.push(`key of ${report.scan.key ?? "?"} — ` +
+        (!sig ? "no stave gave one"
+          : sig.count ? `${sig.count} ${sig.kind}${sig.count === 1 ? "" : "s"}`
+          : "no sharps or flats") +
+        `, agreed by ${report.scan.agree} of ${report.scan.voted} staves`);
     }
     lines.push(`staves ${report.staves}   notes moved ${report.notes}   ` +
       `chord symbols ${report.chords.moved} of ${report.chords.found}` +
