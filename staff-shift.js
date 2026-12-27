@@ -30,7 +30,7 @@
  * scan.js, which is given the page when nothing else can read it — and no
  * further: finding a notehead in a photograph is a different trade.
  */
-import { cleanScan, looksPhotographed } from "./scan.js";
+import { cleanScan, findHeads, looksPhotographed } from "./scan.js";
 
 // ============================================================
 // Reading the page
@@ -1309,9 +1309,25 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
     else if (scan && !staves.length) staves = scan.staves;
     else scan = scan && scan.staves.length ? scan : null;
   }
-  const scanned = scan && {
-    cut: scan.cut, slope: scan.slope, straightened: scan.straightened, staves: scan.staves.length,
-  };
+  let scanned = null;
+  if (scan) {
+    // The page the reader is actually looking at, on the screen the person
+    // is looking at. Straightened, because the rings below are drawn at
+    // positions on the straightened page and three pixels of lean is enough
+    // to put a ring beside a note instead of round it.
+    if (scan.straightened && scan.level) {
+      const img = ctx.getImageData(0, 0, w, h);
+      img.data.set(scan.level);
+      ctx.putImageData(img, 0, 0);
+    }
+    // And the noteheads, which is as far as a photograph goes for now.
+    const heads = [];
+    for (const [i, st] of scan.staves.entries()) {
+      for (const hd of findHeads(scan.pixels, w, h, scale, st)) heads.push({ ...hd, staff: i });
+    }
+    scanned = { cut: scan.cut, slope: scan.slope, straightened: scan.straightened,
+      staves: scan.staves.length, heads };
+  }
   if (!staves.length) {
     return { staves: 0, notes: 0, scan: scanned,
       why: "no staves — a scan too faint or too crooked to read, or not music" };

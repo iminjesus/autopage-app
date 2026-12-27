@@ -8142,3 +8142,65 @@ scanner does, written down.
 It finds three of the four staves on it, which is the honest number and is
 in the release note. The real scans do better, because they are better
 photographs than this one.
+
+### A notehead is the one solid thing of its size
+
+Reading a photograph has to start somewhere, and the notehead is the right
+place: it is the only mark on a stave that is solid ink about a space across
+and a space tall. A stem is a sixth of a space wide, a beam is half a space
+thick and a stave line is thinner still, so a box that fits inside a
+notehead fits inside nothing else on the stave. Slide it over the band and
+where it comes up full there is a note.
+
+A beam fills the same box, and goes on filling it for half a bar — so the
+run of full boxes either side of a hit tells the two apart. Nothing a
+notehead is part of is wider than two spaces.
+
+Three things had to be added before it was any use, and each of them was a
+specific wrong answer rather than a tidying-up:
+
+**The middle of the cluster, not the best hit.** The box comes up full over
+most of a head, so one note gives a cluster of hits. Taking the single best
+one puts the note wherever the box happened to fit best, which on an oblique
+head is its top or bottom corner — half a space out, which is a wrong note.
+The middle of the cluster is the middle of the head. With the best hit the
+fixture matched nought of its forty notes; with the middle, thirty-six.
+
+**Holes filled, or a minim is not a notehead.** Half the notes in a piano
+piece are open: a ring of ink with paper inside, which a test for solid ink
+never sees. Nought of the four on each bass stave of the menuet. A pixel is
+inside something if there is ink close by in all four directions, and that
+is four passes over the band carrying the distance to the last ink seen.
+
+**A ruler, not a measurement, for the clef.** A bass clef's two dots are
+notehead-shaped blobs at the head of every stave, and nothing tells them
+from notes by shape. What tells them is that they are always first. The
+first try measured the clef — "a column of ink as tall as the stave" — and a
+bar line is exactly that, so the music was skipped as far as the last bar
+line in the first third of the page. No stave starts its music within three
+spaces of its own left edge, because the clef and whatever follows it are in
+the way, and three and a half spaces of ruler is both simpler and right.
+
+### The fixture that marks its own work
+
+The scanned fixture is a photograph of `fixtures/menuet-in-g.pdf`, so the
+engraved page says where every note really is, down to the point. The test
+reads the notes off the engraved file and requires the photograph to agree:
+thirty-six of the forty, and no more than six marks taken for notes that are
+not. That is the only check here whose answer was not decided by a person
+looking at a picture.
+
+### What a photograph still cannot do, said on the page
+
+It finds thirty-six of forty on our own photographed menuet and rings them
+cleanly on a scanned Faber edition. On a heavy photocopy of a Korean lead
+sheet it rings four hundred and forty things where there are about two
+hundred notes: the chord letters, the lyrics and the beams are all solid ink
+of about a notehead's size when the print is that blurred.
+
+So the rings are drawn on the page rather than a count being reported. A
+number in a report is not checkable by the person holding the chart; a ring
+round a notehead is, and a ring round a lyric is too. Nothing moves on a
+photograph until the key signature can be read off one as well, and showing
+the working is what makes the gap between "found" and "usable" visible
+instead of a claim.
