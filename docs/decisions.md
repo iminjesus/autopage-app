@@ -8518,3 +8518,63 @@ the line keeps the line's rows wherever something rests on it, and then a
 sliver of stave travels down with the music under every slur — which is
 what the check "a mark resting on a line leaves the line behind" is there
 to catch, and it caught it.
+
+### What a run loses is the chunks, not the marks
+
+Not everything pdf.js reports as one item is a guess. It joins chunks that
+follow one another along a line, and it is only the chunks after the first
+whose places are lost — so the first mark of a run is where the item says
+it is, and a single glyph set with a trailing space is not a run at all.
+
+Both of those were being called guesses, and a guess is not pinned, so both
+travelled with the music. Every clef on the page, because a clef is set as
+`"& "`. And every rest, with the dot beside it: a rest and its dot are
+written in one go, so the dot really is at the rest's height, and calling it
+a guess sent it up a step on its own while the rest stayed.
+
+The rule that settles the dot is about what the run begins with. A run that
+starts with a notehead is a row of noteheads and may well be several chunks.
+A run that starts with anything else was written in a single go.
+
+### A bar line is told from a stem by what is attached to it
+
+Three ways of saying "a bar line closes the stave and a stem does not" were
+measured on a real chart, and only one of them holds.
+
+*It fills the stave from top to bottom.* Both do: a beamed group that hangs
+low notes under a high beam gives stems that are 100 per cent ink from the
+top line to the bottom, exactly like the bar lines beside them.
+
+*It stands apart from everything else.* Engraved music sets a note hard
+against a bar line, and a double bar sets two of them a hair apart. Real
+bar lines measured anything from nothing to thirty-seven rows of ink within
+a space of them; stems measured up to twenty-eight. There is no line to
+draw.
+
+*It stops at the stave.* This one holds. A stem carries on to its beam —
+between a space and a half and three spaces above the top line on the chart
+this was found on, against seven hundredths of a space for every real bar
+line on the page. The exception is the bar line of a piano brace, which
+carries on all the way to the stave above, so what is rejected is a column
+that leaves the stave and then stops in mid-air.
+
+Alongside it: a stem has a notehead at its foot, which catches the stems
+whose beam lies inside the stave and never leave it.
+
+### A line put back is not the line that was there
+
+The page's own stave line is drawn soft — three rows of 64, 0 and 191 — and
+the one put back after a key change is a hard bar of three black rows, half
+a pixel higher. Neither is wrong. What is wrong is a strip of the original
+surviving between two redrawn stretches, because then the difference has an
+edge and the edge reads as a break in the line.
+
+The box that rubs out a key signature is cut to what the new signature
+needs, which stopped four pixels short of where the moved band begins. Four
+pixels of the original, between two hard redraws, on every system of the
+page.
+
+The lines now go back as far as the music when there is nothing in between.
+Where a time signature stands between the key and the music they still stop
+at it, because drawing anything across it is how this used to rub it out —
+and there is a check that says so.
