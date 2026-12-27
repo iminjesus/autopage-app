@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27c the key signature on a photograph` — and the lines with holes in them
 
-- commit `PENDING`
+- commit `e651fc0dcf4ca6335e245f637dd2d4ae03ee5d77`
 - cache `autopage-v222`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27c PENDING -m "the key signature on a photograph" && git push origin v2026-12-27c`
+  `git tag -a v2026-12-27c e651fc0 -m "the key signature on a photograph" && git push origin v2026-12-27c`
 
 **Take this one if a scanned page says it is too faint to read.**
 *"조표도 해줘"*, and then a screenshot of page one of nine saying nothing
