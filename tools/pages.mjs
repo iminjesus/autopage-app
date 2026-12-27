@@ -29,14 +29,25 @@ for (const file of readdirSync(root).filter((f) => f.endsWith(".html")).sort()) 
     `${file} is in the worker's list, so opening it opens it`);
 }
 
-// And what each page imports, or the page opens and nothing on it runs.
+// And what each page imports, and what those import, all the way down.
+//
+// A module's own imports count as much as the page's. staff-shift.js grew an
+// import of scan.js and nothing here noticed, because the check stopped at
+// the page: a shell with a hole in it, offline, on a Sunday.
+const importsOf = (text) =>
+  [...text.matchAll(/from\s+"\.\/([^"]+)"/g)].map((m) => m[1]).filter((d) => !d.startsWith("vendor/"));
+
 for (const file of readdirSync(root).filter((f) => f.endsWith(".html"))) {
-  const html = readFileSync(join(root, file), "utf8");
-  for (const m of html.matchAll(/from\s+"\.\/([^"]+)"/g)) {
-    const dep = m[1];
-    if (dep.startsWith("vendor/")) continue;     // fetched, not precached
-    check(listed.has(dep), `${file} imports ${dep}, and ${dep} is in the list`);
-  }
+  const seen = new Set();
+  const walk = (from, deps) => {
+    for (const dep of deps) {
+      check(listed.has(dep), `${file} needs ${dep} (via ${from}), and ${dep} is in the list`);
+      if (seen.has(dep)) continue;
+      seen.add(dep);
+      walk(dep, importsOf(readFileSync(join(root, dep), "utf8")));
+    }
+  };
+  walk(file, importsOf(readFileSync(join(root, file), "utf8")));
 }
 
 console.log(bad ? `\n${bad} failed` : "\nevery page can be opened");
