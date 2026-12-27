@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27k a note that had a sign still has one` — courtesy accidentals
 
-- commit `PENDING`
+- commit `093cd31`
 - cache `autopage-v230`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27k PENDING -m "a note that had a sign still has one" && git push origin v2026-12-27k`
+  `git tag -a v2026-12-27k 093cd31 -m "a note that had a sign still has one" && git push origin v2026-12-27k`
 
 *"제자리있는곳에 음표하나가 올라갔는데 거기에 제자리 기호가 빠지면 안됨. 플랫있던곳은
 제자리 기호 붙여야 하는데 여전히 안붙어있음"*
