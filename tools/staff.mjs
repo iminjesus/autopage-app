@@ -483,6 +483,71 @@ check((viola.scan?.read ?? []).every((r) => !r.clef || r.key === "G"),
   `which every stave that was read is then given: ` +
   `${(viola.scan?.read ?? []).map((r) => r.key ?? "-").join(" ")}`);
 
+// --------------------------------------------------- which ink is a word --
+//
+// A PDF says so: every mark carries a font and a string, and that is how
+// the lyrics and the chord symbols are held still while the notes move. A
+// photograph says nothing, and a page moved without knowing takes the words
+// down a step with the notes.
+//
+// So this is checked the way the reading of a score is checked: against
+// something the reader has never seen. fixtures/scanned-words.pdf is a
+// photograph of fixtures/words-and-music-in-g.pdf, and that one still has
+// its text layer — every letter on it, with a position. The question is how
+// much of that the photograph gives back.
+await p.evaluate(() => window.__staff.open("fixtures/scanned-words.pdf"));
+const lettered = await p.evaluate(() => window.__staff.move(-1));
+const letters = await p.evaluate(async () => {
+  const sh = await import("/staff-shift.js");
+  const doc = await pdfjsLib.getDocument("fixtures/words-and-music-in-g.pdf").promise;
+  const pg = await doc.getPage(1);
+  const vp = pg.getViewport({ scale: 1 });
+  const glyphs = sh.glyphsOf(await pg.getTextContent(), vp.height);
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(vp.width * 3); c.height = Math.ceil(vp.height * 3);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  await pg.render({ canvasContext: g, viewport: pg.getViewport({ scale: 3 }) }).promise;
+  const staves = sh.findStaves(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, 3);
+  const music = sh.classifyGlyphs(glyphs, staves);
+  const space = staves[0].space;
+  return glyphs
+    .filter((x) => x.font !== music.musicFont && /[A-Za-z0-9]/.test(x.ch))
+    .map((x) => ({ ch: x.ch, x: x.x, ty: x.ty, w: x.w, size: x.size,
+      away: sh.nearestStaff(staves, x.ty).away / space }));
+});
+// The title and the composer are lettering too, but they are nowhere near a
+// stave and would never be moved; the question is about the words that are.
+const near = letters.filter((x) => x.away <= 6);
+const boxes = lettered.scan?.words ?? [];
+const space = 7.5;
+// pdf.js gives a glyph's baseline, so its ink is above that.
+const covered = (t) => boxes.some((b) =>
+  Math.min(t.x + t.w, b.x + b.w) - Math.max(t.x, b.x) > -space * 0.2 &&
+  Math.min(t.ty + t.size * 0.08, b.ty + b.h) - Math.max(t.ty - t.size * 0.72, b.ty) > -space * 0.2);
+const lit = near.filter(covered).length;
+check(lit >= near.length * 0.9,
+  `the lettering on the photograph is the lettering on the page: ${lit} of ${near.length} letters`);
+check(boxes.length >= 50 && boxes.length <= 90,
+  `found as that many words: ${boxes.length}`);
+
+// The other half, and the half that matters more: a box round a stem or a
+// notehead would hold the music still while the stave moved under it.
+const hollow = boxes.filter((b) => !letters.some((t) =>
+  Math.min(t.x + t.w, b.x + b.w) - Math.max(t.x, b.x) > -space * 0.2 &&
+  Math.min(t.ty + t.size * 0.08, b.ty + b.h) - Math.max(t.ty - t.size * 0.72, b.ty) > -space * 0.2));
+check(hollow.length <= 3,
+  `and little that is not lettering was taken for it: ${hollow.length} boxes with no letter in them`);
+
+// A page with no words near the staves gets no boxes near them. The viola
+// fixture is a title, a subtitle and three systems of nothing but music.
+await p.evaluate(() => window.__staff.open("fixtures/scanned-viola.pdf"));
+const quiet = await p.evaluate(() => window.__staff.move(-1));
+const onMusic = (quiet.scan?.words ?? []).filter((b) =>
+  (quiet.scan.staves ? true : false) && b.ty > 150);
+check(onMusic.length === 0,
+  `a page whose only words are its title gets no boxes over the music: ${onMusic.length}`);
+
 // And a page that was written as music never goes near any of that.
 await p.evaluate(() => window.__staff.open("fixtures/menuet-in-g.pdf"));
 const engraved = await p.evaluate(() => window.__staff.move(-3));

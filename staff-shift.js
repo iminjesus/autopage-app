@@ -30,7 +30,7 @@
  * scan.js, which is given the page when nothing else can read it — and no
  * further: finding a notehead in a photograph is a different trade.
  */
-import { cleanScan, findHeads, looksPhotographed, readSignature } from "./scan.js";
+import { cleanScan, findHeads, findWords, looksPhotographed, readSignature } from "./scan.js";
 
 // ============================================================
 // Reading the page
@@ -1365,8 +1365,12 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       key = keyOfSignature(signature);
       for (const r of read) { r.signature = signature; r.key = r.clef ? key : null; }
     }
+    // And which of the ink is lettering, which a photograph does not say
+    // and a PDF does: the lyrics and the chord symbols have to stay where
+    // they are when the notes move.
+    const words = findWords(scan.plain ?? scan.pixels, w, h, scale, scan.staves, heads);
     scanned = { cut: scan.cut, slope: scan.slope, straightened: scan.straightened,
-      staves: scan.staves.length, heads, read,
+      staves: scan.staves.length, heads, read, words,
       key, signature, agree, voted: read.filter((r) => r.clef).length };
   }
   if (!staves.length) {

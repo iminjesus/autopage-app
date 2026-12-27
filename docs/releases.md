@@ -111,13 +111,46 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
-### `2026-12-27d the clef a viola reads` — and one page, one key
+### `2026-12-27e which ink is a word` — the clef a viola reads, one page one key, and the lettering
 
-- commit `283cf5d`
-- cache `autopage-v223`
+- commit `PENDING`
+- cache `autopage-v224`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27d 283cf5d -m "the clef a viola reads" && git push origin v2026-12-27d`
+  `git tag -a v2026-12-27e PENDING -m "which ink is a word" && git push origin v2026-12-27e`
+
+**Which ink on a photograph is lettering.** *"글자인지 아닌지 구분하는것도 해줘"*, which
+is the thing standing between reading a photograph and moving one: a PDF
+says which of its marks are words and a photograph says nothing, so a page
+moved without knowing takes the lyrics down a step with the notes.
+
+What gives it away is the baseline. Letters stand side by side on one, and
+they are the only thing on a page of music that does — a notehead's bottom
+is wherever its pitch puts it, a stem's wherever its beam leaves it. So the
+question asked is not "is this mark a letter", which at this size on this
+paper is unanswerable, but "do several marks stand on the same line", which
+is a question about a whole row at once and survives any amount of blur.
+
+Checked the way the score reading is checked, against something the reader
+has never seen: `fixtures/scanned-words.pdf` is a photograph of
+`fixtures/words-and-music-in-g.pdf`, and that one still has its text layer.
+**125 of the 130 letters near a stave came back, in 68 words, with one box
+that held no letter.** On a real Korean lead sheet — 비와 당신, a heavy
+photocopy — the Korean lyrics and the chord symbols are boxed and nothing
+on the music is.
+
+Three things had to be true and each has a check of its own. Nothing
+between a stave's top and bottom line is a word, so the stave is cut out. A
+mark whose ink carries on into that cut is standing on the stave — the top
+of a clef, the stub of a stem — and is not a word; without that one, eleven
+boxes land on the music of a page whose only words are its title. And the
+word finder reads a copy of the page with **nothing done to it but the ink
+cut**: the gap-closing and the long bridge are repairs for a stave line and
+they weld "Let the morning find us" into one piece of ink thirty spaces
+long. Reading the repaired copy costs 36 of the 125 letters.
+
+It still does not move. A lone word with no neighbour on its line — an
+`mf`, a bar number — is not found, because one mark is not a row.
 
 **Take this one if a scanned page reads the wrong clef, or no clef at all.**
 A screenshot of page two of nine: twelve staves found, two hundred and

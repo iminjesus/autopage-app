@@ -8364,3 +8364,41 @@ The cost is a page where the key changes half way down, which is rare,
 against three wrong staves on every page, which was happening every time.
 A wrong key is not a cosmetic error: it is the number of steps everything
 moves by.
+
+### A baseline is the only thing on a page of music that letters do
+
+On a photograph nothing is known to be a word. The obvious attack is to ask
+what a mark looks like — and at this size, on this paper, that is
+unanswerable: a blurred "o" and a blurred notehead are the same blob, and a
+blurred "l" and a stem are the same sliver.
+
+The question that can be answered is about a whole row at once. Letters
+stand side by side on a baseline. Nothing else on the page does: a
+notehead's bottom is wherever its pitch puts it, a stem's is wherever its
+beam leaves it. So a row that several marks stand on is a line of writing,
+and a mark on its own is left alone.
+
+Two things stand on a common row and are not words, and both are dealt with
+by where they are rather than by what they look like. A run of noteheads at
+one pitch is rejected for being all exactly alike — letters differ, that is
+what makes them letters. And everything standing on the stave is rejected
+for carrying on into it: the top of a clef, the stub of four stems cut off
+at the top line. A word never does. There is a gap under the chord symbols
+and over the lyrics on every page ever engraved, because otherwise you
+could not read either.
+
+### The repairs that make a stave readable make a word unreadable
+
+The word finder reads a different copy of the page from everything else: the
+ink cut and nothing more. No gaps closed, no long bridge.
+
+Both of those exist to put a photocopied stave line back together, and both
+are ruinous to writing. Closing five pixels welds "Let the morning find us"
+into one piece of ink thirty spaces long; the bridge welds the whole lyric
+line, because a line of lyrics is dense enough across enough of the page to
+pass the test meant for a stave line. Reading the repaired copy costs 36 of
+125 letters, and every one of them is a whole word.
+
+It is worth one more pass over the page and one more bitmap in memory. The
+alternative — tuning the repairs until they suit both readers — would make
+each of them worse at its own job.

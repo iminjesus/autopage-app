@@ -167,7 +167,7 @@ export function straighten(data, w, h, slope) {
  * closed, which is shorter than any rest, any gap between two noteheads, and
  * the hole in a minim.
  */
-export function hardCopy(data, cut, w, close = 0) {
+export function hardCopy(data, cut, w, close = 0, bridge = true) {
   const out = new Uint8ClampedArray(data.length);
   for (let i = 0; i < data.length; i += 4) {
     const v = data[i] < cut ? 0 : 255;
@@ -192,6 +192,11 @@ export function hardCopy(data, cut, w, close = 0) {
     }
     // And then the long way, on rows that are already most of a line.
     //
+    // Not for every reader: a line of lyrics is dense enough across enough
+    // of the page to pass this test, and welding one into a single bar of
+    // ink is the end of reading it as words. The stave finder wants it;
+    // the word finder is given a copy made without it.
+    //
     // A line on a tired photocopy comes back in lengths: two hundred pixels
     // of it, eighty of nothing, two hundred more. Closing a point's worth of
     // gap does nothing for that, and the row never reaches the four fifths
@@ -201,7 +206,7 @@ export function hardCopy(data, cut, w, close = 0) {
     // that shape — so its holes are filled however long they are, up to a
     // twentieth of the width.
     const bridge = Math.round(w * 0.05);
-    for (let y = 0; y < h; y++) {
+    for (let y = 0; bridge && y < h; y++) {
       let ink = 0, first = -1, last = -1;
       for (let x = 0; x < w; x++) {
         if (out[(y * w + x) * 4] !== 0) continue;
@@ -239,6 +244,13 @@ export function cleanScan(data, w, h, scale, find) {
   const cut = inkCut(data);
   const close = Math.max(2, Math.round(scale * 1.2));
 
+  // The plain copy is the same ink with nothing done to it but the cut: no
+  // gaps closed, no lines bridged. Both of those are repairs for a stave
+  // line, and both are ruinous to a word. Closing five pixels of gap welds
+  // "Let the morning find us" into one piece of ink thirty spaces long,
+  // and bridging welds the whole line, so the word finder reads this copy
+  // and the stave finder reads the other.
+  //
   // Both, and the better one wins. Not the first that finds anything: a page
   // leaning a fifth of a degree gives up three of its twelve staves flat and
   // all twelve levelled, and stopping at the first answer kept the three.
@@ -254,10 +266,12 @@ export function cleanScan(data, w, h, scale, find) {
 
   if (levelled.length > asIs.length) {
     return { cut, slope, staves: levelled, level, straightened: true,
-      pixels: hardCopy(level, cut, w, close) };
+      pixels: hardCopy(level, cut, w, close),
+      plain: hardCopy(level, cut, w, 0, false) };
   }
   if (!asIs.length) return null;
-  return { cut, slope: 0, staves: asIs, level: null, straightened: false, pixels: flat };
+  return { cut, slope: 0, staves: asIs, level: null, straightened: false, pixels: flat,
+    plain: hardCopy(data, cut, w, 0, false) };
 }
 
 /**
@@ -481,7 +495,6 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
   // mostly ink the whole way across, which on this strip of the page is
   // what only a stave line ever is. A beam is as dark but it is not
   // touching a line; a word is not that dark.
-  (globalThis.__band ??= []).push([yTop, yBot]);
   const across = x1 - x0 + 1;
   const rowInk = new Float32Array(Math.max(0, yBot - yTop));
   for (let y = yTop; y < yBot; y++) {
@@ -671,4 +684,262 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
   }
   return { kind, clef, first: +pieces[0].toFixed(2),
     signature: { kind: sharp ? "sharp" : "flat", count } };
+}
+
+/**
+ * The rows a stave's own lines are on, measured rather than assumed.
+ *
+ * Three rows is a generous allowance for a line on an engraved page and far
+ * too few on a photocopy, where the line is laid down four rows thick and
+ * fading. Each line is grown from its middle for as long as the row is
+ * still mostly ink the whole way across the stave, which on that strip of
+ * the page is what only a stave line ever is: a beam is as dark but it is
+ * not touching a line, and a word is not that dark.
+ */
+export function lineRows(data, w, h, scale, staff) {
+  const out = new Uint8Array(h);
+  const x0 = Math.max(0, Math.round(staff.x0 * scale));
+  const x1 = Math.min(w - 1, Math.round(staff.x1 * scale));
+  if (x1 - x0 < 8) return out;
+  const across = x1 - x0 + 1;
+  const ink = (y) => {
+    let n = 0;
+    for (let x = x0; x <= x1; x++) if (data[(y * w + x) * 4] < 128) n++;
+    return n / across;
+  };
+  for (const l of staff.lines) {
+    const at = Math.round(l.y * scale);
+    if (at < 0 || at >= h) continue;
+    let peak = 0;
+    for (let k = -1; k <= 1; k++) if (at + k >= 0 && at + k < h) peak = Math.max(peak, ink(at + k));
+    const keep = Math.max(0.25, peak * 0.4);
+    for (const dir of [-1, 1]) {
+      for (let k = 0; k <= 5; k++) {
+        const r = at + dir * k;
+        if (r < 0 || r >= h) break;
+        if (k > 1 && ink(r) < keep) break;
+        out[r] = 1;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Which ink on a photograph is lettering.
+ *
+ * A PDF exported from notation software says so: every mark carries a font
+ * and a string, and the lyrics, the dynamics and the chord symbols are
+ * pinned while the notes move. A photograph says nothing at all. Move a
+ * page without knowing and the words go down a step with the notes, which
+ * is the one thing that cannot be allowed to happen to a hymn sheet.
+ *
+ * What gives it away is the baseline. Letters stand side by side on one,
+ * and they are the only thing on a page of music that does: a notehead's
+ * bottom is wherever its pitch puts it, a stem's is wherever its beam
+ * leaves it. So the question is not "is this mark a letter" — at this size,
+ * on this paper, that is unanswerable — but "do several marks stand on the
+ * same line", which is a question about a whole row at once and survives
+ * any amount of blur.
+ *
+ * Two things can stand on a common row and not be words. A run of noteheads
+ * at the same pitch: rejected because they are solid, and because they are
+ * all exactly the same size, which letters never are. And the stave's own
+ * lines, which are taken out first.
+ *
+ * Returns a box per word, in points: { x, ty, w, h, marks, baseline }.
+ */
+export function findWords(data, w, h, scale, staves, heads = []) {
+  if (!staves.length) return [];
+  const spaces = staves.map((s) => s.space * scale).sort((a, b) => a - b);
+  const sp = spaces[spaces.length >> 1];
+  if (sp < 6) return [];
+
+  // Nothing between a stave's top and bottom line is a word. Chord symbols
+  // go above it, lyrics and dynamics below it, and the five lines in
+  // between are the one part of the page that is music by definition. So
+  // the stave is cut out of the search altogether — which also takes out
+  // its own lines, and those are what would otherwise weld every notehead
+  // on a system into a single blob the width of the page.
+  //
+  // Leaving the stave in was the first try and it was no use: the lines cut
+  // every stem into four pieces, each of them ending on a line, so four
+  // stems made a row of twelve marks standing on a common bottom and the
+  // first bar of music read as a word. The cut is also what the test below
+  // is measured against — a mark that touches its edge is standing on the
+  // stave — so the two go together.
+  const skip = new Uint8Array(h);
+  for (const st of staves) {
+    const rows = lineRows(data, w, h, scale, st);
+    for (let y = 0; y < h; y++) if (rows[y]) skip[y] = 1;
+    const from = Math.max(0, Math.round((st.top - st.space * 0.25) * scale));
+    const to = Math.min(h - 1, Math.round((st.bottom + st.space * 0.25) * scale));
+    for (let y = from; y <= to; y++) skip[y] = 1;
+  }
+
+  // Blobs of touching ink, found in one pass with the labels merged as they
+  // meet. A letter is one of these; so is a notehead, a stem and a slur,
+  // and the ones that are too big to be a letter are dropped on sight.
+  const label = new Int32Array(w * h);
+  const parent = [0];
+  const root = (a) => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
+  const join = (a, b) => { a = root(a); b = root(b); if (a !== b) parent[Math.max(a, b)] = Math.min(a, b); return Math.min(a, b); };
+  for (let y = 0; y < h; y++) {
+    if (skip[y]) continue;
+    const up = skip[y - 1] ? -1 : (y - 1) * w;
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4] >= 128) continue;
+      const i = y * w + x;
+      let at = 0;
+      if (x > 0 && label[i - 1]) at = label[i - 1];
+      if (up >= 0) {
+        for (let k = -1; k <= 1; k++) {
+          const j = up + x + k;
+          if (x + k < 0 || x + k >= w || !label[j]) continue;
+          at = at ? join(at, label[j]) : label[j];
+        }
+      }
+      if (!at) { at = parent.length; parent.push(at); }
+      label[i] = at;
+    }
+  }
+
+  // Each blob's box, and how much of that box it fills.
+  const box = new Map();
+  for (let y = 0; y < h; y++) {
+    if (skip[y]) continue;
+    for (let x = 0; x < w; x++) {
+      const l = label[y * w + x];
+      if (!l) continue;
+      const r = root(l);
+      const b = box.get(r);
+      if (!b) box.set(r, { x0: x, x1: x, y0: y, y1: y, ink: 1 });
+      else {
+        if (x < b.x0) b.x0 = x; if (x > b.x1) b.x1 = x;
+        if (y < b.y0) b.y0 = y; if (y > b.y1) b.y1 = y;
+        b.ink++;
+      }
+    }
+  }
+
+  // A letter is between a sixth of a space and two spaces each way. Below
+  // that it is paper dirt; above it, a slur, a beam, a clef or a stem.
+  //
+  // And it does not run into the stave. Cutting the stave out leaves the
+  // stub of everything that was standing on it — the top of a clef, the
+  // top of a key signature's sharp, the last few pixels of four stems, all
+  // of them ending on the same row because the stave is where they were
+  // cut. Those made as convincing a baseline as a word does, and no
+  // measurement of the stub itself says otherwise, because the stub really
+  // is the size and shape of a letter.
+  //
+  // What says otherwise is that the ink carries on into the stave. A word
+  // never does: there is a gap under the chord symbols and over the lyrics
+  // on every page ever engraved, because otherwise you could not read
+  // either. So a mark touching the edge of the cut is part of something on
+  // the stave, and the stave is music.
+  const marks = [];
+  for (const b of box.values()) {
+    const bw = b.x1 - b.x0 + 1, bh = b.y1 - b.y0 + 1;
+    if (bh < sp * 0.25 || bh > sp * 3.2 || bw < sp * 0.1 || bw > sp * 6) continue;
+    // Wide is allowed; wide and hollow is not. A word joined up by a worn
+    // copier comes back as one blob — "Ped." on the scan this was written
+    // for is a single piece of ink four spaces across, and "turned" is
+    // four as well — so a flat width limit threw away every long word on
+    // the page. What is also wide out here is a slur, a tie and a hairpin,
+    // and those are a line: a tenth of their own box is ink, where a word
+    // is a third of it.
+    if (bw > sp * 2.6 && b.ink / (bw * bh) < 0.25) continue;
+    if (bw * bh < sp * sp * 0.08 || b.ink < 10) continue;
+    if (skip[b.y0 - 1] || skip[b.y1 + 1]) continue;
+    // And a mark with a notehead in it is a note. Above a stave that is
+    // what the ledger lines are: short level strokes, several of them at
+    // one height, which is the very shape this is looking for.
+    if (heads.some((hd) => hd.x * scale >= b.x0 - 1 && hd.x * scale <= b.x1 + 1
+      && hd.ty * scale >= b.y0 - 1 && hd.ty * scale <= b.y1 + 1)) continue;
+    marks.push({ ...b, w: bw, h: bh, fill: b.ink / (bw * bh) });
+  }
+  if (marks.length < 3) return [];
+
+  // A baseline is a row that several marks stand on. Nothing else on the
+  // page is that: notes stand where their pitch puts them.
+  const near = Math.max(1, Math.round(sp * 0.16));
+  const stand = new Int32Array(h);
+  for (const m of marks) stand[m.y1]++;
+  const rows = [];
+  for (let y = 0; y < h; y++) {
+    let n = 0;
+    for (let k = -near; k <= near; k++) if (y + k >= 0 && y + k < h) n += stand[y + k];
+    rows.push(n);
+  }
+
+  // The rows worth calling a baseline: a local best, with at least three
+  // marks on it. Every mark then goes to the nearest of those rather than
+  // to whichever was looked at first, because a greedy pass lets a row of
+  // stem ends two pixels away steal a letter from the line of words it
+  // belongs to — which is how a chord symbol went missing while the stems
+  // under it were called a word.
+  const peaks = [];
+  for (let y = 0; y < h; y++) {
+    if (rows[y] < 2) continue;
+    let best = true;
+    for (let k = -near; k <= near; k++) {
+      if (y + k < 0 || y + k >= h || k === 0) continue;
+      if (rows[y + k] > rows[y] || (rows[y + k] === rows[y] && y + k < y)) { best = false; break; }
+    }
+    if (best) peaks.push(y);
+  }
+  const mine = new Map(peaks.map((y) => [y, []]));
+  for (const m of marks) {
+    let at = -1, gap = near + 1;
+    for (const y of peaks) {
+      const d = Math.abs(m.y1 - y);
+      if (d < gap) { gap = d; at = y; }
+    }
+    if (at >= 0) mine.get(at).push(m);
+  }
+
+  const words = [];
+  for (const [y, on] of mine) {
+    if (on.length < 2) continue;
+    // Marks that are all exactly alike are not letters.
+    //
+    // Letters differ: that is what makes them letters. Four stems standing
+    // above a stave are the same two pixels wide and the same twenty tall
+    // as each other, because a stem has one length, and so are the two dots
+    // of a repeat or a row of noteheads at one pitch. If nothing in a row
+    // varies by more than a fifth in either direction, it is one thing
+    // printed several times, and printing is not writing.
+    const vary = (k) => {
+      const v = on.map((m) => m[k]).sort((a, b) => a - b);
+      return (v[v.length - 1] - v[0]) / (v[v.length >> 1] || 1);
+    };
+    // Four at least, before sameness means anything: a chord symbol is one
+    // letter and two of them side by side are as alike as two stems.
+    if (on.length >= 4 && vary("w") < 0.2 && vary("h") < 0.2) continue;
+    const fill = on.reduce((a, m) => a + m.fill, 0) / on.length;
+    if (fill > 0.8 && vary("w") < 0.5) continue;
+    // Letters that are touching are one word; a gap wider than a space ends it.
+    on.sort((a, b) => a.x0 - b.x0);
+    let run = null;
+    const close = () => { if (run && run.marks >= 1) words.push(run); run = null; };
+    for (const m of on) {
+      if (run && m.x0 - run.x1 <= sp * 0.9) {
+        run.x1 = Math.max(run.x1, m.x1);
+        run.y0 = Math.min(run.y0, m.y0);
+        run.y1 = Math.max(run.y1, m.y1);
+        run.marks++;
+      } else {
+        close();
+        run = { x0: m.x0, x1: m.x1, y0: m.y0, y1: m.y1, marks: 1, baseline: y };
+      }
+    }
+    close();
+  }
+
+  return words.map((r) => ({
+    x: r.x0 / scale, ty: r.y0 / scale,
+    w: (r.x1 - r.x0 + 1) / scale, h: (r.y1 - r.y0 + 1) / scale,
+    marks: r.marks, baseline: r.baseline / scale,
+  })).sort((a, b) => a.ty - b.ty || a.x - b.x);
 }

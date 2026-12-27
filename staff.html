@@ -99,6 +99,10 @@
           a crotchet standing after the clef are the same shape at the same height, and one
           stave on its own cannot tell them apart. The cost is a page where the key changes
           half way down.</li>
+      <li>Which ink is lettering is read off a photograph by its baseline: letters stand side
+          by side on one, and nothing else on a page of music does. Lyrics and chord symbols
+          come back almost whole; a word standing on its own — a lone <i>mf</i>, a bar number —
+          needs a neighbour on its line and usually has none.</li>
       <li>A photocopy heavy enough to lay the stave lines down four or five pixels thick
           is read as having more staves than it has. The lines are still found, but one
           thick line can be taken for two thin ones.</li>
@@ -197,6 +201,15 @@ async function draw() {
     ctx.stroke();
     ctx.restore();
   }
+  // And a box round every word, for the same reason: "48 words" is a
+  // number, and a box round "glad - ness" is an answer you can check.
+  for (const t of report.scan?.words ?? []) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(0,120,110,0.8)";
+    ctx.lineWidth = Math.max(1, SCALE * 0.5);
+    ctx.strokeRect(t.x * SCALE - 2, t.ty * SCALE - 2, t.w * SCALE + 4, t.h * SCALE + 4);
+    ctx.restore();
+  }
 
   el("pageNo").textContent = `${pageNo} / ${doc.numPages}`;
   el("prev").disabled = pageNo <= 1;
@@ -240,7 +253,8 @@ async function draw() {
       const deg = (Math.atan(report.scan.slope) * 180 / Math.PI).toFixed(2);
       lines.push(`a photograph: read at ${report.scan.cut} of 255` +
         (report.scan.straightened ? `, straightened by ${deg}°` : `, already straight`) +
-        `   staves ${report.scan.staves}   noteheads ${report.scan.heads.length}, ringed below`);
+        `   staves ${report.scan.staves}   noteheads ${report.scan.heads.length}, ringed below` +
+        `   words ${report.scan.words.length}, boxed`);
       lines.push("clefs: " + report.scan.read.map((r) => r.clef ?? "?").join(" "));
       const sig = report.scan.signature;
       lines.push(`key of ${report.scan.key ?? "?"} — ` +
