@@ -88,7 +88,9 @@
       <li>A key signature takes the room there is. One sharp becoming six flats — G to
           G flat — leaves them crowded into the space one sharp was printed in, because
           the alternative is rubbing out the time signature and the first bar.</li>
-      <li>A scanned PDF has no noteheads to find, and nothing here will touch it.</li>
+      <li>A photographed page is cleaned up until the staves can be found on it — the ink
+          is read against the page's own paper rather than a fixed grey, and a page that
+          leans is levelled. The notes on one are not found yet, so nothing moves.</li>
     </ul>
   </div>
 
@@ -210,6 +212,13 @@ async function draw() {
         `${marks(report.perStaff[0].signature)} to ${marks(report.perStaff[0].toSignature)}. ` +
         `Try two semitones for a key that moves them.`
       : `moved ${report.notes} notes on ${report.perStaff.length} staves, in ${report.took}ms`);
+    // What was done to a photograph before anything could be read off it.
+    if (report.scan) {
+      const deg = (Math.atan(report.scan.slope) * 180 / Math.PI).toFixed(2);
+      lines.push(`a photograph: read at ${report.scan.cut} of 255` +
+        (report.scan.straightened ? `, straightened by ${deg}°` : `, already straight`) +
+        `   staves found ${report.scan.staves}`);
+    }
     lines.push(`staves ${report.staves}   notes moved ${report.notes}   ` +
       `chord symbols ${report.chords.moved} of ${report.chords.found}` +
       (report.musicFont ? `   music font ${report.musicFont}` : ""));

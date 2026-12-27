@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v219";
+const CACHE = "autopage-v220";
 
 /**
  * Which release this is, in the words the player reads in Setup.
@@ -10,7 +10,7 @@ const CACHE = "autopage-v219";
  * agrees for ever. This is the thing that can be compared against what the
  * page is actually running.
  */
-const BUILD = "2026-12-26j the chords move with the notes";
+const BUILD = "2026-12-27a a photograph of a page";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -55,6 +55,7 @@ const ASSETS = [
   // without a worker in front of it.
   "./staff.html",
   "./staff-shift.js",
+  "./scan.js",
   "./chords.html",
   "./style.css",
   "./app.js",

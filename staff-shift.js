@@ -25,9 +25,12 @@
  * ledger lines appear and disappear, and the key signature is replaced.
  * Those are what the rest of this file is.
  *
- * It only works on an engraved PDF — one where the noteheads are glyphs.
- * A scan has no glyphs and nothing here will find anything in it.
+ * It works on a PDF where the noteheads are glyphs, and on one where they
+ * are drawn. On a photograph of a page it gets as far as the staves — see
+ * scan.js, which is given the page when nothing else can read it — and no
+ * further: finding a notehead in a photograph is a different trade.
  */
+import { cleanScan, looksPhotographed } from "./scan.js";
 
 // ============================================================
 // Reading the page
@@ -1286,8 +1289,33 @@ export function drawnFurniture(staff, shapes, staves) {
 export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   const pixels = ctx.getImageData(0, 0, w, h).data;
-  const staves = findStaves(pixels, w, h, scale);
-  if (!staves.length) return { staves: 0, notes: 0, why: "no staves — a scan, or not music" };
+  let staves = findStaves(pixels, w, h, scale);
+
+  // A page that yields nothing — or next to nothing — might still be music,
+  // badly photographed.
+  //
+  // Tried when the page looks like a photograph, and when it yields no
+  // staves at all whatever it looks like. A PDF written as music is neither:
+  // it gives up its staves on the first look and never comes near this.
+  //
+  // "Next to nothing" rather than "nothing" because one page of twelve staves
+  // gave up two without cleaning, and stopping there is how a page comes back
+  // reading a sixth of itself. The cleaned result is kept only when it finds
+  // more than the page did as it stands.
+  let scan = null;
+  if (!staves.length || looksPhotographed(pixels)) {
+    scan = cleanScan(pixels, w, h, scale, findStaves);
+    if (scan && scan.staves.length > staves.length) staves = scan.staves;
+    else if (scan && !staves.length) staves = scan.staves;
+    else scan = scan && scan.staves.length ? scan : null;
+  }
+  const scanned = scan && {
+    cut: scan.cut, slope: scan.slope, straightened: scan.straightened, staves: scan.staves.length,
+  };
+  if (!staves.length) {
+    return { staves: 0, notes: 0, scan: scanned,
+      why: "no staves — a scan too faint or too crooked to read, or not music" };
+  }
 
   const glyphs = glyphsOf(textContent, pageHeight);
   const music = classifyGlyphs(glyphs, staves);
@@ -1296,8 +1324,10 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   // here: from the next line down both are a list of notes with places.
   const drawn = !music.musicFont;
   if (drawn && !shapes?.length) {
-    return { staves: staves.length, notes: 0,
-      why: "no noteheads — the notes are neither glyphs nor shapes" };
+    return { staves: staves.length, notes: 0, scan: scanned,
+      why: scanned
+        ? "the staves were found on a photograph; reading notes off one is not done yet"
+        : "no noteheads — the notes are neither glyphs nor shapes" };
   }
 
   const done = [];
@@ -1407,7 +1437,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         lines: staff.lines.map((l) => l.y), musicStartX: read.musicStartX },
       signature: read.signature });
   }
-  return { staves: staves.length, notes: moved, drawn,
+  return { staves: staves.length, notes: moved, drawn, scan: scanned,
     musicFont: music.musicFont ?? "none — the notes are drawn", perStaff: done,
     why: moved ? undefined : "the staves were found, but no notes were read off them" };
 }

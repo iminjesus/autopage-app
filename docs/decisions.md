@@ -8085,3 +8085,60 @@ to read. The box now takes the room there is, as far as the time signature or
 the first note, and the accidentals are set closer together to fit. Six flats
 where one sharp stood are cramped. They are also all there, and so is the bar
 after them.
+
+### The finders already work in pixels; the picture was the problem
+
+A scan is one photograph and nothing else — no glyphs, no paths, no text. It
+reads like a different kind of input, and the first instinct is that reading
+it needs a different kind of reader.
+
+It does not, or not yet. The staff finder has always worked in pixels: it
+looks for rows of ink. Handed a photograph it found nothing, and the reason
+turned out to be nothing to do with music.
+
+  - **The ink is not black.** A scanner returns grey. The row test called
+    anything under 128 ink, and the stave lines on a washed-out scan sit
+    between 128 and 200 — so lines that are plainly there read as paper. The
+    fix is not a bigger number; it is to stop using a number. The page says
+    where its own paper is, and ink is what is darker than four fifths of it.
+
+  - **The page is not straight.** A fifth of a degree is enough: the line
+    drifts four pixels across the width, spreads over four rows, and none of
+    them is solid enough to be a line.
+
+Nine pages of a scanned Faber edition went from no staves at all to four,
+nine, eleven and twelve staves on seven of them, and that is the whole of
+the change. No notehead was looked at.
+
+Two things kept the work honest. The cleaning is tried only when the page
+looks like a photograph — by how much of it is neither ink nor paper, which
+separates a rendering from a photograph by a factor of five — and its result
+is kept only when it finds *more* staves than the page did as it stands. So
+a PDF that was written as music never goes near any of it.
+
+### The first answer is not the better answer
+
+The cleaning first thresholded the page, looked, and returned what it found
+if that was anything at all. On one page of twelve staves that was three; the
+same page levelled gave twelve. "Found something" is not "found the staves",
+and a function that stops at the first non-empty answer is a function that
+cannot tell the two apart. It does both now and keeps the better.
+
+The same mistake, in the same hour, in a different shape: the cleaning only
+ran when the page gave up *nothing*. The page that gave up two staves of
+twelve never reached it. What decides now is whether the page looks
+photographed, not whether it happened to yield a crumb.
+
+### A test fixture is a photograph of our own page
+
+The scans that sent us looking belong to their publishers — a Korean lead
+sheet and a Faber edition of Eric Coates — and neither can live in this
+repository. So `tools/make-scanned-score.mjs` photographs our own menuet
+instead: it renders it, pushes black up to grey and white down to grey, leans
+it a seventh of a degree, adds noise, and saves it as JPEG inside a PDF with
+nothing else in it. The three numbers at the top of that file are what a
+scanner does, written down.
+
+It finds three of the four staves on it, which is the honest number and is
+in the release note. The real scans do better, because they are better
+photographs than this one.

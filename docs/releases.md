@@ -111,6 +111,51 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27a a photograph of a page` — the staves, off a scan
+
+- commit `67f1f0178746d8fb87e635eb07e8bdb794b31743`
+- cache `autopage-v220`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27a 67f1f01 -m "a photograph of a page" && git push origin v2026-12-27a`
+
+**Take this one to see what a scanned chart gives up.** Nothing moves on a
+photograph yet; this is the first of the steps that would let it.
+*"명암이랑 기울기부터 해줘"*
+
+A scan is one photograph and nothing else — no glyphs, no paths, no text —
+and two scans sent in got nowhere for reasons that turned out to have
+nothing to do with music.
+
+The staff finder has always worked in pixels: it looks for rows of ink. What
+stopped it was the picture. **The ink is not black** — a scanner returns
+grey, and the lines of a washed-out scan sit between 128 and 200, so a test
+for "darker than 128" reads them as paper. And **the page is not straight**:
+a fifth of a degree is enough to drift a line across four rows, none of them
+solid.
+
+So the ink is read against the page's own paper rather than a fixed grey,
+short gaps along a row are closed, and a page that leans is levelled. Nine
+pages of a scanned Faber edition went from **no staves at all to four, nine,
+eleven and twelve staves on seven of the nine** — the other two are too
+faint for any threshold to rescue. A scanned Korean lead sheet already found
+its seven and still does.
+
+Tried only when the page looks photographed — by how much of it is neither
+ink nor paper, which separates a rendering from a photograph by a factor of
+five — and kept only when it finds more staves than the page did as it
+stands. A PDF written as music never goes near any of it, and the suite
+checks that it does not.
+
+`tools/make-scanned-score.mjs` photographs our own menuet to test against,
+because the scans that sent us looking belong to their publishers. It finds
+three of its four staves, which is the honest number; the real scans do
+better because they are better photographs.
+
+Also in: `tools/pages.mjs` follows imports all the way down now, not just
+the page's own. staff-shift.js grew an import of scan.js and nothing noticed
+— which is a shell with a hole in it, offline, on a Sunday.
+
 ### `2026-12-26j the chords move with the notes` — one key on the page, not two
 
 - commit `a345facee35bb0c964f73a40278e16f9d5b5564c`

@@ -13,7 +13,9 @@ cd "$(dirname "$0")/.." || exit 1
 pass=0; fail=0; failed=()
 for f in tools/*.mjs; do
   t=$(basename "$f" .mjs)
-  case "$t" in browser|release) continue;; esac
+  # browser is a helper, release is a check run by hand at release time, and
+  # make-* writes a fixture rather than testing one.
+  case "$t" in browser|release|make-*) continue;; esac
   if out=$(node "$f" 2>&1); then
     pass=$((pass+1))
   else

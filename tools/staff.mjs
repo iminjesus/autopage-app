@@ -366,6 +366,49 @@ const drawnLeft = drawn.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
 check(drawnStems === 0 && drawnLeft >= 2,
   `a stem with a beam at the end of it is left alone: ${drawnStems} turned, ${drawnLeft} left`);
 
+// --------------------------------------------- a photograph of a page --
+//
+// Everything above reads a PDF that was written as music. A scan is one
+// photograph and nothing else, and two things about the picture stop the
+// finders cold: the ink comes back grey rather than black, so a test for
+// "darker than 128" finds nothing, and the page leans, so a stave line
+// drifts across four rows and none of them is solid.
+//
+// The scans that sent us looking belong to their publishers, so
+// tools/make-scanned-score.mjs photographs our own menuet: grey ink on grey
+// paper, a lean of a seventh of a degree, noise, and JPEG. Nothing is read
+// off the notes here — only that the staves can be found at all, which is
+// where a photograph starts.
+await p.evaluate(() => window.__staff.open("fixtures/scanned-menuet.pdf"));
+const photo = await p.evaluate(async () => {
+  const m = await import("./staff-shift.js");
+  const s = await import("./scan.js");
+  await window.__staff.move(0);
+  const c = document.querySelector("canvas");
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  return { raw: m.findStaves(d, c.width, c.height, window.__staff.scale).length,
+    photographed: s.looksPhotographed(d), paper: s.paperLevel(d), cut: s.inkCut(d) };
+});
+check(photo.raw === 0, `a photographed page gives up no staves as it stands: ${photo.raw}`);
+check(photo.photographed === true,
+  `and it is known for a photograph by how much of it is neither ink nor paper`);
+check(photo.cut > 150 && photo.cut < photo.paper,
+  `the ink is read against the page's own paper: ${photo.cut} of ${photo.paper}`);
+
+const scanned = await p.evaluate(() => window.__staff.move(-3));
+check(scanned.staves >= 3,
+  `cleaned up, the staves are found: ${scanned.staves} of the 4 on the page`);
+check(scanned.scan?.straightened === true,
+  `by levelling it: ${JSON.stringify(scanned.scan)}`);
+check(/photograph/.test(scanned.why ?? ""),
+  `and the page says what it is looking at: ${scanned.why}`);
+
+// And a page that was written as music never goes near any of that.
+await p.evaluate(() => window.__staff.open("fixtures/menuet-in-g.pdf"));
+const engraved = await p.evaluate(() => window.__staff.move(-3));
+check(!engraved.scan && engraved.notes > 0,
+  `an engraved page is read as it stands, untouched: ${JSON.stringify(engraved.scan ?? null)}`);
+
 // ------------------------------------------------ what is not a stave line --
 //
 // A volta bracket, a long hairpin and the rule under a title are all a row
