@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27d the clef a viola reads` — and one page, one key
 
-- commit `PENDING`
+- commit `283cf5d`
 - cache `autopage-v223`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27d PENDING -m "the clef a viola reads" && git push origin v2026-12-27d`
+  `git tag -a v2026-12-27d 283cf5d -m "the clef a viola reads" && git push origin v2026-12-27d`
 
 **Take this one if a scanned page reads the wrong clef, or no clef at all.**
 A screenshot of page two of nine: twelve staves found, two hundred and
