@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27b the noteheads on a photograph` — and they are ringed on the page
 
-- commit `PENDING`
+- commit `4af97e2ec826b567ab6c15d45c3c75ffc826c5fe`
 - cache `autopage-v221`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27b PENDING -m "the noteheads on a photograph" && git push origin v2026-12-27b`
+  `git tag -a v2026-12-27b 4af97e2 -m "the noteheads on a photograph" && git push origin v2026-12-27b`
 
 **Take this one to see what a scan gives up.** Still nothing moves on a
 photograph; what it finds is drawn on the page instead.
