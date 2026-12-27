@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27f the chord is the whole chord` — and a readable page is left readable
 
-- commit `PENDING`
+- commit `25b92e7`
 - cache `autopage-v225`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27f PENDING -m "the chord is the whole chord" && git push origin v2026-12-27f`
+  `git tag -a v2026-12-27f 25b92e7 -m "the chord is the whole chord" && git push origin v2026-12-27f`
 
 **Take this one if a chart with flats in its chords comes back a semitone
 wrong, or if a readable page comes back looking like a bad photocopy.**
