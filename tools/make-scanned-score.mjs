@@ -12,8 +12,13 @@
  *     four pixels across the width and no single row is solid.
  *   - **Dirt.** JPEG at eighty per cent, over a little noise, which breaks a
  *     thin line into dashes the way paper texture does.
+ *   - **Weight**, optionally. A tired copier lays every line down thicker
+ *     than it was drawn, and a stave line four pixels thick is the one that
+ *     does the damage: three rows was a generous allowance for a line, and
+ *     the row left over puts ink in every column of the stave, which welds
+ *     the brace, the clef and the first bar of music into one shape.
  *
- * Run: node tools/make-scanned-score.mjs <source.pdf> <out.pdf>
+ * Run: node tools/make-scanned-score.mjs <source.pdf> <out.pdf> [spread]
  */
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
@@ -21,6 +26,7 @@ import { writeFileSync } from "node:fs";
 
 const src = process.argv[2] ?? "fixtures/menuet-in-g.pdf";
 const out = process.argv[3] ?? "fixtures/scanned-menuet.pdf";
+const SPREAD = Number(process.argv[4] ?? 0);   // rows the ink is spread over
 
 // What a scanner does, as numbers rather than adjectives.
 const PAPER = 250;      // white comes back just under white
@@ -34,7 +40,7 @@ const page = await browser.newPage();
 await page.goto("http://localhost:8123/staff.html");
 await page.waitForFunction("window.__staff");
 
-const shot = await page.evaluate(async ([paper, ink, lean, noise, quality, from]) => {
+const shot = await page.evaluate(async ([paper, ink, lean, noise, quality, from, spread]) => {
   const doc = await pdfjsLib.getDocument(from).promise;
   const p = await doc.getPage(1);
   const vp = p.getViewport({ scale: 2 });
@@ -45,7 +51,25 @@ const shot = await page.evaluate(async ([paper, ink, lean, noise, quality, from]
   await p.render({ canvasContext: g, viewport: vp }).promise;
 
   const img = g.getImageData(0, 0, c.width, c.height);
-  const src = Uint8ClampedArray.from(img.data);
+  let src = Uint8ClampedArray.from(img.data);
+  // Ink that has spread. The darkest pixel anywhere within reach wins, which
+  // is what a worn drum does to a page: nothing moves, everything fattens.
+  if (spread > 0) {
+    const grown = Uint8ClampedArray.from(src);
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        let dark = 255;
+        for (let k = -spread; k <= spread; k++) {
+          const yy = y + k;
+          if (yy < 0 || yy >= c.height) continue;
+          dark = Math.min(dark, src[(yy * c.width + x) * 4]);
+        }
+        const at = (y * c.width + x) * 4;
+        grown[at] = grown[at + 1] = grown[at + 2] = dark;
+      }
+    }
+    src = grown;
+  }
   const d = img.data;
   // A fixed sequence, so the fixture is the same file every time it is made.
   let seed = 20261227;
@@ -68,7 +92,7 @@ const shot = await page.evaluate(async ([paper, ink, lean, noise, quality, from]
   g.putImageData(img, 0, 0);
   return { jpeg: c.toDataURL("image/jpeg", quality), w: c.width, h: c.height,
     pw: vp.width / 2, ph: vp.height / 2 };
-}, [PAPER, INK, LEAN, NOISE, QUALITY, src]);
+}, [PAPER, INK, LEAN, NOISE, QUALITY, src, SPREAD]);
 await browser.close();
 
 const jpeg = Buffer.from(shot.jpeg.split(",")[1], "base64");
@@ -102,4 +126,6 @@ const xref = [Buffer.from(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`)];
 for (const off of offsets) xref.push(Buffer.from(`${String(off).padStart(10, "0")} 00000 n \n`));
 xref.push(Buffer.from(`trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${at}\n%%EOF\n`));
 writeFileSync(out, Buffer.concat([...parts, ...xref]));
-console.log(`${out}: from ${src}, ${shot.w}x${shot.h}, ink ${INK} on paper ${PAPER}, leaning ${(Math.atan(LEAN) * 180 / Math.PI).toFixed(2)}°`);
+console.log(`${out}: from ${src}, ${shot.w}x${shot.h}, ink ${INK} on paper ${PAPER}, ` +
+  `leaning ${(Math.atan(LEAN) * 180 / Math.PI).toFixed(2)}°` +
+  (SPREAD ? `, ink spread over ${SPREAD * 2 + 1} rows` : ""));

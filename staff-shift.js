@@ -1336,8 +1336,38 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         notes: mine.length,
       });
     }
+    // One page, one key signature.
+    //
+    // Every stave of a system is written in the same key, and every system
+    // on the page normally is too, so these are not twelve readings of
+    // twelve things — they are twelve readings of one thing, and they can
+    // hold each other up. On a photograph they have to. A lone sharp
+    // standing after the clef and a crotchet standing after the clef are
+    // the same width, the same height and at the same place on the stave,
+    // and no amount of measuring one of them settles which it is. Nine
+    // staves saying the same thing settles it.
+    //
+    // It costs the case where the key changes half way down a page, which
+    // is rare, against a wrong key on three staves of every page, which
+    // was happening every time.
+    const votes = new Map();
+    for (const r of read) {
+      if (!r.signature) continue;
+      const as = `${r.signature.kind}:${r.signature.count}`;
+      votes.set(as, (votes.get(as) ?? 0) + 1);
+    }
+    let agreed = null, agree = 0;
+    for (const [as, n] of votes) if (n > agree) { agreed = as; agree = n; }
+    let signature = null, key = null;
+    if (agreed) {
+      const [kind, count] = agreed.split(":");
+      signature = { kind, count: Number(count) };
+      key = keyOfSignature(signature);
+      for (const r of read) { r.signature = signature; r.key = r.clef ? key : null; }
+    }
     scanned = { cut: scan.cut, slope: scan.slope, straightened: scan.straightened,
-      staves: scan.staves.length, heads, read };
+      staves: scan.staves.length, heads, read,
+      key, signature, agree, voted: read.filter((r) => r.clef).length };
   }
   if (!staves.length) {
     return { staves: 0, notes: 0, scan: scanned,
