@@ -8454,3 +8454,67 @@ its new signature printed over the old one.
 Nothing about that crotchet distinguishes it from an accidental except where
 it is: three spaces above the top line, where no key signature has ever been
 written.
+
+### The glyph says that there is a note; the ink says where it sits
+
+A PDF does not have to draw one note at a time. Finale draws a beamed group
+with a single show-text operation, and pdf.js reports that as one item with
+one position — so every notehead in it comes back at the run's own baseline,
+evenly spaced across its width. On a four-minute ballad that is a third to a
+half of the notes on every stave, read as rows of notes at one pitch.
+
+The honest fix is to walk the operator list and work out each glyph's place
+from the text matrix. The cheaper one is to ask the page. A notehead is the
+one solid thing of its size on a stave, and the finder written for
+photographs finds it on a rendered page without any trouble at all. So the
+glyph is kept for what it is reliable about — that there is a note here, and
+roughly where along the stave — and the ink is asked for the one thing it
+got wrong.
+
+Only the guessed ones are moved, and only onto ink no properly placed glyph
+has claimed, so a page that draws its notes one at a time is untouched by
+any of this.
+
+### A mark whose place is a guess cannot be pinned
+
+A pin is not a note about something that must not move. It is a rectangle of
+the page, kept back before the move and laid down again after it, with the
+same rectangle whited out of the music in between. Put one in the wrong
+place and it does two things at once: it cuts a hole in the music that is
+about to move, and it stamps a piece of the old page over the new one.
+
+So a mark whose position came from a run — a rest, a dot, a flag drawn in
+the same operation as the notes — is not pinned at all. It travels with the
+music instead. Moving a rest a step is wrong and looks it; stamping the old
+page over the new reads as damage.
+
+### A stem is a column of ink spanning the stave, and so is a bar line
+
+A bar line was found as a column of ink running the height of the stave,
+which is exactly what it looks like. When a beamed group hangs low notes
+under a high beam, every stem in it looks like that too — and on a small,
+densely set chart that is most of them. Six stems of one group were taken
+for bar lines; each had its column cut out of the music that was about to
+move, and a bar line drawn back over the gap.
+
+What tells them apart is not the column but what is attached to it. A stem
+has a notehead at its foot. A bar line has nothing beside it at all.
+
+### A notehead's shoulder is as thin as the line it sits on
+
+The rubbing that takes a stave line out of the moving music is cut a row or
+two wider than the line, to catch the soft edges a renderer puts on it. What
+is kept out of that rubbing is ink that reaches past the line — through it,
+or resting against it and carrying on beyond the rubbing.
+
+A notehead's shoulder does neither. Eight pixels tall at its middle, it is
+three by the time it reaches its edge, and the rubbing on a chart with a
+point of stave line is seven. So the shoulders came off every note sitting
+on a line, and a beam lying along one came back in pieces.
+
+Ink outside the line's own rows whose run is taller than the line is now
+kept where it is. Outside only: keeping a whole run for being thicker than
+the line keeps the line's rows wherever something rests on it, and then a
+sliver of stave travels down with the music under every slur — which is
+what the check "a mark resting on a line leaves the line behind" is there
+to catch, and it caught it.

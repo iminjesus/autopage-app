@@ -484,6 +484,75 @@ check((viola.scan?.read ?? []).every((r) => !r.clef || r.key === "G"),
   `which every stave that was read is then given: ` +
   `${(viola.scan?.read ?? []).map((r) => r.key ?? "-").join(" ")}`);
 
+// ------------------------------------ a stem is not a bar line, and a run --
+//
+// Two things a small, densely set chart does that a roomy one does not, both
+// of them off fixtures/small-and-beamed-in-g.pdf: it hangs low notes under a
+// high beam, so a stem runs the whole height of the stave, and it draws its
+// stave lines a point thick against an eight-pixel notehead.
+await p.evaluate(() => window.__staff.open("fixtures/small-and-beamed-in-g.pdf"));
+await p.evaluate(() => window.__staff.move(0));
+const small = await p.evaluate(async () => {
+  const sh = await import("/staff-shift.js");
+  const c = document.querySelector("canvas");
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  const doc = await pdfjsLib.getDocument("fixtures/small-and-beamed-in-g.pdf").promise;
+  const pg = await doc.getPage(1);
+  const glyphs = sh.glyphsOf(await pg.getTextContent(), pg.getViewport({ scale: 1 }).height);
+  const staves = sh.findStaves(d, c.width, c.height, 3);
+  const music = sh.classifyGlyphs(glyphs, staves);
+  const st = staves[0];
+  const read = sh.readStaff(st, glyphs, music, staves);
+  const notes = sh.nameNotes(st, read, music.heads, glyphs, staves);
+  const reach = { top: st.top - st.space * 6.5, bottom: st.bottom + st.space * 6.5 };
+  const all = sh.findBarlines(d, c.width, c.height, 3, st, reach);
+  const kept = sh.barlinesOf(d, c.width, c.height, 3, st, reach, notes);
+
+  // And the same page with its noteheads reported the way a merged run
+  // reports them — all at one height, evenly spaced across their span,
+  // which is what pdf.js gives for several noteheads drawn with a single
+  // show-text operation. The true positions are right here to check
+  // against: they came out of the file one at a time.
+  const heads = glyphs.filter((g) => music.heads.has(g.code) && g.font === music.musicFont
+    && sh.nearestStaff(staves, g.ty).staff === st).sort((a, b) => a.x - b.x);
+  const truth = heads.map((g) => ({ x: g.x, ty: g.ty }));
+  // In groups, the way a beamed group is drawn, and every other group left
+  // alone: a real page has both kinds on it, and the ones that came out one
+  // at a time are what the rest are measured against.
+  for (let k = 0; k + 4 < heads.length; k += 8) {
+    const run = heads.slice(k, k + 4);
+    const span = run[run.length - 1].x - run[0].x;
+    const at = run[0].ty, from = run[0].x;
+    run.forEach((g, i) => {
+      g.ty = at;
+      g.x = from + (span * i) / (run.length - 1);
+      g.guessed = true;
+    });
+  }
+  const guessed = heads.filter((g) => g.guessed);
+  const off = heads.map((g, i) => Math.abs(g.ty - truth[i].ty) > st.half * 0.5 ? i : -1)
+    .filter((i) => i >= 0);
+  sh.placeRuns(d, c.width, c.height, 3, staves, glyphs, music);
+  const right = (i) => Math.abs(heads[i].ty - truth[i].ty) <= st.half * 0.5
+    && Math.abs(heads[i].x - truth[i].x) <= st.space * 0.6;
+  return { bars: all.length, kept: kept.length, heads: heads.length, moved: guessed.length,
+    wrong: off.length, back: off.filter(right).length,
+    kept2: heads.map((g, i) => i).filter((i) => !heads[i].guessed && right(i)).length,
+    thick: Math.max(1, Math.round(st.weight * 3)), head: st.space * 0.6 * 3 };
+});
+check(small.bars > small.kept && small.kept === 4,
+  `a stem that spans the stave is not a bar line: ${small.bars} columns span it, ${small.kept} are bar lines`);
+check(small.thick >= 3 && small.head < small.thick * 2.6,
+  `on a stave whose lines are thick against its noteheads: ${small.thick}px of line, ${small.head.toFixed(1)}px of notehead`);
+
+// Noteheads reported at one height, put back by the ink.
+check(small.wrong >= 6,
+  `a merged run puts its noteheads at one pitch: ${small.wrong} of ${small.moved} in a run land wrong`);
+check(small.back >= small.wrong - 1,
+  `and the ink puts them back: ${small.back} of ${small.wrong}`);
+check(small.kept2 >= small.heads - small.moved - 1,
+  `while the ones that were already right are left alone: ${small.kept2}`);
+
 // ------------------------------------------- not everything grey is a scan --
 //
 // How much of a page is neither ink nor paper is what tells a photograph

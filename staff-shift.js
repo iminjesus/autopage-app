@@ -136,6 +136,12 @@ export function glyphsOf(textContent, pageHeight) {
           ty: pageHeight - item.transform[5],
           w: chars.length > 1 ? step : (item.width ?? 0),
           size: Math.abs(item.transform[3]) || 10,
+          // Where a run holds more than one glyph, every one of them is
+          // reported at the run's own baseline and spaced evenly across its
+          // width. For words that is near enough. For music it is not: five
+          // noteheads drawn with one show-text operation come back as five
+          // notes at one pitch, evenly spaced. See placeRuns.
+          guessed: chars.length > 1,
         });
       }
       n++;
@@ -416,6 +422,20 @@ function stripLines(band, bw, bh, cores, pad, from = 0, to = bw) {
   //     and leaving them meant a sliver of stave travelling down with the
   //     music under every slurred note and half the noteheads.
   //
+  //   - Ink *outside* the line's own rows whose run is taller than the line
+  //     is a mark lying against it, even when it stops inside the rubbing.
+  //     The rule above asks it to carry on past the whole rubbing, and a
+  //     beam lying along a line does not: it is four pixels tall where the
+  //     line is three and the rubbing seven, so every beam that touched a
+  //     line came back in pieces. Its own rows are kept and the line's own
+  //     rows still go — and since the line is drawn again afterwards, right
+  //     across the band, the beam reads as whole.
+  //
+  //     Only outside the core. Keeping a whole run for being thicker than
+  //     the line keeps the line's rows too wherever something rests on it,
+  //     and then a sliver of stave travels down with the music under every
+  //     slur and half the noteheads.
+  //
   //   - Anything else is the line and its soft edges.
   //
   // What this cannot do is tell a line from something exactly as thin lying
@@ -432,7 +452,8 @@ function stripLines(band, bw, bh, cores, pad, from = 0, to = bw) {
       let bot = y; while (bot < bh - 1 && ink(x, bot + 1)) bot++;
       const through = top < c.top && bot > c.bot;
       const resting = (y < c.top && top < c.top - pad) || (y > c.bot && bot > c.bot + pad);
-      if (through || resting) keep.push(at(x, y));
+      const taller = (y < c.top || y > c.bot) && bot - top + 1 > c.bot - c.top + 1;
+      if (through || resting || taller) keep.push(at(x, y));
     }
   }
   for (const [y] of rows) for (let x = a; x < b; x++) { const i = at(x, y); d[i] = d[i + 1] = d[i + 2] = 255; }
@@ -1080,6 +1101,25 @@ export function findBarlines(data, w, h, scale, staff, limit = {}) {
 }
 
 
+/**
+ * The bar lines, and not the stems that look exactly like them.
+ *
+ * A bar line is a column of ink spanning the stave. So is a stem, when a
+ * beamed group hangs low notes under a high beam — and on a small, densely
+ * set chart that is most of them. Six stems of one group were taken for bar
+ * lines, and each had its column cut out of the music that was about to
+ * move and a bar line drawn back over the gap. That is what shredded the
+ * beams.
+ *
+ * What tells them apart is not the column but what is attached to it. A
+ * stem has a notehead at its foot; a bar line has nothing beside it at all.
+ */
+export function barlinesOf(data, w, h, scale, staff, limit, notes = []) {
+  return findBarlines(data, w, h, scale, staff, limit)
+    .filter((bar) => !notes.some((n) =>
+      Math.abs(n.x + n.w / 2 - bar.at) < staff.space * 0.8));
+}
+
 // ============================================================
 // Scores whose notes are drawn rather than set
 // ============================================================
@@ -1285,6 +1325,86 @@ export function drawnFurniture(staff, shapes, staves) {
     .map((sh) => ({ x: sh.x, ty: sh.mid, w: sh.w, size: sh.h, text: false })));
 }
 
+/**
+ * Noteheads whose position was a guess, put where the ink says they are.
+ *
+ * A PDF does not have to draw one note at a time. Finale draws a beamed
+ * group with a single show-text operation — "œ œ œœœ" — and pdf.js reports
+ * that as one item with one position, so every notehead in it comes back at
+ * the run's own baseline, evenly spaced across its width. On the chart this
+ * was written for that is a third to a half of the notes on every stave:
+ * read as a row of notes at one pitch, in the wrong places.
+ *
+ * Everything downstream believes those positions. The ledger lines of a note
+ * at the wrong height are rubbed off the wrong rows, and the box that keeps
+ * an accidental is cut out of the wrong place — which is why a page that
+ * moved correctly in every other respect came back with its beams shredded
+ * and slices taken out of its noteheads.
+ *
+ * The page itself knows better. A notehead is the one solid thing of its
+ * size on a stave, and the finder written for photographs finds it on a
+ * rendered page without any trouble at all. So the glyph says *that* there
+ * is a note and roughly where along the stave; the ink says where it sits.
+ *
+ * Only the guessed ones are moved, and only onto ink that no properly
+ * placed glyph has already claimed.
+ */
+export function placeRuns(data, w, h, scale, staves, glyphs, music) {
+  if (!music?.musicFont) return 0;
+  const isHead = (g) => music.heads.has(g.code) && g.font === music.musicFont;
+  if (!glyphs.some((g) => g.guessed && isHead(g))) return 0;
+
+  let put = 0;
+  for (const staff of staves) {
+    const mine = glyphs.filter((g) => isHead(g) && nearestStaff(staves, g.ty).staff === staff);
+    const loose = mine.filter((g) => g.guessed);
+    if (!loose.length) continue;
+    const ink = findHeads(data, w, h, scale, staff);
+    if (!ink.length) continue;
+
+    // The notes that came out of the file one at a time are right already,
+    // and the ink under them is spoken for.
+    const taken = new Set();
+    for (const g of mine) {
+      if (g.guessed) continue;
+      let best = null, away = staff.space * 0.8;
+      for (const hd of ink) {
+        const d = Math.abs(hd.x - (g.x + g.w / 2));
+        if (!taken.has(hd) && d < away) { away = d; best = hd; }
+      }
+      if (best) taken.add(best);
+    }
+
+    // And a width that means something: the guessed one is the run's width
+    // shared out, which is whatever the spacing happened to be.
+    const widths = mine.filter((g) => !g.guessed).map((g) => g.w).sort((a, b) => a - b);
+    const width = widths.length ? widths[widths.length >> 1] : staff.space * 1.2;
+
+    // Closest pair first, so a note does not take the ink of its neighbour
+    // when the neighbour is nearer to it.
+    const pairs = [];
+    for (const g of loose) {
+      for (const hd of ink) {
+        if (taken.has(hd)) continue;
+        const d = Math.abs(hd.x - (g.x + g.w / 2));
+        if (d <= staff.space * 1.6) pairs.push({ g, hd, d });
+      }
+    }
+    pairs.sort((a, b) => a.d - b.d);
+    const done = new Set();
+    for (const { g, hd, d } of pairs) {
+      if (done.has(g) || taken.has(hd)) continue;
+      done.add(g); taken.add(hd);
+      g.w = width;
+      g.x = hd.x - width / 2;
+      g.ty = hd.ty;
+      g.guessed = false;
+      put++;
+    }
+  }
+  return put;
+}
+
 // ============================================================
 // All of it, for one page
 // ============================================================
@@ -1327,6 +1447,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   // music font; a chart built in a browser draws them. The difference ends
   // here: from the next line down both are a list of notes with places.
   const drawn = !music.musicFont;
+  if (!drawn) placeRuns(pixels, w, h, scale, staves, glyphs, music);
 
   // And a page whose notes are glyphs is not a photograph, whatever its ink
   // measures.
@@ -1493,7 +1614,19 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         ? drawnFurniture(staff, shapes, staves).filter((g) => !notes.some((n) =>
             n.x > g.x && n.x - (g.x + g.w) < staff.space * 1.4 &&
             Math.abs(n.ty - g.ty) < staff.space * 0.6))
+        // A mark whose place is a guess cannot be pinned.
+        //
+        // A pin is a rectangle of the page kept back and laid down again
+        // after the move, so a pin in the wrong place stamps the old page
+        // over the new one. The marks a run reports at evenly spaced
+        // positions — the rests, the dots, the flags that Finale draws in
+        // the same show-text operation as the notes — were pinned at those
+        // positions, and the result was a beam in pieces with square bites
+        // out of the noteheads under it. Moving a rest a step is wrong and
+        // looks it; stamping the old page over the new is wrong and reads
+        // as damage.
         : glyphs.filter((g) => g.font === music.musicFont && !music.heads.has(g.code)
+            && !g.guessed
             && !handledAt.has(`${g.x.toFixed(2)}:${g.ty.toFixed(2)}`)
             && !travels(g))),
     ];
@@ -1504,7 +1637,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       top: staff.top - Math.min(staff.space * 6.5, (gapAbove ?? Infinity) / 2),
       bottom: staff.bottom + Math.min(staff.space * 6.5, (gapBelow ?? Infinity) / 2),
     };
-    const barlines = findBarlines(pixels, w, h, scale, staff, reach);
+    const barlines = barlinesOf(pixels, w, h, scale, staff, reach, notes);
     const did = shiftStaff(ctx, scale, staff, read, notes, steps, others,
       { barlines, gapAbove, gapBelow, stems,
         accidentals: accidentals.filter((a) => a.handled) });
