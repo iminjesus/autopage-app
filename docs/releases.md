@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27h the rests stay where they are` — and the seam at the key signature
 
-- commit `PENDING`
+- commit `f319ea5`
 - cache `autopage-v227`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27h PENDING -m "the rests stay where they are" && git push origin v2026-12-27h`
+  `git tag -a v2026-12-27h f319ea5 -m "the rests stay where they are" && git push origin v2026-12-27h`
 
 *"오선지를 안움직이고 음표만 움직이고있는거라면 쉼표들은 움직일필요 없음"* — right,
 and they were moving. `27g` stopped pinning any mark whose place was a
