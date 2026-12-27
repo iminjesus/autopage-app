@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27e which ink is a word` — the clef a viola reads, one page one key, and the lettering
 
-- commit `PENDING`
+- commit `91d62ef`
 - cache `autopage-v224`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27e PENDING -m "which ink is a word" && git push origin v2026-12-27e`
+  `git tag -a v2026-12-27e 91d62ef -m "which ink is a word" && git push origin v2026-12-27e`
 
 **Which ink on a photograph is lettering.** *"글자인지 아닌지 구분하는것도 해줘"*, which
 is the thing standing between reading a photograph and moving one: a PDF
