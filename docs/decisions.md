@@ -8610,3 +8610,74 @@ the box is used as a pin.
 Not every edge counts the same way, which is why the test is the ink
 outside and not the box's border: a mark's own ink often touches the border
 of a box drawn tightly around it.
+
+### The spelling with the fewest accidentals, and the note goes with it
+
+Transposing a written note is arithmetic: keep the pitch, take the letter the
+move gives it, and see what is left over. E natural in B flat is the
+sharpened fourth; down a minor third it is the sharpened fourth of G, which
+is C sharp and not C natural. That is right, and it is what `respell` does.
+
+It is also, now and then, unreadable. The letter the move gives is the old
+letter plus the move's steps, and a semitone move between keys of the same
+letter — E flat to E — gives zero steps, so every letter is kept. B natural
+comes out as B sharp, E natural as E sharp, and a sharp already in the music
+comes out as a double sharp, for which there is no sign among the three this
+draws: nothing was written and the note was left sounding wrong.
+
+Each of those is a plain note one letter along. So the arriving pitch is
+spelt three ways — on the letter the move gives, and on each neighbour — and
+the one with the fewest accidentals is written. The move's own letter breaks
+a tie, which matters: A natural up a semitone is A sharp or B flat at one
+sign each, and A sharp is the one that belongs to the move.
+
+The cost is that the note itself has to move a step further than the rest of
+the stave, which the band move cannot do — it lifts everything by the same
+amount, and that is the point of it. So the head is lifted on its own
+afterwards, by the same recipe at the size of a notehead.
+
+What the head leaves behind is a gap in a stave line, and the line is not
+drawn again to fill it: a redrawn line is a hard bar of black where the page's
+own is one row of black between two of grey, and a stretch of that the width
+of a notehead reads as a thickening of the stave. The line is already in the
+box on both sides of the head, so the gap is filled from the same row — the
+page's own line, its own grey. The stem on the far side is carried across its
+gap the same way, out of the first row the box did not touch, which gets the
+stem's own width without measuring it.
+
+### A flat has one upright; the other two have two
+
+The three signs were told apart by width: a sharp is half again as wide as a
+natural, so anything wide was a sharp and anything narrow was a natural, with
+a flat caught by whether its ink sat mostly above the line.
+
+A flat is wider than a natural and narrower than a sharp — four fifths of a
+space against two thirds and one and a tenth — so the threshold put it on
+whichever side it happened to fall. In a flat key that never showed: the key
+signature is a labelled example of a flat and every flat in the music is
+drawn with the same glyph, so it matched before any measuring happened. In a
+sharp key the example is a sharp and a flat matches nothing, so every flat in
+the music was read as a sharp. Nobody had lowered a chart in G by a semitone.
+
+Shape is steadier than size. A sharp is two uprights crossed by two bars, a
+natural is two uprights joined by two bars, and a flat is one upright with a
+bowl hung off the bottom of it. Counting the tall columns of ink says which,
+in any font and any key, and width then separates the sharp from the natural,
+which it does well once the flat is out of the way.
+
+### Everything fixed stands clear of the first note
+
+The clef, the key signature and the time signature do not move when the music
+does, so the band that moves has to begin after the last of them — and the
+last of them was taken to be everything before the first notehead.
+
+An accidental on the first note of a system is before the first notehead and
+is not furniture. Counting it in put the left edge of the band to the right
+of it, so the note moved and its sign stayed; and because the same line is
+where the search for accidentals begins, the sign was never read at all.
+
+What separates them is distance. Everything fixed stands at least two spaces
+clear of the first notehead — measured across four systems of two fixtures,
+the closest was two and a hundredth. A sign that belongs to that note is set
+tight against it: a third of a space, at the note's own height. A space is a
+wide enough line to draw between them.

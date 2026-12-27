@@ -244,9 +244,10 @@ async function draw() {
       ? `NOTHING MOVED — ${report.why ?? "the staves were found but no notes were read off them"}`
       : still
       ? `${first.fromKey} → ${first.toKey}: nought steps, so the ${report.notes} notes ` +
-        `stay exactly where they are. Only the key signature moves, ` +
+        `stay where they are, bar any the respelling takes a letter further. ` +
+        `The key signature moves, ` +
         `${marks(report.perStaff[0].signature)} to ${marks(report.perStaff[0].toSignature)}. ` +
-        `Try two semitones for a key that moves them.`
+        `Try two semitones for a key that moves them all.`
       : `moved ${report.notes} notes on ${report.perStaff.length} staves, in ${report.took}ms`);
     // What was done to a photograph before anything could be read off it.
     if (report.scan) {
@@ -269,6 +270,14 @@ async function draw() {
     const sum = (k) => (report.perStaff ?? []).reduce((a, s) => a + (s[k] ?? 0), 0);
     lines.push(`stems turned ${sum("stemsTurned")}, left on their beams ${sum("stemsLeft")}   ` +
       `accidentals ${sum("accidentals")}, still needed ${sum("accidentalsWritten")}`);
+    const signs = (report.perStaff ?? []).flatMap((s) => s.signs ?? []);
+    if (signs.length) {
+      const name = { "-1": "flat", "0": "natural", "1": "sharp" };
+      lines.push("signs: " + signs.map((g) =>
+        `${g.letter}${g.was === 0 ? "" : g.was > 0 ? "#" : "b"}→`
+        + `${g.to === null ? "(key)" : name[String(g.to)] ?? "?"}`
+        + (g.extra ? (g.extra > 0 ? "↑" : "↓") : "")).join("  "));
+    }
     if (report.why) lines.push(report.why);
     for (const s of report.perStaff ?? []) {
       lines.push(`  ${s.clef.padEnd(6)} ${s.fromKey} → ${s.toKey}  ${String(s.steps).padStart(2)} steps  ` +
