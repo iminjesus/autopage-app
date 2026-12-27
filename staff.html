@@ -88,9 +88,11 @@
       <li>A key signature takes the room there is. One sharp becoming six flats — G to
           G flat — leaves them crowded into the space one sharp was printed in, because
           the alternative is rubbing out the time signature and the first bar.</li>
-      <li>A photographed page is cleaned up until the staves can be found on it — the ink
-          is read against the page's own paper rather than a fixed grey, and a page that
-          leans is levelled. The notes on one are not found yet, so nothing moves.</li>
+      <li>A photographed page is cleaned up until it can be read — the ink is measured
+          against the page's own paper rather than a fixed grey, and a page that leans is
+          levelled. The staves and the noteheads on one are found and ringed. Nothing
+          moves yet: that needs the key signature read off the photograph too, and on a
+          heavy photocopy the ringing takes lyrics and chord letters for notes.</li>
     </ul>
   </div>
 
@@ -175,6 +177,18 @@ async function draw() {
   report.took = Math.round(performance.now() - began);
   lastReport = report;
 
+  // On a photograph nothing can move yet, so what it found is drawn instead.
+  // A number in a report is not checkable; a ring round a notehead is.
+  for (const hd of report.scan?.heads ?? []) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(200,0,0,0.75)";
+    ctx.lineWidth = Math.max(1, SCALE * 0.6);
+    ctx.beginPath();
+    ctx.ellipse(hd.x * SCALE, hd.ty * SCALE, hd.space * SCALE * 0.75, hd.space * SCALE * 0.55, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   el("pageNo").textContent = `${pageNo} / ${doc.numPages}`;
   el("prev").disabled = pageNo <= 1;
   el("next").disabled = pageNo >= doc.numPages;
@@ -217,7 +231,7 @@ async function draw() {
       const deg = (Math.atan(report.scan.slope) * 180 / Math.PI).toFixed(2);
       lines.push(`a photograph: read at ${report.scan.cut} of 255` +
         (report.scan.straightened ? `, straightened by ${deg}°` : `, already straight`) +
-        `   staves found ${report.scan.staves}`);
+        `   staves ${report.scan.staves}   noteheads ${report.scan.heads.length}, ringed below`);
     }
     lines.push(`staves ${report.staves}   notes moved ${report.notes}   ` +
       `chord symbols ${report.chords.moved} of ${report.chords.found}` +

@@ -379,6 +379,11 @@ check(drawnStems === 0 && drawnLeft >= 2,
 // paper, a lean of a seventh of a degree, noise, and JPEG. Nothing is read
 // off the notes here — only that the staves can be found at all, which is
 // where a photograph starts.
+const engravedNotes = (await p.evaluate(async () => {
+  await window.__staff.open("fixtures/menuet-in-g.pdf");
+  return window.__staff.move(-3);
+})).perStaff;
+
 await p.evaluate(() => window.__staff.open("fixtures/scanned-menuet.pdf"));
 const photo = await p.evaluate(async () => {
   const m = await import("./staff-shift.js");
@@ -402,6 +407,29 @@ check(scanned.scan?.straightened === true,
   `by levelling it: ${JSON.stringify(scanned.scan)}`);
 check(/photograph/.test(scanned.why ?? ""),
   `and the page says what it is looking at: ${scanned.why}`);
+
+// The noteheads on the photograph are the notes the engraved page has.
+//
+// This is the only test here that can mark its own work: the scanned fixture
+// is a photograph of fixtures/menuet-in-g.pdf, so the engraved page says
+// where every note really is, down to the point, and the photograph has to
+// agree with it. A notehead is the one thing on a stave that is solid ink
+// about a space across and a space tall, which is what the finder looks
+// for; everything thinner is a stem, a beam or a line, and everything
+// longer is a beam.
+const truth = engravedNotes.flatMap((st) => st.list.map((n) => ({ x: n.x + n.w / 2, ty: n.ty })));
+const found = scanned.scan.heads;
+let matched = 0;
+const taken = new Set();
+for (const n of truth) {
+  const i = found.findIndex((hd, k) => !taken.has(k) &&
+    Math.abs(hd.x - n.x) < hd.space * 0.7 && Math.abs(hd.ty - n.ty) < hd.space * 0.6);
+  if (i >= 0) { taken.add(i); matched++; }
+}
+check(matched >= 33,
+  `the noteheads found on the photograph are the notes on the page: ${matched} of ${truth.length}`);
+check(found.length - matched <= 6,
+  `and little else was taken for one: ${found.length - matched} that are not notes`);
 
 // And a page that was written as music never goes near any of that.
 await p.evaluate(() => window.__staff.open("fixtures/menuet-in-g.pdf"));

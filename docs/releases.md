@@ -111,6 +111,55 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27b the noteheads on a photograph` — and they are ringed on the page
+
+- commit `PENDING`
+- cache `autopage-v221`
+- **99 of 100 tests pass.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27b PENDING -m "the noteheads on a photograph" && git push origin v2026-12-27b`
+
+**Take this one to see what a scan gives up.** Still nothing moves on a
+photograph; what it finds is drawn on the page instead.
+*"음표 머리도 해줘"*
+
+A notehead is the only mark on a stave that is solid ink about a space
+across and a space tall — a stem is a sixth of a space wide, a beam half a
+space thick, a line thinner still. So a box that fits inside a notehead fits
+inside nothing else, and sliding it over the band finds the notes. A beam
+fills the same box and goes on filling it for half a bar, which is what
+tells the two apart.
+
+Three things were needed beyond that, each of them a specific wrong answer:
+
+- **the middle of the cluster, not the best hit** — one note gives a cluster
+  of full boxes, and the best single one sits at a corner of an oblique
+  head, half a space out. With the best hit the fixture matched nought of
+  forty; with the middle, thirty-six.
+- **holes filled** — half the notes in a piano piece are open, and a ring of
+  ink is not solid ink. Nought of the four on each bass stave of the menuet.
+- **a ruler for the clef** — a bass clef's dots are notehead-shaped, and
+  nothing tells them from notes by shape. The first try measured the clef as
+  "a column as tall as the stave", which is also a bar line, and skipped the
+  music as far as the last bar line in the first third of the page.
+
+**On our own photographed menuet: 36 of its 40 notes, and 2 marks taken for
+notes that are not.** The test reads the engraved file to know where the
+notes really are, so that check marks its own work.
+
+**On a scanned Faber edition the rings sit on the notes.** On a heavy
+photocopy of a Korean lead sheet it rings 440 things where there are about
+200 notes: at that print quality the chord letters, the lyrics and the beams
+are all solid ink of a notehead's size.
+
+Which is why the rings are drawn rather than a count reported. A number in a
+report is not checkable by the person holding the chart; a ring round a
+notehead is, and a ring round a lyric is too. The page is straightened on
+screen now as well, because a ring is drawn where the reader looked.
+
+Still missing before a photograph can be transposed: the key signature read
+off one.
+
 ### `2026-12-27a a photograph of a page` — the staves, off a scan
 
 - commit `67f1f0178746d8fb87e635eb07e8bdb794b31743`

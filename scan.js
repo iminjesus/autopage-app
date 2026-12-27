@@ -227,8 +227,174 @@ export function cleanScan(data, w, h, scale, find) {
   }
 
   if (levelled.length > asIs.length) {
-    return { cut, slope, staves: levelled, level, straightened: true };
+    return { cut, slope, staves: levelled, level, straightened: true,
+      pixels: hardCopy(level, cut, w, close) };
   }
   if (!asIs.length) return null;
-  return { cut, slope: 0, staves: asIs, level: null, straightened: false };
+  return { cut, slope: 0, staves: asIs, level: null, straightened: false, pixels: flat };
+}
+
+/**
+ * Small holes filled in, so that a minim is a notehead like any other.
+ *
+ * Half the notes in a piano piece are open: a ring of ink with paper inside.
+ * A test for solid ink finds none of them — nought of the four on each bass
+ * stave of the menuet — and a ring is a notehead to everybody but the test.
+ *
+ * A pixel is inside something if there is ink close by in all four
+ * directions. That is cheaper than it sounds: four passes over the band,
+ * carrying the distance to the last ink seen. It fills the hole in a minim,
+ * the eye of a "p" in "Ped." and the gap between two close stems, and the
+ * tests that follow throw those out for being the wrong shape.
+ */
+function fillHoles(ink, w, h, r) {
+  const left = new Int32Array(w * h), right = new Int32Array(w * h);
+  const up = new Int32Array(w * h), down = new Int32Array(w * h);
+  const FAR = 1e6;
+  for (let y = 0; y < h; y++) {
+    let d = FAR;
+    for (let x = 0; x < w; x++) { d = ink[y * w + x] ? 0 : d + 1; left[y * w + x] = d; }
+    d = FAR;
+    for (let x = w - 1; x >= 0; x--) { d = ink[y * w + x] ? 0 : d + 1; right[y * w + x] = d; }
+  }
+  for (let x = 0; x < w; x++) {
+    let d = FAR;
+    for (let y = 0; y < h; y++) { d = ink[y * w + x] ? 0 : d + 1; up[y * w + x] = d; }
+    d = FAR;
+    for (let y = h - 1; y >= 0; y--) { d = ink[y * w + x] ? 0 : d + 1; down[y * w + x] = d; }
+  }
+  for (let i = 0; i < ink.length; i++) {
+    if (!ink[i] && left[i] <= r && right[i] <= r && up[i] <= r && down[i] <= r) ink[i] = 1;
+  }
+}
+
+/**
+ * The noteheads on a photographed stave.
+ *
+ * A notehead is the one thing on a stave that is solid ink about a space
+ * across and a space tall. A stem is a sixth of a space wide, a beam is half
+ * a space thick, a stave line is thinner still, and the dynamics and the
+ * fingerings are letters with paper inside them. So the test is a box that
+ * fits inside a notehead and inside nothing else, slid over the stave's
+ * band: where it comes up full, there is a notehead.
+ *
+ * It is a box rather than an ellipse because an integral image makes a box
+ * four lookups wherever it is put, and the page is four million pixels.
+ */
+export function findHeads(data, w, h, scale, staff, opts = {}) {
+  const sp = staff.space * scale;
+  if (sp < 6) return [];
+  const reach = opts.reach ?? 4.5;
+  const top = Math.max(0, Math.round((staff.top - staff.space * reach) * scale));
+  const bot = Math.min(h, Math.round((staff.bottom + staff.space * reach) * scale));
+  const x0 = Math.max(0, Math.round(staff.x0 * scale));
+  const x1 = Math.min(w, Math.round(staff.x1 * scale));
+  if (bot - top < sp || x1 - x0 < sp) return [];
+
+  const bw = x1 - x0, bh = bot - top;
+  const ink = new Uint8Array(bw * bh);
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      ink[y * bw + x] = data[(((y + top) * w) + x + x0) * 4] < 128 ? 1 : 0;
+    }
+  }
+  fillHoles(ink, bw, bh, Math.max(2, Math.round(sp * (opts.fill ?? 0.7))));
+
+  // An integral image of the band, so a box sum is four lookups.
+  const sum = new Int32Array((bw + 1) * (bh + 1));
+  for (let y = 0; y < bh; y++) {
+    let row = 0;
+    for (let x = 0; x < bw; x++) {
+      row += ink[y * bw + x];
+      sum[(y + 1) * (bw + 1) + x + 1] = sum[y * (bw + 1) + x + 1] + row;
+    }
+  }
+  const box = (a, b, c, d) => sum[d * (bw + 1) + c] - sum[b * (bw + 1) + c]
+    - sum[d * (bw + 1) + a] + sum[b * (bw + 1) + a];
+
+  // Where the music starts, which is after the clef.
+  //
+  // A clef is a notehead-shaped blob or two — a bass clef's dots are exactly
+  // that — sitting at the head of every stave, and left in they are read as
+  // notes on every stave of the page. Nothing distinguishes them from a note
+  // by shape; what distinguishes them is that they are always first, and
+  // that no stave anywhere starts its music within three spaces of its own
+  // left edge, because the clef and whatever follows it are in the way.
+  //
+  // Measuring the clef instead was the first try and it was worse than a
+  // ruler: the test was "a column of ink as tall as the stave", and a bar
+  // line is exactly that, so the music was skipped as far as the last bar
+  // line in the first third of the page.
+  const afterClef = Math.round(sp * (opts.skip ?? 3.5));
+
+  const hw = Math.max(2, Math.round(sp * (opts.hw ?? 0.42)));
+  const hh = Math.max(2, Math.round(sp * (opts.hh ?? 0.30)));
+  const need = (2 * hw + 1) * (2 * hh + 1) * (opts.solid ?? 0.92);
+  const full = (x, y) => x >= hw && y >= hh && x + hw < bw && y + hh < bh &&
+    box(x - hw, y - hh, x + hw + 1, y + hh + 1) >= need;
+
+  // A beam fills the same box and goes on filling it for half a bar, so the
+  // run of full boxes either side is what tells the two apart. A notehead is
+  // a space and a bit wide; nothing a notehead is part of is wider than two.
+  const widest = Math.round(sp * 1.9);
+  const hits = [];
+  for (let y = hh; y < bh - hh; y++) {
+    for (let x = Math.max(hw, afterClef); x < bw - hw; x++) {
+      if (!full(x, y)) continue;
+      let l = 0; while (l < widest && full(x - l - 1, y)) l++;
+      let r = 0; while (r < widest && full(x + r + 1, y)) r++;
+      if (l + r + 1 >= widest) continue;
+      hits.push({ x: x + (r - l) / 2, y, run: l + r + 1 });
+    }
+  }
+
+  // One per notehead. The box comes up full over most of a notehead, so a
+  // single note gives a cluster of hits; the narrowest is the one nearest
+  // its middle, because the run of full boxes is longest across the widest
+  // part of the ellipse.
+  // One per notehead, at its middle.
+  //
+  // The box comes up full over most of a head, so a note gives a cluster of
+  // hits and the cluster has to be collapsed to a point. Taking the best
+  // single hit puts that point wherever the box happened to fit best, which
+  // on an oblique head is its top or its bottom corner — off the grid by
+  // half a space, and a note read half a space out is a wrong note. The
+  // middle of the cluster is the middle of the head.
+  //
+  // What separates one head from the next is that noteheads never overlap:
+  // a space apart is as close as two of them get, stacked in a chord.
+  const across = sp * 0.9, apart = sp * 0.85;
+  const clusters = [];
+  for (const hit of hits) {
+    const near = clusters.find((c) =>
+      Math.abs(c.x / c.n - hit.x) < across && Math.abs(c.y / c.n - hit.y) < apart);
+    if (near) { near.x += hit.x; near.y += hit.y; near.n++; }
+    else clusters.push({ x: hit.x, y: hit.y, n: 1 });
+  }
+  let kept = clusters.map((c) => ({ x: c.x / c.n, y: c.y / c.n, n: c.n }));
+  // Again, now that every cluster is at its middle. The first pass compares
+  // a hit against a centre that is still moving as the cluster grows, so one
+  // head can start two clusters that end up on top of each other.
+  for (let pass = 0; pass < 2; pass++) {
+    const merged = [];
+    for (const k of kept) {
+      const near = merged.find((o) =>
+        Math.abs(o.x / o.n - k.x) < across && Math.abs(o.y / o.n - k.y) < apart);
+      if (near) { near.x += k.x * k.n; near.y += k.y * k.n; near.n += k.n; }
+      else merged.push({ x: k.x * k.n, y: k.y * k.n, n: k.n });
+    }
+    kept = merged.map((c) => ({ x: c.x / c.n, y: c.y / c.n, n: c.n }));
+  }
+  kept.sort((a, b) => a.x - b.x);
+  // A notehead sits on the grid: on a line or in a space, never between.
+  const snap = opts.snap ?? 0.1;
+  const out = [];
+  for (const k of kept) {
+    const ty = (k.y + top) / scale;
+    const exact = (staff.bottom - ty) / staff.half;
+    const degree = Math.round(exact);
+    if (Math.abs(exact - degree) > snap * 2) continue;
+    out.push({ x: (k.x + x0) / scale, ty, degree, space: staff.space });
+  }
+  return out;
 }
