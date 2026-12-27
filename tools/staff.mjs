@@ -367,6 +367,55 @@ const drawnLeft = drawn.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
 check(drawnStems === 0 && drawnLeft >= 2,
   `a stem with a beam at the end of it is left alone: ${drawnStems} turned, ${drawnLeft} left`);
 
+// And a slur that runs through a word's guard is not taken with the word.
+//
+// Trimming a guard to the ink in it is not enough when something else runs
+// through the middle of it. The words under a stave are pinned so they stay
+// where they are, and a slur passing over them is inside their guards: its
+// own pixels were rubbed out of the music that moved and laid back down
+// where they had been, so the curve came back with a gap in it and a stray
+// piece sitting below.
+//
+// The fixture puts a long slur under the notes with a lyric line close
+// under it, which is the shape the real chart has. What the move must not
+// do is break the page into more pieces than it found.
+await p.evaluate(() => window.__staff.open("fixtures/slur-over-words-in-g.pdf"));
+const underStave = async (step) => await p.evaluate(async (step) => {
+  await window.__staff.move(step);
+  const sh = await import("/staff-shift.js");
+  const c = document.querySelector("canvas");
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  const st = sh.findStaves(d, c.width, c.height, 3)[0];
+  const y0 = Math.round((st.bottom + st.space * 0.5) * 3);
+  const y1 = Math.round((st.bottom + st.space * 3.2) * 3);
+  const x0 = Math.round(st.x0 * 3), x1 = Math.round(st.x1 * 3);
+  const w = x1 - x0, h = y1 - y0;
+  const seen = new Uint8Array(w * h);
+  const dark = (x, y) => d[((y + y0) * c.width + (x + x0)) * 4] < 250;
+  let pieces = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (seen[y * w + x] || !dark(x, y)) continue;
+    pieces++;
+    const stack = [x, y];
+    seen[y * w + x] = 1;
+    while (stack.length) {
+      const qy = stack.pop(), qx = stack.pop();
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const nx = qx + dx, ny = qy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        if (seen[ny * w + nx] || !dark(nx, ny)) continue;
+        seen[ny * w + nx] = 1;
+        stack.push(nx, ny);
+      }
+    }
+  }
+  return pieces;
+}, step);
+const slurWas = await underStave(0);
+const slurNow = await underStave(-3);
+check(slurWas > 4 && slurNow <= slurWas + 1,
+  `a slur over the words is not cut up by them: ${slurNow} pieces of ink under the stave, from ${slurWas}`);
+
 // --------------------------------------------- a photograph of a page --
 //
 // Everything above reads a PDF that was written as music. A scan is one
