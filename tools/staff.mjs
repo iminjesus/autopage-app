@@ -14,6 +14,7 @@
 // there and still straight.
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
+import { readStaff } from "../staff-shift.js";
 
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
@@ -482,6 +483,130 @@ check(viola.scan?.key === "G" && viola.scan.agree >= 3,
 check((viola.scan?.read ?? []).every((r) => !r.clef || r.key === "G"),
   `which every stave that was read is then given: ` +
   `${(viola.scan?.read ?? []).map((r) => r.key ?? "-").join(" ")}`);
+
+// ------------------------------------------- not everything grey is a scan --
+//
+// How much of a page is neither ink nor paper is what tells a photograph
+// from an export, and it is a margin rather than a wall: our own digital
+// fixtures measure under one and a half per cent and a scan seven and up,
+// but a dense chart with a watermark across it came in at 3.21 against a
+// scan's 4.04. It was then cleaned up as though it were a photograph — a
+// one-bit copy of the whole page painted over the canvas, with rings drawn
+// on it — while its own staves were used to move the music. A readable
+// chart came back looking like a bad photocopy.
+//
+// The page itself settles it: its notes came out of a font, so somebody
+// exported it, so there is nothing to clean up.
+await p.evaluate(() => window.__staff.open("fixtures/watermarked-in-g.pdf"));
+const gloomy = await p.evaluate(() => window.__staff.move(-3));
+const greyEnough = await p.evaluate(async () => {
+  const s = await import("/scan.js");
+  const c = document.querySelector("canvas");
+  return s.looksPhotographed(c.getContext("2d").getImageData(0, 0, c.width, c.height).data);
+});
+check(greyEnough, "a watermarked page measures like a photograph");
+check(!gloomy.scan && gloomy.notes > 0,
+  `and is read as music all the same: ${gloomy.notes} notes, cleaned up ${gloomy.scan ? "yes" : "no"}`);
+
+// ------------------------------------ a key signature is written on a stave --
+//
+// Finale sets a tempo mark over the clef, in the same font as the music, so
+// the first mark after the clef on that system is the crotchet of "= 80"
+// rather than the first flat. The signature was read off it: one sharp, on
+// a page in three flats, and that system alone came back in the wrong key
+// with its new signature printed over the old one. Nothing distinguishes
+// that crotchet from an accidental except where it is — three spaces above
+// the stave, where no key signature has ever been written.
+//
+// Built by hand rather than engraved, because LilyPond sets its metronome
+// marks in a different font instance and so cannot make this mistake.
+{
+  const space = 10, half = space / 2, top = 100, bottom = top + space * 4;
+  const staff = { top, bottom, space, half, weight: 1, x0: 0, x1: 500,
+    lines: [0, 1, 2, 3, 4].map((k) => ({ y: top + k * space })) };
+  const at = (deg) => bottom - deg * half;
+  const g = (code, x, deg, w = 6) => ({ code, x, ty: at(deg), w, font: "m", size: 10 });
+  const music = { musicFont: "m", heads: new Set([99]) };
+  // Clef, then three flats where a treble stave puts them — B on the middle
+  // line, E above it, A below — then the music.
+  const flats = [g(1, 20, 2), g(1, 60, 4), g(1, 70, 7), g(1, 80, 3)];
+  const real = readStaff(staff, [...flats, g(99, 120, 3), g(99, 150, 5)], music);
+  check(real?.signature?.kind === "flat" && real.signature.count === 3,
+    `three flats after the clef are three flats: ${JSON.stringify(real?.signature)}`);
+  // The same page with a tempo mark over the clef: a note of the music font,
+  // between the clef and the first flat, three spaces above the top line.
+  // Not a notehead of its own: the metronome's note is one composite glyph,
+  // which is why it was taken for an accidental rather than for a note.
+  const tempo = g(50, 45, 14);
+  const fooled = readStaff(staff, [flats[0], tempo, ...flats.slice(1), g(99, 120, 3), g(99, 150, 5)], music);
+  check(fooled?.signature?.kind === "flat" && fooled.signature.count === 3,
+    `and still three with a tempo mark over the clef: ${JSON.stringify(fooled?.signature)}`);
+}
+
+// --------------------------------------------------- which ink is a word --
+//
+// A PDF says so: every mark carries a font and a string, and that is how
+// the lyrics and the chord symbols are held still while the notes move. A
+// photograph says nothing, and a page moved without knowing takes the words
+// down a step with the notes.
+//
+// So this is checked the way the reading of a score is checked: against
+// something the reader has never seen. fixtures/scanned-words.pdf is a
+// photograph of fixtures/words-and-music-in-g.pdf, and that one still has
+// its text layer — every letter on it, with a position. The question is how
+// much of that the photograph gives back.
+await p.evaluate(() => window.__staff.open("fixtures/scanned-words.pdf"));
+const lettered = await p.evaluate(() => window.__staff.move(-1));
+const letters = await p.evaluate(async () => {
+  const sh = await import("/staff-shift.js");
+  const doc = await pdfjsLib.getDocument("fixtures/words-and-music-in-g.pdf").promise;
+  const pg = await doc.getPage(1);
+  const vp = pg.getViewport({ scale: 1 });
+  const glyphs = sh.glyphsOf(await pg.getTextContent(), vp.height);
+  const c = document.createElement("canvas");
+  c.width = Math.ceil(vp.width * 3); c.height = Math.ceil(vp.height * 3);
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  await pg.render({ canvasContext: g, viewport: pg.getViewport({ scale: 3 }) }).promise;
+  const staves = sh.findStaves(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, 3);
+  const music = sh.classifyGlyphs(glyphs, staves);
+  const space = staves[0].space;
+  return glyphs
+    .filter((x) => x.font !== music.musicFont && /[A-Za-z0-9]/.test(x.ch))
+    .map((x) => ({ ch: x.ch, x: x.x, ty: x.ty, w: x.w, size: x.size,
+      away: sh.nearestStaff(staves, x.ty).away / space }));
+});
+// The title and the composer are lettering too, but they are nowhere near a
+// stave and would never be moved; the question is about the words that are.
+const near = letters.filter((x) => x.away <= 6);
+const boxes = lettered.scan?.words ?? [];
+const space = 7.5;
+// pdf.js gives a glyph's baseline, so its ink is above that.
+const covered = (t) => boxes.some((b) =>
+  Math.min(t.x + t.w, b.x + b.w) - Math.max(t.x, b.x) > -space * 0.2 &&
+  Math.min(t.ty + t.size * 0.08, b.ty + b.h) - Math.max(t.ty - t.size * 0.72, b.ty) > -space * 0.2);
+const lit = near.filter(covered).length;
+check(lit >= near.length * 0.9,
+  `the lettering on the photograph is the lettering on the page: ${lit} of ${near.length} letters`);
+check(boxes.length >= 50 && boxes.length <= 90,
+  `found as that many words: ${boxes.length}`);
+
+// The other half, and the half that matters more: a box round a stem or a
+// notehead would hold the music still while the stave moved under it.
+const hollow = boxes.filter((b) => !letters.some((t) =>
+  Math.min(t.x + t.w, b.x + b.w) - Math.max(t.x, b.x) > -space * 0.2 &&
+  Math.min(t.ty + t.size * 0.08, b.ty + b.h) - Math.max(t.ty - t.size * 0.72, b.ty) > -space * 0.2));
+check(hollow.length <= 3,
+  `and little that is not lettering was taken for it: ${hollow.length} boxes with no letter in them`);
+
+// A page with no words near the staves gets no boxes near them. The viola
+// fixture is a title, a subtitle and three systems of nothing but music.
+await p.evaluate(() => window.__staff.open("fixtures/scanned-viola.pdf"));
+const quiet = await p.evaluate(() => window.__staff.move(-1));
+const onMusic = (quiet.scan?.words ?? []).filter((b) =>
+  (quiet.scan.staves ? true : false) && b.ty > 150);
+check(onMusic.length === 0,
+  `a page whose only words are its title gets no boxes over the music: ${onMusic.length}`);
 
 // And a page that was written as music never goes near any of that.
 await p.evaluate(() => window.__staff.open("fixtures/menuet-in-g.pdf"));

@@ -111,13 +111,98 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
-### `2026-12-27d the clef a viola reads` — and one page, one key
+### `2026-12-27f the chord is the whole chord` — and a readable page is left readable
 
-- commit `283cf5d`
-- cache `autopage-v223`
+- commit `25b92e7`
+- cache `autopage-v225`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27d 283cf5d -m "the clef a viola reads" && git push origin v2026-12-27d`
+  `git tag -a v2026-12-27f 25b92e7 -m "the chord is the whole chord" && git push origin v2026-12-27f`
+
+**Take this one if a chart with flats in its chords comes back a semitone
+wrong, or if a readable page comes back looking like a bad photocopy.**
+*"이악보 조옮기면 이렇게 깨져 이악보뿐 아니라 어제부터 전체적으로 깨져"* — a
+Finale export of 밤편지, in E flat.
+
+**A chord symbol is not always one piece of text.** Finale writes `AbM9` as
+three runs: the letter in the text font, the flat as a glyph of the *music*
+font set higher and to the right, and `M9` smaller again. Read one run at a
+time that is an `A`, so taking the chart down a semitone turned every A flat
+into **G sharp** — a semitone above where it belongs — while `Gm7` and `Cm7`
+moved correctly to `F#m7` and `Bm7`. Half a chart right is worse than none
+of it: a guitarist has no way of telling which half.
+
+A symbol is now grown rightwards from its letter for as long as the next
+piece is touching it and the whole still reads as a chord. `A` takes the
+flat beside it because `Ab` is a chord; it does not take the lyric after it,
+because `Ababy` is not. And `M` is a quality like any other — without it the
+root was covered and rewritten while `M9` stayed where it was, in the old
+font, beside the new chord.
+
+**A page whose notes came out of a font is not a photograph.** How much of a
+page is neither ink nor paper is what tells a scan from an export, and it is
+a margin rather than a wall: our own digital fixtures measure under one and
+a half per cent and a scan seven and up, but this chart — dense, with a
+watermark across it — came in at **3.21 against a scan's 4.04**. It was then
+cleaned up as though it were a photograph: a one-bit copy of the whole page
+painted over the canvas, with rings drawn on it, while its own staves were
+used to move the music. That is the "전체적으로 깨져", and it has been there
+since `27a`. Two things now stop it — the cleaned page is kept only when it
+finds *more* staves than the page did on its own, and a page with a music
+font is never cleaned at all — and either alone is enough.
+
+**A key signature is written on a stave.** Finale sets its tempo mark over
+the clef in the same font as the music, so on the last system the first mark
+after the clef was the crotchet of `= 80` rather than the first flat. That
+system alone read as one sharp on a page in three flats, and came back in
+the wrong key with its new signature printed over the old one.
+
+Known and not fixed: where a PDF draws several noteheads with one
+show-text operation, every one of them is reported at the same height. On
+this chart that is the last system, whose notes all read as B flat. The
+stave still moves as a whole and by the right amount; what is wrong is any
+work that depends on a single note's pitch.
+
+### `2026-12-27e which ink is a word` — the clef a viola reads, one page one key, and the lettering
+
+- commit `91d62ef`
+- cache `autopage-v224`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27e 91d62ef -m "which ink is a word" && git push origin v2026-12-27e`
+
+**Which ink on a photograph is lettering.** *"글자인지 아닌지 구분하는것도 해줘"*, which
+is the thing standing between reading a photograph and moving one: a PDF
+says which of its marks are words and a photograph says nothing, so a page
+moved without knowing takes the lyrics down a step with the notes.
+
+What gives it away is the baseline. Letters stand side by side on one, and
+they are the only thing on a page of music that does — a notehead's bottom
+is wherever its pitch puts it, a stem's wherever its beam leaves it. So the
+question asked is not "is this mark a letter", which at this size on this
+paper is unanswerable, but "do several marks stand on the same line", which
+is a question about a whole row at once and survives any amount of blur.
+
+Checked the way the score reading is checked, against something the reader
+has never seen: `fixtures/scanned-words.pdf` is a photograph of
+`fixtures/words-and-music-in-g.pdf`, and that one still has its text layer.
+**125 of the 130 letters near a stave came back, in 68 words, with one box
+that held no letter.** On a real Korean lead sheet — 비와 당신, a heavy
+photocopy — the Korean lyrics and the chord symbols are boxed and nothing
+on the music is.
+
+Three things had to be true and each has a check of its own. Nothing
+between a stave's top and bottom line is a word, so the stave is cut out. A
+mark whose ink carries on into that cut is standing on the stave — the top
+of a clef, the stub of a stem — and is not a word; without that one, eleven
+boxes land on the music of a page whose only words are its title. And the
+word finder reads a copy of the page with **nothing done to it but the ink
+cut**: the gap-closing and the long bridge are repairs for a stave line and
+they weld "Let the morning find us" into one piece of ink thirty spaces
+long. Reading the repaired copy costs 36 of the 125 letters.
+
+It still does not move. A lone word with no neighbour on its line — an
+`mf`, a bar number — is not found, because one mark is not a row.
 
 **Take this one if a scanned page reads the wrong clef, or no clef at all.**
 A screenshot of page two of nine: twelve staves found, two hundred and

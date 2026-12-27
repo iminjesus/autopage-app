@@ -8364,3 +8364,93 @@ The cost is a page where the key changes half way down, which is rare,
 against three wrong staves on every page, which was happening every time.
 A wrong key is not a cosmetic error: it is the number of steps everything
 moves by.
+
+### A baseline is the only thing on a page of music that letters do
+
+On a photograph nothing is known to be a word. The obvious attack is to ask
+what a mark looks like — and at this size, on this paper, that is
+unanswerable: a blurred "o" and a blurred notehead are the same blob, and a
+blurred "l" and a stem are the same sliver.
+
+The question that can be answered is about a whole row at once. Letters
+stand side by side on a baseline. Nothing else on the page does: a
+notehead's bottom is wherever its pitch puts it, a stem's is wherever its
+beam leaves it. So a row that several marks stand on is a line of writing,
+and a mark on its own is left alone.
+
+Two things stand on a common row and are not words, and both are dealt with
+by where they are rather than by what they look like. A run of noteheads at
+one pitch is rejected for being all exactly alike — letters differ, that is
+what makes them letters. And everything standing on the stave is rejected
+for carrying on into it: the top of a clef, the stub of four stems cut off
+at the top line. A word never does. There is a gap under the chord symbols
+and over the lyrics on every page ever engraved, because otherwise you
+could not read either.
+
+### The repairs that make a stave readable make a word unreadable
+
+The word finder reads a different copy of the page from everything else: the
+ink cut and nothing more. No gaps closed, no long bridge.
+
+Both of those exist to put a photocopied stave line back together, and both
+are ruinous to writing. Closing five pixels welds "Let the morning find us"
+into one piece of ink thirty spaces long; the bridge welds the whole lyric
+line, because a line of lyrics is dense enough across enough of the page to
+pass the test meant for a stave line. Reading the repaired copy costs 36 of
+125 letters, and every one of them is a whole word.
+
+It is worth one more pass over the page and one more bitmap in memory. The
+alternative — tuning the repairs until they suit both readers — would make
+each of them worse at its own job.
+
+### A chord symbol is not always one piece of text
+
+Every chart this had been tried on wrote `Gm7` as one text run, so the
+reader took one run at a time. Finale writes `AbM9` as three: the letter in
+the text font, the flat as a glyph of the *music* font set higher and to the
+right, and `M9` smaller again.
+
+The failure that makes is the worst kind. The chords with a plain letter —
+`Gm7`, `Cm7` — moved correctly. The ones with a flat were read as the bare
+letter and moved from there, so A flat down a semitone came back as G sharp,
+a semitone above where it belongs. Half a chart right is worse than a chart
+that did not move at all, because nothing on the page says which half.
+
+A symbol is now grown rightwards from its letter for as long as the next
+piece is touching it and the whole still reads as a chord. That rule needs
+no list of what a piece might be: `A` takes the flat beside it because `Ab`
+is a chord, and does not take the lyric after it because `Ababy` is not.
+
+### A page whose notes came out of a font is not a photograph
+
+How much of a page is neither ink nor paper is a good way to tell a scan
+from an export — digital fixtures measure under one and a half per cent, a
+scan seven and up — and it is a margin, not a wall. A dense chart with a
+watermark across it came in at 3.21 against a scan's 4.04, and was cleaned
+up as though it were a photograph: a one-bit copy of the whole page painted
+over the canvas, with rings drawn on it, while its own staves were used to
+move the music. Every readable page on the wrong side of that line came back
+looking like a bad photocopy.
+
+The page itself settles what the measurement cannot: its notes came out of a
+font, so somebody exported it, so there is nothing to clean up. The
+measurement still decides whether cleaning is *tried*; it no longer decides
+whether the result is used.
+
+The other half of the same mistake is that the cleaned page was kept even
+when it was not used. It found fewer staves than the page had of its own,
+the page's own were used — and the cleaned copy was painted over the canvas
+anyway. A result that loses is a result that never happened.
+
+### A key signature is written on a stave
+
+The key signature was read as the run of marks of one shape between the clef
+and the first note. Finale sets a tempo mark over the clef, in the same font
+as the music, and on the last system of a chart that put the crotchet of
+"= 80" first in that run. The signature was read off it — one sharp, on a
+page in three flats — and that system alone came back in the wrong key with
+its new signature printed over the old one.
+
+Nothing about that crotchet distinguishes it from an accidental except where
+it is: three spaces above the top line, where no key signature has ever been
+written.

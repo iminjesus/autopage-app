@@ -32,6 +32,10 @@ const SHARP_KEYS = new Set([7, 2, 9, 4, 11]); // G D A E B
  * run over every text run on the page, so a loose pattern turns lyrics into
  * chords — "Bear", "Fine", "Add" are all a letter and some letters.
  *
+ * `M` is a major seventh — "AbM9" on a Korean ballad chart — and without it
+ * the quality was not part of the symbol at all: the root was covered and
+ * rewritten while "M9" stayed where it was, in the old font, beside it.
+ *
  * `no3` and `no5` are here because a modern worship chart is full of them —
  * "Gno3" on a Chris Tomlin lead sheet — and a chord that will not parse is
  * not merely uncounted: it is left behind, unmoved, when the rest of the
@@ -39,7 +43,7 @@ const SHARP_KEYS = new Set([7, 2, 9, 4, 11]); // G D A E B
  * is worse than not moving the chart at all.
  */
 export const CHORD_RE =
-  /^([A-G])([#b♯♭]?)((?:maj|min|m|dim|aug|sus|add|°|ø|\+)?\d*(?:sus[24]|add\d+)?(?:\s?no\s?[35])?(?:[#b♯♭]\d{1,2})?(?:\([^)]*\))?)(?:\/([A-G])([#b♯♭]?))?$/;
+  /^([A-G])([#b♯♭]?)((?:maj|min|m|M|dim|aug|sus|add|°|ø|\+)?\d*(?:sus[24]|add\d+)?(?:\s?no\s?[35])?(?:[#b♯♭]\d{1,2})?(?:\([^)]*\))?)(?:\/([A-G])([#b♯♭]?))?$/;
 
 const semitone = (letter, accidental) => {
   const sharp = accidental === "#" || accidental === "♯";
