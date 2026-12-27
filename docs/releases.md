@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27j the spelling a player reads` — and the note that goes with it
 
-- commit `PENDING`
+- commit `5713552`
 - cache `autopage-v229`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27j PENDING -m "the spelling a player reads" && git push origin v2026-12-27j`
+  `git tag -a v2026-12-27j 5713552 -m "the spelling a player reads" && git push origin v2026-12-27j`
 
 *"임시표 제자리가 있으면 반키 올릴때 제자리 있는 음표를 한칸만 올리고 플랫은 제자리로
 바꿔줘"* — and that is exactly the rule, once you follow it back.
