@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-27a a photograph of a page` — the staves, off a scan
 
-- commit `PENDING`
+- commit `67f1f0178746d8fb87e635eb07e8bdb794b31743`
 - cache `autopage-v220`
 - **99 of 100 tests pass.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-27a PENDING -m "a photograph of a page" && git push origin v2026-12-27a`
+  `git tag -a v2026-12-27a 67f1f01 -m "a photograph of a page" && git push origin v2026-12-27a`
 
 **Take this one to see what a scanned chart gives up.** Nothing moves on a
 photograph yet; this is the first of the steps that would let it.
