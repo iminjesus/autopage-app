@@ -14,6 +14,7 @@
 // there and still straight.
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
+import { readStaff } from "../staff-shift.js";
 
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
@@ -482,6 +483,65 @@ check(viola.scan?.key === "G" && viola.scan.agree >= 3,
 check((viola.scan?.read ?? []).every((r) => !r.clef || r.key === "G"),
   `which every stave that was read is then given: ` +
   `${(viola.scan?.read ?? []).map((r) => r.key ?? "-").join(" ")}`);
+
+// ------------------------------------------- not everything grey is a scan --
+//
+// How much of a page is neither ink nor paper is what tells a photograph
+// from an export, and it is a margin rather than a wall: our own digital
+// fixtures measure under one and a half per cent and a scan seven and up,
+// but a dense chart with a watermark across it came in at 3.21 against a
+// scan's 4.04. It was then cleaned up as though it were a photograph — a
+// one-bit copy of the whole page painted over the canvas, with rings drawn
+// on it — while its own staves were used to move the music. A readable
+// chart came back looking like a bad photocopy.
+//
+// The page itself settles it: its notes came out of a font, so somebody
+// exported it, so there is nothing to clean up.
+await p.evaluate(() => window.__staff.open("fixtures/watermarked-in-g.pdf"));
+const gloomy = await p.evaluate(() => window.__staff.move(-3));
+const greyEnough = await p.evaluate(async () => {
+  const s = await import("/scan.js");
+  const c = document.querySelector("canvas");
+  return s.looksPhotographed(c.getContext("2d").getImageData(0, 0, c.width, c.height).data);
+});
+check(greyEnough, "a watermarked page measures like a photograph");
+check(!gloomy.scan && gloomy.notes > 0,
+  `and is read as music all the same: ${gloomy.notes} notes, cleaned up ${gloomy.scan ? "yes" : "no"}`);
+
+// ------------------------------------ a key signature is written on a stave --
+//
+// Finale sets a tempo mark over the clef, in the same font as the music, so
+// the first mark after the clef on that system is the crotchet of "= 80"
+// rather than the first flat. The signature was read off it: one sharp, on
+// a page in three flats, and that system alone came back in the wrong key
+// with its new signature printed over the old one. Nothing distinguishes
+// that crotchet from an accidental except where it is — three spaces above
+// the stave, where no key signature has ever been written.
+//
+// Built by hand rather than engraved, because LilyPond sets its metronome
+// marks in a different font instance and so cannot make this mistake.
+{
+  const space = 10, half = space / 2, top = 100, bottom = top + space * 4;
+  const staff = { top, bottom, space, half, weight: 1, x0: 0, x1: 500,
+    lines: [0, 1, 2, 3, 4].map((k) => ({ y: top + k * space })) };
+  const at = (deg) => bottom - deg * half;
+  const g = (code, x, deg, w = 6) => ({ code, x, ty: at(deg), w, font: "m", size: 10 });
+  const music = { musicFont: "m", heads: new Set([99]) };
+  // Clef, then three flats where a treble stave puts them — B on the middle
+  // line, E above it, A below — then the music.
+  const flats = [g(1, 20, 2), g(1, 60, 4), g(1, 70, 7), g(1, 80, 3)];
+  const real = readStaff(staff, [...flats, g(99, 120, 3), g(99, 150, 5)], music);
+  check(real?.signature?.kind === "flat" && real.signature.count === 3,
+    `three flats after the clef are three flats: ${JSON.stringify(real?.signature)}`);
+  // The same page with a tempo mark over the clef: a note of the music font,
+  // between the clef and the first flat, three spaces above the top line.
+  // Not a notehead of its own: the metronome's note is one composite glyph,
+  // which is why it was taken for an accidental rather than for a note.
+  const tempo = g(50, 45, 14);
+  const fooled = readStaff(staff, [flats[0], tempo, ...flats.slice(1), g(99, 120, 3), g(99, 150, 5)], music);
+  check(fooled?.signature?.kind === "flat" && fooled.signature.count === 3,
+    `and still three with a tempo mark over the clef: ${JSON.stringify(fooled?.signature)}`);
+}
 
 // --------------------------------------------------- which ink is a word --
 //

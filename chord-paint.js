@@ -16,18 +16,16 @@ import { parseChord, transposeChord, CAPO_RE, capoLine } from "./transpose.js";
  * left — which is what `placeChords` expects to convert.
  */
 export function findChords(textContent) {
-  const found = [];
-  for (const item of textContent.items ?? []) {
-    const text = (item.str ?? "").trim();
-    if (!text || !parseChord(text)) continue;
-    found.push({
-      text,
+  const items = (textContent.items ?? [])
+    .map((item) => ({
+      text: (item.str ?? "").trim(),
       x: item.transform[4],
       y: item.transform[5],
-      w: item.width,
+      w: item.width ?? 0,
       size: Math.abs(item.transform[3]) || 10,
-    });
-  }
+    }))
+    .filter((i) => i.text);
+
   // Reading order, not the order the PDF happens to emit its text in.
   //
   // Nothing that paints cares — every chord is drawn at its own x and y — but
@@ -38,13 +36,53 @@ export function findChords(textContent) {
   // A line of chords does not share one exact y, so a row is a band rather
   // than a value: half the glyph height, which is wide enough to hold a row
   // and far narrower than the gap to the next stave.
-  found.sort((a, b) => {
-    const band = Math.max(a.size, b.size) * 0.5;
+  //
+  // Every item is sorted now, not only the ones that look like chords,
+  // because a chord symbol is not always one item — see below.
+  const row = (a, b) => Math.max(a.size, b.size) * 0.5;
+  items.sort((a, b) => {
     // PDF y counts up from the bottom of the page, so higher y is nearer the
     // top and sorts first.
-    if (Math.abs(a.y - b.y) > band) return b.y - a.y;
+    if (Math.abs(a.y - b.y) > row(a, b)) return b.y - a.y;
     return a.x - b.x;
   });
+
+  // A chord symbol is not always one piece of text.
+  //
+  // Finale writes "Absus4" as three: the letter in the text font, the flat
+  // as a glyph of the *music* font set a little higher, and "sus4" smaller
+  // again. Reading one item at a time sees an "A" and transposes that — so
+  // on a chart in E flat taken down a semitone, every A flat came back as
+  // G sharp, a semitone above where it belongs, while the chords with a
+  // plain letter moved correctly. Half a chart right is worse than none of
+  // it: a guitarist has no way of telling which half.
+  //
+  // So a symbol is grown rightwards from its letter for as long as the next
+  // piece is touching it and the whole still reads as a chord. "A" takes the
+  // flat beside it because "Ab" is a chord; it does not take the lyric that
+  // follows, because "Ababy" is not.
+  const found = [];
+  for (let i = 0; i < items.length; i++) {
+    const head = items[i];
+    if (!parseChord(head.text)) continue;
+    let text = head.text, right = head.x + head.w, rise = head.size;
+    let j = i + 1;
+    while (j < items.length) {
+      const next = items[j];
+      if (Math.abs(next.y - head.y) > row(head, next)) break;
+      if (next.x - right > Math.max(1.5, head.size * 0.35)) break;
+      if (!parseChord(text + next.text)) break;
+      text += next.text;
+      right = Math.max(right, next.x + next.w);
+      // A flat is set above the letter and in a larger font, so the patch
+      // that covers the symbol has to reach higher than the letter does or
+      // the top of the old flat is left on the page over the new chord.
+      rise = Math.max(rise, next.y - head.y + next.size);
+      j++;
+    }
+    found.push({ text, x: head.x, y: head.y, w: right - head.x, size: head.size, rise });
+    i = j - 1;
+  }
   return found;
 }
 
@@ -167,12 +205,15 @@ export function placeChords(ctx, chords, semitones, flats, scale) {
     const y = canvas.height - c.y * scale; // baseline, in canvas coordinates
     const h = c.size * scale;
     const pad = Math.max(2, h * 0.18);
+    // How far above the baseline the old symbol reached, which is not always
+    // how tall its letter is.
+    const over = Math.max(h, (c.rise ?? c.size) * scale);
     // Brackets and a comma hang below the baseline, and a patch that stops at
     // it leaves their feet behind on the page under the new chord.
     const below = Math.max(3, h * 0.32);
-    const top = y - h - pad;
+    const top = y - over - pad;
     const boxW = c.w * scale + pad * 2;
-    const boxH = h + pad + below;
+    const boxH = over + pad + below;
 
     ctx.fillStyle = backgroundAround(ctx, x - pad, top, boxW, boxH);
     ctx.fillRect(x - pad, top, boxW, boxH);

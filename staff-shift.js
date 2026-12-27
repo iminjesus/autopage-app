@@ -246,7 +246,17 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   // Between the clef and the first note: the key signature, then the time
   // signature if there is one. The key signature is the run of marks that
   // share a shape, immediately after the clef.
-  const between = mine.filter((g) => g.x > clef.x + clef.w * 0.5 && g.x < firstHead.x - staff.space * 0.4);
+  //
+  // And on the stave. A key signature is written between the five lines and
+  // nowhere else, so anything standing well above or below them is not part
+  // of it — which a tempo mark is, and a chord symbol's own flat. On the
+  // last system of a Finale chart the "♩= 80" over the clef was the first
+  // mark after it, so the chart's three flats were read off a crotchet: one
+  // sharp, on a page in E flat, and that stave alone came back in the wrong
+  // key with its signature printed over the old one.
+  const onStave = (g) => Math.abs(degreeOf(staff, g.ty) - 4) <= 6;
+  const between = mine.filter((g) => onStave(g)
+    && g.x > clef.x + clef.w * 0.5 && g.x < firstHead.x - staff.space * 0.4);
   const accCode = between.length ? between[0].code : null;
   const accidentals = between.filter((g) => g.code === accCode);
   const run = [];
@@ -1295,20 +1305,41 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   // badly photographed.
   //
   // Tried when the page looks like a photograph, and when it yields no
-  // staves at all whatever it looks like. A PDF written as music is neither:
-  // it gives up its staves on the first look and never comes near this.
+  // staves at all whatever it looks like.
   //
   // "Next to nothing" rather than "nothing" because one page of twelve staves
   // gave up two without cleaning, and stopping there is how a page comes back
   // reading a sixth of itself. The cleaned result is kept only when it finds
-  // more than the page did as it stands.
+  // more than the page did as it stands — and when it is not kept, nothing
+  // here has happened: the earlier version held on to the cleaned page even
+  // while using the page's own staves, and then painted a one-bit copy of
+  // the whole thing over the canvas. A readable chart with a watermark on it
+  // came back looking like a bad photocopy, with rings drawn on it.
   let scan = null;
   if (!staves.length || looksPhotographed(pixels)) {
-    scan = cleanScan(pixels, w, h, scale, findStaves);
-    if (scan && scan.staves.length > staves.length) staves = scan.staves;
-    else if (scan && !staves.length) staves = scan.staves;
-    else scan = scan && scan.staves.length ? scan : null;
+    const tried = cleanScan(pixels, w, h, scale, findStaves);
+    if (tried && tried.staves.length > staves.length) scan = tried;
   }
+
+  const glyphs = glyphsOf(textContent, pageHeight);
+  const music = classifyGlyphs(glyphs, scan ? scan.staves : staves);
+  // Two kinds of score, read two ways. An engraved one sets its notes in a
+  // music font; a chart built in a browser draws them. The difference ends
+  // here: from the next line down both are a list of notes with places.
+  const drawn = !music.musicFont;
+
+  // And a page whose notes are glyphs is not a photograph, whatever its ink
+  // measures.
+  //
+  // How much of a page is neither ink nor paper tells a scan from an export
+  // — digital pages measured under one and a half per cent, scans seven and
+  // up — but it is a margin, not a wall, and a dense chart with a watermark
+  // across it came in at 3.21 against a scan's 4.04. The page itself settles
+  // it: its notes came out of a font, so somebody exported it, so there is
+  // nothing to clean up.
+  if (scan && !drawn) scan = null;
+  if (scan) staves = scan.staves;
+
   let scanned = null;
   if (scan) {
     // The page the reader is actually looking at, on the screen the person
@@ -1378,12 +1409,6 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       why: "no staves — a scan too faint or too crooked to read, or not music" };
   }
 
-  const glyphs = glyphsOf(textContent, pageHeight);
-  const music = classifyGlyphs(glyphs, staves);
-  // Two kinds of score, read two ways. An engraved one sets its notes in a
-  // music font; a chart built in a browser draws them. The difference ends
-  // here: from the next line down both are a list of notes with places.
-  const drawn = !music.musicFont;
   if (drawn && !shapes?.length) {
     return { staves: staves.length, notes: 0, scan: scanned,
       why: scanned

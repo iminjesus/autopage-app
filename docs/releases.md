@@ -111,6 +111,58 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-27f the chord is the whole chord` — and a readable page is left readable
+
+- commit `PENDING`
+- cache `autopage-v225`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-27f PENDING -m "the chord is the whole chord" && git push origin v2026-12-27f`
+
+**Take this one if a chart with flats in its chords comes back a semitone
+wrong, or if a readable page comes back looking like a bad photocopy.**
+*"이악보 조옮기면 이렇게 깨져 이악보뿐 아니라 어제부터 전체적으로 깨져"* — a
+Finale export of 밤편지, in E flat.
+
+**A chord symbol is not always one piece of text.** Finale writes `AbM9` as
+three runs: the letter in the text font, the flat as a glyph of the *music*
+font set higher and to the right, and `M9` smaller again. Read one run at a
+time that is an `A`, so taking the chart down a semitone turned every A flat
+into **G sharp** — a semitone above where it belongs — while `Gm7` and `Cm7`
+moved correctly to `F#m7` and `Bm7`. Half a chart right is worse than none
+of it: a guitarist has no way of telling which half.
+
+A symbol is now grown rightwards from its letter for as long as the next
+piece is touching it and the whole still reads as a chord. `A` takes the
+flat beside it because `Ab` is a chord; it does not take the lyric after it,
+because `Ababy` is not. And `M` is a quality like any other — without it the
+root was covered and rewritten while `M9` stayed where it was, in the old
+font, beside the new chord.
+
+**A page whose notes came out of a font is not a photograph.** How much of a
+page is neither ink nor paper is what tells a scan from an export, and it is
+a margin rather than a wall: our own digital fixtures measure under one and
+a half per cent and a scan seven and up, but this chart — dense, with a
+watermark across it — came in at **3.21 against a scan's 4.04**. It was then
+cleaned up as though it were a photograph: a one-bit copy of the whole page
+painted over the canvas, with rings drawn on it, while its own staves were
+used to move the music. That is the "전체적으로 깨져", and it has been there
+since `27a`. Two things now stop it — the cleaned page is kept only when it
+finds *more* staves than the page did on its own, and a page with a music
+font is never cleaned at all — and either alone is enough.
+
+**A key signature is written on a stave.** Finale sets its tempo mark over
+the clef in the same font as the music, so on the last system the first mark
+after the clef was the crotchet of `= 80` rather than the first flat. That
+system alone read as one sharp on a page in three flats, and came back in
+the wrong key with its new signature printed over the old one.
+
+Known and not fixed: where a PDF draws several noteheads with one
+show-text operation, every one of them is reported at the same height. On
+this chart that is the last system, whose notes all read as B flat. The
+stave still moves as a whole and by the right amount; what is wrong is any
+work that depends on a single note's pitch.
+
 ### `2026-12-27e which ink is a word` — the clef a viola reads, one page one key, and the lettering
 
 - commit `91d62ef`
