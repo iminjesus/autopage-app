@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28h ask the camera for less` — it was never going to answer
 
-- commit `PENDING`
+- commit `9dfaa29`
 - cache `autopage-v238`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28h PENDING -m "ask the camera for less" && git push origin v2026-12-28h`
+  `git tag -a v2026-12-28h 9dfaa29 -m "ask the camera for less" && git push origin v2026-12-28h`
 
 `28g` was wrong about the cause and the log says so plainly:
 
