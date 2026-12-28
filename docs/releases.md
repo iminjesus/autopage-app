@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28p the sweep ate the noteheads` — taken back out
 
-- commit `PENDING`
+- commit `719189c`
 - cache `autopage-v246`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28p PENDING -m "the sweep ate the noteheads" && git push origin v2026-12-28p`
+  `git tag -a v2026-12-28p 719189c -m "the sweep ate the noteheads" && git push origin v2026-12-28p`
 
 *"음표동그라미가 작아짐"*
 
