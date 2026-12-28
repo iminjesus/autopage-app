@@ -1,11 +1,11 @@
 // Changing the key of an open score.
 //
-// The chord symbols move and the notes on the staff do not, which is the
-// whole shape of the feature: what is in the PDF is "draw this shape here",
-// not "this is a D", and a staff that is 95% transposed is worse than one
-// nobody touched because somebody sings it. So the thing most worth testing
-// is not the arithmetic — that is next door in transpose.mjs — but that the
-// screen never stops saying which half moved.
+// The chord symbols move, and so do the notes where the page can be read.
+// A chart whose symbols are the only music on it moves its symbols; a page
+// this cannot read moves nothing and says so. The thing most worth testing
+// here is not the arithmetic — that is next door in transpose.mjs, and the
+// notes are in staff.mjs and staff-live.mjs — but that the screen never
+// stops saying what it managed.
 //
 // And that a page turn stays instant. The app pre-renders the pages either
 // side of the one showing, so a turn is a blit; if transposing moved that
@@ -57,15 +57,22 @@ const ink = () => p.evaluate(() => {
 
 await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 
-// --- A score with no chords is not offered a key ---------------------------
+// --- Every score is offered a key ------------------------------------------
+//
+// It used to be charts only, because the chord symbols were the only thing
+// that could move. The notes move now, so a piano part with no chord symbols
+// on it has as much use for this as a lead sheet does — and whether a page
+// can be read is not a thing to decide before anybody has asked.
 await open(plain);
 await panel();
-check(await p.locator("#keyRow").isHidden(), "a score with no chord symbols is offered nothing");
+check(await p.locator("#keyRow").isVisible(), "a score with no chord symbols is offered the key");
+check((await p.locator("#keyNow").textContent()) === "—",
+  `with no key to name until it is moved: ${await p.locator("#keyNow").textContent()}`);
 
-// --- A chart is ------------------------------------------------------------
+// --- And a chart is named -------------------------------------------------
 await open(chart);
 await panel();
-check(await p.locator("#keyRow").isVisible(), "a chord chart is");
+check(await p.locator("#keyRow").isVisible(), "a chord chart is too");
 check((await p.locator("#keyNow").textContent()) === "Ab",
   `and the key it is printed in is named: ${await p.locator("#keyNow").textContent()}`);
 check(!(await band()), "nothing is claimed about the staff while nothing has moved");
@@ -133,7 +140,7 @@ check(keyedTurn < 120, `a turn in another key is still a blit (${keyedTurn.toFix
 // --- The key belongs to the score ------------------------------------------
 await open(plain);
 await panel();
-check(await p.locator("#keyRow").isHidden() && !(await band()),
+check((await p.locator("#keyNow").textContent()) === "—" && !(await band()),
   "the next score in the set starts where it was printed");
 
 await open(chart);
@@ -144,5 +151,5 @@ check((await band()).startsWith("Chords in A"), `and says so again: "${await ban
 
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
-console.log(bad ? `${bad} FAILED` : "the chords move, the staff does not, and the screen says so");
+console.log(bad ? `${bad} FAILED` : "the key moves, and the screen says what moved with it");
 process.exit(bad || errs.length ? 1 : 0);

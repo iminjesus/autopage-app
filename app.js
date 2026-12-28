@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28c fewer words on the card";
+const BUILD = "2026-12-28d the notes move in Volti";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -1200,7 +1200,15 @@ function showMarksSwap(said = "") {
   // that the printed score does not already say — the same test the pen
   // bar's button uses, so the two never disagree about whether there is
   // anything to hand over.
-  const worthPdf = open && Boolean(state.doc) && (anyMarks() || transposeBy !== 0);
+  // A copy of the handwriting, always — and always at the key the page was
+  // printed in.
+  //
+  // The notes move here and nowhere else. A PDF of a moved page would leave
+  // as a file in a key no engraver set, to be printed and read by somebody
+  // who never saw this app. The handwriting is a different thing: it is the
+  // player's own and it is wanted whatever the screen is showing, so the
+  // copy is made from the file as it was printed, with the writing on it.
+  const worthPdf = open && Boolean(state.doc) && anyMarks();
   // A name is the button once there is a name. The general one stays only
   // until then, so the feature is reachable before anybody is added and
   // stops being a second way to do what the names already do after.
@@ -1214,9 +1222,16 @@ function showMarksSwap(said = "") {
   // sending as a file has gone from under the button. It was two sentences
   // of file-format reasoning in front of somebody who is sending their
   // markings to one person, and both buttons say what they do.
+  // What the copy will be, when the screen is showing something else. The
+  // writing is in it either way; the key it is printed in is not the key on
+  // the screen, and finding that out after sending it to somebody is finding
+  // it out too late.
+  const keyHeld = worthPdf && transposeBy !== 0
+    ? "The PDF comes out in the printed key, with your writing on it. The notes move in Volti only."
+    : "";
   if (el.marksNote) {
-    el.marksNote.hidden = !said;
-    el.marksNote.textContent = said;
+    el.marksNote.hidden = !(said || keyHeld);
+    el.marksNote.textContent = said || keyHeld;
   }
   const theirs = open ? marksAuthors() : [];
   if (el.marksTheirsRow) el.marksTheirsRow.hidden = !theirs.length;
@@ -1914,6 +1929,9 @@ function saveMarksSoon() {
   marksVersion += 1;
   readyCopy = null;
   showSaveMarked();
+  // And the panel's copy of the same button, which now turns on the first
+  // mark rather than on the panel being opened again afterwards.
+  showMarksSwap();
   prepareMarkedSoon();
   clearTimeout(inkSaveTimer);
   inkSaveTimer = setTimeout(() => saveMarks().catch(() => {}), INK_SAVE_MS);
@@ -1982,10 +2000,15 @@ async function restoreMarks(records) {
 /**
  * The open score with its markings written in, as an ordinary PDF.
  *
- * Everything the screen shows and nothing it does not: the handwriting, and
- * the moved chord symbols if the key has been changed. The stored file is not
- * touched and the strokes stay editable — this is a copy to hand to somebody,
- * not a conversion.
+ * The handwriting, at the key the page was printed in. The stored file is
+ * not touched and the strokes stay editable — this is a copy to hand to
+ * somebody, not a conversion.
+ *
+ * Not the moved key. What the key change does is move the notes, and that
+ * happens here and nowhere else: a PDF of a moved page leaves as a file in a
+ * key no engraver set, to be printed and read by somebody who never saw this
+ * app and has no way of knowing. The writing is the player's own and comes
+ * out whatever the screen is showing — on the page as it was printed.
  */
 async function markedCopy() {
   const rec = await dbDo("readonly", (store) => store.get(state.scoreId));
@@ -2002,12 +2025,9 @@ async function markedCopy() {
   // the save dialog and the share sheet only open while the tap is live.
   nameMarked = markedName;
 
-  const { bytes: out, report } = await burnIntoPdf(bytes, {
-    pdfDoc: state.doc,
-    marks,
-    transposeBy,
-    flats: spelling(keyChord, transposeBy),
-  });
+  // The handwriting and nothing else. The key is left where the engraver put
+  // it, whatever the screen is showing.
+  const { bytes: out, report } = await burnIntoPdf(bytes, { marks });
   return { bytes: out, name: markedName(state.name), from: rec.from ?? null, report };
 }
 
@@ -2325,12 +2345,14 @@ let preparing = null;
 let prepareTimer = null;
 let marksVersion = 0;
 
-const copyKey = () => `${state.scoreId}|${transposeBy}|${marksVersion}`;
+// What a copy's contents depend on. Not the key any more: a copy is only
+// made at the key the page was printed in.
+const copyKey = () => `${state.scoreId}|${marksVersion}`;
 
 function prepareMarkedSoon() {
   clearTimeout(prepareTimer);
   prepareTimer = setTimeout(() => {
-    if (!state.doc || (!anyMarks() && !transposeBy)) return;
+    if (!state.doc || !anyMarks()) return;
     const key = copyKey();
     if (readyCopy?.key === key || preparing) return;
     preparing = markedCopy()
@@ -2355,7 +2377,7 @@ function prepareMarkedSoon() {
 function showSaveMarked() {
   const btn = el.saveMarkedBtn;
   if (!btn) return;
-  const worth = Boolean(state.doc) && (anyMarks() || transposeBy !== 0);
+  const worth = Boolean(state.doc) && anyMarks();
   btn.hidden = !worth;
   if (!worth) return;
 
@@ -2533,12 +2555,20 @@ function showInkTool() {
 // ============================================================
 // Key
 //
-// The chord symbols move; the notes on the staff do not, and cannot — what is
-// in the PDF is "draw this shape here", not "this is a D". Reading that back
-// would be optical music recognition and redrawing it would be a typesetter,
-// and a staff that is 95% right is worse than one nobody touched, because
-// somebody sings it. So the chords move and the screen says so, every moment
-// it is true.
+// The chord symbols move, and so do the notes.
+//
+// For a long time only the chords did, because what is in the PDF is "draw
+// this shape here" and not "this is a D", and a staff that is 95% right is
+// worse than one nobody touched — somebody sings it. What changed is that
+// the page can be read: the stave lines are found in the pixels, the
+// noteheads are the glyphs sitting on them, and a change of key moves every
+// note by the same number of steps. That last part is why this is not
+// typesetting. Nothing is laid out again; a band of the page is lifted,
+// the stave lines are rubbed out of the copy, and it is put back down half
+// a space at a time with the marks that must not move pinned in place.
+//
+// The screen says what it managed, every moment it is true, and a page it
+// could not read says so rather than looking like one it chose not to.
 // ============================================================
 
 const KEY_OF = (id) => `autopage-key:${id}`;
@@ -4492,6 +4522,27 @@ function sizeClip(entry) {
   el.pageStack.style.marginTop = `${-entry.cssH * (pageTrim?.t ?? 0)}px`;
 }
 
+/**
+ * Reading the stave needs three pixels to the point, and a phone does not.
+ *
+ * Two is enough to find the lines and not enough to keep a beam's edge
+ * through the rubbing out; past three it is slower for nothing a reader can
+ * see. A page fitted to a phone is drawn at about one and a half, so the
+ * move is done on a copy drawn at three and the result is scaled down to
+ * what the screen wanted. It costs one more canvas for as long as the page
+ * takes to draw, and it means the notes land in the same places on a phone
+ * as on a tablet.
+ */
+const READ_SCALE = 3;
+
+/** staff-shift.js, which is only loaded by a page that is actually moving. */
+let staffShift = null;
+/** The last page the stave reader threw on, for the diagnostics. */
+let staffTrouble = null;
+/** What the last move managed, so the screen can say it rather than guess. */
+let lastMove = { notes: 0, chords: 0, key: null };
+const loadStaffShift = async () => (staffShift ??= await import("./staff-shift.js"));
+
 async function rasterize(n) {
   const page = await state.doc.getPage(n);
   const { scale, dpr } = fitScale(page.getViewport({ scale: 1 }));
@@ -4504,16 +4555,71 @@ async function rasterize(n) {
   const ctx = canvas.getContext("2d", { alpha: false });
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  await page.render({ canvasContext: ctx, viewport }).promise;
 
   // Onto the page that was just drawn, before it is cached — so a turn into a
   // transposed page is the same blit as any other and costs nothing extra.
-  if (transposeBy) {
+  if (!transposeBy) {
+    await page.render({ canvasContext: ctx, viewport }).promise;
+  } else {
+    const big = Math.max(scale, READ_SCALE);
+    const work = big === scale ? canvas : document.createElement("canvas");
+    const wide = page.getViewport({ scale: big });
+    if (work !== canvas) {
+      work.width = Math.max(1, Math.floor(wide.width));
+      work.height = Math.max(1, Math.floor(wide.height));
+    }
+    const wctx = work.getContext("2d", { alpha: false, willReadFrequently: true });
+    wctx.fillStyle = "#fff";
+    wctx.fillRect(0, 0, work.width, work.height);
+    await page.render({ canvasContext: wctx, viewport: wide }).promise;
+
+    const text = await page.getTextContent();
+    // The notes, where the page is music rather than a chord chart.
+    //
+    // Some charts draw their notes instead of setting them, so the drawing
+    // is read as well as the text. That is the only way in for anything
+    // built by jsPDF, which is what SongSelect hands a worship team.
+    let staves = null;
+    try {
+      const { transposePage, shapesOf } = await loadStaffShift();
+      const shapes = shapesOf(await page.getOperatorList(), pdfjsLib.OPS, wide.height / big);
+      staves = transposePage(wctx, big, text, wide.height / big, transposeBy, shapes);
+    } catch (err) {
+      // A page the stave reader cannot cope with is a page whose chords
+      // still move. It was a chord chart a moment ago and it is one now.
+      staves = null;
+      staffTrouble = `page ${n}: ${err?.message ?? err}`;
+    }
+
+    // And the chords, which have always moved on their own. After the notes,
+    // because the stave's band is redrawn in that pass and the chord symbols
+    // sit inside it — pinned, so they come back where they were, which is
+    // where the new ones have to go.
+    //
+    // Which spelling: the key signature the stave reader found, when it
+    // found one, because that is printed evidence. Only when there is no
+    // stave to read does the key get inferred from the chords themselves.
+    //
     // findMarks, not findChords: the capo line is painted with them, because
     // a chart whose chords moved and whose capo did not is a chart in two
     // keys at once — the staff in the new one, the guitar in the old.
-    if (!chordsByPage.has(n)) chordsByPage.set(n, findMarks(await page.getTextContent()));
-    placeChords(ctx, chordsByPage.get(n), transposeBy, spelling(keyChord, transposeBy), scale);
+    if (!chordsByPage.has(n)) chordsByPage.set(n, findMarks(text));
+    const sig = staves?.perStaff?.[0]?.toSignature;
+    const flats = sig ? sig.kind === "flat" : spelling(keyChord, transposeBy);
+    const chords = placeChords(wctx, chordsByPage.get(n), transposeBy, flats, big);
+    lastMove = {
+      notes: staves?.notes ?? 0,
+      chords,
+      key: staves?.perStaff?.[0]?.toKey ?? null,
+    };
+    showKey();
+
+    if (work !== canvas) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(work, 0, 0, canvas.width, canvas.height);
+      work.width = work.height = 0;      // let the big one go now, not later
+    }
   }
   page.cleanup();
 
@@ -5034,21 +5140,30 @@ let bandTimer = null;
  *
  * So it appears when the key changes — which is the moment an accidental
  * change needs taking back, and the moment the tap-to-undo is worth having —
- * and then goes. What is permanent is the Key control in the panel, which
- * says the key and says in words that only the chords moved.
+ * and then goes. What is permanent is the Key control in the panel.
  */
 function showKey() {
   readyCopy = null;
-  showSaveMarked(); // a transposed chart is worth exporting even unmarked
+  showSaveMarked();
+  showMarksSwap();    // which says what key the copy will come out in
   prepareMarkedSoon();
   if (!el.keyRow) return;
-  const has = Boolean(keyChord);
+  // Any score, not only a chart with chord symbols on it.
+  //
+  // The notes move now, so a piano part with no chords in it has as much use
+  // for this as a lead sheet does — and whether a page can be read is not
+  // something to decide before anybody has asked. The band below says what
+  // the move actually managed, which is the honest version of hiding the
+  // control on a guess.
+  const has = Boolean(state.doc);
   el.keyRow.hidden = !has;
   if (el.thumbsField) el.thumbsField.hidden = !has;
   if (has) {
-    el.keyNow.textContent = transposeBy
-      ? `${keyName(keyChord, transposeBy)} (${transposeBy > 0 ? "+" : ""}${transposeBy})`
-      : (keyName(keyChord, 0) ?? "—");
+    const name = keyName(keyChord, transposeBy)
+      ?? (lastMove.key && transposeBy ? lastMove.key : null);
+    const by = `${transposeBy > 0 ? "+" : ""}${transposeBy}`;
+    el.keyNow.textContent = !transposeBy ? (keyName(keyChord, 0) ?? "—")
+      : name ? `${name} (${by})` : by;
   }
   if (!el.keyBand) return;
 
@@ -5056,7 +5171,15 @@ function showKey() {
   const on = has && transposeBy !== 0;
   el.keyBand.hidden = !on;
   if (!on) return;
-  el.keyBand.textContent = `Chords in ${keyName(keyChord, transposeBy)}  ·  tap to undo`;
+  // What moved, in the order a reader would notice it.
+  const what = lastMove.notes && lastMove.chords ? "Notes and chords"
+    : lastMove.notes ? "Notes"
+    : lastMove.chords ? "Chords"
+    : null;
+  const where = keyName(keyChord, transposeBy) ?? lastMove.key;
+  el.keyBand.textContent = what
+    ? `${what}${where ? ` in ${where}` : ""}  ·  tap to undo`
+    : "Nothing on this page could be moved  ·  tap to undo";
   bandTimer = setTimeout(() => {
     el.keyBand.hidden = true;
   }, BAND_FOR_MS);
@@ -8996,6 +9119,7 @@ function renderDiag() {
           .join("   ")
       : "turns: none yet",
     lastCheck ? `last update check: ${lastCheck}` : "",
+    staffTrouble ? `the notes could not be moved on ${staffTrouble}` : "",
     startLog() ? `starts (newest first):\n${startLog()}` : "",
   ];
 

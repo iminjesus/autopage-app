@@ -202,21 +202,39 @@ check(storedAfter === storedBefore,
 const again = await p.evaluate(() => window.__autopage.inkPageCount);
 check(again === 2, `the strokes are still editable after exporting (${again} on this page)`);
 
-// --- A transposed chart carries its chords ---------------------------------
+// --- A transposed chart exports at the key it was printed in ---------------
+//
+// Two things are true at once. The handwriting is the player's own and they
+// want it whatever the screen is showing, so the copy is always offered. And
+// what a change of key moves is the notes, which happens in Volti and
+// nowhere else — a PDF of a moved page would leave as a file in a key no
+// engraver set, to be printed and read by somebody who never saw this app.
+//
+// So the copy is burned from the stored file, as printed, with the writing
+// on it. The panel says so, because finding that out after sending it to
+// somebody is finding it out too late.
 await open(chart);
 await panel();
-await p.click("#keyUp");
-await p.click("#keyUp");
-await p.waitForTimeout(900);
 await p.evaluate(() => window.__autopage.setInking(true));
-await p.waitForTimeout(250);
+await draw([[0.2, 0.3], [0.6, 0.33]]);
+await p.waitForTimeout(300);
 check(await p.locator("#saveMarkedBtn").isVisible(),
-  "a transposed chart is worth a copy even with nothing written on it");
+  "a marked chart at the key it was printed in is offered a copy");
 await p.evaluate(() => window.__autopage.setInking(false));
+await panel();
+check(await p.locator("#marksPdfRow").isVisible(), "and so is the panel's copy of the button");
+
+await p.click("#keyUp");
+await p.click("#keyUp");
+await p.waitForTimeout(1600);
+check(await p.locator("#marksPdfRow").isVisible(),
+  "a transposed one is offered it too — the writing does not move with the key");
+const said = (await p.locator("#marksNote").textContent()) ?? "";
+check(said.includes("printed key"),
+  `and the panel says which key it will come out in: ${JSON.stringify(said.trim())}`);
 
 const keyed = await exported();
-check(keyed.report.chords > 0, `chords were rewritten into it (${keyed.report.chords})`);
-
+check(keyed.report.strokes === 1, `the writing is in it (${keyed.report.strokes} stroke)`);
 const chartWas = await inspect(
   await p.evaluate(async () => {
     const bytes = await window.__autopage.readScoreBytes(window.__autopage.state.scoreId);
@@ -231,31 +249,9 @@ for (const w of chartWas.words) {
   const at = added.indexOf(w);
   if (at >= 0) added.splice(at, 1);
 }
-console.log(`      written in: ${added.join(" ")}`);
-
-// Ab up a tone is Bb, and everything in the chart moves with it.
-const wanted = ["Bb", "Eb", "Bb/D", "Eb/G", "Cm7", "Bb/F", "F7"];
-const missing = wanted.filter((w) => !added.includes(w));
-check(missing.length === 0,
-  `the new key is written into the file${missing.length ? `, missing ${missing.join(", ")}` : `: ${wanted.join(" ")}`}`);
-
-// The check that would have caught the patches coming out solid black.
-//
-// The line is at 60% rather than something tight because this fixture is
-// nearly empty — 3171 dark pixels in total — so twelve chord symbols reset in
-// Helvetica Bold legitimately move it by about a quarter. Twelve filled black
-// rectangles the size of a chord move it by roughly six hundred percent, so
-// the two are nowhere near each other and the gap is where the line goes.
-const grew = (chartNow.dark - chartWas.dark) / chartWas.dark;
-check(grew < 0.6,
-  `the old chords are covered by paper, not by ink (${chartWas.dark} -> ${chartNow.dark}, +${(grew * 100).toFixed(0)}%)`);
-
-// And the honest part: the printed chords are covered, not deleted. pdf-lib
-// cannot rewrite a page's existing content stream, so the old symbols are
-// still in the text layer underneath the patches. It looks right and prints
-// right; searching the file still finds the key it was printed in.
-check(chartNow.words.includes("Ab"),
-  "the printed chords are covered rather than removed, so the text layer still has them");
+check(added.length === 0,
+  `and not one word of the moved key: ${added.length ? added.join(" ") : "none added"}`);
+check(chartNow.words.includes("Ab"), "the chart is still in the key it was printed in");
 
 // --- A file other programs will open ---------------------------------------
 //
