@@ -194,12 +194,14 @@ export function backgroundAround(ctx, x, y, w, h) {
  * @param flats      whether the key it lands in is written with flats
  */
 export function placeChords(ctx, chords, semitones, flats, scale) {
-  if (!semitones) return;
+  if (!semitones) return 0;
   const canvas = ctx.canvas;
+  let painted = 0;
 
   for (const c of chords) {
     const moved = movedText(c, semitones, flats);
     if (!moved || moved === c.text) continue;
+    painted++;
 
     const x = c.x * scale;
     const y = canvas.height - c.y * scale; // baseline, in canvas coordinates
@@ -230,4 +232,7 @@ export function placeChords(ctx, chords, semitones, flats, scale) {
     if (width > room * 1.35) ctx.font = font(size * ((room * 1.35) / width));
     ctx.fillText(moved, x, y);
   }
+  // How many were rewritten, for a screen that says what it managed rather
+  // than what it attempted.
+  return painted;
 }

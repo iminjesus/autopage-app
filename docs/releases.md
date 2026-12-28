@@ -111,6 +111,80 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28d the notes move in Volti` — the whole feature, in the app
+
+- commit `9ea2ef0`
+- cache `autopage-v234`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28d 9ea2ef0 -m "the notes move in Volti" && git push origin v2026-12-28d`
+
+*"악보 transpose기능 volti메인에 합쳐줘"* — and *"transpose한건 pdf저장은 안되게
+하자"*, then *"손글씨 pdf 저장은 살려줘"*.
+
+The move has lived in `staff.html` since it was written: a page of its own
+that draws a score at three pixels to the point and moves it. The app beside
+it moved the chord symbols and said so in a band across the foot of the
+score. They are one thing now.
+
+**Every open score gets the Key control**, not only a chart with chord
+symbols on it. A piano part has no chords and every note on the page, and
+whether a page can be read is not a thing to decide before anybody has asked.
+
+**Three pixels to the point, on a phone as well.** A page fitted to a phone
+is drawn at about one and a half, and the stave reading needs three — two is
+enough to find the lines and not enough to keep a beam's edge through the
+rubbing out. So the move is done on a copy drawn at three and scaled back
+down to what the screen asked for. The notes land in the same places on a
+phone as on a tablet, and the page is still the size the screen wanted.
+Measured: a 411-pixel canvas, which is a page drawn at seven tenths.
+
+**The screen says what it managed** — `Notes in A`, `Notes and chords in A`,
+`Chords in A`, or `Nothing on this page could be moved`. A page the reader
+throws on still moves its chords and still reads, and the throw goes to the
+diagnostics.
+
+Costs: 41ms for the first transposed page, and a page turn is still a blit at
+21ms, because the pages either side are rendered ahead as they always were.
+
+### And what leaves as a file
+
+A PDF of a moved page would leave in a key no engraver set, to be printed,
+put on a stand and read by somebody who never saw this app and has no way of
+knowing which parts of it were moved by measurement rather than typeset. So
+nothing about the key is exported.
+
+The handwriting is a different thing. It is the player's own, they want it
+whatever the screen is showing, and holding it back to make a point about the
+key would be taking their fingerings hostage. **PDF with my writing** is
+always offered and is always burned from the stored file, as printed, with
+the writing on it — and the panel says which key it will come out in,
+because finding that out after sending it to somebody is finding it out too
+late.
+
+The writer has lost the chord-moving it used to do: nothing asks for it now.
+`burnIntoPdf` takes the strokes and the bytes.
+
+### `2026-12-28c fewer words on the card` — and bigger ones
+
+- commit `46779b3`
+- cache `autopage-v233`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28c 46779b3 -m "fewer words on the card" && git push origin v2026-12-28c`
+
+*"the pages turn when you do 문구 없애고 tuner metronome 에서 already open이라는
+문구 필요없음"*
+
+Both were saying something the line next to them already said. "PDF for
+musicians. The page turns when you do." sat above four lines the first of
+which is about turning, and "already open" was arguing with a reader who had
+not yet asked the question.
+
+What the space buys: the four lines go up from 34px to 38 and the code from
+600 to 610 across. A card that is held up is read at whatever distance the
+room allows, and every point of type is worth more than a word.
+
 ### `2026-12-28b the card says what it is` — four lines above the code
 
 - commit `96257a0`

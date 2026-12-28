@@ -885,6 +885,10 @@ verification, a separate review measured in weeks, and nothing here needs it.
 
 ## The chords move and the staff does not, and the screen says which
 
+**Overturned.** The notes move now — see *The notes move, and they are moved
+rather than typeset* at the end of this file. What follows is why it was not
+done for a long time, which is still the reason it is done the way it is.
+
 Chord symbols are text in the PDF: a string and a position, which can be read,
 covered and rewritten. Notation is not. What is there is "draw this shape
 here", with no pitch attached — recovering one means reconstructing the staff
@@ -8755,3 +8759,44 @@ What this needs is the old sign's ink, not the width the file gives it, which
 is why the ink is measured — no further right than the notehead the sign
 belongs to, because on some pages the two touch and there is no blank column
 to stop at.
+
+### The notes move, and they are moved rather than typeset
+
+The entry above says the staff cannot move, and for a long time that was
+right: what is in a PDF is "draw this shape here" and not "this is a D", and
+recovering the pitch means reconstructing the stave origin, the line spacing,
+the clef, the key signature and every accidental in force. Putting it back
+means re-stemming, re-beaming, respacing the bar, redrawing ties and slurs.
+That is a typesetter.
+
+What changed is that none of it is necessary, because **a change of key moves
+every note by the same number of steps**. The page does not have to be
+understood, only measured: the stave lines are the thinnest ink on the page
+and they are found in the pixels; a notehead is a glyph sitting on one; the
+key signature is the run of accidentals between the clef and the first note.
+A band of the page is lifted, the stave lines are rubbed out of the copy, and
+it is put back down a whole number of pixels higher or lower with everything
+that must not move — words, rests, clefs, bar lines — pinned in place.
+
+Nothing is laid out again. The spacing of the bar is the spacing the engraver
+set, because it is the same pixels. What is redrawn is the key signature, the
+accidentals in the music, the ledger lines a note needs where it has landed,
+and a stem that has to change sides. Everything else travels.
+
+It is not right on every page and it says so: the screen reports what it
+managed, and a page it could not read says that rather than looking like one
+nobody touched.
+
+### A moved page does not leave as a file; the handwriting always does
+
+What the key change does happens in Volti. A PDF of a moved page would leave
+as a file in a key no engraver set, to be printed, put on a stand and read by
+somebody who never saw this app and has no way of knowing which parts of it
+were moved by measurement rather than typeset.
+
+The handwriting is a different thing. It is the player's own, they want it
+whatever the screen is showing, and holding it back to make a point about the
+key would be taking their fingerings hostage. So the copy is always offered
+and is always burned from the stored file, as printed, with the writing on
+it — and the panel says which key it will come out in, because finding that
+out after sending it to somebody is finding it out too late.

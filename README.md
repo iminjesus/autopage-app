@@ -45,15 +45,22 @@ page".
 
 ### Changing the key
 
-A chart with chord symbols in it gets a **Key** control in the Setup panel.
-The chord symbols move; the notes on the staff do not, and a band across the
-foot of the score says so — *Chords in Bb — staff still in Ab* — for as long
-as it is true. The band reads the chords, so the chords are what moves; the
-notation in the PDF is shapes at positions rather than pitches, and a staff
-that is 95% transposed is worse than one nobody touched.
+Every open score gets a **Key** control in the Setup panel, and the notes
+move with it. A band across the foot of the score says what moved — *Notes
+and chords in Bb* — for as long as it is true, and a page this cannot read
+says that instead of looking like one it chose not to touch.
+
+The notes are moved rather than typeset: the stave lines are found in the
+pixels, a band of the page is lifted, the lines are rubbed out of the copy,
+and it goes back down half a space at a time with the words, rests and other
+marks that must not move pinned in place. A change of key moves every note by
+the same number of steps, which is the whole reason this is possible without
+laying the music out again.
 
 The key belongs to the score, so the next song in the set starts where it was
-printed. Scores with no chord symbols never see the control.
+printed. **PDF with my writing** gives you your writing on the page as it was
+printed, whatever key the screen is showing: the writing is yours and goes
+wherever you want it, and what the key change does lives here.
 
 A band appears over the score for a few seconds when the key moves, saying
 where it went, and tapping it puts the chart back. It does not stay: a warning

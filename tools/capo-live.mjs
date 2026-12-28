@@ -1,11 +1,10 @@
 // The capo on a real page, from the button a player presses to the PDF the
 // band is handed.
 //
-// tools/capo.mjs checks the rule. This checks that all three places which
-// draw a transposed chart agree about it: the screen, and the burned PDF.
-// They are three separate loops over the same marks, and a capo number right
-// on one and wrong on another is worse than none of them being touched —
-// the band would be reading two keys and the page would look fine.
+// tools/capo.mjs checks the rule. This checks it where a player meets it:
+// on the screen, through the button they press. A capo number right in one
+// place and wrong in another is worse than none of them being touched — the
+// band would be reading two keys and the page would look fine.
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
 import { execFileSync } from "node:child_process";
@@ -67,35 +66,24 @@ check(/\(\+2\)/.test(up.key), `the chart is up two: ${JSON.stringify(up.key)}`);
 check(up.capo === "Capo5 (G)", `and the capo went with it: ${JSON.stringify(up.capo)}`);
 check(!/capo/i.test(up.said), `with nothing to report about it: ${JSON.stringify(up.said)}`);
 
-// --- And the PDF the band is handed says the same -----------------------
+// --- And the capo does not go into a file --------------------------------
 //
-// A separate loop over the same marks, in another file. This is the one that
-// leaves the building.
-const burned = await A(async () => {
+// There used to be a second loop over the same marks, in the writer, so that
+// the capo on the exported file agreed with the capo on the screen. Nothing
+// about the key is exported any more: the copy is the player's handwriting
+// on the page as it was printed, so the capo in the file is the printed one
+// and there is no second place for it to disagree with.
+const shut = await A(async () => {
   const a = window.__autopage;
   const rec = await a.dbDo("readonly", (store) => store.get(a.state.scoreId));
   const { burnIntoPdf } = await import("./export-pdf.js");
-  const pdfjsLib = await import("./vendor/pdf.js");
-  // pdfDoc as well as the bytes: without it burnIntoPdf has no text layer to
-  // read and quietly burns nothing, which a check that only looks for the
-  // new mark would report as the capo failing to move.
-  const out = await burnIntoPdf(rec.bytes, {
-    pdfDoc: a.state.doc, marks: new Map(), transposeBy: 2, flats: true,
-  });
-  // Read back the way a reader reads it, not by searching the bytes: the
-  // printed text is covered rather than removed, so the old mark is still in
-  // there and a byte search finds whichever it likes.
-  const doc = await pdfjsLib.getDocument({ data: out.bytes.slice(0) }).promise;
-  const page = await doc.getPage(1);
-  const runs = (await page.getTextContent()).items.map((i) => i.str.trim()).filter(Boolean);
-  return { runs: runs.filter((r) => /capo/i.test(r)), chords: out.report.chords };
+  // The writer takes the handwriting and nothing else now, so there is no
+  // key to hand it even if something tried.
+  const out = await burnIntoPdf(rec.bytes, { marks: new Map() });
+  return { wrote: Object.keys(out.report) };
 });
-check(burned.chords > 1,
-  `the burn did something: ${burned.chords} marks rewritten`);
-check(burned.runs.includes("Capo5 (G)"),
-  `and the exported PDF carries the moved capo: ${JSON.stringify(burned.runs)}`);
-check(!burned.runs.includes("Capo3 (G)") || burned.runs.length > 1,
-  "the printed one is covered rather than removed, so both are in the text layer");
+check(!shut.wrote.includes("chords"),
+  `the writer has no chords to report any more: ${shut.wrote.join(", ")}`);
 
 // --- Down four: there is no fret for it, and it says so -----------------
 for (let i = 0; i < 6; i++) { await p.click("#keyDown"); await p.waitForTimeout(320); }
@@ -109,5 +97,5 @@ check(/Capo3/.test(down.said) && /cannot follow/.test(down.said),
 
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
-console.log(bad ? `${bad} FAILED` : "the capo moves with the chart, everywhere it is drawn");
+console.log(bad ? `${bad} FAILED` : "the capo moves with the chart, on the page a player sees");
 process.exit(bad || errs.length ? 1 : 0);
