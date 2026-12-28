@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28b the card says what it is` — four lines above the code
 
-- commit `PENDING`
+- commit `96257a0`
 - cache `autopage-v232`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28b PENDING -m "the card says what it is" && git push origin v2026-12-28b`
+  `git tag -a v2026-12-28b 96257a0 -m "the card says what it is" && git push origin v2026-12-28b`
 
 *"이 카드를 다시만들라는건데"* — the card in **Tell someone about Volti**, the
 one held up to be scanned.
