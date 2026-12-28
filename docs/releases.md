@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28l watch first, turn later` — the start of a camera is not evidence
 
-- commit `PENDING`
+- commit `6fa640c`
 - cache `autopage-v242`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28l PENDING -m "watch first, turn later" && git push origin v2026-12-28l`
+  `git tag -a v2026-12-28l 6fa640c -m "watch first, turn later" && git push origin v2026-12-28l`
 
 *"초반에 카메라 인식이 좀 불안정함. 시간이 지나면서 좀 괜찮아지긴 하는데.."*
 
