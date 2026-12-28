@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28m the chord patch spares the stave` — a bite out of the top line
 
-- commit `PENDING`
+- commit `65da4f2`
 - cache `autopage-v243`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28m PENDING -m "the chord patch spares the stave" && git push origin v2026-12-28m`
+  `git tag -a v2026-12-28m 65da4f2 -m "the chord patch spares the stave" && git push origin v2026-12-28m`
 
 *"조옮김 했을 때 오선지 이외의 가로줄이 좀 깨지네"*
 
