@@ -1539,15 +1539,11 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // Read first, then rubbed out: how long this engraver's ledger lines are,
   // and where in the notehead they sit. The new ones are drawn to match.
   const seen = [];
-  // The degrees this stave actually has ledger lines on. The sweep below
-  // keeps to them: a row the page never puts a ledger on is a row where
-  // anything that looks like one is something else.
-  const usedRows = new Set();
   for (const n of notes) {
     for (const deg of ledgersFor(n.degree)) {
       const got = measureLedger(band, bw, bh, scale, bx, by,
         staff.bottom - deg * staff.half, n, staff.space);
-      if (got) { seen.push(got); usedRows.add(deg); }
+      if (got) seen.push(got);
     }
   }
   const ledgerLen = middleOf(seen.map((g) => g.len)) ?? staff.space * LEDGER_SPACES;
@@ -1583,66 +1579,27 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   }
 
   /**
-   * And then the ledger lines of the notes nobody found.
+   * There was a sweep here, and it ate the noteheads.
    *
-   * The rub above has to be told where to look, and what it is told comes
-   * from the reader, which finds most noteheads and not all of them: a
-   * hollow one whose glyph the font hangs off a degree, a head drawn inside
-   * a text run with the rest of its beamed group. The line under a note that
-   * was missed is never rubbed, so the note goes up a step and its ledger
-   * stays behind, half a step out — where no ledger line can be, and read as
-   * a pitch that is not there.
+   * The ledger lines belonging to notes the reader missed are never rubbed,
+   * so after the notes had had their turn the ledger rows were swept for
+   * what was left: at a ledger degree the page uses, as long as this
+   * engraver draws them, thin, and with paper above and below.
    *
-   * So the rows are swept afterwards for what is left: at an exact ledger
-   * degree, as long as the ledger lines on this page are, thin, and with
-   * paper above and below it. All four at once is a ledger line and very
-   * little else — a slur is not that length by accident at exactly that
-   * height, and a beam is not thin. `stripLines` does the taking off, so
-   * anything standing on it still survives.
+   * A hollow notehead is all four of those. Its top edge is a thin
+   * horizontal run about a notehead wide, with paper above it and the
+   * inside of the head below — and a head sitting in the space beside a
+   * ledger puts that edge exactly on the ledger's row. Every half note and
+   * whole note in the piano part came back with its top or bottom stroke
+   * taken off: "음표동그라미가 작아짐".
+   *
+   * A leftover ledger line is a line in the wrong place. A notehead with a
+   * bite out of it is the note itself damaged, which is worse, so the sweep
+   * is out until it can tell the two apart. What a hollow head has that a
+   * ledger line does not is a matching run a space away with the same ends
+   * — that is the test to write, and it needs measuring on a page that has
+   * both.
    */
-  /**
-   * And it stays where the engraver put it.
-   *
-   * A ledger line is a stave line that happens to be short, and the stave
-   * does not move when the key changes. The ones belonging to notes the
-   * reader found are taken off and drawn again under the note's new place,
-   * which is the same thing done the long way round. The ones this sweep
-   * finds belong to notes nobody found, so there is nothing to draw them
-   * from — and deleting them leaves a note hanging in the air with no line
-   * under it.
-   *
-   * So they are lifted out of the moving copy and laid back down exactly
-   * where they were. A note that was sitting on a ledger and has gone up a
-   * step is now in the space above it, which is what a reader sees: the
-   * line is still a line of the stave, in a place a ledger line can be,
-   * telling the truth about the pitch above it. "오선지와 마찬가지로 덧줄은
-   * 유지하되..."
-   */
-  const stayed = [];
-  const sweep = (deg) => {
-    const y = staff.bottom - deg * staff.half;
-    if (y < staff.top - up || y > staff.bottom + down) return false;
-    const c = ledgerCore(y);
-    const row = Math.round((c.top + c.bot) / 2);
-    if (row - pad - 2 < 0 || row + pad + 2 >= bh) return true;
-    const dark = (x, r) => band.data[((r * bw + x) * 4)] < 128;
-    let from = -1;
-    for (let x = 0; x <= bw; x++) {
-      const on = x < bw && dark(x, row);
-      if (on && from < 0) from = x;
-      if (on || from < 0) continue;
-      const len = (x - from) / scale;
-      const midX = Math.round((from + x) / 2);
-      const alone = !dark(midX, c.top - pad - 2) && !dark(midX, c.bot + pad + 2);
-      if (alone && len > ledgerLen * 0.7 && len < ledgerLen * 1.3) {
-        stripLines(band, bw, bh, [c], pad, from - 1, x + 1);
-        stayed.push({ x0: from, x1: x, top: c.top, h: c.bot - c.top + 1 });
-      }
-      from = -1;
-    }
-    return true;
-  };
-  for (const deg of usedRows) sweep(deg);
 
   // The accidentals beside the notes, which are redrawn rather than moved:
   // what they have to say changes with the key, so the old mark is no use
@@ -1735,14 +1692,6 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       pctx.putImageData(p.data, 0, 0);
       ctx.drawImage(pen, p.px, p.py);
     }
-    ctx.restore();
-  }
-
-  // 4b. the ledger lines of notes nobody found, back where the page had them
-  if (stayed.length) {
-    ctx.save();
-    ctx.fillStyle = "#000";
-    for (const g of stayed) ctx.fillRect(bx + g.x0, by + g.top, g.x1 - g.x0, g.h);
     ctx.restore();
   }
 

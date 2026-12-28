@@ -9113,3 +9113,21 @@ above it, which is a thing a reader can read. The error that remains is a
 line one step from where it should be, on a line the stave is allowed to
 have — not a mark half a step out of any key, which is the kind of error
 that gets a note played wrong.
+
+### A damaged note is worse than a line in the wrong place
+
+The sweep that picks up the ledger lines of notes the reader missed was
+narrow on purpose: at a ledger degree the page uses, as long as this engraver
+draws them, thin, and with paper above and below. Four conditions at once
+looked like a ledger line and very little else.
+
+A hollow notehead is all four. Its top edge is a thin horizontal run about a
+notehead wide, with paper above it and the inside of the head below, and a
+head sitting in the space beside a ledger puts that edge exactly on the
+ledger's row.
+
+So the sweep took the top stroke off every half note and whole note in the
+piano part. A leftover ledger line is a line in the wrong place and a reader
+works around it; a notehead with a bite out of it is the note itself
+damaged. When a rule cannot tell two things apart, the one it is allowed to
+get wrong is the one that costs less.
