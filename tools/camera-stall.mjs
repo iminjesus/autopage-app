@@ -120,7 +120,10 @@ const turned = await p.evaluate(async () => {
   const t0 = performance.now() + 100000; // past anything the real camera did
   const at = (i) => t0 + i * (1000 / 30);
   let i = 0;
-  for (let n = 0; n < 30; n++) A.processFrame(face(0), shapes, at(i++));        // sitting still
+  // Two and a half seconds of it: a camera that has just come back works out
+  // where this head rests before it turns anything, and the first two
+  // seconds belong to that.
+  for (let n = 0; n < 75; n++) A.processFrame(face(0), shapes, at(i++));        // sitting still
   for (let n = 0; n < 10; n++) A.processFrame(face((0.35 * n) / 9), shapes, at(i++)); // over
   for (let n = 0; n < 20; n++) A.processFrame(face(0.35), shapes, at(i++));     // held
   return { before, after: A.state.page };

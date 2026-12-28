@@ -48,6 +48,23 @@ const band = () => p.evaluate(() => {
   const el = document.getElementById("keyBand");
   return el && !el.hidden ? el.textContent : "";
 });
+/**
+ * The band, once it has something to say.
+ *
+ * What it says is decided where the page is drawn, which is a redraw after
+ * the key changes — so reading it in the same breath as the gesture reads it
+ * before it has been written. And it is only up for a second or so, so this
+ * keeps the first thing it said rather than looking again later and finding
+ * it gone.
+ */
+const bandSoon = async () => {
+  for (let i = 0; i < 40; i++) {
+    const said = await band();
+    if (said) return said;
+    await p.waitForTimeout(50);
+  }
+  return "";
+};
 
 await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
 // Read from the app rather than written down here, so the two cannot drift.
@@ -118,8 +135,8 @@ check((await shift()) === 2, `the key stayed where it was put: ${await shift()}`
 await hand(null, 400);                       // hand down
 check((await hand("Thumb_Up", HOLD + 200)) === 2, "a second thumb counts again");
 check((await shift()) === 4, `and takes it another tone: ${await shift()}`);
-check((await band()).includes("Chords in C"),
-  `the screen says where it went: "${await band()}"`);
+const went = await bandSoon();
+check(went.includes("Chords in C"), `the screen says where it went: "${went}"`);
 
 // --- Too brief is not a request --------------------------------------------
 await hand(null, 400);
@@ -147,8 +164,13 @@ check((await shift()) === 3, `by a semitone, not a tone: ${await shift()}`);
 // The one bad outcome is a key changed by a hand that was not asking. The
 // band is already the thing on screen saying it happened, so it is also the
 // way back.
-check((await band()).includes("tap to undo"), `the band offers the way back: "${await band()}"`);
-await p.click("#keyBand");
+const offer = await bandSoon();
+check(offer.includes("tap to undo"), `the band offers the way back: "${offer}"`);
+// Clicked in the page rather than through the mouse. The band is up for a
+// second or so by design, and a test that has to beat that clock is a test
+// that fails on a loaded machine for a reason that has nothing to do with
+// the band. That it was up, and said so, is what `bandSoon` just checked.
+await p.evaluate(() => document.getElementById("keyBand").click());
 await p.waitForTimeout(700);
 check((await shift()) === 0, "tapping it puts the chart back in its printed key");
 check(!(await band()), "and the band goes with it");

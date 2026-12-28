@@ -66,7 +66,10 @@ const run = await p.evaluate(() => {
   const at = () => t0 + i++ * (1000 / 30);
   const feed = (roll) => A.processFrame(face(roll), shapes, at());
 
-  for (let n = 0; n < 30; n++) feed(0);                      // sitting level
+  // Two and a half seconds, because the first couple belong to the settle
+  // window: a camera that has just opened watches and learns and turns
+  // nothing, so a tilt inside it is not the thing this test is about.
+  for (let n = 0; n < 75; n++) feed(0);                      // sitting level
   for (let n = 0; n < 10; n++) feed((0.35 * n) / 9);         // over
   for (let n = 0; n < 20; n++) feed(0.35);                   // held: this turns
   const afterFirst = A.state.page;

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28k the band waits for the draw";
+const BUILD = "2026-12-28l watch first, turn later";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -5038,6 +5038,7 @@ function handAge() {
 function handSignal(gesture, now) {
   if (gesture) handSeenAt = now;
   const seen = gesture ? `${gesture.categoryName} ${gesture.score.toFixed(2)}` : "no hand";
+
   const name = gesture && gesture.score >= THUMB_CONFIDENCE ? gesture.categoryName : null;
   const want =
     name === "Thumb_Up"
@@ -5078,8 +5079,12 @@ function handSignal(gesture, now) {
     handReport = `${seen} — counted, put your hand down`;
     return 0;
   }
-  if (now - thumbSince < THUMB_HOLD_MS) {
-    handReport = `${seen} — held ${Math.round(now - thumbSince)}/${THUMB_HOLD_MS}ms`;
+  // The picture is still settling — auto-exposure moving, the hand model on
+  // its first frames — so this is harder to set off too. Held longer, not
+  // refused: somebody who means it can still insist.
+  const needs = now < settleUntil ? Math.round(THUMB_HOLD_MS * SETTLE_HOLD_X) : THUMB_HOLD_MS;
+  if (now - thumbSince < needs) {
+    handReport = `${seen} — held ${Math.round(now - thumbSince)}/${needs}ms`;
     return 0;
   }
 
@@ -6748,6 +6753,10 @@ async function openCamera(token) {
   // Not lastFaceAt: seeding that would make the panel report a face that was
   // never seen, which is the one reading this whole line of work turns on.
   cameraOnAt = performance.now();
+  // The hand model has the same warm-up as the face one, and the picture it
+  // reads is the same picture. Seeded here as well as from the first face,
+  // because a thumb does not need a face to be in frame.
+  settleUntil = cameraOnAt + SETTLE_MS;
   if (thumbsOn) startHands().catch((err) => console.warn("hands:", err.message));
   gestureTimer = setInterval(onGestureFrame, Math.round(1000 / GESTURE_FPS));
   // Written here, not in beginWatching: startGesture hands every caller the
@@ -7011,6 +7020,67 @@ const NEUTRAL_FORGET_MS = 3000; // a face gone this long is probably a new one
 // is taken as the new level outright, at startup or at any other time.
 const NEUTRAL_ADOPT_MS = 1500;
 
+/**
+ * The first couple of seconds of a camera are not evidence.
+ *
+ * "초반에 카메라 인식이 좀 불안정함. 시간이 지나면서 좀 괜찮아지긴 하는데."
+ *
+ * Two things are wrong at once at the start and both fix themselves. The
+ * picture is still settling — auto-exposure and auto-focus move for a second
+ * or so after a camera opens, and landmarks found on a dark or soft frame
+ * jitter, which is a flick to anything measuring how fast the head moved.
+ * And level is taken from the first frame with a face in it, which is
+ * whatever the camera opened on: somebody leaning over the stand settling the
+ * iPad, or still looking down at the music. `NEUTRAL_ADOPT_MS` takes a wrong
+ * posture back, but only once it has been held steadily, and a player who is
+ * settling is not holding anything steadily.
+ *
+ * Converging on level quickly was tried before and made things worse, and the
+ * comment above says why: a tilt held while it converges gets taken on as
+ * level, and the gesture dissolves underneath the player.
+ *
+ * But that is only true while a gesture can fire. So the two are separated.
+ * For the first couple of seconds after level has been taken from a single
+ * frame, the app watches and learns fast and turns nothing: there is no
+ * gesture to dissolve, because none can fire yet. By the end of it level is
+ * where the head has actually been sitting, which is what every angle after
+ * it is measured from.
+ */
+const SETTLE_MS = 2000;
+const NEUTRAL_FAST_TAU_MS = 400;
+/**
+ * Less sensitive rather than switched off was tried here, and it cannot
+ * work. Measured, on the case this is for — the camera catching somebody
+ * with their head 25 degrees down in the music, who then sits up to play:
+ *
+ *   0.4s  head 0°   level -25°
+ *   0.8s  head 0°   level -24°   PAGE TURNED
+ *   4.2s  head -20° level 0°     PAGE TURNED BACK
+ *
+ * Sitting up is 25 degrees of movement away from a level that is 25 degrees
+ * wrong, arriving with a flick and held still afterwards. A deliberate tilt
+ * is 20 degrees of movement away from a level that is right, arriving with a
+ * flick and held still afterwards. Inside the window those two are the same
+ * measurement, and raising the bar raises it for both: at 16 degrees the
+ * sit-up still turned the page, and the real gesture three seconds later
+ * turned it back.
+ *
+ * What tells them apart is time — a posture is still there seconds later —
+ * and time is the one thing a window two seconds wide does not have. So
+ * inside it the honest answer is to turn nothing, and to say so on the
+ * panel.
+ *
+ * A wink and a thumb are not in this bind at all. Eyelid geometry and a hand
+ * shape owe nothing to where this head rests, so the window has nothing to
+ * say about them. A thumb gets a longer hold for the jitter of the first
+ * frames, which is a different and much smaller problem; a wink, which is
+ * already the most deliberate gesture here, gets nothing.
+ */
+const SETTLE_HOLD_X = 1.6;
+let settleUntil = 0;
+/** Still working out where this head rests, and so harder to set off. */
+const settling = () => frameNow < settleUntil;
+
 /** How far the head is tilted, in radians, from where this head rests. */
 function headRoll(landmarks) {
   const a = landmarks[33];
@@ -7021,9 +7091,23 @@ function headRoll(landmarks) {
   // First sight, or a new person: take where they are as level at once. There
   // is no useful halfway state to sit in while it converges.
   if (neutralRoll === null || frameNow - neutralSeenAt > NEUTRAL_FORGET_MS) {
+    /**
+     * One frame is a guess, so take a couple of seconds over it and turn
+     * nothing until it is done — but only when the guess is actually new.
+     *
+     * A face is lost and found again constantly: a pianist reading the left
+     * hand is looking away from the camera for seconds at a time, and three
+     * of them is all it takes to come back through here. Starting the window
+     * every time would put a two-second hole in the gesture at the exact
+     * moment they look up to turn. Coming back to the same posture is the
+     * same player in the same chair, and the level already worked out for
+     * them still stands.
+     */
+    const fresh = neutralRoll === null || Math.abs(raw - neutralRoll) > tiltLimit();
     neutralRoll = raw;
     awaySince = null;
     rollHistory.length = 0;
+    if (fresh) settleUntil = frameNow + SETTLE_MS;
   }
   const dt = Math.max(0, Math.min(500, frameNow - neutralSeenAt));
   neutralSeenAt = frameNow;
@@ -7051,14 +7135,36 @@ function headRoll(landmarks) {
   const near = Math.abs(roll) < tiltLimit() * 0.6;
   const still = rollRate < tiltRate() * 0.5;
 
-  if (!calibrating && still) {
+  if (calibrating) {
+    // Asked to hold a tilt: level must not creep towards it.
+  } else if (settling()) {
+    // Nothing can fire, so nothing can dissolve: follow the head wherever it
+    // is, moving or not. This is the auto-exposure jitter and the wrong seed
+    // both gone in a few hundred milliseconds instead of a few seconds.
+    neutralRoll += roll * (1 - Math.exp(-dt / NEUTRAL_FAST_TAU_MS));
+  } else if (still) {
     const tau = near ? NEUTRAL_TAU_MS : NEUTRAL_SLOW_TAU_MS;
     neutralRoll += roll * (1 - Math.exp(-dt / tau));
   }
 
   // Steadily away for longer than any gesture lasts: that is where this head
   // sits now, whatever it was doing when the camera opened.
-  if (calibrating || near || !still) awaySince = null;
+  /**
+   * And a posture far from level is taken on by the clock, as always — only
+   * much sooner while the window is open.
+   *
+   * This is what separates the two things that look identical in a single
+   * frame: a head held 25 degrees over because the camera caught somebody
+   * with their head down in the music, and a head held 25 degrees over
+   * because they are turning a page. Both are far from level and both are
+   * still. What differs is how long they last.
+   *
+   * While the window is open a gesture has to be held 450ms, so 700ms of
+   * holding still is past every gesture there is and is a posture. After the
+   * window, level is trustworthy and a lean is allowed to be a lean for
+   * longer.
+   */
+  if (calibrating || settling() || near || !still) awaySince = null;
   else if (awaySince === null) awaySince = frameNow;
   else if (frameNow - awaySince > NEUTRAL_ADOPT_MS) {
     neutralRoll = raw;
@@ -7718,7 +7824,11 @@ function processFrame(landmarks, shapes, now = performance.now()) {
     const deg = (rad) => `${rad >= 0 ? "+" : ""}${((rad * 180) / Math.PI).toFixed(0)}°`;
     el.gestureAsym.textContent =
       `tilt  roll ${deg(roll)} (${towards})  moving ${((rollRate * 180) / Math.PI).toFixed(0)}°/0.3s` +
-      `  held ${Math.round(peakHeld)}/${gestureMode === "tilt" ? TILT_HOLD_MS : gestureHoldMs}ms${unstable ? "  TURNED AWAY" : ""}\n` +
+      `  held ${Math.round(peakHeld)}/${gestureMode === "tilt" ? TILT_HOLD_MS : gestureHoldMs}ms${unstable ? "  TURNED AWAY" : ""}` +
+      // Said rather than left to be guessed at: for the first couple of
+      // seconds the numbers move and nothing turns, and silence there reads
+      // as the gesture being broken.
+      `${settling() ? `  SETTLING ${Math.round(settleUntil - frameNow)}ms — working out level, turning nothing` : ""}\n` +
       `needs  past ${((tiltLimit() * 180) / Math.PI).toFixed(0)}°, flicked there faster than ` +
       `${((tiltRate() * 180) / Math.PI).toFixed(0)}°/0.3s  —  ` +
       `${onsetAge > ONSET_FRAMES ? "no flick yet" : `flicked ${onsetAge}f ago`}` +
@@ -7839,6 +7949,10 @@ function decide(direction, shaking) {
     !gestureLatched &&
     held &&
     !inking &&
+    // The window is about level being unknown, and only a tilt is measured
+    // from level. A wink is eyelid geometry and a thumb is a hand shape:
+    // neither owes anything to where this head rests, so neither waits.
+    !(settling() && gestureMode === "tilt") &&
     frameNow - lastGestureAt > GESTURE_COOLDOWN_S * 1000
   ) {
     gestureHold = 0;
@@ -13567,6 +13681,10 @@ window.__autopage = {
   // rather than infer it from whether pages move.
   get latched() { return gestureLatched; },
   get neutralRoll2() { return neutralRoll; },
+  // The first couple of seconds, in which level is still being worked out and
+  // nothing turns.
+  get settling() { return settling(); },
+  get settleMs() { return SETTLE_MS; },
   clearPeak() { peakHeld = 0; },
   get ready() { return landmarker !== null; },
   get threshold() { return asymThreshold(); },
