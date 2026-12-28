@@ -111,6 +111,26 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28c fewer words on the card` — and bigger ones
+
+- commit `PENDING`
+- cache `autopage-v233`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28c PENDING -m "fewer words on the card" && git push origin v2026-12-28c`
+
+*"the pages turn when you do 문구 없애고 tuner metronome 에서 already open이라는
+문구 필요없음"*
+
+Both were saying something the line next to them already said. "PDF for
+musicians. The page turns when you do." sat above four lines the first of
+which is about turning, and "already open" was arguing with a reader who had
+not yet asked the question.
+
+What the space buys: the four lines go up from 34px to 38 and the code from
+600 to 610 across. A card that is held up is read at whatever distance the
+room allows, and every point of type is worth more than a word.
+
 ### `2026-12-28b the card says what it is` — four lines above the code
 
 - commit `96257a0`

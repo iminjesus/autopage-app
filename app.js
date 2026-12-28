@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28b the card says what it is";
+const BUILD = "2026-12-28c fewer words on the card";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -9674,7 +9674,7 @@ const TELL_TEXT =
 const TELL_FEATURES = [
   "Turn and transpose without a hand",
   "A link, a voice, a note pinned to the bar",
-  "Tuner and metronome, already open",
+  "Tuner and metronome",
   "Teacher, student, band — one copy",
 ];
 const appUrl = () => new URL("./", location.href).href;
@@ -9694,15 +9694,16 @@ function drawTellCard(canvas, modules, url) {
   c.fillStyle = "#fff";
   c.fillRect(0, 0, W, canvas.height);
   c.textAlign = "center";
-  line("Volti", 136, "#15171c", 700, 96);
-  line("PDF for musicians. The page turns when you do.", 198, "#5d636e", 400, 36);
-  TELL_FEATURES.forEach((text, i) => line(text, 288 + i * 54, "#15171c", 500, 34));
+  line("Volti", 152, "#15171c", 700, 96);
+  // The four lines say what it is; a line of prose above them said it again
+  // in fewer words and was the first thing to go when the four arrived.
+  TELL_FEATURES.forEach((text, i) => line(text, 274 + i * 58, "#15171c", 500, 38));
 
   // Whole pixels per module: a blurred edge is what a camera trips over. The
   // white round it is the quiet zone, and is wider than the four it needs.
-  const cell = Math.floor(600 / modules.length);
+  const cell = Math.floor(610 / modules.length);
   const left = Math.round((W - cell * modules.length) / 2);
-  const top = 500;
+  const top = 516;
   c.fillStyle = "#000";
   modules.forEach((row, y) => row.forEach((on, x) => {
     if (on) c.fillRect(left + x * cell, top + y * cell, cell, cell);
