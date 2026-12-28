@@ -9189,3 +9189,25 @@ reports 24 noteheads of 148.
 
 The lesson is older than this bug: a measurement guards what it is pointed
 at. Point it at what you would be sorriest to lose.
+
+### A bound is worth more than a better measurement
+
+Three times now a number measured off the page has come back wrong in a way
+that destroyed part of the page. The ledger's length, read from a notehead
+advance that meant something else. Its thickness, read at one spot that
+turned out to be inside a notehead. Its thickness again, read at seven spots
+and averaged, where four of the seven ran along the inside of a hollow
+head's wall.
+
+Each time the answer was a better measurement, and each time the next page
+found a way to fool it. What ends it is a bound that does not depend on the
+measurement being right:
+
+*A ledger line is a stave line that happens to be short. The same pen drew
+it.* So the rubbing is never deeper than the stave's own weight plus two
+pixels — enough for any line, and nowhere near enough for a notehead.
+
+The measurement still earns its place, because the stave's weight rounds to
+one pixel on a chart whose ledger lines are drawn three. But it is now only
+allowed to be wrong in the direction that leaves a mark on the page, never
+in the direction that takes one off it.
