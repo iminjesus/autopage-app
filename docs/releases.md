@@ -111,6 +111,51 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28q a hollow notehead is a notehead` — the root of all of it
+
+- commit `PENDING`
+- cache `autopage-v247`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28q PENDING -m "a hollow notehead is a notehead" && git push origin v2026-12-28q`
+
+Every ledger-line fault of the last few builds has had one cause behind it:
+**the reader does not see hollow noteheads.** Nineteen of them on the
+reported chart, every half note and whole note in the piano part. A note
+nobody finds has a ledger line nobody rubs out, so the note goes up a step
+and the line stays — and the sweep built to pick that line up could not
+tell it from the top edge of the very head that was missed.
+
+The kind was thrown away for sitting nowhere near a stave degree. It does
+sit near one; its reported height **creeps down the page**. Four half notes
+at one pitch on one stave:
+
+```
+ty 193.5   193.6   193.7   193.8
+```
+
+About a point and a quarter from the top of the page to the bottom, which is
+half a degree. The last of them reads `-5.49` — a hair from rounding onto
+the wrong line.
+
+So the test says what the measurement shows. A kind the width of a notehead
+that lands on three or more degrees **is** a notehead; one whose height
+wanders is a notehead **whose place the file is guessing at**. `placeRuns`
+already knows what to do with that — it finds the ink and puts the note
+there — and it was written for exactly this engraver, for the beamed groups
+it draws in one go.
+
+| | on a ledger position | half a step out | bass notes found |
+|---|---|---|---|
+| the printed page | 132 | 51 (slurs lying flat) | — |
+| `28n` | 75 | **139** | 12, 12, 15, 12 |
+| `28o` | 123 | 105 | 12, 12, 15, 12 |
+| **now** | **138** | **71** | **16, 16, 18, 16** |
+
+With every ledger line owned by a note again, the sweep `28p` took out is not
+needed: they are all rubbed and drawn the ordinary way, and no notehead is
+at risk of being mistaken for one.
+
 ### `2026-12-28p the sweep ate the noteheads` — taken back out
 
 - commit `719189c`

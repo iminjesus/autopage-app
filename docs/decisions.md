@@ -9131,3 +9131,27 @@ piano part. A leftover ledger line is a line in the wrong place and a reader
 works around it; a notehead with a bite out of it is the note itself
 damaged. When a rule cannot tell two things apart, the one it is allowed to
 get wrong is the one that costs less.
+
+### A measurement that wanders is a measurement, not a disqualification
+
+A glyph kind was called a notehead if it was the right width, landed on
+three or more stave degrees, and sat close to one every time. The last of
+those threw away every hollow notehead on a Finale chart — and with them
+every half note and whole note in the piano part, which is what put a
+ledger line under a note nobody had found and started three builds of
+chasing it.
+
+They do sit on degrees. Their reported height creeps down the page: four at
+one pitch on one stave read 193.5, 193.6, 193.7, 193.8, and about a point
+and a quarter from the top of the page to the bottom, which is half a
+degree.
+
+The test now says what the measurement shows rather than throwing it away.
+The right width on enough degrees is a notehead. A height that wanders does
+not stop it being one; it means the file is guessing at where it sits, and
+there is already machinery for a notehead whose place is a guess — the ink
+is right there, and `placeRuns` finds it.
+
+Which is the rule the whole reader runs on, arrived at from the other
+direction: when a number the file gives you disagrees with the page, the
+page wins.
