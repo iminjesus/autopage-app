@@ -9211,3 +9211,26 @@ The measurement still earns its place, because the stave's weight rounds to
 one pixel on a chart whose ledger lines are drawn three. But it is now only
 allowed to be wrong in the direction that leaves a mark on the page, never
 in the direction that takes one off it.
+
+### The ledger rows come off like the stave's own
+
+A ledger line is a stave line that happens to be short, and the stave does
+not move when the key changes. So the rows are taken off the moving copy the
+way the five lines are: across the whole band, without asking which notes
+are on them.
+
+Rubbing them note by note made the rub only as good as the reading, and the
+reading is never perfect. The line under a notehead nobody found was never
+rubbed; it went up a step with the music and landed half a step off a
+degree, where no ledger line can be, and three builds went into chasing what
+that left behind.
+
+The same thing was tried early and took bites out of a slur, which is why it
+was taken out again. What makes it hold now is two bounds rather than a
+better rule. The depth is the stave's own weight and two pixels, so a slur
+at the top of its arc is thicker than the rubbing. And it reaches only as
+far from the stave as the furthest note that needs a ledger: past that there
+are no ledger lines at all, and the band down there is lyrics and the slurs
+that arch over them.
+
+Neither bound has to be right about the page. That is the point of them.

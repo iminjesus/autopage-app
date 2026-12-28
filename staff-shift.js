@@ -1639,12 +1639,42 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     return { top, bot: top + ledgerThick - 1 };
   };
 
-  const ledgerOver = (n) => n.w * 0.45;
+  /**
+   * Every ledger row in the band, right across the stave.
+   *
+   * "덧줄은 유지 음표만 위아래로 이동 음표 위치에따라 맨위 맨아래 필요없는
+   * 덧줄 지우기."
+   *
+   * A ledger line belongs to the stave, and the stave does not move when the
+   * key does. So the rows come off the copy the way the stave's own lines
+   * do — across the whole band, without being told which notes are on them —
+   * and what the notes need is drawn again afterwards. Rubbing per note
+   * meant the rub was only as good as the reading: a notehead the reader
+   * missed kept its line, the line went up a step with the music, and it
+   * landed half a step off a degree, where no ledger line can be.
+   *
+   * This was tried once before, at the old unbounded depth, and took bites
+   * out of a slur. The depth is now the stave's own weight and two pixels,
+   * which is a line and nothing else, and the checks that measure the slurs
+   * and the noteheads are watching.
+   */
+  // Only as far out as the music goes. Past the last note that needs a
+  // ledger there are no ledger lines, and the band down there is lyrics and
+  // the slurs that arch over them — and a slur at the top of its arc is ink
+  // lying flat, which is what a line looks like. Measured: rubbing to the
+  // edge of the band cut one into 15 pieces where the page has 13.
+  let high = 8, low = 0;
   for (const n of notes) {
-    for (const deg of ledgersFor(n.degree)) {
-      const over = ledgerOver(n);
-      stripLines(band, bw, bh, [ledgerCore(staff.bottom - deg * staff.half)], pad,
-        (n.x - over) * scale - bx, (n.x + n.w + over) * scale - bx);
+    for (const d of [n.degree, n.degree + steps]) {
+      if (d > high) high = d;
+      if (d < low) low = d;
+    }
+  }
+  for (const [first, step, limit] of [[10, 2, high], [-2, -2, low]]) {
+    for (let deg = first; step > 0 ? deg <= limit : deg >= limit; deg += step) {
+      const y = staff.bottom - deg * staff.half;
+      if (y < staff.top - up || y > staff.bottom + down) break;
+      stripLines(band, bw, bh, [ledgerCore(y)], pad);
     }
   }
 
