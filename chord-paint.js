@@ -193,7 +193,38 @@ export function backgroundAround(ctx, x, y, w, h) {
  * @param semitones  how far to move them
  * @param flats      whether the key it lands in is written with flats
  */
-export function placeChords(ctx, chords, semitones, flats, scale) {
+/**
+ * The stave lines of a page that has just been read, as rules a patch must
+ * not cross: in canvas pixels, with half the line's own thickness, so a
+ * patch can stop clear of the line rather than on it.
+ *
+ * Takes the report `transposePage` returns, so a caller that has no staves
+ * to go on — a chart with no music on it — passes nothing and loses nothing.
+ */
+export function staveRules(report, scale) {
+  const out = [];
+  for (const st of report?.perStaff ?? []) {
+    const g = st.geometry;
+    if (!g?.lines?.length) continue;
+    const half = Math.max(1, ((g.weight ?? 1) * scale) / 2);
+    for (const l of g.lines) out.push({ y: (typeof l === "number" ? l : l.y) * scale, half });
+  }
+  return out;
+}
+
+/**
+ * @param rules  lines the patch must not take out, in canvas pixels:
+ *               `{ y, half }` for each, the centre and half its thickness.
+ *               Stave lines, in practice. A chord symbol sits a little above
+ *               the top line of its stave, and the patch that lifts the old
+ *               symbol reaches below the baseline — brackets and commas hang
+ *               there — so on a chart whose symbols sit close to the music it
+ *               took a bite out of the top line under every chord it changed.
+ *               Measured on fixtures/words-and-music-in-g.pdf: the top line
+ *               came back in three pieces, with 67 and 63 pixel gaps under
+ *               the two symbols that moved.
+ */
+export function placeChords(ctx, chords, semitones, flats, scale, rules = []) {
   if (!semitones) return 0;
   const canvas = ctx.canvas;
   let painted = 0;
@@ -213,9 +244,19 @@ export function placeChords(ctx, chords, semitones, flats, scale) {
     // Brackets and a comma hang below the baseline, and a patch that stops at
     // it leaves their feet behind on the page under the new chord.
     const below = Math.max(3, h * 0.32);
-    const top = y - over - pad;
+    let top = y - over - pad;
+    let bottom = y + below;
+    // Stopping short of any line the padding would have crossed. The symbol's
+    // own extent — its baseline and how far above it the letters reach — is
+    // never given up; what is given up is the margin around it, which exists
+    // for descenders and soft edges and is not worth a hole in the stave.
+    for (const r of rules) {
+      const edge = r.y - r.half - 1, over2 = r.y + r.half + 1;
+      if (edge > y && edge < bottom) bottom = edge;
+      if (over2 < y - over && over2 > top) top = over2;
+    }
     const boxW = c.w * scale + pad * 2;
-    const boxH = over + pad + below;
+    const boxH = Math.max(1, bottom - top);
 
     ctx.fillStyle = backgroundAround(ctx, x - pad, top, boxW, boxH);
     ctx.fillRect(x - pad, top, boxW, boxH);

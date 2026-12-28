@@ -1277,6 +1277,57 @@ const leftAlone = got.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
 check(turned >= 1, `stems were turned where they could be: ${turned}`);
 check(leftAlone >= 1, `and left where a beam is drawn off them: ${leftAlone}`);
 
+// --------------------------------------------- the lines across the page --
+//
+// "조옮김 했을 때 오선지 이외의 가로줄이 좀 깨지네."
+//
+// Every long horizontal run of ink on the page, counted before the move and
+// after it: a line that was one piece has to come back one piece. This is
+// the measure a dozen separate rules about slurs and beams and ledgers were
+// all reaching for, and it is the one a person actually sees.
+//
+// What it caught: the patch that lifts an old chord symbol reaches below the
+// symbol's baseline, because brackets and commas hang there — and on a chart
+// whose symbols sit close above the music that patch took a bite out of the
+// top stave line under every chord that moved. The top line came back in
+// three pieces, with 67 and 63 pixel gaps under the two symbols that changed.
+const longRows = () => p.evaluate(() => {
+  const c = document.querySelector("canvas");
+  const { data, width: w, height: h } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+  const out = {};
+  for (let y = 0; y < h; y++) {
+    const runs = [];
+    let from = -1;
+    for (let x = 0; x <= w; x++) {
+      const on = x < w && data[(y * w + x) * 4] < 128;
+      if (on && from < 0) from = x;
+      // Gaps narrower than a stem are the paper showing through a notehead,
+      // not a line in two pieces.
+      if (!on && from >= 0) { if (x - from > 40) runs.push([from, x]); from = -1; }
+    }
+    const total = runs.reduce((sum, r) => sum + r[1] - r[0], 0);
+    if (total > w * 0.15) out[y] = runs.length;
+  }
+  return out;
+});
+
+for (const score of ["words-and-music-in-g", "lead-sheet-in-g", "viola-and-piano-in-g",
+                     "small-and-beamed-in-g", "menuet-in-g"]) {
+  await p.evaluate((f) => window.__staff.open(`fixtures/${f}.pdf`), score);
+  await p.waitForTimeout(400);
+  const was = await longRows();
+  await p.evaluate(() => window.__staff.move(2));
+  const now = await longRows();
+  // Only rows that are still there. A long line inside the band moves with
+  // the music — a beam does, and so does a bracket over the notes — and that
+  // is not a break, it is the whole point.
+  const broken = Object.keys(was)
+    .filter((y) => now[y] !== undefined && now[y] > was[y])
+    .map((y) => `y${y} ${was[y]}->${now[y]}`);
+  check(!broken.length,
+    `${score}: every long line that stayed came back whole${broken.length ? `: ${broken.join(" ")}` : ` (${Object.keys(was).length} of them)`}`);
+}
+
 await b.close();
 console.log(bad ? `\n${bad} failed` : "\nthe notes move, and the lines stay");
 process.exit(bad ? 1 : 0);
