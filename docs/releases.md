@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28q a hollow notehead is a notehead` — the root of all of it
 
-- commit `PENDING`
+- commit `f9e4d26`
 - cache `autopage-v247`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28q PENDING -m "a hollow notehead is a notehead" && git push origin v2026-12-28q`
+  `git tag -a v2026-12-28q f9e4d26 -m "a hollow notehead is a notehead" && git push origin v2026-12-28q`
 
 Every ledger-line fault of the last few builds has had one cause behind it:
 **the reader does not see hollow noteheads.** Nineteen of them on the
