@@ -543,12 +543,60 @@ function ledgersFor(degree) {
   return out;
 }
 
-const drawLedger = (ctx, staff, scale, x, w, degree, thick) => {
+/**
+ * One ledger line, centred where the notehead is and as long as this
+ * engraver draws them.
+ *
+ * Both of those used to come off the notehead's own width, and that width is
+ * an advance rather than a measurement: Finale reports 8.48pt for a head
+ * drawn in a stave whose spaces are 5pt, where the head itself is nearer
+ * 6pt. A ledger of `w * 1.66` was then 14pt where the printed ones are 6.7,
+ * so three notes in a row came back joined into one 26pt line running under
+ * the music — a sixth stave line, where the page had three short dashes.
+ * "여기가 가로줄이 그냥없으면 되는데 있어서 엄청 헷갈리네."
+ *
+ * Measured instead, off the lines about to be rubbed out. Finale draws them
+ * 1.33 stave spaces long and LilyPond 2.07, and neither number is worth
+ * guessing when the page is right there.
+ */
+const drawLedger = (ctx, staff, scale, cx, len, degree, thick) => {
   const y = (staff.bottom - degree * staff.half) * scale;
-  const over = w * 0.33;
-  ctx.fillRect(Math.round((x - over) * scale), Math.round(y - thick / 2),
-    Math.round((w + over * 2) * scale), thick);
+  ctx.fillRect(Math.round((cx - len / 2) * scale), Math.round(y - thick / 2),
+    Math.round(len * scale), thick);
 };
+
+/**
+ * The ledger line a note is sitting on now: how long it is, and where its
+ * middle sits in the notehead.
+ *
+ * Null when there is nothing there to measure, or when what is there is too
+ * long to be one line — two notes close enough for their ledgers to touch,
+ * or a beam lying along the row.
+ */
+function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
+  const py = Math.round(y * scale) - by;
+  if (py < 0 || py >= bh) return null;
+  const at = (x) => band.data[((py * bw + x) * 4)];
+  let x = Math.round((n.x + n.w * 0.46) * scale) - bx;
+  if (x < 0 || x >= bw || at(x) >= 128) return null;
+  let l = x; while (l > 0 && at(l - 1) < 128) l--;
+  let r = x; while (r < bw - 1 && at(r + 1) < 128) r++;
+  const len = (r - l + 1) / scale;
+  if (len < space * 0.5 || len > space * 3) return null;
+  return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w };
+}
+
+// What to draw when the page has no ledger line to measure: a note arriving
+// on one it did not have before, on a stave where nothing else is out there.
+// Between Finale's 1.33 spaces and LilyPond's 2.07.
+const LEDGER_SPACES = 1.7;
+// And where the middle of a ledger line sits inside the notehead's advance.
+// Measured at 0.425 on Finale and 0.475 on LilyPond.
+const LEDGER_MID = 0.46;
+
+const middleOf = (a) => (a.length
+  ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)]
+  : null);
 
 /** A flat, a sharp or a natural, drawn rather than fetched from a font. */
 function drawAccidental(ctx, kind, cx, cy, space, scale) {
@@ -1279,7 +1327,10 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
         ctx.save();
         ctx.fillStyle = "#000";
         for (const deg of ledgersFor(a.note.degree + a.extra)) {
-          drawLedger(ctx, staff, scale, a.note.x, a.note.w, deg, thick);
+          // Nothing has been lifted off the page in this branch, so there
+          // is nothing to measure: the stave's own spaces decide it.
+          drawLedger(ctx, staff, scale, a.note.x + a.note.w * LEDGER_MID,
+            staff.space * LEDGER_SPACES, deg, thick);
         }
         ctx.restore();
       }
@@ -1452,6 +1503,19 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // an inch long, and they come off the same way: painting white over them
   // instead takes a slice out of every notehead stacked in the same chord,
   // because a chord's other notes sit exactly where its ledger lines run.
+  // Read first, then rubbed out: how long this engraver's ledger lines are,
+  // and where in the notehead they sit. The new ones are drawn to match.
+  const seen = [];
+  for (const n of notes) {
+    for (const deg of ledgersFor(n.degree)) {
+      const got = measureLedger(band, bw, bh, scale, bx, by,
+        staff.bottom - deg * staff.half, n, staff.space);
+      if (got) seen.push(got);
+    }
+  }
+  const ledgerLen = middleOf(seen.map((g) => g.len)) ?? staff.space * LEDGER_SPACES;
+  const ledgerMid = middleOf(seen.map((g) => g.mid)) ?? LEDGER_MID;
+
   const ledgerOver = (n) => n.w * 0.45;
   for (const n of notes) {
     for (const deg of ledgersFor(n.degree)) {
@@ -1576,7 +1640,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   for (const n of notes) {
     const extra = nudged.has(n) ? (n.extraStep ?? 0) : 0;
     for (const deg of ledgersFor(n.degree + steps + extra)) {
-      drawLedger(ctx, staff, scale, n.x, n.w, deg, thick);
+      drawLedger(ctx, staff, scale, n.x + n.w * ledgerMid, ledgerLen, deg, thick);
     }
   }
 
