@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28j a pinch is not a hold` — and a thumb gets the short band too
 
-- commit `PENDING`
+- commit `4507c8f`
 - cache `autopage-v240`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28j PENDING -m "a pinch is not a hold" && git push origin v2026-12-28j`
+  `git tag -a v2026-12-28j 4507c8f -m "a pinch is not a hold" && git push origin v2026-12-28j`
 
 *"악보를 확대만해도 pin이 뜸. pin은 hold할때만 나올수 있도록. 그리고 엄지로
 바꿔도 1초만 나오면 됨"*
