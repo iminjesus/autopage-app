@@ -8825,3 +8825,28 @@ Width is a measurement of a font. Where a mark stands is a fact about music:
 a key signature is written once, at the head of the stave. A glyph that turns
 up three times or more and never gets past the first fifth of a stave is
 furniture, whatever it measures.
+
+### A timeout with permission granted is a camera that was still working
+
+Once the camera permission is granted, a `getUserMedia` that is going to work
+normally answers in a few hundred milliseconds. So a long wait there means
+another app is holding the camera, and waiting the full ten seconds for it
+costs the player a page turn they will not get back. That is why the budget
+after permission is granted is 1.2 seconds and not ten.
+
+The mistake was treating 1.2 seconds as a fact about cameras rather than a
+guess about this one. A Samsung phone turned up whose camera answers in 1.5
+to 1.9 seconds: granted, healthy, free — and cut off at the budget every
+time, for ever, nine or ten attempts in twenty seconds, with the screen
+saying *Starting the camera…* throughout. The budget was the only thing wrong
+with it.
+
+A refusal is a fact: the person said no, or another app said no on their
+behalf, and the app is told so. Running out of time is not a fact about
+anything but the clock. So the two are read differently now. A timeout with
+permission granted raises the budget one rung — 1200, 1800, 2700 and up to
+the ten seconds the refused-or-busy case already had — and the rung is
+remembered, because a device that is slow today is slow tomorrow and nobody
+should pay the first two seconds of the ladder at the start of every service.
+A refusal leaves the rung where it is, so the fast path stays fast for
+everybody it already suited.
