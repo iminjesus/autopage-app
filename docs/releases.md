@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28g a camera that needs longer` — the budget was the bug
 
-- commit `PENDING`
+- commit `0fe44ee`
 - cache `autopage-v237`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28g PENDING -m "a camera that needs longer" && git push origin v2026-12-28g`
+  `git tag -a v2026-12-28g 0fe44ee -m "a camera that needs longer" && git push origin v2026-12-28g`
 
 The camera still would not start after `28f`, and the Setup panel said why:
 
