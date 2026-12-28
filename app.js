@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28j a pinch is not a hold";
+const BUILD = "2026-12-28k the band waits for the draw";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4624,6 +4624,9 @@ async function rasterize(n) {
       staffKeyByPage.set(n, printed);
       if (n === state.page) staffKey = printed;
     }
+    // The draw that knows what moved. Anything the band has to say about this
+    // change has been waiting for it.
+    drawPending = false;
     showKey();
 
     if (work !== canvas) {
@@ -5211,12 +5214,21 @@ async function setKeyShift(next) {
   // drawn — that is the only place that knows whether the notes moved, the
   // chords moved, or neither did.
   keyJustMoved = true;
+  drawPending = true;
   try {
     showKey();
     sayCapo();
     await showPage(state.page);
+    // A page already drawn in this key comes out of the cache without being
+    // drawn again, so nothing up there spoke for it. Say it here instead,
+    // from what that draw left behind.
+    if (drawPending) {
+      drawPending = false;
+      showKey();
+    }
   } finally {
     keyJustMoved = false;
+    drawPending = false;
     bandIsNews = false;
   }
 }
@@ -5267,6 +5279,19 @@ let bandTimer = null;
 // Set while a key change is being drawn. The band belongs to the change, not
 // to the state of being transposed.
 let keyJustMoved = false;
+/**
+ * And whether the page that decides what it says has been drawn yet.
+ *
+ * What the band says — notes, chords, both or neither — is worked out where
+ * the page is drawn, and the key changes before that happens. So the first
+ * look at it was always taken against the *previous* move's result, which on
+ * a fresh page is no result at all: "nothing nothing page가 처음에 잠깐 뜨는데
+ * 필요없음". The band would say nothing moved, and then a moment later say
+ * what had.
+ *
+ * Nothing is worth saying until the draw has said it.
+ */
+let drawPending = false;
 // And whether what it has to say is news rather than confirmation.
 let bandIsNews = false;
 
@@ -5309,7 +5334,7 @@ function showKey() {
   }
   if (!el.keyBand) return;
 
-  const on = has && transposeBy !== 0 && keyJustMoved;
+  const on = has && transposeBy !== 0 && keyJustMoved && !drawPending;
   // A band already up is kept up and brought up to date. The chords of a
   // score that opens transposed are read after the first page is drawn, so
   // the key it landed in is a second or two behind the band that names it —
@@ -5379,6 +5404,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // enough to read, and to take back.
   keyJustMoved = true;
   bandIsNews = true;
+  drawPending = true;
   showKey();
 
   // A click at the last song's tempo over this song's chart is worse than no
@@ -5451,6 +5477,10 @@ async function openScore(bytes, name, startPage = 1, id = null) {
 
   await showPage(state.page);
   // The band has been written by now, by the draw that knows what moved.
+  if (drawPending) {
+    drawPending = false;
+    showKey();
+  }
   keyJustMoved = false;
   bandIsNews = false;
   render();
