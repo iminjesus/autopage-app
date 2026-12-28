@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28f the camera comes first` — the key reading got off its thread
 
-- commit `PENDING`
+- commit `9b3fa69`
 - cache `autopage-v236`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28f PENDING -m "the camera comes first" && git push origin v2026-12-28f`
+  `git tag -a v2026-12-28f 9b3fa69 -m "the camera comes first" && git push origin v2026-12-28f`
 
 *"갑자기 starting the camera. tap to.. 이런게 나오네 카메라 작동이 안되는듯"*
 
