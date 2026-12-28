@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28d the notes move in Volti";
+const BUILD = "2026-12-28e a thumb moves any score";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4612,6 +4612,18 @@ async function rasterize(n) {
       chords,
       key: staves?.perStaff?.[0]?.toKey ?? null,
     };
+    // The page has just been read, so what it is printed in is known for
+    // nothing. The thumb's ladder wants it and would otherwise pay for a
+    // render of its own.
+    const printed = staves?.perStaff?.[0]?.fromKey ?? null;
+    if (printed) {
+      if (staffKeyFor !== state.scoreId) {
+        staffKeyByPage.clear();
+        staffKeyFor = state.scoreId;
+      }
+      staffKeyByPage.set(n, printed);
+      if (n === state.page) staffKey = printed;
+    }
     showKey();
 
     if (work !== canvas) {
@@ -4747,9 +4759,66 @@ const THUMB_DOWN = -1;
 // semitones down.
 const SEMITONE_FROM = new Set([4, 11]); // signatures of E and B
 
-/** Which key signature the chords are in now, as a pitch class. */
+/**
+ * Which key signature the music is in now, as a pitch class.
+ *
+ * The stave's own key signature first, because it is printed evidence: a run
+ * of accidentals between the clef and the first note, put there by whoever
+ * engraved the page. The chords are the fallback, and they are a guess from
+ * the first symbol on the page — which is what every score with no chord
+ * symbols on it had to make do with, so a thumb on a piano part stepped a
+ * tone from an assumed C whatever it was really in.
+ */
 function keyPitch() {
-  return signaturePitch(keyChord ?? "", transposeBy);
+  return signaturePitch(staffKey ?? keyChord ?? "", transposeBy);
+}
+
+/**
+ * Read the page's key signature without moving anything.
+ *
+ * It costs a render at three pixels to the point, which is what the reading
+ * needs, so it is done once per page and only for somebody who has switched
+ * the thumb on — pressing + and − does not need it, because the step is
+ * always a semitone there.
+ */
+const staffKeyByPage = new Map();
+let staffKeyFor = null;      // the score those readings belong to
+let staffKey = null;         // the current page's, as a key name
+
+async function readStaffKey(n = state.page) {
+  if (!state.doc) return null;
+  if (staffKeyFor !== state.scoreId) {
+    staffKeyByPage.clear();
+    staffKeyFor = state.scoreId;
+  }
+  if (!staffKeyByPage.has(n)) {
+    let found = null;
+    const work = document.createElement("canvas");
+    try {
+      const page = await state.doc.getPage(n);
+      const vp = page.getViewport({ scale: READ_SCALE });
+      work.width = Math.max(1, Math.floor(vp.width));
+      work.height = Math.max(1, Math.floor(vp.height));
+      const g = work.getContext("2d", { alpha: false, willReadFrequently: true });
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, work.width, work.height);
+      await page.render({ canvasContext: g, viewport: vp }).promise;
+      const { transposePage, shapesOf } = await loadStaffShift();
+      const tall = vp.height / READ_SCALE;
+      const shapes = shapesOf(await page.getOperatorList(), pdfjsLib.OPS, tall);
+      // Nought semitones: everything is found and nothing is moved. It draws
+      // the signature it already had, onto a canvas nobody will ever see.
+      const read = transposePage(g, READ_SCALE, await page.getTextContent(), tall, 0, shapes);
+      found = read?.perStaff?.[0]?.fromKey ?? null;
+      page.cleanup();
+    } catch {
+      found = null;
+    }
+    work.width = work.height = 0;
+    staffKeyByPage.set(n, found);
+  }
+  staffKey = staffKeyByPage.get(n);
+  return staffKey;
 }
 
 function thumbUpSteps() {
@@ -4851,12 +4920,9 @@ function stopHands() {
 
 function onHandFrame() {
   if (!recognizer || el.camPreview.readyState < 2) return;
-  // Nothing to move on a score with no chord symbols, so do not pay to look.
-  // This is most of the cost on most scores.
-  if (!keyChord) {
-    handReport = "no chords on this score to move";
-    return;
-  }
+  // There used to be nothing to move on a score with no chord symbols, so
+  // this did not pay to look at one. The notes move now, and a score with no
+  // chord symbols is most of the music anybody practises.
   try {
     const result = recognizer.recognizeForVideo(el.camPreview, performance.now());
     handFrames++;
@@ -4915,7 +4981,6 @@ function gestureLine() {
 
 function handLine() {
   if (thumbsOn) return `\nhand  ${handReport}${handAge()}`;
-  if (!keyChord) return "\nhand  off — no chord symbols on this score";
   return '\nhand  off — tick "Thumbs up or down to change key" in the score menu';
 }
 
@@ -4980,10 +5045,10 @@ function handSignal(gesture, now) {
 
   thumbLatched = true;
   handReport = `${seen} — ${want > 0 ? "+" : ""}${want}`;
-  if (!keyChord) {
-    setProgress("No chord symbols on this score to move.", "problem");
-    return 0;
-  }
+  // Whatever is on the page. A thumb used to be refused on a score with no
+  // chord symbols on it, which since the notes started moving is most of the
+  // music anybody practises — the hand was seen, counted, and then told
+  // there was nothing to move.
   setKeyShift(transposeBy + want);
   return want;
 }
@@ -5005,6 +5070,9 @@ async function setThumbs(on) {
     // has produced twice. It says which it is now. The camera starting later
     // turns it on by itself, so this is a wait, not a failure.
     setProgress(recognizer ? "" : "Thumbs are on — they start when the camera does.");
+    // What the page is in, so the first thumb steps to the right place
+    // rather than a tone from an assumed C.
+    readStaffKey().catch(() => {});
   } catch (err) {
     setProgress(`Could not start hand detection — ${err.message}`, "problem");
     thumbsOn = false;
@@ -5210,6 +5278,9 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // different chart and starts where it was printed.
   chordsByPage = new Map();
   keyChord = null;
+  staffKey = null;
+  staffKeyByPage.clear();
+  staffKeyFor = id;
   transposeBy = Number(remembered(KEY_OF(id))) || 0;
   showKey();
 
@@ -7263,7 +7334,7 @@ function onGestureFrame() {
   // GESTURE_FPS, so taking one tick in three would quietly make it half again
   // as long, and it is a thing somebody is sitting still for.
   visionTick++;
-  if (thumbsOn && recognizer && keyChord && !calibrating
+  if (thumbsOn && recognizer && !calibrating
       && visionTick % HAND_EVERY === 0) {
     onHandFrame();
     return;
@@ -9202,6 +9273,12 @@ function showScreenState() {
 
 function render() {
   showScreenState();
+  // The page the thumb would move, so its ladder knows what key it is in.
+  // Only while the thumb is on: pressing + and - steps a semitone and needs
+  // no reading at all.
+  if (thumbsOn && staffKeyByPage.get(state.page) !== staffKey) {
+    readStaffKey().catch(() => {});
+  }
   // No page counter over the score. The score has its own page numbers, and a
   // second one floating on top of the music is one more thing in the way of
   // the only thing anyone is looking at.
@@ -13151,6 +13228,8 @@ window.__autopage = {
   // symbols hides the row and idles the loop, and both are right to; what a
   // test needs is to know which kind of score it is holding.
   get keyChord() { return keyChord; },
+  get staffKey() { return staffKey; },
+  readStaffKey,
   get running() { return Boolean(gestureTimer); },
   get gestureWanted() { return gestureWanted; },
   get touchRetryArmed() { return touchRetryArmed; },

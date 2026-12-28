@@ -196,11 +196,15 @@ export function classifyGlyphs(glyphs, staves) {
     if (!staff || away > staff.space * 7) continue;
     const deg = degreeOf(staff, g.ty);
     const key = g.font + "\u0000" + g.code;
-    const k = kinds.get(key) ?? { font: g.font, code: g.code, n: 0, degrees: new Set(), w: [], off: [] };
+    const k = kinds.get(key) ?? { font: g.font, code: g.code, n: 0, degrees: new Set(), w: [], off: [], at: 0 };
     k.n++;
     k.degrees.add(Math.round(deg));
     k.w.push(g.w / staff.space);
     k.off.push(Math.abs(deg - Math.round(deg)));
+    // How far along the stave it ever gets. A key signature stands at the
+    // head of one and nowhere else.
+    const across = staff.x1 - staff.x0;
+    if (across > 0) k.at = Math.max(k.at, (g.x - staff.x0) / across);
     kinds.set(key, k);
   }
   const mid = (xs) => xs.slice().sort((a, b) => a - b)[xs.length >> 1] ?? 0;
@@ -214,6 +218,22 @@ export function classifyGlyphs(glyphs, staves) {
   const heads = new Set();
   for (const k of all) {
     if (k.font !== primary.font) continue;
+    // A mark that never gets past the start of a stave is furniture.
+    //
+    // Width alone put a sharp among the noteheads. Measured in LilyPond's
+    // own font a notehead is 1.30 spaces across, a sharp 1.11 and a flat
+    // 0.91 — so the sharp lands at 0.85 of a head and the flat at 0.69, and
+    // the line between them is a tenth of a space wide. It held for one
+    // sharp and two, because a key signature has to reach three before it
+    // sits on three different degrees; from A major on, the sharp was
+    // called a notehead, the first notehead on the stave was the first
+    // sharp, and the key signature was read as empty. Every piano part in
+    // A, E or B came back in C.
+    //
+    // Where it stands does not depend on the font. A key signature is
+    // written once, at the head of the stave; a notehead that never gets
+    // past the first fifth of one is a stave with no music on it.
+    if (k.n >= 3 && k.at < 0.2) continue;
     const ratio = k.width / primary.width;
     if (ratio >= 0.8 && ratio <= 1.3 && k.degrees >= 3 && k.off < 0.2) heads.add(k.code);
   }

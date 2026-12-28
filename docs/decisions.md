@@ -8800,3 +8800,28 @@ key would be taking their fingerings hostage. So the copy is always offered
 and is always burned from the stored file, as printed, with the writing on
 it — and the panel says which key it will come out in, because finding that
 out after sending it to somebody is finding it out too late.
+
+### A mark that never leaves the head of the stave is furniture
+
+Noteheads are found by width: the commonest glyph that sits on exact degrees
+across the page is a notehead, and anything in the same font near enough the
+same width is another kind of one. The window was eight tenths to one and
+three tenths of it.
+
+In LilyPond's font a notehead is 1.30 spaces across, a sharp 1.11 and a flat
+0.91 — so a sharp is 0.85 of a head and a flat 0.69, and the line between
+them is a tenth of a space wide. It held anyway for one sharp and for two,
+because the same test asks for three different degrees and a key signature
+does not reach three until A major.
+
+From A major on, the sharp was a notehead. The first notehead on the stave
+was then the first sharp of the key signature; the window a signature is read
+in runs from the clef to the first notehead, so it was empty; and every piano
+part in A, E or B read as C and moved as though it were. Nobody had
+transposed one, because until the notes moved there was nothing to transpose
+on a page with no chord symbols.
+
+Width is a measurement of a font. Where a mark stands is a fact about music:
+a key signature is written once, at the head of the stave. A glyph that turns
+up three times or more and never gets past the first fifth of a stave is
+furniture, whatever it measures.
