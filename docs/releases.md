@@ -111,6 +111,28 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28k the band waits for the draw` — it said nothing, then said something
+
+- commit `PENDING`
+- cache `autopage-v241`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28k PENDING -m "the band waits for the draw" && git push origin v2026-12-28k`
+
+*"처음에 새로고침 조옮기면 nothing nothing page가 처음에 잠깐 뜨는데
+필요없음"*
+
+What the band says — notes, chords, both or neither — is worked out where the
+page is drawn. The key changes before that happens, so the first look at the
+band was always taken against the *previous* move's result, which on a freshly
+loaded page is no result at all. It said **Nothing on this page could be
+moved**, and a moment later said what had moved.
+
+Nothing is worth saying until the draw has said it, so the band is held back
+until then. A page already drawn in this key comes out of the cache without
+being drawn again and nothing up there speaks for it, so that case says its
+piece afterwards instead, from what the last draw left behind.
+
 ### `2026-12-28j a pinch is not a hold` — and a thumb gets the short band too
 
 - commit `4507c8f`

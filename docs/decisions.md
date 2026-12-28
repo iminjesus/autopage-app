@@ -8937,3 +8937,17 @@ second one does not have to land on the music for the gesture to be a pinch,
 and in capture, so the count is already right when the score's own handler
 runs. Two fingers is never a press. A press waiting while the page scales or
 is panned is over for the same reason: that is not a finger holding still.
+
+### Say nothing until the draw has said it
+
+The key band reports what a key change managed: notes, chords, both, or
+neither. Only the draw knows which — the measuring happens there — and the
+key changes a redraw earlier than that. So every look at the band before the
+draw is a look at the previous move's answer, and on a page nobody has drawn
+yet that is no answer at all: the band said nothing had moved, and then said
+what had.
+
+A first word that is wrong is worse than no first word. The band waits for
+the draw. The one case with no draw to wait for — a page already rendered in
+this key, which comes back out of the cache — says its piece once the page is
+up, from what the last draw of it left behind.

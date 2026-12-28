@@ -78,8 +78,26 @@ check((await p.locator("#keyNow").textContent()) === "Ab",
 check(!(await band()), "nothing is claimed about the staff while nothing has moved");
 
 const printed = await ink();
+// Every word the band shows while the key moves, not just the word it settles
+// on. What it says is worked out where the page is drawn, and the key changes
+// before that happens — so the first look at it was taken against the
+// previous move's result, which on a fresh page is no result at all. "nothing
+// nothing page가 처음에 잠깐 뜨는데 필요없음": it said nothing had moved, and
+// then a moment later said what had.
+await p.evaluate(() => {
+  window.__bandSaid = [];
+  const b = document.getElementById("keyBand");
+  const note = () => { if (!b.hidden && b.textContent) window.__bandSaid.push(b.textContent); };
+  window.__bandTick = setInterval(note, 16);
+});
 await p.click("#keyUp");
 await p.waitForTimeout(900);
+const said = await p.evaluate(() => {
+  clearInterval(window.__bandTick);
+  return [...new Set(window.__bandSaid)];
+});
+check(!said.some((t) => t.startsWith("Nothing")),
+  `it does not say nothing moved on the way to saying what did: ${JSON.stringify(said)}`);
 check((await p.locator("#keyNow").textContent()).startsWith("A ("),
   `up a semitone from Ab is A: ${await p.locator("#keyNow").textContent()}`);
 
