@@ -653,7 +653,7 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
    * about the weight of a stave line; a third of a space is already
    * generous, and a run thicker than that has run into something else.
    */
-  const cap = Math.max(2, Math.round(space * 0.45 * scale));
+  const cap = Math.max(2, Math.round(space * 0.45 * scale));  // a line, not a head
   const deep = [];
   for (let k = 1; k < 8; k++) {
     const probe = Math.round(l + ((r - l) * k) / 8);
@@ -1615,9 +1615,25 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * A stave line survives that because it is drawn again right across the
    * band afterwards. A ledger line is not.
    */
-  // Never thicker than a line can be, whatever came back from the page.
-  const ledgerThick = Math.min(Math.max(2, Math.round(staff.space * 0.45 * scale)),
-    Math.max(thick, middleOf(seen.map((g) => g.thick)) ?? thick));
+  /**
+   * And never more than a line's worth thicker than the stave's own lines.
+   *
+   * A ledger line is a stave line that happens to be short: the same pen
+   * drew it. The measurement is still worth taking — the stave's weight
+   * rounds to one pixel on a chart whose lines are drawn three, which is
+   * the fault that started this — but it is a measurement of a run of ink,
+   * and a run that passes through a hollow notehead comes back the
+   * thickness of the head's wall. Measured on one stave:
+   * `[8,8,4,8,4,8,4,8,8,6]`, where the line is four.
+   *
+   * Taking the middle of that gives eight, and a rubbing eight pixels deep
+   * swallows the whole side wall of a hollow head — which is then not ink
+   * passing through the line any more, so the rubbing takes it. Half a
+   * notehead, gone. Two pixels over the stave's own weight is enough for
+   * any line and not enough for anything else.
+   */
+  const ledgerThick = Math.max(2,
+    Math.min(thick + 2, middleOf(seen.map((g) => g.thick)) ?? thick + 2));
   const ledgerCore = (y) => {
     const top = Math.round(y * scale - ledgerThick / 2) - by;
     return { top, bot: top + ledgerThick - 1 };

@@ -111,6 +111,47 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28s the same pen drew the ledger` — the rest of the shaving
+
+- commit `PENDING`
+- cache `autopage-v249`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28s PENDING -m "the same pen drew the ledger" && git push origin v2026-12-28s`
+
+*"아까보다는 좋아짐. 여전히 좀 깎임."*
+
+Reproduced on `fixtures/viola-and-piano-in-g.pdf`, so no more of the player's
+own music was needed to finish it.
+
+`28r` measured the ledger's thickness at seven places along the run and took
+the middle answer. The seven came back:
+
+```
+[8, 8, 4, 8, 4, 8, 4, 8, 8, 6]      the line is four
+```
+
+A ledger line that runs through a **hollow** notehead passes along the
+inside of the head's side wall, and a probe there measures the wall. The
+middle of those is **eight**, and a rubbing eight pixels deep swallows the
+side wall whole — at which point it is no longer ink passing *through* the
+line, so the rubbing takes it. Half a notehead, gone.
+
+The fix is not another way of measuring. It is a bound:
+
+> **A ledger line is a stave line that happens to be short. The same pen
+> drew it.**
+
+So the rubbing is never more than **two pixels deeper than the stave's own
+weight**. Enough for any line, and nowhere near enough for a notehead. The
+measurement still earns its place — the stave's weight rounds to one pixel
+on a chart whose ledger lines are drawn three, which is the fault that
+started all of this — but it no longer gets to be wrong in a direction that
+destroys the page.
+
+Checked by eye on a hollow head sitting on a ledger: it came back as a
+crescent of its top edge, and now comes back whole.
+
 ### `2026-12-28r the rubbing was shaving the noteheads` — and a check that watches the notes
 
 - commit `351a740`
