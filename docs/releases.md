@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28c fewer words on the card` — and bigger ones
 
-- commit `PENDING`
+- commit `46779b3`
 - cache `autopage-v233`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28c PENDING -m "fewer words on the card" && git push origin v2026-12-28c`
+  `git tag -a v2026-12-28c 46779b3 -m "fewer words on the card" && git push origin v2026-12-28c`
 
 *"the pages turn when you do 문구 없애고 tuner metronome 에서 already open이라는
 문구 필요없음"*
