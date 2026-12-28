@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28d the notes move in Volti` — the whole feature, in the app
 
-- commit `PENDING`
+- commit `9ea2ef0`
 - cache `autopage-v234`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28d PENDING -m "the notes move in Volti" && git push origin v2026-12-28d`
+  `git tag -a v2026-12-28d 9ea2ef0 -m "the notes move in Volti" && git push origin v2026-12-28d`
 
 *"악보 transpose기능 volti메인에 합쳐줘"* — and *"transpose한건 pdf저장은 안되게
 하자"*, then *"손글씨 pdf 저장은 살려줘"*.
