@@ -154,12 +154,40 @@ check((await shift()) === 0, "tapping it puts the chart back in its printed key"
 check(!(await band()), "and the band goes with it");
 
 // --- A score with no chords ------------------------------------------------
+//
+// A thumb used to be seen here, counted, and then told there was nothing to
+// move. The notes move now, and a score with no chord symbols on it is most
+// of the music anybody practises — it is the piano part, not the exception.
 await p.setInputFiles("#fileInput", `${here}../fixtures/menuet-in-g.pdf`);
 await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
 await p.waitForTimeout(900);
 await hand(null, 400);
-check((await hand("Thumb_Up", HOLD + 400)) === 0, "a thumb at a score with no chords changes nothing");
-check((await shift()) === 0, "there being nothing to change");
+const noChords = await hand("Thumb_Up", HOLD + 400);
+check(noChords > 0, `a thumb at a score with no chords moves it (${noChords})`);
+check((await shift()) === noChords,
+  `and the score goes where the thumb said (${await shift()})`);
+
+// --- And the ladder is climbed from the printed key ------------------------
+//
+// The step is a tone, except out of E and B where a tone lands on six
+// sharps and a semitone lands on a white note. Which key the page is in used
+// to be read off the first chord symbol, so a score with none was assumed to
+// be in C and stepped a tone whatever it was really in. The stave's own key
+// signature is printed evidence and is read now.
+await p.setInputFiles("#fileInput", `${here}../fixtures/piano-in-e.pdf`);
+await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+await p.waitForTimeout(1200);
+const inE = await p.evaluate(async () => {
+  const k = await window.__autopage.readStaffKey();
+  return { key: k, step: window.__autopage.thumbUpSteps };
+});
+check(inE.key === "E", `four sharps and no chord symbols reads as E: ${inE.key}`);
+check(inE.step === 1,
+  `so the thumb steps a semitone, to F rather than six sharps: ${inE.step}`);
+await hand(null, 400);
+const stepped = await hand("Thumb_Up", HOLD + 400);
+check(stepped === 1 && (await shift()) === 1,
+  `and that is what the hand does (${stepped}, now ${await shift()})`);
 
 // --- And the line is there before it is switched on ------------------------
 //
@@ -180,8 +208,8 @@ check((await diagLine()).includes("tick"),
 await p.setInputFiles("#fileInput", `${here}../fixtures/menuet-in-g.pdf`);
 await p.waitForFunction(() => window.__autopage.state.pageCount === 4, { timeout: 20000 });
 await p.waitForTimeout(1500);
-check((await diagLine()).includes("no chord symbols"),
-  `and a score without them says why there is nothing to switch on: "${await diagLine()}"`);
+check((await diagLine()).includes("tick"),
+  `and so does one without them, because it moves too: "${await diagLine()}"`);
 
 // --- The ladder up stays on keys a band can read ---------------------------
 //

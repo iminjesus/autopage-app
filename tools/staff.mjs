@@ -367,6 +367,38 @@ const drawnLeft = drawn.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
 check(drawnStems === 0 && drawnLeft >= 2,
   `a stem with a beam at the end of it is left alone: ${drawnStems} turned, ${drawnLeft} left`);
 
+// ------------------------------------- a key signature is not music --
+//
+// A sharp is 1.11 spaces across in this font and a notehead 1.30, so a sharp
+// is 0.85 of a head — inside the window that says "near enough the same
+// width to be another kind of notehead". It held for one sharp and for two,
+// because a key signature has to reach three before it sits on three
+// different degrees, which is the other half of that test. From A major on,
+// the sharp was called a notehead; the first notehead on the stave was then
+// the first sharp of the key signature; the window the signature is read in
+// runs from the clef to the first notehead, so it was empty. Every piano
+// part in A, E or B came back reading as C.
+//
+// Where a mark stands does not depend on the font. A key signature is
+// written once, at the head of the stave, and a notehead that never gets
+// past the first fifth of one is a stave with no music on it.
+await p.evaluate(() => window.__staff.open("fixtures/piano-in-e.pdf"));
+const fourSharps = await p.evaluate(async () => {
+  const r = await window.__staff.move(1);
+  return {
+    keys: [...new Set(r.perStaff.map((s) => s.fromKey))],
+    steps: [...new Set(r.perStaff.map((s) => s.steps))],
+    to: [...new Set(r.perStaff.map((s) => s.toKey))],
+    notes: r.notes,
+  };
+});
+check(fourSharps.keys.length === 1 && fourSharps.keys[0] === "E",
+  `four sharps is E, on every stave of the page: ${fourSharps.keys.join(" ")}`);
+check(fourSharps.to[0] === "F" && fourSharps.steps[0] === 1,
+  `so a semitone up is F, one step: ${fourSharps.to.join(" ")} ${fourSharps.steps.join(" ")}`);
+check(fourSharps.notes > 100 && fourSharps.notes < 130,
+  `and the sharps are not counted among the notes: ${fourSharps.notes}`);
+
 // ------------------------------------- the signs beside the notes --
 //
 // A key signature is replaced; the accidentals in the music have to be

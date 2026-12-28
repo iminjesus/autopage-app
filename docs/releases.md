@@ -111,6 +111,59 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28e a thumb moves any score` — the gesture caught up
+
+- commit `d646aaa`
+- cache `autopage-v235`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28e d646aaa -m "a thumb moves any score" && git push origin v2026-12-28e`
+
+*"thunbs인식이 안되는데? 악보조옮김에 엄지 인식되게해줘"*
+
+Four places asked whether the score had chord symbols on it before letting a
+hand do anything, and every one of them was right until yesterday:
+
+- the vision loop did not call the hand at all without them,
+- the hand frame returned early and said "no chords on this score to move",
+- the thumb, once held and counted, was answered with "No chord symbols on
+  this score to move",
+- and the diagnostics line said the gesture was off for that reason.
+
+The notes move now, so a score with no chord symbols is not the exception —
+it is the piano part, which is most of the music anybody practises. All four
+are gone. A thumb is seen, held, counted and acted on whatever is on the
+page, and the band says what moved as it does for the buttons.
+
+### And the ladder is climbed from the printed key
+
+A thumb steps a tone, except out of E and B where a tone lands on six sharps
+and a semitone lands on a white note. Which key the page is in was read off
+its first chord symbol — so a score with none was assumed to be in C and
+stepped a tone whatever it was really in.
+
+**The stave's own key signature is printed evidence.** It is read now, once
+per page and only for somebody who has switched the thumb on, because + and −
+always step a semitone and need no reading at all. A page that has already
+been moved has been read for nothing, so it is kept from that instead.
+
+### Which turned up a key signature read as music
+
+A sharp is 1.11 spaces across in LilyPond's font and a notehead is 1.30, so a
+sharp is 0.85 of a head — inside the window that says "near enough the same
+width to be another kind of notehead". It held for one sharp and for two,
+because a key signature has to reach three before it sits on three different
+degrees, which is the other half of that test.
+
+From A major on, the sharp was called a notehead. The first notehead on the
+stave was then the first sharp of the key signature; the window the signature
+is read in runs from the clef to the first notehead, so it was empty. **Every
+piano part in A, E or B came back reading as C**, and moved as though it were.
+
+Where a mark stands does not depend on the font. A key signature is written
+once, at the head of the stave, and a notehead that never gets past the first
+fifth of one is a stave with no music on it.
+
 ### `2026-12-28d the notes move in Volti` — the whole feature, in the app
 
 - commit `9ea2ef0`
