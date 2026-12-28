@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28a a narrower natural` — and room between a sign and its note
 
-- commit `PENDING`
+- commit `ffde2dd`
 - cache `autopage-v231`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28a PENDING -m "a narrower natural" && git push origin v2026-12-28a`
+  `git tag -a v2026-12-28a ffde2dd -m "a narrower natural" && git push origin v2026-12-28a`
 
 *"제자리표가 좀 넓어서 그런지 음표를 약간 가리네 제자리표를 조금 좁게 그릴수 있을까"*
 
