@@ -189,6 +189,41 @@ const stepped = await hand("Thumb_Up", HOLD + 400);
 check(stepped === 1 && (await shift()) === 1,
   `and that is what the hand does (${stepped}, now ${await shift()})`);
 
+// --- And reading it is not something the camera waits for ------------------
+//
+// The reading is a render of the page at three pixels to the point, tens of
+// milliseconds of the one thread the camera also starts on. Asked for from
+// render(), it was asked for again on every call that reached it — the
+// camera's own retry calls render() when it fails, so the main thread read
+// the page over and over while the screen said "Starting the camera…".
+//
+// Once per page, in a gap, and never two at a time.
+const wasScore = await p.evaluate(() => window.__autopage.state.scoreId);
+await p.setInputFiles("#fileInput", `${here}../fixtures/nocturne-in-e-flat.pdf`);
+await p.waitForFunction((was) => window.__autopage.state.scoreId !== was && window.__autopage.state.pageCount > 0,
+  wasScore, { timeout: 20000 });
+await p.waitForTimeout(400);
+const racing = await p.evaluate(async () => {
+  const a = window.__autopage;
+  const was = a.staffKeyReads;
+  // Five at once, which is what the camera's retry produced: every failure
+  // calls render(), and render() asked for this.
+  const keys = await Promise.all([1, 2, 3, 4, 5].map(() => a.readStaffKey()));
+  return { was, now: a.staffKeyReads, keys };
+});
+check(racing.now - racing.was === 1,
+  `five askings read the page once (${racing.now - racing.was})`);
+check(new Set(racing.keys).size === 1 && racing.keys[0] === "Eb",
+  `and all five get the same answer: ${[...new Set(racing.keys)].join(" ")}`);
+
+const reads = await p.evaluate(() => window.__autopage.staffKeyReads);
+for (let i = 0; i < 4; i++) {
+  await p.evaluate(() => window.__autopage.render());
+  await p.waitForTimeout(120);
+}
+check((await p.evaluate(() => window.__autopage.staffKeyReads)) === reads,
+  `and drawing the page again does not read it again (${reads} readings, still)`);
+
 // --- And the line is there before it is switched on ------------------------
 //
 // An empty space answered two different questions — "you have not turned

@@ -111,6 +111,37 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28f the camera comes first` — the key reading got off its thread
+
+- commit `9b3fa69`
+- cache `autopage-v236`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28f 9b3fa69 -m "the camera comes first" && git push origin v2026-12-28f`
+
+*"갑자기 starting the camera. tap to.. 이런게 나오네 카메라 작동이 안되는듯"*
+
+Reading the page's key signature is a render of it at three pixels to the
+point: tens of milliseconds of the one thread the camera also starts on.
+`28e` asked for it from `render()`, which is called from everywhere —
+including the camera's own retry, which calls `render()` every time it fails.
+So a camera that was slow to come up made the main thread read the page, and
+read it again, and again, while the screen said *Starting the camera…*.
+
+Three things, each of which would have been enough on its own:
+
+- it is asked for in a gap now (`requestIdleCallback`, or a second's wait
+  where there is none) rather than in the middle of drawing,
+- never while a camera start is in flight — an idle callback with a timeout
+  fires whether or not the thread is idle,
+- and never twice at once: five askings read the page once and all five get
+  the same answer, which is what the retry was producing.
+
+`render()` does not ask for it at all any more. A score is read when the
+thumb is switched on, when a score is opened with the thumb already on, and
+for nothing when a page has been moved, because moving it read the page
+anyway.
+
 ### `2026-12-28e a thumb moves any score` — the gesture caught up
 
 - commit `d646aaa`

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28e a thumb moves any score";
+const BUILD = "2026-12-28f the camera comes first";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4784,15 +4784,50 @@ function keyPitch() {
 const staffKeyByPage = new Map();
 let staffKeyFor = null;      // the score those readings belong to
 let staffKey = null;         // the current page's, as a key name
+let staffKeyRun = null;      // the reading in flight, if there is one
+let staffKeyReads = 0;       // how many pages have been read, for a test
+
+/**
+ * Later, and only once.
+ *
+ * The reading is a render of the page at three pixels to the point, which is
+ * tens of milliseconds of the one thread the camera also starts on. Asked
+ * for from render() it was asked for again on every call that reached it —
+ * including the camera's own retry, which calls render() when it fails. The
+ * camera stayed on "Starting the camera…" while the main thread read the
+ * page over and over.
+ *
+ * So it waits for a gap, and there is never more than one of it.
+ */
+function readStaffKeySoon() {
+  if (!thumbsOn || !state.doc || staffKeyRun) return;
+  // Not while the camera is getting up. An idle callback with a timeout
+  // fires whether or not the thread is actually idle, and the thread the
+  // camera starts on is this one.
+  if (starting) {
+    setTimeout(readStaffKeySoon, 1500);
+    return;
+  }
+  if (staffKeyFor === state.scoreId && staffKeyByPage.has(state.page)) return;
+  const go = () => readStaffKey().catch(() => {});
+  if (typeof requestIdleCallback === "function") requestIdleCallback(go, { timeout: 4000 });
+  else setTimeout(go, 1200);
+}
 
 async function readStaffKey(n = state.page) {
   if (!state.doc) return null;
+  // Queue behind the one in flight rather than answering with the last
+  // page's key, which is what a caller asking for this page would get.
+  if (staffKeyRun) await staffKeyRun.catch(() => {});
   if (staffKeyFor !== state.scoreId) {
     staffKeyByPage.clear();
     staffKeyFor = state.scoreId;
   }
   if (!staffKeyByPage.has(n)) {
+    let done;
+    staffKeyRun = new Promise((ok) => { done = ok; });
     let found = null;
+    staffKeyReads++;
     const work = document.createElement("canvas");
     try {
       const page = await state.doc.getPage(n);
@@ -4816,6 +4851,8 @@ async function readStaffKey(n = state.page) {
     }
     work.width = work.height = 0;
     staffKeyByPage.set(n, found);
+    staffKeyRun = null;
+    done();
   }
   staffKey = staffKeyByPage.get(n);
   return staffKey;
@@ -5071,8 +5108,8 @@ async function setThumbs(on) {
     // turns it on by itself, so this is a wait, not a failure.
     setProgress(recognizer ? "" : "Thumbs are on — they start when the camera does.");
     // What the page is in, so the first thumb steps to the right place
-    // rather than a tone from an assumed C.
-    readStaffKey().catch(() => {});
+    // rather than a tone from an assumed C. In a gap, after the camera.
+    readStaffKeySoon();
   } catch (err) {
     setProgress(`Could not start hand detection — ${err.message}`, "problem");
     thumbsOn = false;
@@ -5281,6 +5318,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   staffKey = null;
   staffKeyByPage.clear();
   staffKeyFor = id;
+  readStaffKeySoon();
   transposeBy = Number(remembered(KEY_OF(id))) || 0;
   showKey();
 
@@ -9273,12 +9311,6 @@ function showScreenState() {
 
 function render() {
   showScreenState();
-  // The page the thumb would move, so its ladder knows what key it is in.
-  // Only while the thumb is on: pressing + and - steps a semitone and needs
-  // no reading at all.
-  if (thumbsOn && staffKeyByPage.get(state.page) !== staffKey) {
-    readStaffKey().catch(() => {});
-  }
   // No page counter over the score. The score has its own page numbers, and a
   // second one floating on top of the music is one more thing in the way of
   // the only thing anyone is looking at.
@@ -13229,7 +13261,9 @@ window.__autopage = {
   // test needs is to know which kind of score it is holding.
   get keyChord() { return keyChord; },
   get staffKey() { return staffKey; },
+  get staffKeyReads() { return staffKeyReads; },
   readStaffKey,
+  render,
   get running() { return Boolean(gestureTimer); },
   get gestureWanted() { return gestureWanted; },
   get touchRetryArmed() { return touchRetryArmed; },
