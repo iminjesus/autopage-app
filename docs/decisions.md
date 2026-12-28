@@ -9025,3 +9025,36 @@ The mark's own extent is not negotiable — that is what has to go. The margin
 is, so the patch stops clear of any line it would have crossed. A descender
 that overlaps a stave line survives, which is a mark on a line and hard to
 see; a hole in the line is neither.
+
+### A glyph's advance is not its width
+
+The reader hands every notehead an `x` and a `w`, and `w` is what the PDF
+says the glyph advances by — the step to the next thing on the line, side
+bearings included. It is not how wide the head is drawn, and on one engraver
+it is half as wide again: Finale reports 8.48pt for a notehead in a stave
+whose spaces are 5pt, where the head itself is nearer 6pt.
+
+Anything sized from that is sized from a number that means something else.
+Ledger lines were `w * 1.66`, which came out at 14pt against the 6.7pt the
+page prints, and three notes in a row came back joined into one line under
+the music.
+
+Where a thing *is* on the page, `x` and `w` answer well enough. How *big* it
+is, they do not. Measure that off the ink.
+
+### Measure the mark you are about to rub out
+
+A ledger line is 1.33 stave spaces in Finale and 2.07 in LilyPond. A notehead
+is 1.2 spaces in one and 1.37 in the other. There is no constant that suits
+both, and picking one means every page from the other house comes back
+subtly wrong.
+
+The page is right there, and the mark is lifted off it a moment before the
+new one is drawn. So it is measured on the way past — how long, and where its
+middle sits in the head — and the new one is drawn to match. The fallback,
+for a note arriving somewhere the stave has nothing to measure, is a number
+between the two houses, and it is used rarely enough to be a fallback rather
+than a rule.
+
+This is the same principle as reading the key off the signature rather than
+guessing it from the chords: the page knows, so ask the page.

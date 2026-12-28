@@ -111,6 +111,42 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28n a ledger line is a dash` — not a line under the whole bar
+
+- commit `1175e36`
+- cache `autopage-v244`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28n 1175e36 -m "a ledger line is a dash" && git push origin v2026-12-28n`
+
+*"여기가 가로줄이 그냥없으면 되는데 있어서 엄청 헷갈리네"*
+
+How long a ledger line is came off the notehead's width, and that width is an
+**advance**, not a measurement. On the reported chart — Finale, stave spaces
+of 5pt — a notehead advance reads **8.48pt** for a head nearer 6pt across, so
+`w * 1.66` drew a **14pt** ledger where the printed ones are **6.7pt**. Three
+notes in a row came back joined into one **25.7pt** line running under the
+music: a sixth stave line, where the page has three short dashes. Exactly the
+kind of mark that makes you read the wrong pitch.
+
+There is no number to pick. Measured off the page instead:
+
+| engraver | notehead advance | stave space | printed ledger |
+|---|---|---|---|
+| Finale (the chart) | 8.48pt | 5.00pt | 6.67pt — **1.33 spaces** |
+| LilyPond (menuet) | 12.30pt | 9.00pt | 18.66pt — **2.07 spaces** |
+| LilyPond (nocturne) | 7.47pt | 5.71pt | 11.33pt — **1.99 spaces** |
+
+Neither a multiple of the notehead nor a multiple of the space is right for
+both. So the line about to be rubbed out is measured first, and the new one is
+drawn to match it — length and where its middle sits in the head. A note
+arriving on a ledger the stave has none of to measure gets 1.7 spaces, which
+is between the two houses.
+
+New check in `tools/staff.mjs`: a ledger comes back the length the engraver
+drew it. Measured to the pixel on both fixtures — 11.33pt and 18.67pt,
+printed and drawn. With the old rule they come back 12.33 and 20.33.
+
 ### `2026-12-28m the chord patch spares the stave` — a bite out of the top line
 
 - commit `65da4f2`

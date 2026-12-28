@@ -1277,6 +1277,66 @@ const leftAlone = got.perStaff.reduce((a, s) => a + s.stemsLeft, 0);
 check(turned >= 1, `stems were turned where they could be: ${turned}`);
 check(leftAlone >= 1, `and left where a beam is drawn off them: ${leftAlone}`);
 
+// ------------------------------------------- a ledger line is a dash, not --
+//                                              a line under the whole bar
+//
+// "여기가 가로줄이 그냥없으면 되는데 있어서 엄청 헷갈리네."
+//
+// How long a ledger line is used to come off the notehead's width, and that
+// width is an advance rather than a measurement. On the chart this was
+// reported from — Finale, stave spaces of 5pt — a notehead advance reads
+// 8.48pt for a head nearer 6pt across, so `w * 1.66` drew a 14pt ledger
+// where the printed ones are 6.7pt. Three notes in a row came back joined
+// into one 26pt line running under the music: a sixth stave line, where the
+// page has three short dashes.
+//
+// Finale draws them 1.33 stave spaces long and LilyPond 2.07, so there is no
+// number to pick. The line about to be rubbed out is measured instead, and
+// the new one is drawn to match it.
+const ledgerLengths = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const c = document.querySelector("canvas");
+  const scale = window.__staff.scale;
+  const read = (steps) => {
+    const { data, width: w } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    const out = [];
+    for (const st of rep.perStaff ?? []) {
+      const g = st.geometry;
+      if (!g?.lines?.length) continue;
+      for (const n of st.list ?? []) {
+        const deg = n.degree + steps;
+        if (deg >= 0 && deg <= 8) continue;
+        const d = deg > 8 ? 10 : -2;                  // the one nearest the stave
+        const y = Math.round((g.bottom - d * g.half) * scale);
+        const cx = Math.round((n.x + n.w * 0.46) * scale);
+        if (data[(y * w + cx) * 4] >= 128) continue;
+        let l = cx; while (l > 0 && data[(y * w + l - 1) * 4] < 128) l--;
+        let r = cx; while (r < w - 1 && data[(y * w + r + 1) * 4] < 128) r++;
+        const len = (r - l + 1) / scale;
+        if (len < g.space * 0.5 || len > g.space * 4) continue;  // merged, or a beam
+        out.push(len);
+      }
+    }
+    return out.sort((a, b) => a - b);
+  };
+  const drawn = read(rep.perStaff[0]?.steps ?? 0);
+  await window.__staff.move(0);
+  await new Promise((r) => setTimeout(r, 400));
+  const printed = read(0);
+  const mid = (a) => (a.length ? a[Math.floor(a.length / 2)] : null);
+  return { printed: mid(printed), drawn: mid(drawn), n: drawn.length };
+}, [file, by]);
+
+for (const [file, by] of [["fixtures/nocturne-in-e-flat.pdf", 2], ["fixtures/menuet-in-g.pdf", 2]]) {
+  const got = await ledgerLengths(file, by);
+  check(got.n >= 3 && got.printed && Math.abs(got.drawn - got.printed) < 0.6,
+    `${file.replace(/.*\//, "")}: a ledger comes back the length the engraver drew it`
+    + ` (${got.printed?.toFixed(2)}pt printed, ${got.drawn?.toFixed(2)}pt drawn, ${got.n} of them)`);
+}
+
 // --------------------------------------------- the lines across the page --
 //
 // "조옮김 했을 때 오선지 이외의 가로줄이 좀 깨지네."
