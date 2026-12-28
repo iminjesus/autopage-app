@@ -111,6 +111,69 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28o the old ledger goes` — a line half a step out of any key
+
+- commit `e5b0a60`
+- cache `autopage-v245`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28o e5b0a60 -m "the old ledger goes" && git push origin v2026-12-28o`
+
+*"덧줄이 없어도 되는곳에 여전히 있음"*
+
+`28n` drew the new ledger lines the right length and left the old ones on
+the page. They travelled up with the music and landed **half a step off** a
+degree — a place no engraver ever puts a ledger line, and read as a pitch
+that is not there.
+
+**Why the rub missed them.** `stripLines` keeps ink thicker than the line it
+is taking off, so that a beam lying along a stave line survives. The
+thickness it compares against comes from the stave's own weight, which on
+this chart rounds to **one pixel** where a ledger line is drawn **three**:
+the one-pixel core took off the middle row and "thicker than the line" kept
+the other two. Measured on one note, **117 pixels of ink and 115 after the
+rub**.
+
+A stave line survives that, because it is drawn again right across the band
+a moment later. A ledger line is not drawn across anything. So the ledger is
+now measured before it is rubbed — how long, where its middle sits, and how
+thick — and rubbed at its own thickness.
+
+**And the ones belonging to notes nobody found.** Every rub has to be told
+where to look and the reader is what tells it, and the reader finds most
+noteheads but not all: nineteen hollow ones on this page sit at a glyph
+offset that disqualified them, and the line under a note that was missed was
+never rubbed at all. So the ledger rows are swept afterwards for what is
+left: at an exact ledger degree the page actually uses, as long as this
+engraver draws them, thin, and with paper above and below. Four conditions
+at once is a ledger line and very little else. Sweeping whole rows was tried
+first and took bites out of a slur.
+
+And then it is laid back down exactly where it was — *"오선지와 마찬가지로
+덧줄은 유지하되"*. A ledger line is a stave line that happens to be short,
+and the stave does not move when the key changes. A note that was sitting on
+one and has gone up a step is now in the space above it, which is what a
+reader sees: a line of the stave, in a place a ledger line can be, telling
+the truth about the pitch above it. Deleting it instead left the note
+hanging in the air with nothing under it.
+
+Measured on the reported chart, dashes that look like ledger lines:
+
+| | on a ledger position | half a step out |
+|---|---|---|
+| before the move | 132 | 51 (slurs lying flat) |
+| after, on `28n` | 75 | **139** |
+| after, now | 123 | 85 |
+
+New check in `tools/staff.mjs`: the move leaves no ledger line half a step
+out, counted before and after so a slur at that height cancels. Without the
+thickness fix `menuet-in-g` goes 21 to 24 and it fails.
+
+**Still open.** The hollow notehead itself is not recognised, so a half note
+on a ledger comes back with the line it was sitting on still under it rather
+than through it — a step out, but on a line the stave can have. Its offset from a degree drifts across the page, from
+0.01 to −0.41, and what that drift is has not been worked out.
+
 ### `2026-12-28n a ledger line is a dash` — not a line under the whole bar
 
 - commit `1175e36`

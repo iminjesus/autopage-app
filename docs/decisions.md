@@ -9058,3 +9058,58 @@ than a rule.
 
 This is the same principle as reading the key off the signature rather than
 guessing it from the chords: the page knows, so ask the page.
+
+### What a line is, is a measurement too
+
+The rubbing that lifts a stave line off the page keeps whatever is thicker
+than the line — a beam lying along it, a notehead it runs through. That rule
+needs to know how thick the line is, and it was told by the stave's own
+weight, which is a number read once for the whole stave and rounds to a
+single pixel on a chart whose lines are drawn three.
+
+For a stave line that does no harm: the line is drawn again across the whole
+band a moment later, so whatever the rubbing left is covered. A ledger line
+is not drawn across anything. Two of its three rows survived, travelled up
+with the music, and landed half a step off a degree — where no ledger line
+can be.
+
+So the ledger is measured before it is rubbed: how long, where its middle
+sits, and how thick. All three are facts about the page, and none of them is
+worth taking from a number that means something else.
+
+### Sweep for the marks the reader missed
+
+Every rub has to be told where to look, and what tells it is the reader. The
+reader finds most noteheads. It does not find all of them — a hollow one
+whose glyph the font hangs off a degree, a head drawn inside a text run with
+the rest of its beamed group — and the ledger line under a note that was
+missed was never rubbed at all.
+
+A rub that depends on perfect reading will keep producing this. So after the
+notes have had their turn, the ledger rows are swept for what is left: at an
+exact ledger degree the page actually uses, as long as this engraver draws
+them, thin, and with paper above and below.
+
+The narrowness is what makes it safe. Sweeping whole rows was tried first and
+took bites out of a slur, because a slur at the top of its arc is ink lying
+flat with paper above and below it and there is no telling that from a short
+line. Four conditions at once is a ledger line and very little else — and
+only on rows the page has ledger lines on, which a slur's height is not.
+
+### A ledger line is part of the stave, so it stays
+
+The ones belonging to notes the reader found are taken off and drawn again
+under the note's new place. That is the same thing done the long way round,
+and it is only possible because the note is known.
+
+The ones the sweep finds are not. There is nothing to draw them from, and
+deleting them leaves a note hanging in the air with no line under it. So
+they are lifted out of the moving copy and laid back down exactly where the
+engraver had them: a ledger line is a stave line that happens to be short,
+and the stave does not move when the key changes.
+
+A note that was sitting on one and has gone up a step is then in the space
+above it, which is a thing a reader can read. The error that remains is a
+line one step from where it should be, on a line the stave is allowed to
+have — not a mark half a step out of any key, which is the kind of error
+that gets a note played wrong.

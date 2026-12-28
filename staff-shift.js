@@ -196,11 +196,15 @@ export function classifyGlyphs(glyphs, staves) {
     if (!staff || away > staff.space * 7) continue;
     const deg = degreeOf(staff, g.ty);
     const key = g.font + "\u0000" + g.code;
-    const k = kinds.get(key) ?? { font: g.font, code: g.code, n: 0, degrees: new Set(), w: [], off: [], at: 0 };
+    const k = kinds.get(key) ?? { font: g.font, code: g.code, n: 0, degrees: new Set(), w: [], off: [], lean: [], at: 0 };
     k.n++;
     k.degrees.add(Math.round(deg));
     k.w.push(g.w / staff.space);
     k.off.push(Math.abs(deg - Math.round(deg)));
+    // Signed, and kept apart from the one above, because what matters is
+    // not how far off a degree this glyph sits but whether it always sits
+    // the same distance off.
+    k.lean.push(deg - Math.round(deg));
     // How far along the stave it ever gets. A key signature stands at the
     // head of one and nowhere else.
     const across = staff.x1 - staff.x0;
@@ -208,7 +212,15 @@ export function classifyGlyphs(glyphs, staves) {
     kinds.set(key, k);
   }
   const mid = (xs) => xs.slice().sort((a, b) => a - b)[xs.length >> 1] ?? 0;
-  const all = [...kinds.values()].map((k) => ({ ...k, degrees: k.degrees.size, width: mid(k.w), off: mid(k.off) }));
+  // How far a kind strays from sitting always in the same place. A notehead
+  // that the font hangs a quarter of a step low is still a notehead; one
+  // whose glyphs land anywhere is not a notehead at all.
+  const spreadOf = (xs) => {
+    const m = mid(xs);
+    return mid(xs.map((x) => Math.abs(x - m)));
+  };
+  const all = [...kinds.values()].map((k) => ({ ...k, degrees: k.degrees.size,
+    width: mid(k.w), off: mid(k.off), spread: spreadOf(k.lean) }));
 
   const primary = all
     .filter((k) => k.degrees >= 4 && k.off < 0.15 && k.width > 0.5)
@@ -234,8 +246,24 @@ export function classifyGlyphs(glyphs, staves) {
     // written once, at the head of the stave; a notehead that never gets
     // past the first fifth of one is a stave with no music on it.
     if (k.n >= 3 && k.at < 0.2) continue;
+    /**
+     * Always in the same place, rather than always on a degree.
+     *
+     * This asked for `off < 0.2` — how far the glyph sits from an exact
+     * degree — and a hollow notehead in Finale's Maestro hangs a quarter of
+     * a step below one, every time, all nineteen of them on the page. They
+     * were not noteheads, so their ledger lines were never rubbed out:
+     * every half note came back with the line it had been sitting on left
+     * behind, half a step below where the note now was. A place no ledger
+     * line can be. "덧줄이 없어도 되는곳에 여전히 있음."
+     *
+     * Which degree it is on is not in doubt — a quarter step rounds to the
+     * same answer — so nothing downstream changes. What the old test was
+     * really reaching for is a glyph that lands somewhere definite, and
+     * that is the spread, not the offset.
+     */
     const ratio = k.width / primary.width;
-    if (ratio >= 0.8 && ratio <= 1.3 && k.degrees >= 3 && k.off < 0.2) heads.add(k.code);
+    if (ratio >= 0.8 && ratio <= 1.3 && k.degrees >= 3 && k.spread < 0.12) heads.add(k.code);
   }
   return { musicFont: primary.font, heads, all, primaryWidth: primary.width };
 }
@@ -576,14 +604,19 @@ const drawLedger = (ctx, staff, scale, cx, len, degree, thick) => {
 function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
   const py = Math.round(y * scale) - by;
   if (py < 0 || py >= bh) return null;
-  const at = (x) => band.data[((py * bw + x) * 4)];
+  const at = (x, row = py) => band.data[(((row) * bw + x) * 4)];
   let x = Math.round((n.x + n.w * 0.46) * scale) - bx;
   if (x < 0 || x >= bw || at(x) >= 128) return null;
   let l = x; while (l > 0 && at(l - 1) < 128) l--;
   let r = x; while (r < bw - 1 && at(r + 1) < 128) r++;
   const len = (r - l + 1) / scale;
   if (len < space * 0.5 || len > space * 3) return null;
-  return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w };
+  // And how thick it is, a quarter of the way along, where a stem or a
+  // notehead is not standing on it.
+  const probe = Math.round(l + (r - l) * 0.25);
+  let t = py; while (t > 0 && at(probe, t - 1) < 128) t--;
+  let b2 = py; while (b2 < bh - 1 && at(probe, b2 + 1) < 128) b2++;
+  return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w, thick: b2 - t + 1 };
 }
 
 // What to draw when the page has no ledger line to measure: a note arriving
@@ -1506,24 +1539,110 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // Read first, then rubbed out: how long this engraver's ledger lines are,
   // and where in the notehead they sit. The new ones are drawn to match.
   const seen = [];
+  // The degrees this stave actually has ledger lines on. The sweep below
+  // keeps to them: a row the page never puts a ledger on is a row where
+  // anything that looks like one is something else.
+  const usedRows = new Set();
   for (const n of notes) {
     for (const deg of ledgersFor(n.degree)) {
       const got = measureLedger(band, bw, bh, scale, bx, by,
         staff.bottom - deg * staff.half, n, staff.space);
-      if (got) seen.push(got);
+      if (got) { seen.push(got); usedRows.add(deg); }
     }
   }
   const ledgerLen = middleOf(seen.map((g) => g.len)) ?? staff.space * LEDGER_SPACES;
   const ledgerMid = middleOf(seen.map((g) => g.mid)) ?? LEDGER_MID;
+  /**
+   * And how thick, which decides what the rubbing counts as the line.
+   *
+   * `thick` comes from the stave's own weight, and on this chart that
+   * rounds to a single pixel where a ledger line is drawn three. The
+   * rubbing keeps anything thicker than the line it is taking off — that
+   * rule is there so a beam lying along a stave line survives — so with a
+   * one-pixel core it kept two rows of every three-pixel ledger and took
+   * off one. The ledger then travelled up with the music and landed half a
+   * step out, which is a place no ledger line can be: "덧줄이 없어도 되는곳에
+   * 여전히 있음". Measured: ink 117 of 117 kept, 115 after the rub.
+   *
+   * A stave line survives that because it is drawn again right across the
+   * band afterwards. A ledger line is not.
+   */
+  const ledgerThick = Math.max(thick, middleOf(seen.map((g) => g.thick)) ?? thick);
+  const ledgerCore = (y) => {
+    const top = Math.round(y * scale - ledgerThick / 2) - by;
+    return { top, bot: top + ledgerThick - 1 };
+  };
 
   const ledgerOver = (n) => n.w * 0.45;
   for (const n of notes) {
     for (const deg of ledgersFor(n.degree)) {
       const over = ledgerOver(n);
-      stripLines(band, bw, bh, [coreOf(staff.bottom - deg * staff.half)], pad,
+      stripLines(band, bw, bh, [ledgerCore(staff.bottom - deg * staff.half)], pad,
         (n.x - over) * scale - bx, (n.x + n.w + over) * scale - bx);
     }
   }
+
+  /**
+   * And then the ledger lines of the notes nobody found.
+   *
+   * The rub above has to be told where to look, and what it is told comes
+   * from the reader, which finds most noteheads and not all of them: a
+   * hollow one whose glyph the font hangs off a degree, a head drawn inside
+   * a text run with the rest of its beamed group. The line under a note that
+   * was missed is never rubbed, so the note goes up a step and its ledger
+   * stays behind, half a step out — where no ledger line can be, and read as
+   * a pitch that is not there.
+   *
+   * So the rows are swept afterwards for what is left: at an exact ledger
+   * degree, as long as the ledger lines on this page are, thin, and with
+   * paper above and below it. All four at once is a ledger line and very
+   * little else — a slur is not that length by accident at exactly that
+   * height, and a beam is not thin. `stripLines` does the taking off, so
+   * anything standing on it still survives.
+   */
+  /**
+   * And it stays where the engraver put it.
+   *
+   * A ledger line is a stave line that happens to be short, and the stave
+   * does not move when the key changes. The ones belonging to notes the
+   * reader found are taken off and drawn again under the note's new place,
+   * which is the same thing done the long way round. The ones this sweep
+   * finds belong to notes nobody found, so there is nothing to draw them
+   * from — and deleting them leaves a note hanging in the air with no line
+   * under it.
+   *
+   * So they are lifted out of the moving copy and laid back down exactly
+   * where they were. A note that was sitting on a ledger and has gone up a
+   * step is now in the space above it, which is what a reader sees: the
+   * line is still a line of the stave, in a place a ledger line can be,
+   * telling the truth about the pitch above it. "오선지와 마찬가지로 덧줄은
+   * 유지하되..."
+   */
+  const stayed = [];
+  const sweep = (deg) => {
+    const y = staff.bottom - deg * staff.half;
+    if (y < staff.top - up || y > staff.bottom + down) return false;
+    const c = ledgerCore(y);
+    const row = Math.round((c.top + c.bot) / 2);
+    if (row - pad - 2 < 0 || row + pad + 2 >= bh) return true;
+    const dark = (x, r) => band.data[((r * bw + x) * 4)] < 128;
+    let from = -1;
+    for (let x = 0; x <= bw; x++) {
+      const on = x < bw && dark(x, row);
+      if (on && from < 0) from = x;
+      if (on || from < 0) continue;
+      const len = (x - from) / scale;
+      const midX = Math.round((from + x) / 2);
+      const alone = !dark(midX, c.top - pad - 2) && !dark(midX, c.bot + pad + 2);
+      if (alone && len > ledgerLen * 0.7 && len < ledgerLen * 1.3) {
+        stripLines(band, bw, bh, [c], pad, from - 1, x + 1);
+        stayed.push({ x0: from, x1: x, top: c.top, h: c.bot - c.top + 1 });
+      }
+      from = -1;
+    }
+    return true;
+  };
+  for (const deg of usedRows) sweep(deg);
 
   // The accidentals beside the notes, which are redrawn rather than moved:
   // what they have to say changes with the key, so the old mark is no use
@@ -1616,6 +1735,14 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       pctx.putImageData(p.data, 0, 0);
       ctx.drawImage(pen, p.px, p.py);
     }
+    ctx.restore();
+  }
+
+  // 4b. the ledger lines of notes nobody found, back where the page had them
+  if (stayed.length) {
+    ctx.save();
+    ctx.fillStyle = "#000";
+    for (const g of stayed) ctx.fillRect(bx + g.x0, by + g.top, g.x1 - g.x0, g.h);
     ctx.restore();
   }
 
