@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28n a ledger line is a dash` — not a line under the whole bar
 
-- commit `PENDING`
+- commit `1175e36`
 - cache `autopage-v244`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28n PENDING -m "a ledger line is a dash" && git push origin v2026-12-28n`
+  `git tag -a v2026-12-28n 1175e36 -m "a ledger line is a dash" && git push origin v2026-12-28n`
 
 *"여기가 가로줄이 그냥없으면 되는데 있어서 엄청 헷갈리네"*
 
