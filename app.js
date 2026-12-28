@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28a a narrower natural";
+const BUILD = "2026-12-28b the card says what it is";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -9659,7 +9659,24 @@ on("shareBtn", "click", async () => {
  *
  * Drawn on a canvas so that what is on the screen is exactly what is sent.
  */
-const TELL_TEXT = "Hands-free page turning for PDF sheet music.";
+const TELL_TEXT =
+  "Hands-free page turning for PDF sheet music — and transposing, "
+  + "pins on the bar, tuner and metronome in the same place.";
+
+/**
+ * What the card says Volti is, in four lines.
+ *
+ * A card with nothing on it but a code asks a stranger to scan first and
+ * find out afterwards, which is a lot to ask of someone holding a phone in
+ * a rehearsal room. Four lines is what fits above the code without making
+ * it too small to read across a music stand.
+ */
+const TELL_FEATURES = [
+  "Turn and transpose without a hand",
+  "A link, a voice, a note pinned to the bar",
+  "Tuner and metronome, already open",
+  "Teacher, student, band — one copy",
+];
 const appUrl = () => new URL("./", location.href).href;
 let tellFile = null;
 
@@ -9677,21 +9694,25 @@ function drawTellCard(canvas, modules, url) {
   c.fillStyle = "#fff";
   c.fillRect(0, 0, W, canvas.height);
   c.textAlign = "center";
-  line("Volti", 150, "#15171c", 700, 96);
-  line("PDF for musicians. The page turns when you do.", 220, "#5d636e", 400, 38);
+  line("Volti", 136, "#15171c", 700, 96);
+  line("PDF for musicians. The page turns when you do.", 198, "#5d636e", 400, 36);
+  TELL_FEATURES.forEach((text, i) => line(text, 288 + i * 54, "#15171c", 500, 34));
 
   // Whole pixels per module: a blurred edge is what a camera trips over. The
   // white round it is the quiet zone, and is wider than the four it needs.
-  const cell = Math.floor(760 / modules.length);
+  const cell = Math.floor(600 / modules.length);
   const left = Math.round((W - cell * modules.length) / 2);
-  const top = 290;
+  const top = 500;
   c.fillStyle = "#000";
   modules.forEach((row, y) => row.forEach((on, x) => {
     if (on) c.fillRect(left + x * cell, top + y * cell, cell, cell);
   }));
+  // Where the code went, for a test that reads the card rather than being
+  // told the layout twice and going red whenever the card is set again.
+  canvas.dataset.qr = JSON.stringify({ left, top, cell });
 
-  line(url.replace(/^https?:\/\//, ""), 1130, "#5d636e", 400, 34);
-  line("Scan, then Share → Add to Home Screen", 1240, "#15171c", 600, 42);
+  line(url.replace(/^https?:\/\//, ""), top + cell * modules.length + 74, "#5d636e", 400, 34);
+  line("Scan, then Share → Add to Home Screen", 1262, "#15171c", 600, 42);
 }
 
 function sayTell(message) {

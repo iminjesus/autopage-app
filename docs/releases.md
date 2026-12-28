@@ -111,6 +111,37 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28b the card says what it is` — four lines above the code
+
+- commit `96257a0`
+- cache `autopage-v232`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28b 96257a0 -m "the card says what it is" && git push origin v2026-12-28b`
+
+*"이 카드를 다시만들라는건데"* — the card in **Tell someone about Volti**, the
+one held up to be scanned.
+
+It had a name, a line about page turning, and a code. That asks a stranger in
+a rehearsal room to scan first and find out afterwards. It now says what the
+app is in four lines, above the code:
+
+```
+Turn and transpose without a hand
+A link, a voice, a note pinned to the bar
+Tuner and metronome, already open
+Teacher, student, band — one copy
+```
+
+The code is a little smaller to make room and still fills more than half the
+card's width, which is what it is held up at. The text that goes with the
+picture when the card is shared says the same four things in a sentence.
+
+And the card now records where it drew the code, so the check that every
+module is the encoder's reads it off the card instead of being told the
+layout a second time — that check went red on this change for no reason
+other than having the old numbers in it.
+
 ### `2026-12-28a a narrower natural` — and room between a sign and its note
 
 - commit `ffde2dd`
