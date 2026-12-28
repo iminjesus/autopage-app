@@ -111,6 +111,48 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28h ask the camera for less` — it was never going to answer
+
+- commit `PENDING`
+- cache `autopage-v238`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28h PENDING -m "ask the camera for less" && git push origin v2026-12-28h`
+
+`28g` was wrong about the cause and the log says so plainly:
+
+```
+camera FAILED TimeoutError at camera after 9117ms (model 0 cam 9116)
+  budget=10000 permission=granted attempt=7
+```
+
+The budget climbed its whole ladder and the camera still never answered. Ten
+seconds, permission granted, nothing refused. A request that does not answer
+in ten seconds is not a slow camera, and no amount of waiting fixes it. The
+time ladder stays — a camera that answers in 1.9s is real and `28g` serves it
+— but it is no longer the only thing that gets tried.
+
+Three changes, and a fourth that is only a measurement:
+
+- **A second ladder: the same camera, asked for less.** 720p from the front
+  camera, then the front camera, then any camera at all. Climbed only once
+  the clock has nothing left to give, so a genuinely slow camera gets its
+  long wait at full resolution first. The rung is remembered.
+- **A tap no longer undoes the tap before it.** Taking over a start a *timer*
+  made is right: it has no user activation and cannot succeed where a tap
+  can. Taking over one a tap made threw away a request with nine seconds
+  still to run — and because the request never reached its own deadline, the
+  app never learnt the wait had run out. Somebody tapping every three seconds
+  because nothing was happening was holding the recovery down.
+- **The abandoned request is now followed to its end.** Whether it answers
+  late, says no late, or is never heard from again is the one fact that tells
+  a slow camera from an unanswerable request, and the app had never written
+  it down.
+- **The Setup panel lists the cameras the browser can see**, with what is
+  being asked for and the budget, because "there is no camera here the page
+  can see" and "there is one that will not open" are different bugs and
+  nothing in the report could tell them apart.
+
 ### `2026-12-28g a camera that needs longer` — the budget was the bug
 
 - commit `0fe44ee`

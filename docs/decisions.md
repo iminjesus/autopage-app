@@ -8850,3 +8850,52 @@ remembered, because a device that is slow today is slow tomorrow and nobody
 should pay the first two seconds of the ladder at the start of every service.
 A refusal leaves the rung where it is, so the fast path stays fast for
 everybody it already suited.
+
+### Time, then the question
+
+A camera that runs out of time gets more time — once. When the time ladder
+reaches its limit and the camera still has not answered, the next thing to
+change is not the clock but the question.
+
+The order matters both ways round. 720p from the front camera is what the
+gesture actually wants: on a stand, the face is 50 to 70cm away and small in
+frame, and at VGA an eyelid gap is a handful of pixels, which is the
+measurement running out rather than a threshold needing a nudge. So a camera
+that is merely slow must get its longer wait at full resolution before
+anything is given away. But a camera that never opens reads nothing at all,
+and a thumb at VGA is worth more than a face at 720p that does not exist. The
+last rung asks for nothing but a camera.
+
+Both rungs are remembered, because both are facts about the device and not
+about the moment, and re-learning them at the start of every service is the
+same bug arriving more slowly.
+
+### A tap is worth a retry; a second tap is not worth undoing the first
+
+A tap carries user activation, and "NotAllowedError, permission granted" is
+the browser asking for precisely that. So a tap takes over a start that a
+timer made: that attempt cannot succeed where this one can.
+
+A start that a tap made already has everything the next tap could give it.
+Taking it over costs two things. It throws away a request that may have been
+about to answer — on the phone in the report nothing answered inside ten
+seconds, so every three-second tap was discarding one with seven to go. And
+it means the request never reaches its own deadline, so the one event that
+teaches the app anything, *the wait ran out*, never fires; the ladders never
+climb and nothing new is ever tried. Somebody tapping because nothing is
+happening was holding the recovery down.
+
+So a start with a tap behind it is left alone until its budget is up, after
+which it is as stale as any other and the next tap is welcome to it.
+
+### Follow the request you gave up on
+
+A deadline says when to stop waiting. It says nothing about what the thing
+you stopped waiting for went on to do, and that is the fact every round of
+this turned on: a camera that answers at 1.9 seconds and a camera that will
+never answer produce the same line in the log, and they need opposite fixes.
+
+The abandoned request is now followed to its end and the end is written down
+— answered late, refused late, or never heard from again. It costs one log
+line on a failure and nothing at all on a success, and it is the difference
+between the next fix being a measurement and the next fix being a guess.
