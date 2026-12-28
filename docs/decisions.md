@@ -9058,3 +9058,40 @@ than a rule.
 
 This is the same principle as reading the key off the signature rather than
 guessing it from the chords: the page knows, so ask the page.
+
+### What a line is, is a measurement too
+
+The rubbing that lifts a stave line off the page keeps whatever is thicker
+than the line — a beam lying along it, a notehead it runs through. That rule
+needs to know how thick the line is, and it was told by the stave's own
+weight, which is a number read once for the whole stave and rounds to a
+single pixel on a chart whose lines are drawn three.
+
+For a stave line that does no harm: the line is drawn again across the whole
+band a moment later, so whatever the rubbing left is covered. A ledger line
+is not drawn across anything. Two of its three rows survived, travelled up
+with the music, and landed half a step off a degree — where no ledger line
+can be.
+
+So the ledger is measured before it is rubbed: how long, where its middle
+sits, and how thick. All three are facts about the page, and none of them is
+worth taking from a number that means something else.
+
+### Sweep for the marks the reader missed
+
+Every rub has to be told where to look, and what tells it is the reader. The
+reader finds most noteheads. It does not find all of them — a hollow one
+whose glyph the font hangs off a degree, a head drawn inside a text run with
+the rest of its beamed group — and the ledger line under a note that was
+missed was never rubbed at all.
+
+A rub that depends on perfect reading will keep producing this. So after the
+notes have had their turn, the ledger rows are swept for what is left: at an
+exact ledger degree the page actually uses, as long as this engraver draws
+them, thin, and with paper above and below.
+
+The narrowness is what makes it safe. Sweeping whole rows was tried first and
+took bites out of a slur, because a slur at the top of its arc is ink lying
+flat with paper above and below it and there is no telling that from a short
+line. Four conditions at once is a ledger line and very little else — and
+only on rows the page has ledger lines on, which a slur's height is not.
