@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28k the band waits for the draw` — it said nothing, then said something
 
-- commit `PENDING`
+- commit `3aca979`
 - cache `autopage-v241`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28k PENDING -m "the band waits for the draw" && git push origin v2026-12-28k`
+  `git tag -a v2026-12-28k 3aca979 -m "the band waits for the draw" && git push origin v2026-12-28k`
 
 *"처음에 새로고침 조옮기면 nothing nothing page가 처음에 잠깐 뜨는데
 필요없음"*
