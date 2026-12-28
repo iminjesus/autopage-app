@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28s the same pen drew the ledger` — the rest of the shaving
 
-- commit `PENDING`
+- commit `eea4ae4`
 - cache `autopage-v249`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28s PENDING -m "the same pen drew the ledger" && git push origin v2026-12-28s`
+  `git tag -a v2026-12-28s eea4ae4 -m "the same pen drew the ledger" && git push origin v2026-12-28s`
 
 *"아까보다는 좋아짐. 여전히 좀 깎임."*
 
