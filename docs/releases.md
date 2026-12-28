@@ -111,6 +111,38 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28m the chord patch spares the stave` — a bite out of the top line
+
+- commit `65da4f2`
+- cache `autopage-v243`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28m 65da4f2 -m "the chord patch spares the stave" && git push origin v2026-12-28m`
+
+*"조옮김 했을 때 오선지 이외의 가로줄이 좀 깨지네"*
+
+A chord symbol that moves is lifted off the page and written again, and the
+patch that lifts it reaches below the symbol's baseline — brackets and commas
+hang there, and a patch that stops at the baseline leaves their feet behind
+under the new chord. On a chart whose symbols sit close above the music, that
+reach went into the top line of the stave.
+
+Measured on `fixtures/words-and-music-in-g.pdf`, up a tone: the top line came
+back in **three pieces**, with 67 and 63 pixel gaps under the two symbols
+that changed. The other four lines were whole.
+
+The patch now stops clear of any stave line it would have crossed. The
+symbol's own extent is never given up — its baseline, and how far above it
+the letters reach — only the margin around it, which exists for descenders
+and soft edges and is not worth a hole in the stave.
+
+New measure, in `tools/staff.mjs`: every long horizontal run of ink on the
+page, counted before the move and after it, across five fixtures. A line that
+was one piece has to come back one piece. This is what a dozen separate rules
+about slurs and beams and ledgers were all reaching for, and it is the one a
+person actually sees. A line that moves with the music — a beam, a bracket
+over the notes — is not a break and is not counted as one.
+
 ### `2026-12-28l watch first, turn later` — the start of a camera is not evidence
 
 - commit `6fa640c`

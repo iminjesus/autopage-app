@@ -26,12 +26,12 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28l watch first, turn later";
+const BUILD = "2026-12-28m the chord patch spares the stave";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
          capoLine, CAPO_MAX } from "./transpose.js";
-import { findChords, findCapo, findMarks, placeChords } from "./chord-paint.js";
+import { findChords, findCapo, findMarks, placeChords, staveRules } from "./chord-paint.js";
 import * as metronome from "./tempo.js";
 import { pitchFrom, noteFrom, IN_TUNE_CENTS } from "./tuner.js";
 import { packBackup, readBackup, unpack, countBackup } from "./backup.js";
@@ -4606,7 +4606,8 @@ async function rasterize(n) {
     if (!chordsByPage.has(n)) chordsByPage.set(n, findMarks(text));
     const sig = staves?.perStaff?.[0]?.toSignature;
     const flats = sig ? sig.kind === "flat" : spelling(keyChord, transposeBy);
-    const chords = placeChords(wctx, chordsByPage.get(n), transposeBy, flats, big);
+    const chords = placeChords(wctx, chordsByPage.get(n), transposeBy, flats, big,
+      staveRules(staves, big));
     lastMove = {
       notes: staves?.notes ?? 0,
       chords,

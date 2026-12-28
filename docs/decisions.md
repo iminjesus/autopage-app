@@ -8992,3 +8992,36 @@ first frames, and that gets a longer hold rather than a refusal.
 
 And it is said on the panel while it lasts. A gesture that is deliberately
 doing nothing looks exactly like a gesture that is broken.
+
+### Count the pieces, not the rules
+
+A page that comes back from a key change with something broken on it has been
+reported half a dozen times, in half a dozen shapes: a slur in two, a beam
+shredded, a ledger line travelling with the note, a bite out of the top
+stave line. Each one was found by eye, diagnosed from a screenshot, and
+fenced off with a rule of its own.
+
+They are all the same measurement. Take every long horizontal run of ink on
+the page, count the pieces each one is in, move the key, and count again. A
+line that was one piece has to come back one piece. That is what a reader
+sees, and it is checked across every fixture at once rather than one glyph at
+a time.
+
+A line that *moves* with the music — a beam, a bracket over the notes — is
+not a break. Only a line that stayed and came back in more pieces than it
+went in is.
+
+### A patch gives up its margin before it gives up a line
+
+Anything lifted off the page and written again is lifted with a margin: a
+little above for soft edges, a little below for the brackets and commas that
+hang under a baseline. The margin is a guess about how far the mark might
+reach, and a guess that is too small leaves feet behind on the paper.
+
+So the guess is generous, and generous patches eat their neighbours. A chord
+symbol sitting close above the stave took the top line out with it.
+
+The mark's own extent is not negotiable — that is what has to go. The margin
+is, so the patch stops clear of any line it would have crossed. A descender
+that overlaps a stave line survives, which is a mark on a line and hard to
+see; a hole in the line is neither.

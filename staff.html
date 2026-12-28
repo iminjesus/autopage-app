@@ -115,7 +115,7 @@ import { transposePage, shapesOf } from "./staff-shift.js";
 // The same painter the app uses on the same chord symbols. One copy, so the
 // two cannot drift: a chart checked here is checked against what the stand
 // will show.
-import { findMarks, movedText, placeChords } from "./chord-paint.js";
+import { findMarks, movedText, placeChords, staveRules } from "./chord-paint.js";
 import { keyFromChords, spelling } from "./transpose.js";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.js";
@@ -184,7 +184,7 @@ async function draw() {
         return to && to !== c.text;
       }).length,
     };
-    placeChords(ctx, marksOnPage, semitones, flats, SCALE);
+    placeChords(ctx, marksOnPage, semitones, flats, SCALE, staveRules(report, SCALE));
   }
   report.chords = chords;
   report.took = Math.round(performance.now() - began);
