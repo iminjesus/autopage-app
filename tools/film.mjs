@@ -30,14 +30,15 @@ const ff = (...a) => execFileSync("ffmpeg", ["-v", "error", "-y", ...a], { stdio
 
 /** The cut. Cards are held stills; clips are trimmed to exactly this long. */
 const CUT = [
-  { card: 1, hold: 6 },
+  { card: 1, hold: 5 },
   { card: 2, hold: 3 },
   { clip: "turning", seconds: 14 },
   { card: 3, hold: 3 },
-  { clip: "practice", seconds: 15 },
-  { card: 4, hold: 3 },
   { clip: "markings", seconds: 10 },
-  { card: 5, hold: 6 },
+  { card: 4, hold: 3 },
+  { clip: "practice", seconds: 14 },
+  { card: 5, hold: 3 },
+  { card: 6, hold: 5 },
 ];
 
 const b = await chromium.launch({ executablePath, args: CAMERA_ARGS });
@@ -46,7 +47,9 @@ const b = await chromium.launch({ executablePath, args: CAMERA_ARGS });
 {
   const ctx = await b.newContext({ viewport: SIZE, deviceScaleFactor: 1 });
   const p = await ctx.newPage();
-  for (const n of [1, 2, 3, 4, 5]) {
+  // Every card the cut asks for, so that adding one to the deck is a change
+  // in two places and not three.
+  for (const n of [...new Set(CUT.filter((s) => s.card).map((s) => s.card))]) {
     // From the repository, not the output directory: the words are part of
     // the film and belong with the code that cuts it.
     await p.goto(`file://${new URL("./film-cards.html", import.meta.url).pathname}?card=${n}`,
