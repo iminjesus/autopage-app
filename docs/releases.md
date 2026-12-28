@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28i the key band gets out of the way` — a notice, not a sign
 
-- commit `PENDING`
+- commit `387a851`
 - cache `autopage-v239`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28i PENDING -m "the key band gets out of the way" && git push origin v2026-12-28i`
+  `git tag -a v2026-12-28i 387a851 -m "the key band gets out of the way" && git push origin v2026-12-28i`
 
 *"키를 바꾸고 바꿨다는 notice가 너무 길게나옴 1초정도면 충분함"*
 
