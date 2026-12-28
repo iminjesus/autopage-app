@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28e a thumb moves any score` — the gesture caught up
 
-- commit `PENDING`
+- commit `d646aaa`
 - cache `autopage-v235`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28e PENDING -m "a thumb moves any score" && git push origin v2026-12-28e`
+  `git tag -a v2026-12-28e d646aaa -m "a thumb moves any score" && git push origin v2026-12-28e`
 
 *"thunbs인식이 안되는데? 악보조옮김에 엄지 인식되게해줘"*
 
