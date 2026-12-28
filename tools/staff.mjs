@@ -1337,6 +1337,66 @@ for (const [file, by] of [["fixtures/nocturne-in-e-flat.pdf", 2], ["fixtures/men
     + ` (${got.printed?.toFixed(2)}pt printed, ${got.drawn?.toFixed(2)}pt drawn, ${got.n} of them)`);
 }
 
+// ------------------------------------- no ledger line in an impossible place --
+//
+// A ledger line sits on an even degree: it is a stave line carried on past
+// the stave. Half a step off one is a place no engraver ever puts one, and
+// it is where the old line lands when it is not rubbed out and travels up
+// with the music instead. Read as a pitch that is not there.
+//
+// Counted before the move and after it, so a slur lying flat at that height
+// — which there is no telling from a short line — counts the same both
+// times and cancels out.
+const strayDashes = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const scale = window.__staff.scale;
+  const count = () => {
+    const c = document.querySelector("canvas");
+    const { data, width: w } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    let odd = 0;
+    for (const st of rep.perStaff ?? []) {
+      const g = st.geometry;
+      if (!g?.lines?.length) continue;
+      for (const side of [1, -1]) {
+        const from = Math.round((side > 0 ? g.bottom + g.half : g.top - g.half * 7) * scale);
+        const to = Math.round((side > 0 ? g.bottom + g.half * 7 : g.top - g.half) * scale);
+        for (let y = from; y <= to; y++) {
+          let run = -1;
+          for (let x = Math.round(g.x0 * scale); x <= Math.round(g.x1 * scale); x++) {
+            const black = data[(y * w + x) * 4] < 128;
+            if (black && run < 0) run = x;
+            if (black || run < 0) continue;
+            const mid = Math.round((run + x) / 2);
+            const alone = data[((y - 5) * w + mid) * 4] >= 200 && data[((y + 5) * w + mid) * 4] >= 200;
+            if (x - run > 8 && alone) {
+              const deg = (g.bottom - y / scale) / g.half;
+              const odd1 = Math.round((deg - 1) / 2) * 2 + 1;
+              if (Math.abs(deg - odd1) < 0.3) odd++;
+            }
+            run = -1;
+          }
+        }
+      }
+    }
+    return odd;
+  };
+  const after = count();
+  await window.__staff.move(0);
+  await new Promise((r) => setTimeout(r, 400));
+  return { before: count(), after };
+}, [file, by]);
+
+for (const file of ["fixtures/nocturne-in-e-flat.pdf", "fixtures/menuet-in-g.pdf",
+                    "fixtures/viola-and-piano-in-g.pdf"]) {
+  const got = await strayDashes(file, 2);
+  check(got.after <= got.before + 1,
+    `${file.replace(/.*\//, "")}: the move leaves no ledger line half a step out`
+    + ` (${got.before} such dashes before, ${got.after} after)`);
+}
+
 // --------------------------------------------- the lines across the page --
 //
 // "조옮김 했을 때 오선지 이외의 가로줄이 좀 깨지네."
