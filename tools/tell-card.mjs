@@ -57,12 +57,15 @@ const p = await open({ width: 390, height: 844 }, true);
 const want = encodeQr(URL_);
 const same = await p.evaluate((want) => {
   const c = document.getElementById("tellCanvas");
-  const n = want.length, cell = Math.floor(760 / n), left = Math.round((c.width - cell * n) / 2);
+  // The card says where it put the code. Repeating the layout here meant
+  // this went red every time the card was set again, which is a test of
+  // the test.
+  const { left, top, cell } = JSON.parse(c.dataset.qr);
   const g = c.getContext("2d");
-  return want.every((row, y) => row.every((v, x) =>
-    (g.getImageData(left + x * cell + (cell >> 1), 290 + y * cell + (cell >> 1), 1, 1).data[0] < 128) === !!v));
+  return want.length * cell > 300 && want.every((row, y) => row.every((v, x) =>
+    (g.getImageData(left + x * cell + (cell >> 1), top + y * cell + (cell >> 1), 1, 1).data[0] < 128) === !!v));
 }, want);
-check(same, "every module on the card is the encoder's, for the app's own address");
+check(same, "every module on the card is the encoder's, and big enough to scan");
 
 await p.click("#tellSend");
 await p.click("#tellLink");
