@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28h ask the camera for less";
+const BUILD = "2026-12-28i the key band gets out of the way";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -5086,6 +5086,8 @@ function handSignal(gesture, now) {
   // chord symbols on it, which since the notes started moving is most of the
   // music anybody practises — the hand was seen, counted, and then told
   // there was nothing to move.
+  // A hand did this, so the band stays long enough to be taken back.
+  keyMovedByHand = true;
   setKeyShift(transposeBy + want);
   return want;
 }
@@ -5202,11 +5204,23 @@ async function setKeyShift(next) {
   // from a chart in Ab walked as far as G and then refused, with the next key
   // up being A and perfectly reachable.
   transposeBy = next % 12;
-  if (transposeBy === was) return;
+  if (transposeBy === was) {
+    keyMovedByHand = false;
+    return;
+  }
   if (state.scoreId) remember(KEY_OF(state.scoreId), transposeBy ? String(transposeBy) : null);
-  showKey();
-  sayCapo();
-  await showPage(state.page);
+  // Held across the redraw, because the band is written where the page is
+  // drawn — that is the only place that knows whether the notes moved, the
+  // chords moved, or neither did.
+  keyJustMoved = true;
+  try {
+    showKey();
+    sayCapo();
+    await showPage(state.page);
+  } finally {
+    keyJustMoved = false;
+    keyMovedByHand = false;
+  }
 }
 
 /**
@@ -5230,8 +5244,32 @@ function sayCapo() {
   setTimeout(() => setProgress(""), 9000);
 }
 
-const BAND_FOR_MS = 6000;
+/**
+ * How long the band stays, and why there are two of these.
+ *
+ * It was six seconds for everything, and it was shown again on every page
+ * turn, because the line that writes it runs where the page is drawn — the
+ * only place that knows what the move actually managed. So a transposed set
+ * carried a box over the music nearly all the time: "키를 바꾸고 바꿨다는
+ * notice가 너무 길게나옴 1초정도면 충분함."
+ *
+ * It now appears when the key moves and not when a page turns, and a move
+ * somebody made with their own hand on the control needs only long enough
+ * to read: they know what they just did, and the box is over the music.
+ *
+ * The longer one is for the two cases where the band is not a confirmation.
+ * A thumb can move the key without being asked to, and the band is the way
+ * back from that — a second is not long enough to notice an accident and
+ * undo it. And a move that managed nothing is news, not confirmation.
+ */
+const BAND_FOR_MS = 1200;
+const BAND_UNDO_MS = 4000;
 let bandTimer = null;
+// Set while a key change is being drawn. The band belongs to the change, not
+// to the state of being transposed.
+let keyJustMoved = false;
+// And whether a hand did it rather than the control.
+let keyMovedByHand = false;
 
 /**
  * Say what key the chords are in, for a moment after they move.
@@ -5272,10 +5310,21 @@ function showKey() {
   }
   if (!el.keyBand) return;
 
-  clearTimeout(bandTimer);
-  const on = has && transposeBy !== 0;
-  el.keyBand.hidden = !on;
-  if (!on) return;
+  const on = has && transposeBy !== 0 && keyJustMoved;
+  // A band already up is kept up and brought up to date. The chords of a
+  // score that opens transposed are read after the first page is drawn, so
+  // the key it landed in is a second or two behind the band that names it —
+  // and a page turn, which also lands here, must not take the band away from
+  // the change that put it there.
+  const refresh = !on && transposeBy !== 0 && !el.keyBand.hidden;
+  if (!on && !refresh) {
+    // Back in the printed key: there is nothing left for it to say.
+    if (!transposeBy) {
+      clearTimeout(bandTimer);
+      el.keyBand.hidden = true;
+    }
+    return;
+  }
   // What moved, in the order a reader would notice it.
   const what = lastMove.notes && lastMove.chords ? "Notes and chords"
     : lastMove.notes ? "Notes"
@@ -5285,9 +5334,14 @@ function showKey() {
   el.keyBand.textContent = what
     ? `${what}${where ? ` in ${where}` : ""}  ·  tap to undo`
     : "Nothing on this page could be moved  ·  tap to undo";
+  // A refresh leaves the clock where it is: the band belongs to the move that
+  // put it there, and rewording it is not a new one.
+  if (refresh) return;
+  clearTimeout(bandTimer);
+  el.keyBand.hidden = false;
   bandTimer = setTimeout(() => {
     el.keyBand.hidden = true;
-  }, BAND_FOR_MS);
+  }, keyMovedByHand || !what ? BAND_UNDO_MS : BAND_FOR_MS);
 }
 
 /**
@@ -5320,6 +5374,12 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   staffKeyFor = id;
   readStaffKeySoon();
   transposeBy = Number(remembered(KEY_OF(id))) || 0;
+  // A chart that comes back still transposed says so. That is not a
+  // confirmation of something just done — it is news, a page at a time after
+  // the set has moved on — so it is shown like the other news: for long
+  // enough to read, and to take back.
+  keyJustMoved = true;
+  keyMovedByHand = true;
   showKey();
 
   // A click at the last song's tempo over this song's chart is worse than no
@@ -5391,6 +5451,9 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   pageTrim = trimFor(await measureTrim(doc).catch(() => null));
 
   await showPage(state.page);
+  // The band has been written by now, by the draw that knows what moved.
+  keyJustMoved = false;
+  keyMovedByHand = false;
   render();
   storeThumb(id, doc); // not awaited: a picture for the chooser, not for now
   renderRecent();

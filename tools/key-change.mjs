@@ -103,9 +103,37 @@ check((await band()).startsWith("Chords in A"),
 // explanations; the words are in docs/copy.md. What the control actually does
 // is checked above and below this, which is the part that matters.
 
+const upSince = Date.now() - 900; // the click is 900ms back
 await p.waitForFunction(() => document.getElementById("keyBand").hidden, null, { timeout: 12000 })
   .then(() => check(true, "and gets out of the way on its own"))
   .catch(() => check(false, "and gets out of the way on its own"));
+// Six seconds, and shown again on every page turn, which over a transposed
+// set is a box sitting on the music almost all the time: "키를 바꾸고
+// 바꿨다는 notice가 너무 길게나옴 1초정도면 충분함". Somebody who just
+// pressed the button knows what they pressed.
+const stayed = (Date.now() - upSince) / 1000;
+check(stayed < 2.5, `and does not sit over the music: ${stayed.toFixed(1)}s from the press`);
+
+// --- A page turn is not a key change ----------------------------------------
+//
+// The band is written where the page is drawn, because that is the only place
+// that knows whether the notes moved, the chords moved or neither did. So
+// every turn used to put it back up for another six seconds. It belongs to
+// the change, not to the state of being in another key.
+// Drawn from scratch, not blitted out of the page cache: a cached turn never
+// reaches the line that writes the band, so turning to a page that is already
+// rendered proves nothing. This is the turn that lands on a page nobody has
+// been to yet, which over a long chart is most of them.
+await p.evaluate(async () => {
+  await window.__autopage.setTrim(window.__autopage.trim);
+});
+await p.waitForTimeout(700);
+check(!(await band()), "a page drawn in another key does not bring it back");
+await p.keyboard.press("ArrowRight");
+await p.waitForTimeout(700);
+check(!(await band()), "and nor does turning one");
+await p.keyboard.press("ArrowLeft");
+await p.waitForTimeout(400);
 
 await p.click("#keyReset");
 await p.waitForTimeout(700);

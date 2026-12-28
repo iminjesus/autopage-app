@@ -8899,3 +8899,22 @@ The abandoned request is now followed to its end and the end is written down
 — answered late, refused late, or never heard from again. It costs one log
 line on a failure and nothing at all on a success, and it is the difference
 between the next fix being a measurement and the next fix being a guess.
+
+### The band belongs to the change, not to the key
+
+The line that writes the key band runs where the page is drawn. It has to:
+that is the only place that knows whether the notes moved, the chords moved,
+or neither did, and saying which is the whole job of the band. The cost was
+that every page drawn in another key put the band back up, for six seconds,
+over the music — so a transposed set carried the notice almost all the time.
+
+Being in another key is a state, and the panel is where a state belongs: the
+key row says `A (+2)` for as long as it is true. What happened is an event,
+and the band is for events. It now appears when the key moves and not when a
+page is drawn.
+
+How long it stays follows from the same distinction. Somebody who just
+pressed the button knows what they pressed, so a second is enough and the
+music gets its space back. Two cases are not confirmations and get four: a
+thumb can move the key without being asked to, and the band is the way back
+from that; and a move that managed nothing is news.

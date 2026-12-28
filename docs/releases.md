@@ -111,6 +111,39 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28i the key band gets out of the way` — a notice, not a sign
+
+- commit `PENDING`
+- cache `autopage-v239`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28i PENDING -m "the key band gets out of the way" && git push origin v2026-12-28i`
+
+*"키를 바꾸고 바꿨다는 notice가 너무 길게나옴 1초정도면 충분함"*
+
+Six seconds, and shown again every time a page was drawn — because the line
+that writes it runs where the page is drawn, which is the only place that
+knows whether the notes moved, the chords moved, or neither did. Over a
+transposed set that is a box sitting on the music nearly all the time, and
+the screenshot shows it over the bottom stave.
+
+It belongs to the change, not to the state of being in another key. So it
+appears when the key moves and not when a page is drawn, and a move somebody
+made with their own hand on the control gets **1.2 seconds**: they know what
+they pressed, and the box is over the music.
+
+Four seconds for the two cases where it is not a confirmation:
+
+- a thumb moved the key, which can happen without being asked for, and the
+  band is the way back from it — a second is not long enough to notice an
+  accident and undo it,
+- and a move that managed nothing, which is news rather than confirmation.
+
+A score that opens still transposed says so for the same four seconds. Its
+chords are read after the first page is drawn, so the band is written before
+the key it names is known — a band that is already up is now brought up to
+date without its clock being restarted.
+
 ### `2026-12-28h ask the camera for less` — it was never going to answer
 
 - commit `9dfaa29`
