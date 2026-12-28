@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28t the ledger stays with the stave` — the three steps
 
-- commit `PENDING`
+- commit `8084ec9`
 - cache `autopage-v250`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28t PENDING -m "the ledger stays with the stave" && git push origin v2026-12-28t`
+  `git tag -a v2026-12-28t 8084ec9 -m "the ledger stays with the stave" && git push origin v2026-12-28t`
 
 *"덧줄은 유지 음표만 위아래로이동 음표 위치에따라 맨위 맨아래 필요없는 덧줄
 지우기 순으로 하면 될것 같은데"*
