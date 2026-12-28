@@ -111,6 +111,36 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28g a camera that needs longer` — the budget was the bug
+
+- commit `PENDING`
+- cache `autopage-v237`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28g PENDING -m "a camera that needs longer" && git push origin v2026-12-28g`
+
+The camera still would not start after `28f`, and the Setup panel said why:
+
+```
+camera FAILED TimeoutError at camera after 1201ms (model 0 cam 1201)
+  budget=1200 permission=granted attempt=9
+camera FAILED TimeoutError at camera after 2142ms (model 277 cam 1864)
+  budget=1200 permission=granted attempt=2
+```
+
+Permission granted, nothing refused, nothing hung. That phone's
+`getUserMedia` answers in about 1.5 to 1.9 seconds and the app was giving it
+1.2 — so every attempt was cut off at exactly the budget, ten of them in
+twenty seconds, for ever. Not caused by `28e` or `28f`; the short budget has
+been there since the day a camera held by another app cost somebody a page
+turn, and this is the first device slow enough to fall through it.
+
+A timeout with permission granted now reads as a camera that was still
+working, so the budget climbs — 1200, 1800, 2700, 4050, 6075, 9113, and then
+the ten seconds a refused-or-busy camera already gets — and the rung is kept
+in `localStorage`, so a slow phone climbs it once in its life rather than
+once per launch. A refusal does not move it.
+
 ### `2026-12-28f the camera comes first` — the key reading got off its thread
 
 - commit `9b3fa69`

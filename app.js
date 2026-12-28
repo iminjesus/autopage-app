@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28f the camera comes first";
+const BUILD = "2026-12-28g a camera that needs longer";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -6061,7 +6061,42 @@ const CAM_QUICK_MS = 1200;
  */
 let knownPermission = "unknown";
 
-const cameraBudget = () => (knownPermission === "granted" ? CAM_QUICK_MS : CAM_LIMIT_MS);
+/**
+ * And how much longer this camera has asked for.
+ *
+ * "A camera that is going to answer answers in well under a second" is true
+ * of the phones this was written on and not of all of them. On a Samsung
+ * Internet build on Android 10 the camera answered in 1.5 to 1.9 seconds
+ * every time, so every attempt was cut off at 1200ms and the next one was
+ * cut off at 1200ms, for ever: ten attempts in twenty seconds, permission
+ * granted, nothing wrong but the clock.
+ *
+ * A timeout with the permission granted is not a camera that failed. It is a
+ * camera that was still working when we stopped waiting — so the next wait
+ * is half again as long, up to the long limit, and the device remembers it.
+ * A camera that is slow once is slow again, and paying the ladder on every
+ * launch is the same bug arriving more slowly.
+ *
+ * It costs nothing on a camera that answers quickly: a budget is a deadline,
+ * not a delay.
+ */
+const CAM_SLOW_KEY = "autopage-camera-slow";
+// Read on first use, not here: `remembered` is declared further down the file
+// and this runs while the module is still being evaluated.
+let camSlow = null;
+const slowSteps = () => (camSlow ??= Math.min(6, Math.max(0, Number(remembered(CAM_SLOW_KEY)) || 0)));
+
+const cameraBudget = () => (knownPermission === "granted"
+  ? Math.min(CAM_LIMIT_MS, Math.round(CAM_QUICK_MS * 1.5 ** slowSteps()))
+  : CAM_LIMIT_MS);
+
+/** The camera ran out of time while it was still allowed to be working. */
+function cameraNeedsLonger() {
+  if (knownPermission !== "granted" || cameraBudget() >= CAM_LIMIT_MS) return;
+  camSlow = Math.min(6, slowSteps() + 1);
+  remember(CAM_SLOW_KEY, String(camSlow));
+  noteStart(`camera asked for longer: budget now ${cameraBudget()}ms`);
+}
 
 /**
  * There was a guard here that allowed only one outstanding `getUserMedia`,
@@ -6432,6 +6467,8 @@ async function openCamera(token) {
     enter("camera", budget);
     stream = await atMost(stage, budget, ask).catch((err) => {
       gaveUpOnCamera = true;
+      // Out of time rather than refused: ask for more of it next go.
+      if (err?.name === "TimeoutError") cameraNeedsLonger();
       throw err;
     });
     times.camera = Date.now() - stageBegan;
@@ -13274,6 +13311,11 @@ window.__autopage = {
   get startPending() { return starting !== null; },
   get startAge() { return starting ? Date.now() - startedAt : 0; },
   get retries() { return retries; },
+  // How long the camera is being given, and how many times it has asked
+  // for longer. A phone whose getUserMedia takes two seconds is not a
+  // broken phone, and the only way to tell from outside is this number.
+  get camBudget() { return cameraBudget(); },
+  get camSlow() { return slowSteps(); },
   get handReport() { return handReport; },
   get mode() { return gestureMode; },
   get peakHeld() { return peakHeld; },
