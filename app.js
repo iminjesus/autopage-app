@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28s the same pen drew the ledger";
+const BUILD = "2026-12-28t the ledger stays with the stave";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,

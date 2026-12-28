@@ -111,6 +111,47 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28t the ledger stays with the stave` — the three steps
+
+- commit `PENDING`
+- cache `autopage-v250`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28t PENDING -m "the ledger stays with the stave" && git push origin v2026-12-28t`
+
+*"덧줄은 유지 음표만 위아래로이동 음표 위치에따라 맨위 맨아래 필요없는 덧줄
+지우기 순으로 하면 될것 같은데"*
+
+A ledger line belongs to the stave, and the stave does not move when the key
+does. So the ledger rows now come off the copy the way the stave's own lines
+do — **across the whole band, without being told which notes are on them** —
+and what the notes need is drawn again afterwards.
+
+Rubbing them per note meant the rub was only as good as the reading. A
+notehead the reader missed kept its line; the line went up a step with the
+music and landed half a step off a degree, where no ledger line can be.
+
+This was tried once before and took bites out of a slur. Two things make it
+hold now:
+
+- **The depth has a bound** (`28s`): the stave's own weight and two pixels.
+  A slur at the top of its arc is thicker than that.
+- **It only goes as far out as the music does.** Past the last note that
+  needs a ledger there are no ledger lines, and the band down there is
+  lyrics and the slurs that arch over them. Without that second rule a slur
+  still comes back in 15 pieces where the page has 13 — measured.
+
+Ghost lines half a step out of any key:
+
+| fixture | `28s` | now |
+|---|---|---|
+| nocturne-in-e-flat | 72 | **41** |
+| viola-and-piano-in-g | 14 | **12** |
+| menuet-in-g | 21 | 20 |
+
+With the slurs whole — 252 of 252 across a lyric rule — and every notehead
+whole.
+
 ### `2026-12-28s the same pen drew the ledger` — the rest of the shaving
 
 - commit `eea4ae4`
