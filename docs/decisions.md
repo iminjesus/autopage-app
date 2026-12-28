@@ -9155,3 +9155,37 @@ is right there, and `placeRuns` finds it.
 Which is the rule the whole reader runs on, arrived at from the other
 direction: when a number the file gives you disagrees with the page, the
 page wins.
+
+### Measure a line where the line is alone
+
+A ledger line's thickness decides how much of the page the rubbing takes
+off, so it is worth measuring rather than assuming. It was measured at one
+spot a quarter of the way along the run, on the reasoning that a stem or a
+notehead would not be standing there.
+
+They are. A ledger line and the head sitting on it are one piece of ink, and
+a quarter of the way along that piece is often inside the head. The
+measurement came back a whole space, and a rubbing a space tall takes the
+noteheads off with the line.
+
+Seven places along the run and the middle answer, with a cap at 0.45 of a
+space: a line can be that thick and a notehead cannot. The cap matters more
+than the measurement. A measurement can be wrong in a way that destroys the
+page; a bound cannot.
+
+### Watch the notes, not only the lines
+
+Every check written for the staff work has been about lines — are they
+whole, are they where they should be, do they come back the length the
+engraver drew them. Twice a rule written to take a line off the page took a
+bite out of the notes instead, and both times it shipped, because nothing
+was looking at the notes.
+
+So the ink in every notehead is counted before the move and after it. A
+handful always measure short — a head the turned stem used to stand in, a
+head under a beam the box clips — so one in thirty is allowed; anything past
+that is a rule eating the music. With the rubbing set a space thick it
+reports 24 noteheads of 148.
+
+The lesson is older than this bug: a measurement guards what it is pointed
+at. Point it at what you would be sorriest to lose.
