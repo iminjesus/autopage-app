@@ -8731,3 +8731,27 @@ sets a line of music as runs of text and reports each glyph's share of the
 run, so one chart's key signature flats measured 1.01, 1.01 and 0.85 spaces
 and its one flat in the music 1.49 — thrown out as a rest, leaving the note
 under it with a flat that meant something else in the new key.
+
+### A new sign goes against the left of the space the old one took
+
+A sign that replaces another is rarely the same width: a flat becomes a
+natural, a natural becomes a sharp, and as drawn here those are 0.59, 0.54
+and 1.06 of a space across. The old sign is rubbed out and the new one has to
+go somewhere in the room it leaves.
+
+Centring it is the obvious choice and the wrong one. The gap between a sign
+and its notehead is not slack — it is what the engraver left, and on a run of
+semiquavers it is all there is. Centring a wider sign on a narrower one
+spends half the difference on moving closer to the note, and a natural set
+where a flat had been reached the head.
+
+Against the left of what the old sign occupied is safe, because that is where
+the old sign was: nothing can be in the way. It also leaves every pixel the
+new sign does not need on the side the note is on. A sign wider than the one
+it replaces cannot do that, so it goes against the right of the old sign's
+space instead and overruns on the empty side.
+
+What this needs is the old sign's ink, not the width the file gives it, which
+is why the ink is measured — no further right than the notehead the sign
+belongs to, because on some pages the two touch and there is no blank column
+to stop at.

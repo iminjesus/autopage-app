@@ -547,12 +547,21 @@ function drawAccidental(ctx, kind, cx, cy, space, scale) {
   } else if (kind === "natural") {
     // Two uprights that each stop half way, and two bars between them. The
     // halves are what tells it from a sharp at a glance and at small sizes.
-    ctx.lineWidth = S * 0.1;
-    ctx.beginPath(); ctx.moveTo(x - S * 0.17, y - S * 0.8); ctx.lineTo(x - S * 0.17, y + S * 0.4); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x + S * 0.17, y - S * 0.4); ctx.lineTo(x + S * 0.17, y + S * 0.8); ctx.stroke();
+    //
+    // Narrow. A natural is the tallest of the three and the slimmest, and
+    // the one drawn here was as wide as it was in the days when it was the
+    // only sign this could draw: beside a note in a run of semiquavers it
+    // reached the notehead. Engravers draw it about half a space across.
+    // The uprights on whole pixels. A stroke half way across two of them is
+    // drawn at half strength in each, and a natural an eighth of a space
+    // wide has nothing to spare: one upright came out black and the other
+    // grey, which reads as a mark that is not quite printed.
+    const up = Math.max(1, Math.round(S * 0.11));
+    ctx.fillRect(Math.round(x - S * 0.14 - up / 2), Math.round(y - S * 0.82), up, Math.round(S * 1.22));
+    ctx.fillRect(Math.round(x + S * 0.14 - up / 2), Math.round(y - S * 0.4), up, Math.round(S * 1.22));
     ctx.lineWidth = S * 0.2;
-    ctx.beginPath(); ctx.moveTo(x - S * 0.21, y - S * 0.28); ctx.lineTo(x + S * 0.21, y - S * 0.4); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - S * 0.21, y + S * 0.4); ctx.lineTo(x + S * 0.21, y + S * 0.28); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - S * 0.17, y - S * 0.28); ctx.lineTo(x + S * 0.17, y - S * 0.4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - S * 0.17, y + S * 0.4); ctx.lineTo(x + S * 0.17, y + S * 0.28); ctx.stroke();
   } else {
     ctx.lineWidth = S * 0.1;
     for (const dx of [-0.21, 0.21]) {
@@ -572,8 +581,32 @@ function drawAccidental(ctx, kind, cx, cy, space, scale) {
 
 const NAME_OF_SIGN = { "-1": "flat", "0": "natural", "1": "sharp" };
 
-/** Where to set the new sign: where the old one's ink was. */
-const signAt = (a) => (a.inkL ?? a.x) + (a.inkW ?? a.w) * 0.45;
+// How far each sign's ink reaches either side of its anchor, in spaces, as
+// this draws them. A flat is anchored on its stem; the other two on their
+// middle.
+const SIGN_LEFT = { flat: 0.07, natural: 0.27, sharp: 0.53 };
+const SIGN_RIGHT = { flat: 0.52, natural: 0.27, sharp: 0.53 };
+
+/**
+ * Where to set the new sign: inside the space the old one took, as far from
+ * the notehead as that space allows.
+ *
+ * The old sign and the new are not the same width — a flat replaced by a
+ * natural, a natural by a sharp — and the gap to the notehead is the gap
+ * the engraver left. Centring the new sign on the old spends half of any
+ * room it saves on moving closer to the note:
+ * "제자리표가 좀 넓어서 그런지 음표를 약간 가리네".
+ *
+ * So it is set against the left of what the old sign occupied, which is
+ * where nothing can be in its way: the old sign was there. A sign wider
+ * than the one it replaces is set against the right of it instead, so that
+ * what it overruns is the empty side.
+ */
+export const signAt = (a, kind, space) => {
+  const left = a.inkL ?? a.x, wide = a.inkW ?? a.w;
+  return Math.min(left + (SIGN_LEFT[kind] ?? 0.3) * space,
+    left + wide - (SIGN_RIGHT[kind] ?? 0.3) * space);
+};
 
 /**
  * The same sounding note, named in the new key.
@@ -1231,7 +1264,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
         ctx.restore();
       }
       if (a.to === undefined || a.to === null) continue;
-      drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], signAt(a),
+      drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], signAt(a, NAME_OF_SIGN[String(a.to)], staff.space),
         a.ty - (went ? a.extra * staff.half : 0), staff.space, scale);
       written++;
     }
@@ -1543,7 +1576,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   for (const a of opts.accidentals ?? []) {
     if (a.to === undefined || a.to === null) continue;
     const extra = a.note && nudged.has(a.note) ? a.extra : 0;
-    drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], signAt(a),
+    drawAccidental(ctx, NAME_OF_SIGN[String(a.to)], signAt(a, NAME_OF_SIGN[String(a.to)], staff.space),
       a.ty - dy - extra * staff.half, staff.space, scale);
     written++;
   }
