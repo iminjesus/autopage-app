@@ -8918,3 +8918,22 @@ pressed the button knows what they pressed, so a second is enough and the
 music gets its space back. Two cases are not confirmations and get four: a
 thumb can move the key without being asked to, and the band is the way back
 from that; and a move that managed nothing is news.
+
+### Count the fingers, not the first one
+
+A long press is one finger that stays put. Everything that cancelled one was
+about that finger: it moved too far, it came up, it left the element. A
+second finger was not in the list, and a pinch is nothing but a second
+finger — so zooming in on a small stave opened a pin card, every time.
+
+The timer was armed per `pointerdown`, so the second one overwrote the handle
+without clearing the timer it replaced, leaving the first running with
+nothing able to stop it. The browser drives a pinch itself and sends the page
+no `pointermove` while it does, so the one cancel that would have caught it
+never fired.
+
+Fingers are counted on the window rather than on the score, because the
+second one does not have to land on the music for the gesture to be a pinch,
+and in capture, so the count is already right when the score's own handler
+runs. Two fingers is never a press. A press waiting while the page scales or
+is panned is over for the same reason: that is not a finger holding still.

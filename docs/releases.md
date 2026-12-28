@@ -111,6 +111,34 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28j a pinch is not a hold` — and a thumb gets the short band too
+
+- commit `PENDING`
+- cache `autopage-v240`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28j PENDING -m "a pinch is not a hold" && git push origin v2026-12-28j`
+
+*"악보를 확대만해도 pin이 뜸. pin은 hold할때만 나올수 있도록. 그리고 엄지로
+바꿔도 1초만 나오면 됨"*
+
+Spreading two fingers to read a small stave put a pin card on the screen
+every time. Only the first of the two pointers was ever looked at: the second
+`pointerdown` overwrote the timer handle without clearing the timer it
+replaced, so the first went on running and opened a card six hundred
+milliseconds into the zoom. Nothing cancelled it either, because the browser
+handles a pinch itself and sends the page no `pointermove` while it does — so
+the press was never told it had stopped being still.
+
+Fingers are now counted on the window, in capture, because the second finger
+does not have to land on the score for the gesture to be a pinch. Two of them
+is never a press. A zoom this never saw the start of is caught as well: the
+page scaling or being panned under a finger ends a press that is waiting.
+
+And the key band is 1.2 seconds for a thumb too. The longer one is left for
+the two cases that are news rather than confirmation — a move that managed
+nothing, and a score that comes back still in another key.
+
 ### `2026-12-28i the key band gets out of the way` — a notice, not a sign
 
 - commit `387a851`

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28i the key band gets out of the way";
+const BUILD = "2026-12-28j a pinch is not a hold";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -5086,8 +5086,6 @@ function handSignal(gesture, now) {
   // chord symbols on it, which since the notes started moving is most of the
   // music anybody practises — the hand was seen, counted, and then told
   // there was nothing to move.
-  // A hand did this, so the band stays long enough to be taken back.
-  keyMovedByHand = true;
   setKeyShift(transposeBy + want);
   return want;
 }
@@ -5205,7 +5203,7 @@ async function setKeyShift(next) {
   // up being A and perfectly reachable.
   transposeBy = next % 12;
   if (transposeBy === was) {
-    keyMovedByHand = false;
+    bandIsNews = false;
     return;
   }
   if (state.scoreId) remember(KEY_OF(state.scoreId), transposeBy ? String(transposeBy) : null);
@@ -5219,7 +5217,7 @@ async function setKeyShift(next) {
     await showPage(state.page);
   } finally {
     keyJustMoved = false;
-    keyMovedByHand = false;
+    bandIsNews = false;
   }
 }
 
@@ -5257,19 +5255,20 @@ function sayCapo() {
  * somebody made with their own hand on the control needs only long enough
  * to read: they know what they just did, and the box is over the music.
  *
- * The longer one is for the two cases where the band is not a confirmation.
- * A thumb can move the key without being asked to, and the band is the way
- * back from that — a second is not long enough to notice an accident and
- * undo it. And a move that managed nothing is news, not confirmation.
+ * The longer one is for the cases where the band is not a confirmation but
+ * news: a move that managed nothing, and a score that comes back still in
+ * another key a day after it was put there. A thumb gets the short one like
+ * everything else — "엄지로 바꿔도 1초만 나오면 됨" — because a thumb that
+ * moved the key is a thumb that was seen, and the control is a tap away.
  */
 const BAND_FOR_MS = 1200;
-const BAND_UNDO_MS = 4000;
+const BAND_NEWS_MS = 4000;
 let bandTimer = null;
 // Set while a key change is being drawn. The band belongs to the change, not
 // to the state of being transposed.
 let keyJustMoved = false;
-// And whether a hand did it rather than the control.
-let keyMovedByHand = false;
+// And whether what it has to say is news rather than confirmation.
+let bandIsNews = false;
 
 /**
  * Say what key the chords are in, for a moment after they move.
@@ -5341,7 +5340,7 @@ function showKey() {
   el.keyBand.hidden = false;
   bandTimer = setTimeout(() => {
     el.keyBand.hidden = true;
-  }, keyMovedByHand || !what ? BAND_UNDO_MS : BAND_FOR_MS);
+  }, bandIsNews || !what ? BAND_NEWS_MS : BAND_FOR_MS);
 }
 
 /**
@@ -5379,7 +5378,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   // the set has moved on — so it is shown like the other news: for long
   // enough to read, and to take back.
   keyJustMoved = true;
-  keyMovedByHand = true;
+  bandIsNews = true;
   showKey();
 
   // A click at the last song's tempo over this song's chart is worse than no
@@ -5453,7 +5452,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   await showPage(state.page);
   // The band has been written by now, by the draw that knows what moved.
   keyJustMoved = false;
-  keyMovedByHand = false;
+  bandIsNews = false;
   render();
   storeThumb(id, doc); // not awaited: a picture for the chooser, not for now
   renderRecent();
@@ -11278,7 +11277,40 @@ if (el.aimLayer) {
 on("aimDrop", "click", () => { dropShare(); });
 
 if (el.pageClip) {
+  /**
+   * Which fingers are down, anywhere on the screen.
+   *
+   * "악보를 확대만해도 pin이 뜸." A pinch is two pointers, and only the
+   * first of them was ever considered: the second `pointerdown` overwrote
+   * the timer handle without clearing the timer it replaced, so the first
+   * one went on running and opened a card six hundred milliseconds into the
+   * zoom. The browser handles a pinch itself and sends the page no
+   * `pointermove` while it does, so nothing ever told the press it had
+   * stopped being still.
+   *
+   * Counted on the window rather than on the page, because the second
+   * finger does not have to land on the score for the gesture to be a
+   * pinch — and in capture, so the count is already right by the time the
+   * page's own handler runs.
+   */
+  const fingers = new Set();
+  window.addEventListener("pointerdown", (ev) => {
+    fingers.add(ev.pointerId);
+    if (fingers.size > 1) endPress();
+  }, true);
+  const liftFinger = (ev) => fingers.delete(ev.pointerId);
+  for (const type of ["pointerup", "pointercancel"]) {
+    window.addEventListener(type, liftFinger, true);
+  }
+  // And a zoom that this never saw the start of — the page scaling or being
+  // panned under a finger is not a finger holding still.
+  for (const type of ["resize", "scroll"]) {
+    window.visualViewport?.addEventListener(type, endPress);
+  }
+
   const startPress = (ev) => {
+    // Two fingers is a pinch, never a press.
+    if (fingers.size > 1) return;
     if (inking || !state.doc || !el.linkCard.hidden) return;
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     const at = pageFraction(ev);
