@@ -634,12 +634,41 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
   let r = x; while (r < bw - 1 && at(r + 1) < 128) r++;
   const len = (r - l + 1) / scale;
   if (len < space * 0.5 || len > space * 3) return null;
-  // And how thick it is, a quarter of the way along, where a stem or a
-  // notehead is not standing on it.
-  const probe = Math.round(l + (r - l) * 0.25);
-  let t = py; while (t > 0 && at(probe, t - 1) < 128) t--;
-  let b2 = py; while (b2 < bh - 1 && at(probe, b2 + 1) < 128) b2++;
-  return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w, thick: b2 - t + 1 };
+  /**
+   * And how thick it is, measured at the thinnest place along it.
+   *
+   * It was measured at one spot a quarter of the way along, on the
+   * reasoning that a stem or a notehead would not be standing there. They
+   * are: a ledger line and the head sitting on it are one piece of ink, and
+   * a quarter of the way along that piece is often inside the head. The
+   * answer then came back a whole space — the head's own height — and the
+   * rubbing, which is sized from this, took a space-high band out of every
+   * ledger row. Which is to say it rubbed out the noteheads. "여전히
+   * 음표머리가 깎임."
+   *
+   * So: the middle answer of seven columns along the run rather than one,
+   * and never thicker than a line can be. The thinnest column alone is a
+   * pixel short of the line's body wherever the renderer softened an edge,
+   * and a rubbing a pixel short leaves a ledger behind. A ledger line is
+   * about the weight of a stave line; a third of a space is already
+   * generous, and a run thicker than that has run into something else.
+   */
+  const cap = Math.max(2, Math.round(space * 0.45 * scale));
+  const deep = [];
+  for (let k = 1; k < 8; k++) {
+    const probe = Math.round(l + ((r - l) * k) / 8);
+    if (probe <= l || probe >= r || at(probe) >= 128) continue;
+    let t = py; while (t > 0 && at(probe, t - 1) < 128) t--;
+    let b2 = py; while (b2 < bh - 1 && at(probe, b2 + 1) < 128) b2++;
+    deep.push(b2 - t + 1);
+  }
+  if (!deep.length) return null;
+  deep.sort((a, b) => a - b);
+  // Clamped, not thrown away. A run that measures thick has run into
+  // something — the head it carries, most often — but its length and its
+  // middle are still the page's own answer and worth keeping.
+  const thin = Math.min(cap, deep[deep.length >> 1]);
+  return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w, thick: thin };
 }
 
 // What to draw when the page has no ledger line to measure: a note arriving
@@ -1586,7 +1615,9 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * A stave line survives that because it is drawn again right across the
    * band afterwards. A ledger line is not.
    */
-  const ledgerThick = Math.max(thick, middleOf(seen.map((g) => g.thick)) ?? thick);
+  // Never thicker than a line can be, whatever came back from the page.
+  const ledgerThick = Math.min(Math.max(2, Math.round(staff.space * 0.45 * scale)),
+    Math.max(thick, middleOf(seen.map((g) => g.thick)) ?? thick));
   const ledgerCore = (y) => {
     const top = Math.round(y * scale - ledgerThick / 2) - by;
     return { top, bot: top + ledgerThick - 1 };

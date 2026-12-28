@@ -156,6 +156,21 @@ With every ledger line owned by a note again, the sweep `28p` took out is not
 needed: they are all rubbed and drawn the ordinary way, and no notehead is
 at risk of being mistaken for one.
 
+**And the rubbing itself was shaving the heads.** `28o` sized it from the
+ledger's own thickness, measured at one spot a quarter of the way along, on
+the reasoning that no stem or head would be standing there. They are: a
+ledger line and the head sitting on it are one piece of ink, and a quarter
+of the way along that piece is often inside the head. The answer came back a
+whole space, and a rubbing a space tall took the noteheads out with the
+line. Measured now at seven places along the run, middle answer, and capped
+at 0.45 of a space — a line can be that thick and a notehead cannot.
+
+**The tests were all watching the lines.** Two rules written to take a line
+off the page have taken a bite out of the notes instead, and both shipped.
+So `tools/staff.mjs` now counts the ink in every notehead before the move
+and after it: at most one in thirty may come back short. With the rubbing
+set a space thick it reports 24 of 148 and 15 of 78 and fails.
+
 ### `2026-12-28p the sweep ate the noteheads` — taken back out
 
 - commit `719189c`

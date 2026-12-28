@@ -1337,6 +1337,75 @@ for (const [file, by] of [["fixtures/nocturne-in-e-flat.pdf", 2], ["fixtures/men
     + ` (${got.printed?.toFixed(2)}pt printed, ${got.drawn?.toFixed(2)}pt drawn, ${got.n} of them)`);
 }
 
+// ------------------------------------------- the noteheads come back whole --
+//
+// "여전히 음표머리가 깎임."
+//
+// Twice now a rule written to take a line off the page has taken a bite out
+// of the notes instead — once a sweep that could not tell a ledger line from
+// the top edge of a hollow head, once a rubbing sized from a measurement
+// that had run into the head it was measuring past. Both shipped. Neither
+// was caught by anything here, because everything here was watching the
+// lines.
+//
+// So: a notehead has as much ink in it after the move as it had before. The
+// box is the head's own, carried to where the head has gone.
+const headInk = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const scale = window.__staff.scale;
+  const ink = (steps) => {
+    const c = document.querySelector("canvas");
+    const { data, width: w } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    const out = [];
+    for (const st of rep.perStaff ?? []) {
+      const g = st.geometry;
+      if (!g?.lines?.length) continue;
+      for (const n of st.list ?? []) {
+        const cx = (n.x + n.w * 0.46) * scale;
+        const cy = (n.ty - steps * g.half) * scale;
+        const rx = Math.round(n.w * 0.42 * scale), ry = Math.round(g.half * 0.8 * scale);
+        let k = 0;
+        for (let y = Math.round(cy) - ry; y <= Math.round(cy) + ry; y++) {
+          for (let x = Math.round(cx) - rx; x <= Math.round(cx) + rx; x++) {
+            if (data[(y * w + x) * 4] < 128) k++;
+          }
+        }
+        out.push(k);
+      }
+    }
+    return out;
+  };
+  const after = ink(rep.perStaff[0]?.steps ?? 0);
+  await window.__staff.move(0);
+  await new Promise((r) => setTimeout(r, 400));
+  const before = ink(0);
+  // Head by head, how much of it survived. The median, so one note that a
+  // beam or a slur happens to cross does not speak for the page.
+  const kept = before.map((b, i) => (b > 8 ? after[i] / b : null)).filter((x) => x !== null);
+  kept.sort((a, b) => a - b);
+  // Not the middle one. A rule that eats noteheads does not eat all of them
+  // — the one that shipped took a bite out of eight notes of thirty-six —
+  // and a median sails straight past that. What matters is how many came
+  // back less than whole.
+  return { n: kept.length, bitten: kept.filter((k) => k < 0.7).length,
+    mid: kept[kept.length >> 1] ?? 0 };
+}, [file, by]);
+
+for (const file of ["fixtures/nocturne-in-e-flat.pdf", "fixtures/viola-and-piano-in-g.pdf",
+                    "fixtures/menuet-in-g.pdf"]) {
+  const got = await headInk(file, 2);
+  // A handful always measures short: a head the turned stem used to stand
+  // in, a head under a beam the box clips. One in thirty is slack enough to
+  // live with and nothing like enough to hide a rule that eats them.
+  const room = Math.max(2, Math.round(got.n * 0.03));
+  check(got.n >= 8 && got.bitten <= room,
+    `${file.replace(/.*\//, "")}: the noteheads come back whole`
+    + ` (${got.n} of them, ${got.bitten} short of it, ${room} allowed)`);
+}
+
 // ------------------------------------- no ledger line in an impossible place --
 //
 // A ledger line sits on an even degree: it is a stave line carried on past
