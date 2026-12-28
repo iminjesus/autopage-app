@@ -111,6 +111,41 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28p the sweep ate the noteheads` — taken back out
+
+- commit `719189c`
+- cache `autopage-v246`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28p 719189c -m "the sweep ate the noteheads" && git push origin v2026-12-28p`
+
+*"음표동그라미가 작아짐"*
+
+The sweep `28o` added — the one that picks up the ledger lines of notes the
+reader missed — eats hollow noteheads.
+
+Its four conditions were: at a ledger degree the page uses, as long as this
+engraver draws them, thin, and with paper above and below. **A hollow
+notehead's top edge is all four.** It is a thin horizontal run about a
+notehead wide, with paper above it and the inside of the head below — and a
+head sitting in the space beside a ledger puts that edge exactly on the
+ledger's row. Every half note and whole note in the piano part came back
+with its top or bottom stroke taken off.
+
+A leftover ledger line is a line in the wrong place. A notehead with a bite
+out of it is the note itself damaged, which is worse. So the sweep is out
+until it can tell the two apart.
+
+What stays is `28o`'s actual fix, which is the one that mattered: the ledger
+is rubbed at **its own measured thickness** rather than the stave's weight,
+which on this chart rounds to one pixel where a ledger is drawn three. That
+is 139 stray dashes down to 105.
+
+What a hollow head has that a ledger line does not is **a matching run a
+space away with the same ends** — the other side of its outline. That is the
+test to write, and it can be measured on the fixtures, which have half notes
+on ledger lines.
+
 ### `2026-12-28o the old ledger goes` — a line half a step out of any key
 
 - commit `e5b0a60`
