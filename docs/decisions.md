@@ -9095,3 +9095,21 @@ took bites out of a slur, because a slur at the top of its arc is ink lying
 flat with paper above and below it and there is no telling that from a short
 line. Four conditions at once is a ledger line and very little else — and
 only on rows the page has ledger lines on, which a slur's height is not.
+
+### A ledger line is part of the stave, so it stays
+
+The ones belonging to notes the reader found are taken off and drawn again
+under the note's new place. That is the same thing done the long way round,
+and it is only possible because the note is known.
+
+The ones the sweep finds are not. There is nothing to draw them from, and
+deleting them leaves a note hanging in the air with no line under it. So
+they are lifted out of the moving copy and laid back down exactly where the
+engraver had them: a ledger line is a stave line that happens to be short,
+and the stave does not move when the key changes.
+
+A note that was sitting on one and has gone up a step is then in the space
+above it, which is a thing a reader can read. The error that remains is a
+line one step from where it should be, on a line the stave is allowed to
+have — not a mark half a step out of any key, which is the kind of error
+that gets a note played wrong.

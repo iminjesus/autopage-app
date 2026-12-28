@@ -149,6 +149,14 @@ engraver draws them, thin, and with paper above and below. Four conditions
 at once is a ledger line and very little else. Sweeping whole rows was tried
 first and took bites out of a slur.
 
+And then it is laid back down exactly where it was — *"오선지와 마찬가지로
+덧줄은 유지하되"*. A ledger line is a stave line that happens to be short,
+and the stave does not move when the key changes. A note that was sitting on
+one and has gone up a step is now in the space above it, which is what a
+reader sees: a line of the stave, in a place a ledger line can be, telling
+the truth about the pitch above it. Deleting it instead left the note
+hanging in the air with nothing under it.
+
 Measured on the reported chart, dashes that look like ledger lines:
 
 | | on a ledger position | half a step out |
@@ -162,8 +170,8 @@ out, counted before and after so a slur at that height cancels. Without the
 thickness fix `menuet-in-g` goes 21 to 24 and it fails.
 
 **Still open.** The hollow notehead itself is not recognised, so a half note
-on a ledger comes back with no ledger of its own — a missing mark rather
-than a misleading one. Its offset from a degree drifts across the page, from
+on a ledger comes back with the line it was sitting on still under it rather
+than through it — a step out, but on a line the stave can have. Its offset from a degree drifts across the page, from
 0.01 to −0.41, and what that drift is has not been worked out.
 
 ### `2026-12-28n a ledger line is a dash` — not a line under the whole bar

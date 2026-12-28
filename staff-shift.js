@@ -1600,6 +1600,25 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * height, and a beam is not thin. `stripLines` does the taking off, so
    * anything standing on it still survives.
    */
+  /**
+   * And it stays where the engraver put it.
+   *
+   * A ledger line is a stave line that happens to be short, and the stave
+   * does not move when the key changes. The ones belonging to notes the
+   * reader found are taken off and drawn again under the note's new place,
+   * which is the same thing done the long way round. The ones this sweep
+   * finds belong to notes nobody found, so there is nothing to draw them
+   * from — and deleting them leaves a note hanging in the air with no line
+   * under it.
+   *
+   * So they are lifted out of the moving copy and laid back down exactly
+   * where they were. A note that was sitting on a ledger and has gone up a
+   * step is now in the space above it, which is what a reader sees: the
+   * line is still a line of the stave, in a place a ledger line can be,
+   * telling the truth about the pitch above it. "오선지와 마찬가지로 덧줄은
+   * 유지하되..."
+   */
+  const stayed = [];
   const sweep = (deg) => {
     const y = staff.bottom - deg * staff.half;
     if (y < staff.top - up || y > staff.bottom + down) return false;
@@ -1617,6 +1636,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       const alone = !dark(midX, c.top - pad - 2) && !dark(midX, c.bot + pad + 2);
       if (alone && len > ledgerLen * 0.7 && len < ledgerLen * 1.3) {
         stripLines(band, bw, bh, [c], pad, from - 1, x + 1);
+        stayed.push({ x0: from, x1: x, top: c.top, h: c.bot - c.top + 1 });
       }
       from = -1;
     }
@@ -1715,6 +1735,14 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       pctx.putImageData(p.data, 0, 0);
       ctx.drawImage(pen, p.px, p.py);
     }
+    ctx.restore();
+  }
+
+  // 4b. the ledger lines of notes nobody found, back where the page had them
+  if (stayed.length) {
+    ctx.save();
+    ctx.fillStyle = "#000";
+    for (const g of stayed) ctx.fillRect(bx + g.x0, by + g.top, g.x1 - g.x0, g.h);
     ctx.restore();
   }
 
