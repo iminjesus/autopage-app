@@ -91,24 +91,28 @@ for (const pause of [1, 3]) {
 check(results[1] === cases.length,
   `a page turn a second after sitting down works whatever the camera caught first (${results[1]}/${cases.length})`);
 
-// NOT fixed, and left here on purpose.
+// This one was unsolved for a long time, and it is the other half of the
+// report: "초반에 카메라 인식이 좀 불안정함. 시간이 지나면서 좀 괜찮아지긴
+// 하는데." Three seconds after sitting up — by which time the baseline had
+// crept to within about a degree of level — a tilt in the same direction as
+// the posture the camera first caught still did nothing, while the other
+// direction worked. peakHeld was zero in the failures, so the hold never
+// started; the angle was 20 degrees against a 9 degree threshold, so it was
+// not the threshold.
 //
-// Three seconds after sitting up — by which time the baseline has settled to
-// within about a degree of level, measured — a tilt in the same direction as
-// the posture the camera first caught still does nothing, while the other
-// direction works. peakHeld is zero in the failures, so the hold never starts
-// at all; the angle is 20 degrees against a 9 degree threshold, so it is not
-// the threshold. Cause not found.
+// It was the creep. Level is seeded from the one frame the camera opened on,
+// and a posture far from level is followed at the *slow* tau, deliberately,
+// because adopting a held tilt as level dissolves the gesture underneath the
+// player. Six seconds of tau against three seconds of sitting there leaves
+// level still leaning, and a tilt measured from a leaning level in the same
+// direction is a tilt that has already used up most of its angle.
 //
-// Reported rather than asserted so that it does not mask a new regression,
-// but kept as a reproduction so whoever picks this up starts here instead of
-// from the beginning. It is the remaining half of "the gesture is unreliable
-// at the start".
-if (results[3] !== cases.length) {
-  console.log(`KNOWN  three seconds in, one direction still fails (${results[3]}/${cases.length}) — unsolved, see the note in this file`);
-} else {
-  console.log(`      three seconds in: ${results[3]}/${cases.length} — this used to fail; if it is reliably passing, turn it into a check`);
-}
+// What that reasoning never separated is *acting* from *learning*. For the
+// first couple of seconds nothing can fire, so there is no gesture to
+// dissolve and level can be followed as fast as it likes. By the time a
+// gesture can fire, level is where the head actually sits.
+check(results[3] === cases.length,
+  `and three seconds in, from any posture, in both directions (${results[3]}/${cases.length})`);
 
 // And the posture the neutral tracking is actually for: somebody whose head
 // genuinely rests off level must still be able to tilt from there.
@@ -120,13 +124,35 @@ const leaner = await run({
 });
 check(leaner.turned, "a player whose head rests off level still turns pages from there");
 
+// --- And nothing turns while it is still working level out ------------------
+//
+// The other side of the same rule. A camera that has just opened is looking
+// at a moving auto-exposure and a player who is still settling, and a flick
+// read off those frames is a page turned by nobody. The window is short, it
+// is said on the panel while it lasts, and it is the whole reason the fast
+// following above is safe.
+await freshStart();
+const SETTLE = await p.evaluate(() => window.__autopage.settleMs);
+const early = await run({
+  rest: 0,
+  settleSecs: 0.1,
+  // A clean, deliberate tilt, well inside the window: past the angle, flicked
+  // there fast, held past the dwell, and over before the window closes.
+  path: [[deg(0), 0.1], [deg(20), 0.33], [deg(20), 0.5], [deg(0), 0.2]],
+});
+check(!early.turned,
+  `a tilt inside the first ${SETTLE}ms turns nothing, however clean it is`);
+// And the same gesture, once the window has passed, does turn — so what is
+// being measured is the window and not the path.
+await freshStart();
+const later = await run({
+  rest: 0,
+  settleSecs: SETTLE / 1000 + 0.5,
+  path: [[deg(0), 0.1], [deg(20), 0.33], [deg(20), 0.5], [deg(0), 0.2]],
+});
+check(later.turned, "and the same tilt, once it has passed, turns the page");
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
-console.log(
-  bad
-    ? `${bad} FAILED`
-    : results[3] === cases.length
-      ? "the first gesture works whatever posture the camera opened on"
-      : "the first second is fixed; three seconds in, one direction is still unsolved"
-);
+console.log(bad ? `${bad} FAILED` : "the first gesture works whatever posture the camera opened on");
 process.exit(bad || errs.length ? 1 : 0);

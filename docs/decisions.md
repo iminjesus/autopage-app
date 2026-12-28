@@ -8951,3 +8951,44 @@ A first word that is wrong is worse than no first word. The band waits for
 the draw. The one case with no draw to wait for — a page already rendered in
 this key, which comes back out of the cache — says its piece once the page is
 up, from what the last draw of it left behind.
+
+### Watching and acting are different privileges
+
+Level — where this player's head rests — is taken from the first frame with a
+face in it, and that frame is whatever the camera opened on. Following it
+quickly afterwards was tried and made things worse, for a good reason: a tilt
+held while level converges gets taken on *as* level, and the gesture
+dissolves underneath the player. So level follows slowly when the head is far
+from it, and a wrong seed stays wrong for several seconds.
+
+That reasoning is sound, and it is only true while a gesture can fire. The
+two were never separated.
+
+For the first two seconds after level is taken from a single frame, the app
+watches and learns fast and turns nothing. Nothing can dissolve, because
+nothing can fire. By the time a gesture can fire, level is where the head
+actually sits — and the same window covers the auto-exposure ramp, whose
+jitter is a flick to anything measuring how fast a head moved.
+
+The window is for a level that is genuinely new, not for every face the
+camera loses and finds. A player looking down at their hands is gone for
+seconds at a time, and coming back to the same posture is the same person in
+the same chair; restarting the window there would put a two-second hole in
+the gesture at the moment they look up to turn.
+
+Turning nothing, not merely being harder to set off. Less sensitive was
+tried, and the measurement killed it: sitting up from a 25 degree lean is 25
+degrees of movement away from a level that is 25 degrees wrong, arriving with
+a flick and held still afterwards — which is the same measurement as a
+deliberate 20 degree tilt away from a level that is right. Raising the bar
+raises it for both. At 16 degrees the sit-up turned the page at 0.8s and the
+real gesture turned it back at 4.2s, which is worse than either outcome on
+its own. What separates a posture from a gesture is how long it lasts, and a
+two-second window has no time to spend on that.
+
+A hand is not in this bind. A thumb is read from the picture alone and owes
+nothing to a learned level, so the only trouble there is the jitter of the
+first frames, and that gets a longer hold rather than a refusal.
+
+And it is said on the panel while it lasts. A gesture that is deliberately
+doing nothing looks exactly like a gesture that is broken.

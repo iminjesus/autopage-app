@@ -23,7 +23,12 @@ export function simulate({
   // level, and the settling frames before the gesture are spent here — which
   // is how the app gets to see where "still" is for this person.
   rest = 0,
-  settleSecs = 1,
+  // Longer than the app's settle window, because a real camera has one: for
+  // the first two seconds after level is taken from a single frame the app
+  // works level out and turns nothing, and a simulation that gestures inside
+  // that window is not simulating a camera anybody uses. A test that wants
+  // the window itself passes a short one on purpose.
+  settleSecs = 2.5,
   // Vertical compression of the whole face, about its centre.
   //
   // This is what a low music stand does. The camera sits below the player and

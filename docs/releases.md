@@ -111,6 +111,64 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28l watch first, turn later` — the start of a camera is not evidence
+
+- commit `PENDING`
+- cache `autopage-v242`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28l PENDING -m "watch first, turn later" && git push origin v2026-12-28l`
+
+*"초반에 카메라 인식이 좀 불안정함. 시간이 지나면서 좀 괜찮아지긴 하는데.."*
+
+This is the half of the problem `first-gesture.mjs` has carried as **KNOWN,
+unsolved** since it was written: three seconds after sitting up, a tilt in
+the same direction as the posture the camera first caught did nothing, while
+the other direction worked. One case of four passed.
+
+It was the creep. Level is seeded from the one frame the camera opened on —
+somebody leaning over the stand settling the iPad — and a posture far from
+level is followed at the *slow* six-second tau, deliberately, because
+adopting a held tilt as level dissolves the gesture underneath the player.
+Three seconds of sitting up against six seconds of tau leaves level still
+leaning, and a tilt measured from a leaning level, in the same direction, has
+already spent most of its angle before it starts.
+
+What that reasoning never separated is **acting** from **learning**.
+
+For the first two seconds after level has been taken from a single frame, the
+app watches, follows the head at a 400ms tau, and turns nothing. There is no
+gesture to dissolve, because none can fire. By the time one can, level is
+where the head actually sits. Four cases of four, in both directions, at one
+second and at three.
+
+The same window covers the rest of it. Auto-exposure and auto-focus are still
+moving for a second or so after a camera opens, and landmarks found on a dark
+or soft frame jitter — which is a flick to anything measuring how fast a head
+moved. Thumbs wait for it too; the hand model reads the same picture.
+
+Turning nothing, rather than merely being harder to set off. That was tried
+first and the measurement killed it. Sitting up from a 25 degree lean is 25
+degrees of movement away from a level that is 25 degrees wrong, arriving with
+a flick and held still afterwards; a deliberate tilt is 20 degrees of
+movement away from a level that is right, arriving with a flick and held
+still afterwards. Inside the window those are the same measurement, and
+raising the bar raises it for both — at 16 degrees the sit-up turned the page
+at 0.8s and the real gesture turned it back at 4.2s. What separates a posture
+from a gesture is time, and time is what a two-second window does not have.
+
+The hand is different: a thumb is read from the picture alone and owes
+nothing to a learned level, so the only trouble there is the jitter of the
+first frames. That gets a longer hold — 560ms instead of 350 — rather than a
+refusal.
+
+The window does not restart every time a face is lost. A pianist reading the
+left hand is away from the camera for seconds at a time, and coming back to
+the same posture is the same player in the same chair — so it starts again
+only when the level being taken is genuinely new. While it lasts the panel
+says `SETTLING 1400ms — working out level, turning nothing`, because
+silence there reads as the gesture being broken.
+
 ### `2026-12-28k the band waits for the draw` — it said nothing, then said something
 
 - commit `3aca979`
