@@ -390,7 +390,7 @@ const spelling = async (by) => {
     // The second system, which has no time signature to stop the key
     // signature running into: the tightest room on the page.
     geometry: (r.perStaff[1] ?? r.perStaff[0]).geometry,
-    signs: r.perStaff.flatMap((st) => st.signs),
+    signs: r.perStaff.flatMap((st) => st.signs.map((g) => ({ ...g, lines: st.geometry.lines, weight: st.geometry.weight }))),
   };
 };
 const said = (g) => `${g.letter}${g.was === 0 ? "" : g.was > 0 ? "#" : "b"}`
@@ -446,6 +446,57 @@ const marked = [];
 for (const g of semitoneUp.signs) marked.push(await signBeside(g) > 80);
 check(marked.length === 5 && marked.every(Boolean),
   `and every note that had a sign has one: ${marked.filter(Boolean).length} of ${marked.length}`);
+
+// The new sign goes inside the space the old one took, against the left of
+// it, so that the gap to the notehead is never smaller than the engraver
+// left. A sign that is wider than the one it replaces goes against the
+// right of that space instead, and overruns on the side away from the note.
+// "제자리표가 좀 넓어서 그런지 음표를 약간 가리네".
+const placed = await p.evaluate(async () => {
+  const sh = await import("/staff-shift.js");
+  const s = 10;
+  return {
+    narrow: sh.signAt({ inkL: 100, inkW: s * 0.9 }, "natural", s) - 100,
+    same: sh.signAt({ inkL: 100, inkW: s * 0.54 }, "natural", s) - 100,
+    wider: sh.signAt({ inkL: 100, inkW: s * 0.6 }, "sharp", s) - 100,
+  };
+});
+check(Math.abs(placed.narrow - 2.7) < 0.01 && Math.abs(placed.same - 2.7) < 0.01,
+  `a natural goes against the left of what the old sign took: ${placed.narrow} ${placed.same}`);
+check(placed.wider < 0.8,
+  `and a wider sign overruns away from the note: ${placed.wider.toFixed(2)} of ten`);
+
+// And there is daylight between the sign and the note.
+//
+// The nearest mark to a note's left is its sign, and the gap between them
+// is what the engraver left. Measured in the notehead's own band, so that a
+// slur or a beam a space above does not read as ink all the way across.
+const clearOfNote = async (g) => await p.evaluate(
+  ([nx, ty, half, extra, lines, weight]) => {
+    const c = document.querySelector("canvas");
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    const thick = Math.max(1, Math.round(weight * 3)) + 1;
+    const online = (yy) => lines.some((ly) => Math.abs(yy - ly * 3) <= thick);
+    const y = (ty - extra * half) * 3;
+    const y0 = Math.round(y - half * 3 * 0.85), y1 = Math.round(y + half * 3 * 0.85);
+    const inked = (x) => {
+      let n = 0;
+      for (let yy = y0; yy <= y1; yy++) if (!online(yy) && d[(yy * c.width + x) * 4] < 150) n++;
+      return n >= 2;
+    };
+    const stop = Math.round((nx - half * 2 * 2) * 3);
+    let x = Math.round(nx * 3) + 2;
+    while (x > stop && inked(x)) x--;
+    let blank = 0;
+    while (x > stop && !inked(x)) { blank++; x--; }
+    return blank / (half * 2 * 3);
+  }, [g.nx, g.ty, g.half, g.extra, g.lines, g.weight]);
+
+await p.evaluate(async () => await window.__staff.move(1));
+const roomUp = [];
+for (const g of semitoneUp.signs) roomUp.push(await clearOfNote(g));
+check(roomUp.length === 5 && roomUp.every((r) => r >= 0.2),
+  `and daylight between the sign and the note: ${roomUp.map((r) => r.toFixed(2)).join(" ")} of a space`);
 
 // A slur over an accidental is not cut when the accidental is rubbed out.
 //
@@ -530,6 +581,13 @@ const stillMarked = [];
 for (const g of semitoneDown.signs) stillMarked.push(await signBeside(g) > 80);
 check(stillMarked.length === 5 && stillMarked.every(Boolean),
   `and going down too: ${stillMarked.filter(Boolean).length} of ${stillMarked.length} notes keep a sign`);
+
+await p.evaluate(async () => await window.__staff.move(-1));
+const roomDown = [];
+for (const g of semitoneDown.signs) roomDown.push(await clearOfNote(g));
+check(roomDown.length === 5 && roomDown.every((r) => r >= 0.2),
+  `and daylight there as well: ${roomDown.map((r) => r.toFixed(2)).join(" ")} of a space`);
+
 
 // The ledger line the A flat was sitting on. Its note is a step lower now
 // and nothing else on that stave moved, so the line has nobody left to

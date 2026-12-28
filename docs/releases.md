@@ -111,6 +111,38 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28a a narrower natural` — and room between a sign and its note
+
+- commit `ffde2dd`
+- cache `autopage-v231`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28a ffde2dd -m "a narrower natural" && git push origin v2026-12-28a`
+
+*"제자리표가 좀 넓어서 그런지 음표를 약간 가리네 제자리표를 조금 좁게 그릴수 있을까"*
+
+Two things, and the second is the one that was really doing it.
+
+**The natural is drawn narrower** — about half a space across rather than
+five eighths. A natural is the tallest of the three signs and the slimmest,
+and the one here was as wide as a flat. Its two uprights are drawn on whole
+pixels now as well: a stroke an eighth of a space wide landing half way
+across two pixels is drawn at half strength in each, so one upright came out
+black and the other grey, which reads as a mark that is not quite printed.
+
+**And the new sign is set against the left of the space the old one took.**
+The sign that replaces another is rarely the same width — a flat replaced by
+a natural, a natural by a sharp — and the gap to the notehead is the gap the
+engraver left. Centring the new sign on the old spends half of any room it
+saves on moving closer to the note. Setting it against the left of what the
+old sign occupied is safe, because that is where the old sign was, and it
+leaves every pixel the new sign does not need on the side where the note is.
+A sign wider than the one it replaces goes against the right of that space
+instead, so what it overruns is the empty side.
+
+On the fixture a natural now stands between a third and two thirds of a
+space clear of its note, where before it was a third at best.
+
 ### `2026-12-27k a note that had a sign still has one` — courtesy accidentals
 
 - commit `093cd31`
