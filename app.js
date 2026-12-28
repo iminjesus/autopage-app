@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-28g a camera that needs longer";
+const BUILD = "2026-12-28j a pinch is not a hold";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -5202,11 +5202,23 @@ async function setKeyShift(next) {
   // from a chart in Ab walked as far as G and then refused, with the next key
   // up being A and perfectly reachable.
   transposeBy = next % 12;
-  if (transposeBy === was) return;
+  if (transposeBy === was) {
+    bandIsNews = false;
+    return;
+  }
   if (state.scoreId) remember(KEY_OF(state.scoreId), transposeBy ? String(transposeBy) : null);
-  showKey();
-  sayCapo();
-  await showPage(state.page);
+  // Held across the redraw, because the band is written where the page is
+  // drawn — that is the only place that knows whether the notes moved, the
+  // chords moved, or neither did.
+  keyJustMoved = true;
+  try {
+    showKey();
+    sayCapo();
+    await showPage(state.page);
+  } finally {
+    keyJustMoved = false;
+    bandIsNews = false;
+  }
 }
 
 /**
@@ -5230,8 +5242,33 @@ function sayCapo() {
   setTimeout(() => setProgress(""), 9000);
 }
 
-const BAND_FOR_MS = 6000;
+/**
+ * How long the band stays, and why there are two of these.
+ *
+ * It was six seconds for everything, and it was shown again on every page
+ * turn, because the line that writes it runs where the page is drawn — the
+ * only place that knows what the move actually managed. So a transposed set
+ * carried a box over the music nearly all the time: "키를 바꾸고 바꿨다는
+ * notice가 너무 길게나옴 1초정도면 충분함."
+ *
+ * It now appears when the key moves and not when a page turns, and a move
+ * somebody made with their own hand on the control needs only long enough
+ * to read: they know what they just did, and the box is over the music.
+ *
+ * The longer one is for the cases where the band is not a confirmation but
+ * news: a move that managed nothing, and a score that comes back still in
+ * another key a day after it was put there. A thumb gets the short one like
+ * everything else — "엄지로 바꿔도 1초만 나오면 됨" — because a thumb that
+ * moved the key is a thumb that was seen, and the control is a tap away.
+ */
+const BAND_FOR_MS = 1200;
+const BAND_NEWS_MS = 4000;
 let bandTimer = null;
+// Set while a key change is being drawn. The band belongs to the change, not
+// to the state of being transposed.
+let keyJustMoved = false;
+// And whether what it has to say is news rather than confirmation.
+let bandIsNews = false;
 
 /**
  * Say what key the chords are in, for a moment after they move.
@@ -5272,10 +5309,21 @@ function showKey() {
   }
   if (!el.keyBand) return;
 
-  clearTimeout(bandTimer);
-  const on = has && transposeBy !== 0;
-  el.keyBand.hidden = !on;
-  if (!on) return;
+  const on = has && transposeBy !== 0 && keyJustMoved;
+  // A band already up is kept up and brought up to date. The chords of a
+  // score that opens transposed are read after the first page is drawn, so
+  // the key it landed in is a second or two behind the band that names it —
+  // and a page turn, which also lands here, must not take the band away from
+  // the change that put it there.
+  const refresh = !on && transposeBy !== 0 && !el.keyBand.hidden;
+  if (!on && !refresh) {
+    // Back in the printed key: there is nothing left for it to say.
+    if (!transposeBy) {
+      clearTimeout(bandTimer);
+      el.keyBand.hidden = true;
+    }
+    return;
+  }
   // What moved, in the order a reader would notice it.
   const what = lastMove.notes && lastMove.chords ? "Notes and chords"
     : lastMove.notes ? "Notes"
@@ -5285,9 +5333,14 @@ function showKey() {
   el.keyBand.textContent = what
     ? `${what}${where ? ` in ${where}` : ""}  ·  tap to undo`
     : "Nothing on this page could be moved  ·  tap to undo";
+  // A refresh leaves the clock where it is: the band belongs to the move that
+  // put it there, and rewording it is not a new one.
+  if (refresh) return;
+  clearTimeout(bandTimer);
+  el.keyBand.hidden = false;
   bandTimer = setTimeout(() => {
     el.keyBand.hidden = true;
-  }, BAND_FOR_MS);
+  }, bandIsNews || !what ? BAND_NEWS_MS : BAND_FOR_MS);
 }
 
 /**
@@ -5320,6 +5373,12 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   staffKeyFor = id;
   readStaffKeySoon();
   transposeBy = Number(remembered(KEY_OF(id))) || 0;
+  // A chart that comes back still transposed says so. That is not a
+  // confirmation of something just done — it is news, a page at a time after
+  // the set has moved on — so it is shown like the other news: for long
+  // enough to read, and to take back.
+  keyJustMoved = true;
+  bandIsNews = true;
   showKey();
 
   // A click at the last song's tempo over this song's chart is worse than no
@@ -5391,6 +5450,9 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   pageTrim = trimFor(await measureTrim(doc).catch(() => null));
 
   await showPage(state.page);
+  // The band has been written by now, by the draw that knows what moved.
+  keyJustMoved = false;
+  bandIsNews = false;
   render();
   storeThumb(id, doc); // not awaited: a picture for the chooser, not for now
   renderRecent();
@@ -6090,12 +6152,83 @@ const cameraBudget = () => (knownPermission === "granted"
   ? Math.min(CAM_LIMIT_MS, Math.round(CAM_QUICK_MS * 1.5 ** slowSteps()))
   : CAM_LIMIT_MS);
 
-/** The camera ran out of time while it was still allowed to be working. */
-function cameraNeedsLonger() {
-  if (knownPermission !== "granted" || cameraBudget() >= CAM_LIMIT_MS) return;
-  camSlow = Math.min(6, slowSteps() + 1);
-  remember(CAM_SLOW_KEY, String(camSlow));
-  noteStart(`camera asked for longer: budget now ${cameraBudget()}ms`);
+/**
+ * And what to ask the camera for, when a longer wait is not the answer.
+ *
+ * It was not. The budget climbed all the way to the ten-second limit and
+ * `getUserMedia` still never answered: `cam 9114`, `cam 9116`, `cam 9117`,
+ * permission granted, nothing refused, nothing to show for any of it. A
+ * request that does not answer in ten seconds is not slow. Something about
+ * the request itself is not going to be satisfied on this device, and no
+ * amount of waiting changes that.
+ *
+ * So the second ladder: the same camera, asked for less specifically. 720p
+ * from the front camera is what the gesture wants — at VGA an eyelid gap on
+ * a stand 60cm away is a handful of pixels — but a camera that opens at VGA
+ * reads a thumb, and a camera that never opens reads nothing at all. The
+ * last rung asks for nothing but a camera.
+ *
+ * Climbed only once the clock has nothing left to give, so a genuinely slow
+ * camera gets its longer wait at full resolution before anything is given
+ * up. The rung is remembered with the other one.
+ */
+const CAM_ASKS = [
+  { name: "720p front", video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } },
+  { name: "front", video: { facingMode: "user" } },
+  { name: "any camera", video: true },
+];
+/**
+ * What the browser says this device has, as of the last failure.
+ *
+ * Needed because every explanation left for a getUserMedia that answers
+ * neither yes nor no turns on a question the app has never asked: is there a
+ * camera here that the page can see at all? With the permission granted the
+ * labels come through, so one line says whether there are two cameras, one,
+ * or none — and "none" is a different bug from "one that will not open".
+ */
+let camSeen = "";
+const lookAtCameras = async () => {
+  try {
+    const all = await navigator.mediaDevices?.enumerateDevices?.();
+    const cams = (all ?? []).filter((d) => d.kind === "videoinput");
+    camSeen = cams.length
+      ? `cameras ${cams.length}: ${cams.map((c) => c.label || "(unnamed)").join(", ")}`
+      : "cameras none — the browser lists no camera on this device";
+  } catch (err) {
+    camSeen = `cameras ?: ${err?.name ?? "could not be listed"}`;
+  }
+};
+
+const CAM_ASK_KEY = "autopage-camera-ask";
+let camAsk = null;
+const askStep = () => (camAsk ??= Math.min(
+  CAM_ASKS.length - 1, Math.max(0, Number(remembered(CAM_ASK_KEY)) || 0)));
+const cameraWants = () => CAM_ASKS[askStep()];
+
+/**
+ * The camera ran out of time while it was still allowed to be working.
+ *
+ * Time first, then the request. A camera that answers in 1.9s is a camera,
+ * and dropping it to VGA because it was slow once would be paying for the
+ * wrong thing.
+ */
+function cameraTimedOut() {
+  if (knownPermission !== "granted") return;
+  if (cameraBudget() < CAM_LIMIT_MS) {
+    camSlow = Math.min(6, slowSteps() + 1);
+    remember(CAM_SLOW_KEY, String(camSlow));
+    noteStart(`camera asked for longer: budget now ${cameraBudget()}ms`);
+    return;
+  }
+  if (askStep() < CAM_ASKS.length - 1) {
+    camAsk = askStep() + 1;
+    remember(CAM_ASK_KEY, String(camAsk));
+    noteStart(`camera asked for less: now asking for ${cameraWants().name}`);
+    return;
+  }
+  // Nothing left to try, and worth saying so: a log that only ever shows the
+  // same failure reads as an app that is not trying anything new.
+  noteStart(`camera out of ideas: ${cameraBudget()}ms and ${cameraWants().name} both timed out`);
 }
 
 /**
@@ -6404,7 +6537,7 @@ async function openCamera(token) {
   // nine minutes is ambiguous between "nothing ever tried" and "something is
   // still trying", and those need opposite fixes. That ambiguity cost a
   // whole round of this.
-  noteStart(`trying (attempt ${attempt})`);
+  noteStart(`trying (attempt ${attempt}, asking for ${cameraWants().name})`);
   // What this attempt waited for, which is not the same as what the build
   // cost: an attempt that reuses a built model waits nothing for it, and an
   // attempt that arrives mid-build waits for the part that is left.
@@ -6442,16 +6575,32 @@ async function openCamera(token) {
    * the 151ms it actually takes — spent the gesture before the one call that
    * needed it. This line now runs in the same tick as the tap that led here.
    */
-  const ask = navigator.mediaDevices.getUserMedia({
-    video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
-  });
-  // A getUserMedia that answers after we stopped waiting still hands over a
-  // live camera that nothing is holding. Left alone it keeps the device busy,
-  // so the attempt we gave up on becomes the reason the next one cannot work.
-  // Nothing can cancel the request, so the answer gets thrown away.
+  const wants = cameraWants();
+  const ask = navigator.mediaDevices.getUserMedia(wants);
+  /**
+   * A getUserMedia that answers after we stopped waiting still hands over a
+   * live camera that nothing is holding. Left alone it keeps the device busy,
+   * so the attempt we gave up on becomes the reason the next one cannot work.
+   * Nothing can cancel the request, so the answer gets thrown away.
+   *
+   * And it is written down, which is the part three rounds of this were
+   * missing. "The camera timed out" cannot tell a camera that is slow from
+   * one that is never going to answer, and those need opposite fixes — a
+   * longer wait, or a different request. What the abandoned request does
+   * next says which: it answers eventually, it says no eventually, or
+   * nothing is ever heard from it again.
+   */
   ask.then(
-    (late) => { if (gaveUpOnCamera) late.getTracks().forEach((t) => t.stop()); },
-    () => {}
+    (late) => {
+      if (!gaveUpOnCamera) return;
+      noteStart(`the camera answered ${Date.now() - began}ms in, after we gave up`);
+      late.getTracks().forEach((t) => t.stop());
+    },
+    (err) => {
+      if (gaveUpOnCamera) {
+        noteStart(`the camera said ${err?.name ?? "no"} ${Date.now() - began}ms in, after we gave up`);
+      }
+    }
   );
 
   try {
@@ -6468,7 +6617,7 @@ async function openCamera(token) {
     stream = await atMost(stage, budget, ask).catch((err) => {
       gaveUpOnCamera = true;
       // Out of time rather than refused: ask for more of it next go.
-      if (err?.name === "TimeoutError") cameraNeedsLonger();
+      if (err?.name === "TimeoutError") cameraTimedOut();
       throw err;
     });
     times.camera = Date.now() - stageBegan;
@@ -9183,6 +9332,9 @@ function watchDiag(on) {
   clearInterval(diagTimer);
   diagTimer = null;
   if (!on || !el.diag) return;
+  // Asked once per opening, not once a second: the answer only changes when a
+  // camera is plugged in, and the panel refreshes every second.
+  lookAtCameras();
   renderDiag();
   diagTimer = setInterval(renderDiag, 1000);
 }
@@ -9243,6 +9395,7 @@ function renderDiag() {
     `page ${state.page}/${state.pageCount || "?"}   camera ${landmarker ? "on" : "off"}` +
       `   screen ${wakeState()}   build ${BUILD}`,
     vid,
+    camSeen ? `${camSeen}   asking for ${cameraWants().name}   budget ${cameraBudget()}ms` : "",
     `gesture ${gestureMode}${gestureTimer ? "" : " NOT RUNNING"}   face ${faceAge}` +
       `   ${gestureLatched ? "LATCHED" : "free"}${inking ? "   PEN DOWN" : ""}` +
       `   frames ${faceFrames}`,
@@ -10454,6 +10607,9 @@ let touchRetryArmed = false;
 // A tap is worth a retry, but not thirty of them: turning pages is tapping.
 const TAP_RETRY_EVERY_MS = 3000;
 let lastTapRetry = 0;
+// When a tap last started one. A start that already has a tap behind it has
+// nothing to gain from another.
+let lastTapStart = 0;
 
 // Someone who said no must not leave a listener behind waiting to ask them
 // again. Arming now happens before every attempt, so the refusal path has to
@@ -10488,8 +10644,31 @@ function armTouchRetry() {
     if (now - lastTapRetry < TAP_RETRY_EVERY_MS) return;
     lastTapRetry = now;
 
+    /**
+     * Unless this tap would only be taking the last one's work away.
+     *
+     * The case above is a start that a *timer* made: no activation, and no
+     * way for it to succeed. A start that a tap made already has everything
+     * this tap could give it, so tearing it down three seconds in buys
+     * nothing and costs two things. It throws away a request that might
+     * have been about to answer — on the phone in the report, nothing
+     * answered inside ten seconds — and it means the request never reaches
+     * its own deadline, so the app never learns that the wait ran out and
+     * never tries asking for anything different. Somebody who taps every
+     * three seconds because nothing is happening was, in effect, holding
+     * the recovery down.
+     *
+     * Left alone until its budget is up, after which it is as stale as any
+     * other and a tap is welcome to replace it.
+     */
+    if (starting && lastTapStart && startedAt >= lastTapStart && now - startedAt < cameraBudget()) {
+      noteStart(`the camera is already being asked, with a tap behind it (${now - startedAt}ms in)`);
+      return;
+    }
+
     abandonStart("a tap can ask for the camera and a timer cannot");
     done();
+    lastTapStart = Date.now();
     noteStart("camera retry on a tap");
     beginWatching();
   };
@@ -10581,6 +10760,7 @@ async function beginWatching() {
     const none = err?.name === "NotFoundError" || err?.name === "DevicesNotFoundError";
     const over = denied || none;
     const permission = await cameraPermission();
+    await lookAtCameras();
     noteStart(
       `camera FAILED ${err?.name ?? "?"} at ${err?.stage ?? "?"} ` +
       `after ${err?.waited ?? 0}ms (${err?.spent ?? "?"}) ` +
@@ -11097,7 +11277,40 @@ if (el.aimLayer) {
 on("aimDrop", "click", () => { dropShare(); });
 
 if (el.pageClip) {
+  /**
+   * Which fingers are down, anywhere on the screen.
+   *
+   * "악보를 확대만해도 pin이 뜸." A pinch is two pointers, and only the
+   * first of them was ever considered: the second `pointerdown` overwrote
+   * the timer handle without clearing the timer it replaced, so the first
+   * one went on running and opened a card six hundred milliseconds into the
+   * zoom. The browser handles a pinch itself and sends the page no
+   * `pointermove` while it does, so nothing ever told the press it had
+   * stopped being still.
+   *
+   * Counted on the window rather than on the page, because the second
+   * finger does not have to land on the score for the gesture to be a
+   * pinch — and in capture, so the count is already right by the time the
+   * page's own handler runs.
+   */
+  const fingers = new Set();
+  window.addEventListener("pointerdown", (ev) => {
+    fingers.add(ev.pointerId);
+    if (fingers.size > 1) endPress();
+  }, true);
+  const liftFinger = (ev) => fingers.delete(ev.pointerId);
+  for (const type of ["pointerup", "pointercancel"]) {
+    window.addEventListener(type, liftFinger, true);
+  }
+  // And a zoom that this never saw the start of — the page scaling or being
+  // panned under a finger is not a finger holding still.
+  for (const type of ["resize", "scroll"]) {
+    window.visualViewport?.addEventListener(type, endPress);
+  }
+
   const startPress = (ev) => {
+    // Two fingers is a pinch, never a press.
+    if (fingers.size > 1) return;
     if (inking || !state.doc || !el.linkCard.hidden) return;
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     const at = pageFraction(ev);

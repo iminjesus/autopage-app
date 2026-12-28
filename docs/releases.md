@@ -111,6 +111,109 @@ harder key, and the opposite of what the rule is for. The ladder in a minor
 key now runs `Em F#m G#m Am Bm C#m Dm Em`, the relative minors of the same
 white notes.
 
+### `2026-12-28j a pinch is not a hold` — and a thumb gets the short band too
+
+- commit `4507c8f`
+- cache `autopage-v240`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28j 4507c8f -m "a pinch is not a hold" && git push origin v2026-12-28j`
+
+*"악보를 확대만해도 pin이 뜸. pin은 hold할때만 나올수 있도록. 그리고 엄지로
+바꿔도 1초만 나오면 됨"*
+
+Spreading two fingers to read a small stave put a pin card on the screen
+every time. Only the first of the two pointers was ever looked at: the second
+`pointerdown` overwrote the timer handle without clearing the timer it
+replaced, so the first went on running and opened a card six hundred
+milliseconds into the zoom. Nothing cancelled it either, because the browser
+handles a pinch itself and sends the page no `pointermove` while it does — so
+the press was never told it had stopped being still.
+
+Fingers are now counted on the window, in capture, because the second finger
+does not have to land on the score for the gesture to be a pinch. Two of them
+is never a press. A zoom this never saw the start of is caught as well: the
+page scaling or being panned under a finger ends a press that is waiting.
+
+And the key band is 1.2 seconds for a thumb too. The longer one is left for
+the two cases that are news rather than confirmation — a move that managed
+nothing, and a score that comes back still in another key.
+
+### `2026-12-28i the key band gets out of the way` — a notice, not a sign
+
+- commit `387a851`
+- cache `autopage-v239`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28i 387a851 -m "the key band gets out of the way" && git push origin v2026-12-28i`
+
+*"키를 바꾸고 바꿨다는 notice가 너무 길게나옴 1초정도면 충분함"*
+
+Six seconds, and shown again every time a page was drawn — because the line
+that writes it runs where the page is drawn, which is the only place that
+knows whether the notes moved, the chords moved, or neither did. Over a
+transposed set that is a box sitting on the music nearly all the time, and
+the screenshot shows it over the bottom stave.
+
+It belongs to the change, not to the state of being in another key. So it
+appears when the key moves and not when a page is drawn, and a move somebody
+made with their own hand on the control gets **1.2 seconds**: they know what
+they pressed, and the box is over the music.
+
+Four seconds for the two cases where it is not a confirmation:
+
+- a thumb moved the key, which can happen without being asked for, and the
+  band is the way back from it — a second is not long enough to notice an
+  accident and undo it,
+- and a move that managed nothing, which is news rather than confirmation.
+
+A score that opens still transposed says so for the same four seconds. Its
+chords are read after the first page is drawn, so the band is written before
+the key it names is known — a band that is already up is now brought up to
+date without its clock being restarted.
+
+### `2026-12-28h ask the camera for less` — it was never going to answer
+
+- commit `9dfaa29`
+- cache `autopage-v238`
+- **tests: see the pull request.** `qr-check` wants numpy.
+- tag it with:
+  `git tag -a v2026-12-28h 9dfaa29 -m "ask the camera for less" && git push origin v2026-12-28h`
+
+`28g` was wrong about the cause and the log says so plainly:
+
+```
+camera FAILED TimeoutError at camera after 9117ms (model 0 cam 9116)
+  budget=10000 permission=granted attempt=7
+```
+
+The budget climbed its whole ladder and the camera still never answered. Ten
+seconds, permission granted, nothing refused. A request that does not answer
+in ten seconds is not a slow camera, and no amount of waiting fixes it. The
+time ladder stays — a camera that answers in 1.9s is real and `28g` serves it
+— but it is no longer the only thing that gets tried.
+
+Three changes, and a fourth that is only a measurement:
+
+- **A second ladder: the same camera, asked for less.** 720p from the front
+  camera, then the front camera, then any camera at all. Climbed only once
+  the clock has nothing left to give, so a genuinely slow camera gets its
+  long wait at full resolution first. The rung is remembered.
+- **A tap no longer undoes the tap before it.** Taking over a start a *timer*
+  made is right: it has no user activation and cannot succeed where a tap
+  can. Taking over one a tap made threw away a request with nine seconds
+  still to run — and because the request never reached its own deadline, the
+  app never learnt the wait had run out. Somebody tapping every three seconds
+  because nothing was happening was holding the recovery down.
+- **The abandoned request is now followed to its end.** Whether it answers
+  late, says no late, or is never heard from again is the one fact that tells
+  a slow camera from an unanswerable request, and the app had never written
+  it down.
+- **The Setup panel lists the cameras the browser can see**, with what is
+  being asked for and the budget, because "there is no camera here the page
+  can see" and "there is one that will not open" are different bugs and
+  nothing in the report could tell them apart.
+
 ### `2026-12-28g a camera that needs longer` — the budget was the bug
 
 - commit `0fe44ee`

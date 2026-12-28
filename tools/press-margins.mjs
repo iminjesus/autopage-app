@@ -90,6 +90,51 @@ if (spot) {
   console.log("note: cueSpot is not exposed; the card opening is all this can check");
 }
 
+// --- A pinch is not a hold ---------------------------------------------------
+//
+// "악보를 확대만해도 pin이 뜸." Spreading two fingers to read a small stave
+// put a pin card on the screen every time. Only the first of the two pointers
+// was ever looked at: the second `pointerdown` overwrote the timer handle
+// without clearing the timer it replaced, so the first went on running and
+// opened a card six hundred milliseconds into the zoom. Nothing cancelled it,
+// because the browser handles a pinch itself and sends the page no
+// `pointermove` while it does.
+//
+// Dispatched rather than driven, because a real pinch is two pointers at once
+// and the mouse is one.
+await A(() => window.__autopage.closeLinkCard?.());
+await p.waitForTimeout(200);
+
+const pinch = async (spread) => {
+  await p.evaluate(({ x, y, spread }) => {
+    const send = (type, id, cx, cy, primary) =>
+      document.elementFromPoint(cx, cy)?.dispatchEvent(new PointerEvent(type, {
+        pointerId: id, pointerType: "touch", isPrimary: primary,
+        clientX: cx, clientY: cy, bubbles: true, cancelable: true,
+      }));
+    send("pointerdown", 1, x - 40, y, true);
+    if (spread) send("pointerdown", 2, x + 40, y, false);
+    window.__pinchEnd = () => {
+      send("pointerup", 1, x - 40, y, true);
+      if (spread) send("pointerup", 2, x + 40, y, false);
+    };
+  }, { x: at(0.5), y: midY, spread });
+  // Longer than the hold, with the fingers held still — which is exactly what
+  // a slow pinch looks like to anything watching one pointer.
+  await p.waitForTimeout(HOLD + 300);
+  const open = await A(() => !document.getElementById("linkCard").hidden);
+  await A(() => window.__pinchEnd());
+  await p.waitForTimeout(200);
+  await A(() => window.__autopage.closeLinkCard?.());
+  await p.waitForTimeout(150);
+  return open;
+};
+
+check(!(await pinch(true)), "two fingers held on the score do not open a pin");
+// And the same thing with one finger does, so the guard is the finger count
+// and not the dispatching.
+check(await pinch(false), "but one finger held in the same place still does");
+
 console.log("ERRORS:", errs.length ? errs : "none");
 await b.close();
 console.log(bad ? `${bad} FAILED` : "the margins take a hold as well as a tap");
