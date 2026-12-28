@@ -113,11 +113,11 @@ white notes.
 
 ### `2026-12-28r the rubbing was shaving the noteheads` — and a check that watches the notes
 
-- commit `PENDING`
+- commit `351a740`
 - cache `autopage-v248`
 - **tests: see the pull request.** `qr-check` wants numpy.
 - tag it with:
-  `git tag -a v2026-12-28r PENDING -m "the rubbing was shaving the noteheads" && git push origin v2026-12-28r`
+  `git tag -a v2026-12-28r 351a740 -m "the rubbing was shaving the noteheads" && git push origin v2026-12-28r`
 
 *"여전히 음표머리가 깎임"*
 
