@@ -228,6 +228,8 @@ export function classifyGlyphs(glyphs, staves) {
   if (!primary) return { musicFont: null, heads: new Set(), all };
 
   const heads = new Set();
+  // Kinds whose reported height is not to be trusted. See below.
+  const loose = new Set();
   for (const k of all) {
     if (k.font !== primary.font) continue;
     // A mark that never gets past the start of a stave is furniture.
@@ -263,9 +265,30 @@ export function classifyGlyphs(glyphs, staves) {
      * that is the spread, not the offset.
      */
     const ratio = k.width / primary.width;
-    if (ratio >= 0.8 && ratio <= 1.3 && k.degrees >= 3 && k.spread < 0.12) heads.add(k.code);
+    if (!(ratio >= 0.8 && ratio <= 1.3 && k.degrees >= 3)) continue;
+    heads.add(k.code);
+    if (k.spread < 0.12) continue;
+    /**
+     * The right width, on enough different degrees, and never twice in the
+     * same place relative to one.
+     *
+     * Measured on a Finale chart: the hollow notehead, nineteen of them,
+     * exactly the width of a filled one, and its reported height creeping
+     * down the page — 193.5, 193.6, 193.7, 193.8 for four notes at one
+     * pitch on one stave, about a point and a quarter from the top of the
+     * page to the bottom, which is half a degree. The last of them reads
+     * -5.49, a hair from rounding onto the wrong line.
+     *
+     * Thrown away for it, every half note on the page was not a note: its
+     * ledger line was never rubbed out, and the note went up a step while
+     * the line stayed. What the measurement actually shows is a notehead
+     * whose height the file reports loosely — and `placeRuns` already knows
+     * what to do with a notehead whose place is a guess. It finds the ink
+     * and puts it there.
+     */
+    loose.add(k.code);
   }
-  return { musicFont: primary.font, heads, all, primaryWidth: primary.width };
+  return { musicFont: primary.font, heads, loose, all, primaryWidth: primary.width };
 }
 
 // ============================================================
@@ -2267,6 +2290,13 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   // music font; a chart built in a browser draws them. The difference ends
   // here: from the next line down both are a list of notes with places.
   const drawn = !music.musicFont;
+  // A kind whose height the file reports loosely is a kind whose every
+  // glyph is a guess, however it was written out.
+  if (music?.loose?.size) {
+    for (const g of glyphs) {
+      if (g.font === music.musicFont && music.loose.has(g.code)) g.guessed = true;
+    }
+  }
   if (!drawn) placeRuns(pixels, w, h, scale, staves, glyphs, music);
 
   // And a page whose notes are glyphs is not a photograph, whatever its ink
