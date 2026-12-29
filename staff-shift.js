@@ -1896,6 +1896,18 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     }
     if (from < bw) stripLines(band, bw, bh, [core], pad, from, bw);
   };
+  /**
+   * Out as far as the furthest note that was found, and no further.
+   *
+   * Rubbing every row the band reaches would also take the ledger lines of a
+   * note the reader missed, which otherwise travel with the music and come
+   * to rest half a step out. It also cuts the slurs that pass under a stave
+   * over a line of words — 252 pieces of one curve down to 166 — and a slur
+   * in pieces is worse than a line in the wrong place. The rubbing goes
+   * round a run that curves and round a notehead's own width, and that is
+   * still not enough to tell a slur from a line over the whole width of a
+   * stave.
+   */
   for (const [first, step, limit] of [[10, 2, high], [-2, -2, low]]) {
     for (let deg = first; step > 0 ? deg <= limit : deg >= limit; deg += step) {
       const y = staff.bottom - deg * staff.half;
@@ -2962,8 +2974,52 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
             && !travels(g))),
     ];
     const i = staves.indexOf(staff);
-    const gapAbove = i > 0 ? staff.top - staves[i - 1].bottom : undefined;
-    const gapBelow = i + 1 < staves.length ? staves[i + 1].top - staff.bottom : undefined;
+    /**
+     * Where one stave's half of the gap ends and the next one's begins.
+     *
+     * It used to be the middle, and the middle is wrong on a piano brace: the
+     * right hand's chords hang down into the gap and the left hand's reach
+     * up, and they do not meet in the middle. A chord four ledger lines below
+     * its stave then had its top notes inside the band and its bottom note
+     * outside — so the top notes moved and the bottom one did not, and the
+     * ledger lines nobody rubbed stayed where they were while the ones that
+     * moved landed half a step out. Measured on page two of the chart, a
+     * column read down from the stave: `-2.9x3  -4.6x10  -5.7x2  -7.7x2`.
+     *
+     * So the gap is split at its emptiest row instead. The two bands still
+     * tile it exactly — one stops where the next begins — which is the whole
+     * reason it was the middle to start with: two bands that overlap move the
+     * ink in the overlap twice.
+     */
+    const partAt = (above, below) => {
+      const edge = Math.max(1, Math.round(staff.space * 0.5 * scale));
+      const lo = Math.round(above * scale) + edge, hi = Math.round(below * scale) - edge;
+      const mid = (above + below) / 2;
+      if (hi - lo < 2) return mid;
+      const from = Math.max(0, Math.round(staff.x0 * scale));
+      const to = Math.min(w, Math.round(staff.x1 * scale));
+      // The middle of the longest run of paper, not the emptiest single row.
+      // A chord hanging in the gap covers only a few columns, so a row
+      // through it is nearly as empty as the paper below it — and picking
+      // the emptiest row put the split through the chord.
+      const tiny = Math.max(1, Math.round((to - from) * 0.004));
+      let runFrom = null, bestFrom = null, bestTo = null;
+      for (let y = lo; y <= hi + 1; y++) {
+        let n = 0;
+        if (y <= hi) for (let x = from; x < to; x++) if (pixels[(y * w + x) * 4] < 200) n++;
+        if (y <= hi && n <= tiny) { if (runFrom === null) runFrom = y; continue; }
+        if (runFrom !== null) {
+          if (bestFrom === null || y - runFrom > bestTo - bestFrom) { bestFrom = runFrom; bestTo = y; }
+          runFrom = null;
+        }
+      }
+      return bestFrom === null ? mid : (bestFrom + bestTo - 1) / 2 / scale;
+    };
+    // Given to shiftStaff as a gap it will halve, so that half of it is the
+    // distance to the split.
+    const gapAbove = i > 0 ? 2 * (staff.top - partAt(staves[i - 1].bottom, staff.top)) : undefined;
+    const gapBelow = i + 1 < staves.length
+      ? 2 * (partAt(staff.bottom, staves[i + 1].top) - staff.bottom) : undefined;
     const reach = {
       top: staff.top - Math.min(staff.space * 6.5, (gapAbove ?? Infinity) / 2),
       bottom: staff.bottom + Math.min(staff.space * 6.5, (gapBelow ?? Infinity) / 2),
