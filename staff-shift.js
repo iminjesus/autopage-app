@@ -1027,16 +1027,32 @@ export function bestSpelling(letter, sign, semitones, steps) {
  */
 export function findAccidentals(staff, read, notes, glyphs, music, staves, pixels) {
   const out = [];
+  // Why a mark that might have been a sign was not taken for one. Four
+  // rounds of this went by on a mark the reader never reported at all, and
+  // "not reported" has half a dozen reasons that look the same from
+  // outside. Kept on the result for the diagnostics to carry.
+  const dropped = [];
+  out.dropped = dropped;
+  const drop = (g, why) => { if (dropped.length < 12) dropped.push(`${Math.round(g.x)}${why}`); };
   if (!read.accidentalCode) { /* no labelled example; width and ink still work */ }
   for (const g of glyphs) {
-    if (g.font !== music.musicFont || music.heads.has(g.code)) continue;
-    if (g.x < read.musicStartX) continue;
+    if (g.font !== music.musicFont) continue;
     if (nearestStaff(staves, g.ty).staff !== staff) continue;
+    // A notehead is not a sign. But which codes count as noteheads is
+    // decided from the widths the file reports, and those are not the same
+    // everywhere — so the one code we know is an accidental, because the
+    // key signature is written in it, is worth saying out loud when it
+    // lands among the heads.
+    if (music.heads.has(g.code)) {
+      if (g.code === read.accidentalCode) drop(g, "head");
+      continue;
+    }
+    if (g.x < read.musicStartX) { drop(g, "before"); continue; }
     const deg = degreeOf(staff, g.ty);
     const note = notes.find((n) => n.x > g.x
       && n.x - (g.x + g.w) < staff.space * 1.4
       && Math.abs(n.degree - deg) < 0.4);
-    if (!note) continue;
+    if (!note) { drop(g, "nonote"); continue; }
     // A mark drawn with the key signature's own glyph is that sign, whatever
     // width the file claims for it.
     //
@@ -1069,7 +1085,7 @@ export function findAccidentals(staff, read, notes, glyphs, music, staves, pixel
      * or a natural, and anything else still has to answer to the cap.
      */
     const upright = shape && shape.uprights >= 1 && shape.uprights <= 2;
-    if (!known && !upright && wide > 1.45) continue;
+    if (!known && !upright && wide > 1.45) { drop(g, `wide${wide.toFixed(2)}`); continue; }
     // Which of the three it is, read off its shape.
     //
     // Width was asked first and it answered for the flats as well. A flat
@@ -3643,6 +3659,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       // The accidentals in the music, and what each was made into: the sign
       // (-1 flat, 0 natural, 1 sharp, null for one the new key already
       // gives) and how many steps the note went on its own account.
+      dropped: accidentals.dropped ?? [],
       signs: accidentals.map((a) => ({ x: a.x, ty: a.note.ty, letter: a.note.letter,
         nx: a.note.x, nw: a.note.w, half: staff.half,
         was: a.sign, to: a.to, extra: a.extra ?? 0, handled: Boolean(a.handled) })),
