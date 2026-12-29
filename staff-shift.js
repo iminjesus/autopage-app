@@ -2087,8 +2087,42 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // goes back down after the move, which is what lets the ledger rows come
   // off right across it.
   const beforeLedgers = new Uint8ClampedArray(band.data);
+  /**
+   * The line that is on this row, not the one the page's medians reckon.
+   *
+   * How thick a ledger is and how far its ink sits off the reckoned row are
+   * both taken as a median over the whole stave, and a median is a pixel
+   * out on some of the lines it describes — more so the smaller the page is
+   * drawn, and the app draws it at whatever fits the screen, not at the
+   * scale this is measured at. A row the core misses by a pixel leaves that
+   * pixel behind, and it travels with the music.
+   *
+   * So the core is widened to the ink this row actually has: the middle
+   * answer of the thin runs along it, read out to the paper. Anything too
+   * tall to be a line — a head, a stem, a beam — is passed over, and the
+   * core is only ever widened, never narrowed.
+   */
+  const tune = (core) => {
+    const mid = (core.top + core.bot) >> 1;
+    if (mid < 1 || mid >= bh - 1) return core;
+    const lim = Math.max(2, Math.round(staff.space * scale * 0.33));
+    const tops = [], bots = [];
+    for (let x = 0; x < bw; x += 2) {
+      if (band.data[(mid * bw + x) * 4] >= 245) continue;
+      let t = mid; while (t > 0 && band.data[((t - 1) * bw + x) * 4] < 245) t--;
+      let b2 = mid; while (b2 < bh - 1 && band.data[((b2 + 1) * bw + x) * 4] < 245) b2++;
+      if (b2 - t + 1 > lim) continue;
+      tops.push(t); bots.push(b2);
+    }
+    if (tops.length < 3) return core;
+    tops.sort((a, b) => a - b); bots.sort((a, b) => a - b);
+    return {
+      top: Math.min(core.top, tops[tops.length >> 1]),
+      bot: Math.max(core.bot, bots[bots.length >> 1]),
+    };
+  };
   const rubRow = (y, deg) => {
-    const core = ledgerCore(y);
+    const core = tune(ledgerCore(y));
     const row = Math.max(0, Math.min(bh - 1, (core.top + core.bot) >> 1));
     // Only where the row is at the head's edge, never where it runs through
     // the middle of one. A head sitting on a ledger line has that line
@@ -2122,6 +2156,35 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       from = Math.max(from, z);
     }
     if (from < bw) stripLines(band, bw, bh, [core], pad, from, bw);
+    /**
+     * And across a filled head, taken right off.
+     *
+     * What the stripping keeps is ink taller than the core, so that a stem
+     * or a beam crossing the row survives it. A ledger line touching the
+     * head it carries is one piece of ink with that head and taller than
+     * the core, so it survived as well — and then travelled with the music
+     * and came to rest half a step out.
+     *
+     * At the size the test harness draws a page there is a hairline of
+     * paper between a head and the line along its edge, and the stripping
+     * found it. At the size the app draws one on a phone the renderer
+     * closes that hairline, and it did not. Which is why this was signed
+     * off twice on a page that still had it. "새로고침했는데 여전히 다르네."
+     *
+     * A filled head is put back from the copy afterwards, so the row can
+     * come off it outright and the put-back can decide what belongs.
+     */
+    for (const n of notes) {
+      if (!solid.get(n) || Math.abs(n.degree - deg) > 1) continue;
+      const x0 = Math.max(0, Math.round((n.x - n.w * 0.06) * scale) - bx);
+      const x1 = Math.min(bw, Math.round((n.x + n.w * 1.06) * scale) - bx);
+      for (let y = Math.max(0, core.top - pad); y <= Math.min(bh - 1, core.bot + pad); y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * bw + x) * 4;
+          band.data[i] = band.data[i + 1] = band.data[i + 2] = 255;
+        }
+      }
+    }
   };
   /**
    * Out as far as the furthest note that was found, and no further.
@@ -2466,28 +2529,56 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       // are the same ink, so the row cannot simply be dropped: a head lying
       // in the space between two ledgers is bounded by one above and one
       // below, and dropping both left it a block with its top and bottom
-      // sliced off. Instead the row is masked by the nearest row of the head
-      // that no line runs along: ink there, ink here. The line's overhang —
-      // a ledger reaches a fifth of a space past the head on either side —
-      // has paper above and below it and falls away; the head's own edge
-      // has the head above or below it and stays.
+      // sliced off.
+      //
+      // So each row is asked whether a line runs along it at all. A ledger
+      // reaches about a fifth of a space past the head on either side; the
+      // head's own edge reaches nothing like as far as the head's middle.
+      // The run of ink through the head's centre on that row, against the
+      // run on the nearest row no line touches: clearly longer means a
+      // line, and the row is dropped. Otherwise it is the head's own edge
+      // and the row is kept whole.
+      //
+      // Masking the row pixel by pixel against that nearer row was the
+      // first try. It keeps the line wherever the head is under it, which
+      // is the head's whole width — so a notehead-wide piece of the old
+      // ledger still travelled, and showed up as a faint line half a space
+      // above the drawn one on the bars where it fell the wrong way
+      // between pixels. It showed at the size the app draws the page, not
+      // at the size the test harness does, which is why it was signed off
+      // twice. "새로고침했는데 여전히 다르네."
+      const runAt = (yb, cx) => {
+        if (yb < 0 || yb >= bh) return 0;
+        const at = (x) => beforeLedgers[((yb * bw) + x) * 4] < 200;
+        if (!at(cx)) return 0;
+        let l = cx; while (l > 0 && at(l - 1)) l--;
+        let r = cx; while (r < bw - 1 && at(r + 1)) r++;
+        return r - l + 1;
+      };
+      const cx = Math.max(0, Math.min(bw - 1,
+        Math.round((n.x + n.w * LEDGER_MID) * scale) - bx));
       const box = new ImageData(sw, sh);
       for (let y = 0; y < sh; y++) {
         const yb = y + sy;
-        const cut = skip(yb);
-        let ref = -1;
-        if (cut) {
+        let off = false, away = 0;
+        if (skip(yb)) {
           const step = (yb + by) / scale < n.ty ? 1 : -1;
           let r = yb + step, guard = 0;
           while (r > 0 && r < bh - 1 && skip(r) && guard++ < 16) r += step;
-          if (r > 0 && r < bh - 1) ref = r;
+          const here = runAt(yb, cx), there = runAt(r, cx);
+          off = here > 0 && here > there * 1.2 + 2;
+          // How far to look the other way, clear of the line itself: what
+          // carries on past a ledger is a stem or a beam, and cutting one
+          // leaves a gap where it meets the head.
+          away = yb - step * (Math.abs(r - yb) + 2);
         }
         for (let x = 0; x < sw; x++) {
           const a = ((yb * bw) + (x + sx)) * 4, b = (y * sw + x) * 4;
-          const off = cut && !(ref >= 0 && beforeLedgers[((ref * bw) + (x + sx)) * 4] < 215);
-          box.data[b] = off ? 255 : beforeLedgers[a];
-          box.data[b + 1] = off ? 255 : beforeLedgers[a + 1];
-          box.data[b + 2] = off ? 255 : beforeLedgers[a + 2];
+          const drop = off && !(away >= 0 && away < bh
+            && beforeLedgers[((away * bw) + (x + sx)) * 4] < 200);
+          box.data[b] = drop ? 255 : beforeLedgers[a];
+          box.data[b + 1] = drop ? 255 : beforeLedgers[a + 1];
+          box.data[b + 2] = drop ? 255 : beforeLedgers[a + 2];
           box.data[b + 3] = 255;
         }
       }
