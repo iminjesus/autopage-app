@@ -907,12 +907,19 @@ function drawAccidental(ctx, kind, cx, cy, space, scale) {
     // drawn at half strength in each, and a natural an eighth of a space
     // wide has nothing to spare: one upright came out black and the other
     // grey, which reads as a mark that is not quite printed.
+    // Narrow, but not narrower than the engraver's. Set beside one of this
+    // page's own naturals — the ones a move leaves alone, so the two stand
+    // side by side on the same stave — the drawn one came out about four
+    // fifths of the width: "두번째 제자리표가 약간 좁음." Measured on that
+    // bar, the printed uprights stand 0.42 of a space apart and these stood
+    // 0.28. The old worry was a natural as wide as a sharp reaching the
+    // notehead beside it; this is still well under half of that.
     const up = Math.max(1, Math.round(S * 0.11));
-    ctx.fillRect(Math.round(x - S * 0.14 - up / 2), Math.round(y - S * 0.82), up, Math.round(S * 1.22));
-    ctx.fillRect(Math.round(x + S * 0.14 - up / 2), Math.round(y - S * 0.4), up, Math.round(S * 1.22));
+    ctx.fillRect(Math.round(x - S * 0.2 - up / 2), Math.round(y - S * 0.82), up, Math.round(S * 1.22));
+    ctx.fillRect(Math.round(x + S * 0.2 - up / 2), Math.round(y - S * 0.4), up, Math.round(S * 1.22));
     ctx.lineWidth = S * 0.2;
-    ctx.beginPath(); ctx.moveTo(x - S * 0.17, y - S * 0.28); ctx.lineTo(x + S * 0.17, y - S * 0.4); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(x - S * 0.17, y + S * 0.4); ctx.lineTo(x + S * 0.17, y + S * 0.28); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - S * 0.23, y - S * 0.28); ctx.lineTo(x + S * 0.23, y - S * 0.4); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - S * 0.23, y + S * 0.4); ctx.lineTo(x + S * 0.23, y + S * 0.28); ctx.stroke();
   } else {
     ctx.lineWidth = S * 0.1;
     for (const dx of [-0.21, 0.21]) {
