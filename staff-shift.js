@@ -1652,6 +1652,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * scaled to the screen.
    */
   const lineInk = (() => {
+    try {
     const thin = [];
     for (const l of staff.lines) {
       const y = Math.round(l.y * scale) - by;
@@ -1671,6 +1672,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       if (here !== null) thin.push(here);
     }
     return Math.max(thick, Math.min(thick + 2, middleOf(thin) ?? thick));
+    } catch { return thick; }
   })();
   const pad = Math.max(1, Math.round(thick * 0.6));
   const reach = Math.max(2, Math.round(staff.space * scale * 0.4));
@@ -2039,6 +2041,26 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // 6. the ledger lines the notes need where they have landed
   for (const n of notes) {
     const extra = nudged.has(n) ? (n.extraStep ?? 0) : 0;
+    /**
+     * And nothing for a note that is not on this stave.
+     *
+     * "저기 줄들은 뭐야?" — a ladder of nine ledger lines under every note of
+     * a melody line, drawn straight down through the words.
+     *
+     * The stave those notes belong to was not found, so the stave below it
+     * took them: ten notes at degrees 23 to 28, which is eleven ledger lines
+     * above a stave they are nowhere near. They do not move — they are
+     * outside the band that is lifted — but their ledger lines were drawn
+     * all the same, from this stave's reckoning, and landed in the gap
+     * between the two staves, over the lyrics.
+     *
+     * Five ledger lines is already an extreme note. Past that the reading is
+     * wrong, and a note the reader cannot place is better left undrawn for.
+     * Only the drawing is held back: the note still counts as read, because
+     * a stave that throws its notes away is a stave that does not move at
+     * all, and a page that will not move is worse than a stray line on it.
+     */
+    if (Math.abs(n.degree + steps + extra - 4) > 14) continue;
     for (const deg of ledgersFor(n.degree + steps + extra)) {
       // In the weight the page draws its ledger lines, not the weight it
       // draws its stave lines. On a chart whose stave is hairline and whose
@@ -2220,21 +2242,30 @@ export function replaceSignature(ctx, scale, staff, read, signature) {
    */
   const thick = (() => {
     const reck = Math.max(1, Math.round(staff.weight * scale));
-    const at = Math.min(ctx.canvas.width - 1, x0 + wide + Math.round(space * 0.4 * scale));
-    const seen = [];
-    for (const l of staff.lines) {
-      const y = Math.round(l.y * scale);
-      if (y < 1 || y >= ctx.canvas.height - 1) continue;
-      const col = ctx.getImageData(at, Math.max(0, y - 6), 1, 13).data;
-      const dark = (k) => k >= 0 && k < 13 && col[k * 4] < 215;
-      if (!dark(6)) continue;
-      let t = 6; while (dark(t - 1)) t--;
-      let b = 6; while (dark(b + 1)) b++;
-      seen.push(b - t + 1);
+    // Reading the canvas can fail — a tainted one, a context that has lost
+    // its backing — and a key signature drawn a shade light is nothing
+    // beside a page that will not move at all. Whatever happens here, the
+    // reckoned weight is a good enough answer.
+    try {
+      const at = Math.max(0,
+        Math.min(ctx.canvas.width - 1, x0 + wide + Math.round(space * 0.4 * scale)));
+      const seen = [];
+      for (const l of staff.lines) {
+        const y = Math.round(l.y * scale);
+        if (!(y >= 1) || y >= ctx.canvas.height - 1) continue;
+        const col = ctx.getImageData(at, Math.max(0, y - 6), 1, 13).data;
+        const dark = (k) => k >= 0 && k < 13 && col[k * 4] < 215;
+        if (!dark(6)) continue;
+        let t = 6; while (dark(t - 1)) t--;
+        let b = 6; while (dark(b + 1)) b++;
+        seen.push(b - t + 1);
+      }
+      seen.sort((a, b) => a - b);
+      const got = seen.length ? seen[seen.length >> 1] : reck;
+      return Math.max(reck, Math.min(reck + 2, got));
+    } catch {
+      return reck;
     }
-    seen.sort((a, b) => a - b);
-    const got = seen.length ? seen[seen.length >> 1] : reck;
-    return Math.max(reck, Math.min(reck + 2, got));
   })();
   ctx.save();
   ctx.fillStyle = "#fff";
@@ -2822,25 +2853,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
     const read = drawn ? readDrawnStaff(staff, shapes, staves)
       : readStaff(staff, glyphs, music, staves);
     if (!read) continue;
-    const all = drawn ? read.notes : nameNotes(staff, read, music.heads, glyphs, staves);
-    /**
-     * And nothing that is not on this stave.
-     *
-     * "저기 줄들은 뭐야?" — a ladder of nine ledger lines under every note of
-     * a melody line, drawn straight down through the words.
-     *
-     * The stave those notes belong to was not found, so the stave below it
-     * took them: ten notes at degrees 23 to 28, which is eleven ledger lines
-     * above a stave they are nowhere near. They do not move — they are
-     * outside the band that is lifted — but their ledger lines were drawn
-     * all the same, and landed in the gap between the two staves, over the
-     * lyrics.
-     *
-     * Five ledger lines is already an extreme note. Past that the reading is
-     * wrong, and a note the reader cannot place is better left alone than
-     * drawn for.
-     */
-    const notes = all.filter((n) => Math.abs(n.degree - 4) <= 14);
+    const notes = drawn ? read.notes : nameNotes(staff, read, music.heads, glyphs, staves);
     if (!notes.length) continue;
     prepared.push({ staff, read, notes, fromKey: keyOfSignature(read.signature) });
   }
