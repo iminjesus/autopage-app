@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-29ad why a sign was not taken for one";
+const BUILD = "2026-12-29ae the stave that never got a word in";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4623,7 +4623,12 @@ async function rasterize(n) {
       rewritten: signs.filter((a) => a.handled && a.to !== a.was).length,
       // And where each one is across the page, so a mark on the glass can
       // be matched to a mark in here.
-      dropped: (staves?.perStaff ?? []).flatMap((st) => st.dropped ?? []).slice(0, 12),
+      // Grouped by stave and not cut to a round number. Flattened and
+      // sliced, the first stave's rejects filled the list and the stave
+      // the question was about never got a word in.
+      dropped: (staves?.perStaff ?? [])
+        .map((st, i) => ((st.dropped ?? []).length ? `s${i}[${st.dropped.join(" ")}]` : ""))
+        .filter(Boolean),
       list: signs.slice(0, 10).map((a) =>
         `${Math.round(a.x)}:${a.letter ?? "?"}${a.was > 0 ? "#" : a.was < 0 ? "b" : "n"}`
         + `->${a.handled ? (a.to > 0 ? "#" : a.to < 0 ? "b" : "n") : "left"}`),
