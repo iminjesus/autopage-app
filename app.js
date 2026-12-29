@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-29m grey is still a line";
+const BUILD = "2026-12-29n a stave of rests, and a double bar";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,

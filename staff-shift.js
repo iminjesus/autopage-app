@@ -335,8 +335,21 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   const clefDeg = Math.round(degreeOf(staff, clef.ty));
   const kind = clefDeg >= 5 ? "bass" : "treble";
 
+  /**
+   * A stave of rests has no notehead to read up to, and it still has a key
+   * signature. "3페이지 두번째줄" — a line of three bars' rest kept its two
+   * flats while every other stave on the page lost them.
+   *
+   * Nothing can be moved on such a stave, so the only thing wanted from it
+   * is the signature and where it sits. The bound the first notehead gives
+   * is replaced by room for seven accidentals, and the run has to start
+   * against the clef to count as one — a rest standing where the music
+   * starts is further out than that, and it is the only other thing on the
+   * stave.
+   */
   const firstHead = mine.find((g) => music.heads.has(g.code));
-  if (!firstHead) return null;
+  const headless = !firstHead;
+  const upTo = firstHead ?? { x: clef.x + clef.w + staff.space * 8 };
 
   // Between the clef and the first note: the key signature, then the time
   // signature if there is one. The key signature is the run of marks that
@@ -351,7 +364,7 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   // key with its signature printed over the old one.
   const onStave = (g) => Math.abs(degreeOf(staff, g.ty) - 4) <= 6;
   const between = mine.filter((g) => onStave(g)
-    && g.x > clef.x + clef.w * 0.5 && g.x < firstHead.x - staff.space * 0.4);
+    && g.x > clef.x + clef.w * 0.5 && g.x < upTo.x - staff.space * 0.4);
   const accCode = between.length ? between[0].code : null;
   const accidentals = between.filter((g) => g.code === accCode);
   const run = [];
@@ -365,6 +378,7 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   // knowing what the shapes mean.
   const lift = kind === "bass" ? 2 : 0;
   let signature = { kind: "none", count: 0 };
+  if (headless && run.length && run[0].x - (clef.x + clef.w) > staff.space * 1.2) run.length = 0;
   if (run.length) {
     const firstDeg = Math.round(degreeOf(staff, run[0].ty)) + lift;
     const sharp = Math.abs(firstDeg - SHARP_DEGREES[0]) < Math.abs(firstDeg - FLAT_DEGREES[0]);
@@ -384,17 +398,17 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   // the moving band to the right of it, so the note moved and its sign
   // stayed behind — and findAccidentals, which starts where the band does,
   // never saw it at all.
-  const headDeg = degreeOf(staff, firstHead.ty);
-  const ownsFirst = (g) => (firstHead.x - (g.x + g.w)) < staff.space
+  const headDeg = firstHead ? degreeOf(staff, firstHead.ty) : 4;
+  const ownsFirst = (g) => firstHead && (firstHead.x - (g.x + g.w)) < staff.space
     && Math.abs(degreeOf(staff, g.ty) - headDeg) < 0.4;
-  const beforeNote = mine.filter((g) => g.x < firstHead.x - staff.space * 0.3
+  const beforeNote = mine.filter((g) => g.x < upTo.x - staff.space * 0.3
     && !music.heads.has(g.code) && !ownsFirst(g));
   const lastFixed = beforeNote[beforeNote.length - 1];
   const musicStartX = Math.min(
     lastFixed
-      ? Math.max(lastFixed.x + lastFixed.w + staff.space * 0.35, firstHead.x - staff.space * 1.6)
-      : firstHead.x - staff.space * 1.2,
-    firstHead.x - staff.space * 0.5);
+      ? Math.max(lastFixed.x + lastFixed.w + staff.space * 0.35, upTo.x - staff.space * 1.6)
+      : upTo.x - staff.space * 1.2,
+    upTo.x - staff.space * 0.5);
 
   // Where the next fixed mark after the key signature begins — the time
   // signature, usually. The new key signature may need more room than the
@@ -405,7 +419,7 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   const nextX = afterKey.length
     ? Math.max(keyEnd, afterKey[0].x - staff.space * 0.25) : musicStartX;
 
-  return { clef, kind, signature, firstHead, musicStartX, nextX,
+  return { clef, kind, signature, firstHead, headless, musicStartX, nextX,
     // The key signature is a labelled example of one of the three signs:
     // anything else on the stave drawn with this glyph is the same sign.
     accidentalCode: run.length ? run[0].code : null,
@@ -1733,11 +1747,43 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // And the bar lines, which span the stave and must go on spanning it.
   const cols = [];
   const across = Math.ceil((staff.weight * scale) / 2) + 1;
+  const barCols = [];
   for (const bar of opts.barlines ?? []) {
     const centre = Math.round(bar.at * scale) - bx;
-    for (let k = -across; k <= across; k++) if (centre + k >= 0 && centre + k < bw) cols.push(centre + k);
+    for (let k = -across; k <= across; k++) {
+      if (centre + k < 0 || centre + k >= bw) continue;
+      cols.push(centre + k);
+      barCols.push([centre + k,
+        Math.round(bar.y0 * scale) - by, Math.round(bar.y1 * scale) - by]);
+    }
   }
+  /**
+   * The bar lines too, kept rather than redrawn. "겹세로줄 처리가 깔끔하지
+   * 않음."
+   *
+   * One line was drawn back per bar, at the stave's reckoned weight — so a
+   * double bar came back single, a thick one came back thin, and a repeat's
+   * dots did not come back at all. What comes off the copy goes back on,
+   * column by column, in the shade it was: whatever the engraver drew there,
+   * however many lines it was made of.
+   *
+   * Column by column, not pixel by pixel, for the same reason as the stave's
+   * lines: where a slur crosses a bar line the rubbing keeps that ink and it
+   * travels with the music, so the bar would come back with a bite out of it.
+   */
+  const barBefore = cols.length ? new Uint8ClampedArray(band.data) : null;
   if (cols.length) stripColumns(band, bw, bh, cols, reach);
+  const barBack = [];
+  for (const [x, cy0, cy1] of barCols) {
+    const took = [];
+    for (let y = Math.max(0, cy0); y <= Math.min(bh - 1, cy1); y++) {
+      const i = (y * bw + x) * 4;
+      if (band.data[i] === 255 && barBefore[i] !== 255) took.push(barBefore[i]);
+    }
+    if (took.length < (cy1 - cy0) * 0.5) continue;
+    took.sort((a, b) => a - b);
+    barBack.push([x, Math.max(0, cy0), Math.min(bh - 1, cy1), took[took.length >> 1]]);
+  }
 
   // The ledger lines a note has now. They are stave lines that happen to be
   // an inch long, and they come off the same way: painting white over them
@@ -2088,14 +2134,21 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     ctx.restore();
   }
 
-  // 5. bar lines, which belong to the stave and not to the notes
+  // 5. bar lines, back in the shade and the shape they were drawn in
+  //
+  // Darkening only. A bar line is five columns wide to the rubbing and the
+  // outermost of them are mostly paper, so painting one of those over the
+  // stave puts a pale notch through all five lines — a line in five pieces
+  // where a bar crosses it.
+  ctx.save();
+  ctx.globalCompositeOperation = "multiply";
+  for (const [x, cy0, cy1, v] of barBack) {
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(bx + x, by + cy0, 1, cy1 - cy0 + 1);
+  }
+  ctx.restore();
   ctx.save();
   ctx.fillStyle = "#000";
-  for (const bar of opts.barlines ?? []) {
-    if (bar.at < x0 || bar.at > x1) continue;
-    ctx.fillRect(Math.round(bar.at * scale - thick / 2), Math.round(bar.y0 * scale),
-      thick, Math.round((bar.y1 - bar.y0) * scale));
-  }
 
   // 5b. the heads whose spelling took a letter the move did not give them
   const nudged = new Set();
@@ -2364,9 +2417,30 @@ export function replaceSignature(ctx, scale, staff, read, signature, weight) {
   const toward = read.nextX !== undefined && read.nextX < read.musicStartX
     ? x0 + wide
     : Math.max(x0 + wide, Math.round(read.musicStartX * scale));
-  ctx.fillStyle = "#000";
+  // Each row of each line in the shade it is drawn in just past the patch,
+  // rather than a black bar the reckoned weight. A stave redrawn heavier
+  // than the stave it runs into is as plain to see as one redrawn lighter.
+  const shades = (l) => {
+    const y = Math.round(l.y * scale);
+    const at = Math.max(0, Math.min(ctx.canvas.width - 1, toward + Math.round(space * 0.6 * scale)));
+    const out = [];
+    try {
+      const col = ctx.getImageData(at, Math.max(0, y - 6), 1, 13).data;
+      for (let k = 0; k < 13; k++) {
+        if (col[k * 4] >= 215) continue;
+        out.push([y - 6 + k, col[k * 4]]);
+      }
+    } catch { /* fall through to the reckoned weight */ }
+    if (out.length) return out;
+    const top = Math.round(l.y * scale - thick / 2);
+    return Array.from({ length: thick }, (_, k) => [top + k, 0]);
+  };
   for (const l of staff.lines) {
-    ctx.fillRect(x0, Math.round(l.y * scale - thick / 2), toward - x0, thick);
+    for (const [y, v] of shades(l)) {
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(x0, y, toward - x0, 1);
+    }
+    ctx.fillStyle = "#000";
   }
   const lift = read.kind === "bass" ? 2 : 0;
   const degrees = (signature.kind === "sharp" ? SHARP_DEGREES : FLAT_DEGREES).slice(0, signature.count);
@@ -2919,15 +2993,30 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   const pageWeight = staveWeight(pixels, w, h, scale, staves);
 
   const prepared = [];
+  /**
+   * A stave with nothing on it still has a key signature.
+   *
+   * A line of rests is a stave with no notes, and a stave with no notes used
+   * to be passed over altogether — so the two flats stayed at the front of
+   * it while every other stave on the page lost them. A page in two keys at
+   * once, and the one in the old key is the line that looks emptiest.
+   * "3페이지 두번째줄."
+   */
+  const signsOnly = [];
   for (const staff of staves) {
     const read = drawn ? readDrawnStaff(staff, shapes, staves)
       : readStaff(staff, glyphs, music, staves);
     if (!read) continue;
     const notes = drawn ? read.notes : nameNotes(staff, read, music.heads, glyphs, staves);
-    if (!notes.length) continue;
-    prepared.push({ staff, read, notes, fromKey: keyOfSignature(read.signature) });
+    const fromKey = keyOfSignature(read.signature);
+    if (!notes.length) { signsOnly.push({ staff, read, fromKey }); continue; }
+    prepared.push({ staff, read, notes, fromKey });
   }
   const lift = octaveFor(prepared, semitones);
+
+  for (const { staff, read, fromKey } of signsOnly) {
+    replaceSignature(ctx, scale, staff, read, plan(fromKey, semitones).signature, pageWeight);
+  }
 
   for (const { staff, read, notes, fromKey } of prepared) {
     const chosen = plan(fromKey, semitones);
