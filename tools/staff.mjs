@@ -1406,6 +1406,69 @@ for (const file of ["fixtures/nocturne-in-e-flat.pdf", "fixtures/viola-and-piano
     + ` (${got.n} of them, ${got.bitten} short of it, ${room} allowed)`);
 }
 
+// ------------------------------- nothing thin is left in the space beside it --
+//
+// B flat to C moves the notes a single step, so a ledger line the rubbing
+// missed lands half a space under the bottom line rather than a whole one.
+// "덧줄과 오선지 간격이 너무 작아졌어" — too close to the stave to be a
+// ledger line, close enough to read as part of it.
+//
+// It was missed because the rubbing was clamped to a pixel over the stave's
+// own weight, and on a page whose stave lines are drawn hairline and whose
+// ledger lines are drawn heavy, a pixel over is not enough: the bottom row
+// of every ledger line stayed. Hence the fixture's own hairline stave and
+// heavy ledgers.
+const thinBeside = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const s = window.__staff.scale;
+  const count = () => {
+    const c = document.querySelector("canvas");
+    const { data, width: w, height: h } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    // Pale counts: a softened row lying against a stave line is the thing
+    // being looked for.
+    const ink = (x, y) => x >= 0 && x < w && y >= 0 && y < h && data[(y * w + x) * 4] < 215;
+    let n = 0;
+    for (const st of rep.perStaff ?? []) {
+      const g = st.geometry;
+      if (!g?.lines?.length) continue;
+      const lo = Math.round(g.space * s * 0.5), hi = Math.round(g.space * s * 3.4);
+      const thin = Math.round(g.space * s * 0.35);
+      for (const edge of [g.lines[g.lines.length - 1] + g.half, g.lines[0] - g.half]) {
+        const y = Math.round(edge * s);
+        let x = Math.max(0, Math.round(g.x0 * s));
+        const to = Math.min(w, Math.round(g.x1 * s));
+        while (x < to) {
+          if (!ink(x, y)) { x++; continue; }
+          let z = x; while (z < to && ink(z, y)) z++;
+          const mid = (x + z) >> 1;
+          let t = y; while (t > 0 && ink(mid, t - 1)) t--;
+          let b = y; while (b < h - 1 && ink(mid, b + 1)) b++;
+          // As long as a ledger line and no taller than one: not a notehead,
+          // not a stem, not a beam.
+          if (z - x >= lo && z - x <= hi && b - t + 1 <= thin) n++;
+          x = z;
+        }
+      }
+    }
+    return n;
+  };
+  const after = count();
+  await window.__staff.move(0);
+  await new Promise((r) => setTimeout(r, 400));
+  return { before: count(), after };
+}, [file, by]);
+
+for (const [file, by] of [["fixtures/low-bass-in-b-flat.pdf", 2],
+                          ["fixtures/nocturne-in-e-flat.pdf", 2]]) {
+  const got = await thinBeside(file, by);
+  check(got.after <= Math.max(2, got.before),
+    `${file.replace(/.*\//, "")}: no thin line is left in the space beside the stave`
+    + ` (${got.before} printed, ${got.after} after)`);
+}
+
 // --------------------------------------------- the move does not bury a page --
 //
 // B flat to F is a fourth down or a fifth up: the same key either way, an

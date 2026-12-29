@@ -1676,13 +1676,27 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * Taking the middle of that gives eight, and a rubbing eight pixels deep
    * swallows the whole side wall of a hollow head — which is then not ink
    * passing through the line any more, so the rubbing takes it. Half a
-   * notehead, gone. A pixel over the stave's own weight is enough for any
-   * line and not enough for anything else — the measurement is taken at the
-   * ends of the run now, where only the line is, so it no longer needs the
-   * slack it needed when a notehead could get into it.
+   * notehead, gone.
+   *
+   * The clamp used to be a pixel over the stave's own weight, and on a chart
+   * whose stave lines come out one pixel and whose ledger lines come out
+   * three, a pixel over is two. Two of the three rows came off and the third
+   * travelled up with the music, landing against a stave line — close enough
+   * to read as part of it, and under a run of notes in the space below the
+   * stave it reads as a ledger line those notes have not got. An F in the
+   * bass clef with a line under it is an E. "덧줄이 오선지에 너무 가까워서
+   * 남아 있는거 같은데… 덧줄이 있으면 '미'로 착각함." Measured: stave lines
+   * 1px, ledger lines 3px, rubbing 2px.
+   *
+   * So the clamp is a fraction of a space as well, which is what a ledger
+   * line's weight actually follows. It can afford to be loose now: the
+   * measurement is taken at the ends of the run, where only the line is, so
+   * a notehead can no longer get into it, and a fifth of a space is still
+   * nothing like a notehead's whole one.
    */
   const ledgerThick = Math.max(2,
-    Math.min(thick + 1, middleOf(seen.map((g) => g.thick)) ?? thick + 1));
+    Math.min(Math.max(thick + 1, Math.round(staff.space * scale * 0.22)),
+      middleOf(seen.map((g) => g.thick)) ?? thick + 1));
   /**
    * And a row of margin either side of it, because a line is never only the
    * rows it is thick.
@@ -1907,8 +1921,15 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // ledger line, stacked above another ledger line, has paper in between.
   // So that is the question asked here, and only here — on rows that are
   // already impossible.
+  //
+  // Starting at the space just outside the stave, not the one past it. Bb to
+  // C moves the notes a single step, so a ledger line the first rubbing
+  // missed lands half a space under the bottom line rather than a whole one
+  // — close enough to the stave to read as part of it, and much too close to
+  // be a ledger line. "덧줄과 오선지 간격이 너무 작아졌어." A notehead sits
+  // there too, on every other page, which is what the wall is for.
   const outRows = [];
-  for (const [first, step, limit] of [[11, 2, high + 2], [-3, -2, low - 2]]) {
+  for (const [first, step, limit] of [[9, 2, high + 2], [-1, -2, low - 2]]) {
     for (let deg = first; step > 0 ? deg <= limit : deg >= limit; deg += step) {
       const y = staff.bottom - deg * staff.half;
       if (y < staff.top - up || y > staff.bottom + down) break;

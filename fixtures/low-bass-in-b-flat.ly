@@ -10,6 +10,15 @@
     \new Staff \absolute { \clef bass \key bes \major
       bes,,4 f, g,, d, | ees,, bes,, c, f,, | g,, d,, aes,, ees, | bes,,1 }
   >>
-  \layout { indent = 0 }
+  % Hairline stave lines and heavy ledger lines, the way Finale sets them:
+  % a chart whose stave lines come out one pixel and whose ledger lines come
+  % out three is what showed the rubbing was clamped too tight.
+  \layout {
+    indent = 0
+    \context { \Staff
+      \override StaffSymbol.thickness = #0.6
+      \override StaffSymbol.ledger-line-thickness = #'(4 . 0)
+    }
+  }
 }
 \paper { paper-width = 180\mm paper-height = 110\mm }
