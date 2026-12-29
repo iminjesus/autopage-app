@@ -1049,10 +1049,30 @@ export function findAccidentals(staff, read, notes, glyphs, music, staves, pixel
     }
     if (g.x < read.musicStartX) { drop(g, "before"); continue; }
     const deg = degreeOf(staff, g.ty);
-    const note = notes.find((n) => n.x > g.x
-      && n.x - (g.x + g.w) < staff.space * 1.4
-      && Math.abs(n.degree - deg) < 0.4);
-    if (!note) { drop(g, "nonote"); continue; }
+    /**
+     * The nearest note to the right in height, not one within a hair of it.
+     *
+     * A sign sits at its note's own degree, and asking for that to within
+     * four tenths of a step is asking the stave to have been found to
+     * within a fifth of a space. It is read off pixels, and two devices
+     * drawing the same file do not land on the same pixels: one of them
+     * read this flat at 1.10 steps below the line where the other read it
+     * at 1.45, and the second threw it away for having no note of its own
+     * — so a D flat stayed a flat through a move that should have made it
+     * a natural, and nothing else on the page differed at all.
+     *
+     * A degree is half a space, so a step of slack is still inside the
+     * notehead the sign belongs to. Which note it is was never really in
+     * doubt: it is the next one along.
+     */
+    const near = notes.filter((n) => n.x > g.x
+      && n.x - (g.x + g.w) < staff.space * 1.4);
+    let note = null, gap = Infinity;
+    for (const n of near) {
+      const d = Math.abs(n.degree - deg);
+      if (d < gap) { gap = d; note = n; }
+    }
+    if (!note || gap > 1) { drop(g, `nonote${near.length ? gap.toFixed(1) : ""}`); continue; }
     // A mark drawn with the key signature's own glyph is that sign, whatever
     // width the file claims for it.
     //
