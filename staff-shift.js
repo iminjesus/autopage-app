@@ -1695,7 +1695,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * nothing like a notehead's whole one.
    */
   const ledgerThick = Math.max(2,
-    Math.min(Math.max(thick + 1, Math.round(staff.space * scale * 0.22)),
+    Math.min(Math.max(thick + 1, Math.round(staff.space * scale * 0.28)),
       middleOf(seen.map((g) => g.thick)) ?? thick + 1));
   /**
    * And a row of margin either side of it, because a line is never only the
@@ -1898,7 +1898,15 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   for (const n of notes) {
     const extra = nudged.has(n) ? (n.extraStep ?? 0) : 0;
     for (const deg of ledgersFor(n.degree + steps + extra)) {
-      drawLedger(ctx, staff, scale, n.x + n.w * ledgerMid, ledgerLen, deg, thick);
+      // In the weight the page draws its ledger lines, not the weight it
+      // draws its stave lines. On a chart whose stave is hairline and whose
+      // ledgers are heavy, drawing them at the stave's weight puts a line a
+      // third as dark as the one beside it under every note that needs one,
+      // and on a phone, where the page is scaled down to the screen, a
+      // single-pixel line is grey where a three-pixel one is black. A row of
+      // notes then has a row of ledger lines of two different colours:
+      // "전체적으로 덧줄이 흔들려."
+      drawLedger(ctx, staff, scale, n.x + n.w * ledgerMid, ledgerLen, deg, ledgerThick);
     }
   }
 

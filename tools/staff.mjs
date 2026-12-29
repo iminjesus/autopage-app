@@ -1406,6 +1406,71 @@ for (const file of ["fixtures/nocturne-in-e-flat.pdf", "fixtures/viola-and-piano
     + ` (${got.n} of them, ${got.bitten} short of it, ${room} allowed)`);
 }
 
+// ---------------------------- a ledger comes back the weight it was drawn in --
+//
+// A ledger line is not the weight of a stave line. On a chart set with a
+// hairline stave and heavy ledgers, drawing the new ones at the stave's
+// weight puts a line a third as dark as the printed one under every note
+// that needs one — and on a phone, where the page is scaled down to the
+// screen, a single-pixel line is grey where a three-pixel one is black. A
+// row of notes then has a row of ledger lines in two different colours:
+// "전체적으로 덧줄이 흔들려."
+const ledgerWeight = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const s = window.__staff.scale;
+  const mid = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
+  const weigh = (shift) => {
+    const c = document.querySelector("canvas");
+    const { data, width: w, height: h } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    const ink = (x, y) => y >= 0 && y < h && data[(y * w + x) * 4] < 215;
+    const seen = [], lines = [];
+    for (const st of rep.perStaff ?? []) {
+      const g = st.geometry;
+      if (!g?.lines?.length) continue;
+      const bottom = g.lines[g.lines.length - 1];
+      // The stave's own weight, for something to measure the ledger against.
+      for (const l of g.lines) {
+        const y = Math.round(l * s), x = Math.round((g.x0 + g.x1) * 0.5 * s);
+        if (!ink(x, y)) continue;
+        let t = y; while (ink(x, t - 1)) t--;
+        let b = y; while (ink(x, b + 1)) b++;
+        if (b - t + 1 <= 6) lines.push(b - t + 1);
+      }
+      for (const n of st.list ?? []) {
+        const deg = n.degree + shift;
+        for (const d of [-2, -4, -6, 10, 12, 14]) {
+          if (d < 0 ? d < deg : d > deg) continue;
+          const y = Math.round((bottom - d * g.half) * s);
+          const x = Math.round((n.x + n.w * 0.46) * s);
+          if (!ink(x, y)) continue;
+          let t = y; while (ink(x, t - 1)) t--;
+          let b = y; while (ink(x, b + 1)) b++;
+          // Not the notehead sitting on it.
+          if (b - t + 1 <= Math.round(g.space * s * 0.4)) seen.push(b - t + 1);
+        }
+      }
+    }
+    return { ledger: mid(seen), line: mid(lines), n: seen.length };
+  };
+  const after = weigh(rep.perStaff[0]?.steps ?? 0);
+  await window.__staff.move(0);
+  await new Promise((r) => setTimeout(r, 400));
+  return { before: weigh(0), after };
+}, [file, by]);
+
+{
+  const got = await ledgerWeight("fixtures/low-bass-in-b-flat.pdf", 2);
+  check(got.before.ledger > got.before.line,
+    `this page draws its ledger lines heavier than its stave lines`
+    + ` (${got.before.line}px of stave, ${got.before.ledger}px of ledger)`);
+  check(got.after.n >= 4 && got.after.ledger === got.before.ledger,
+    `and a ledger comes back the weight the engraver drew it`
+    + ` (${got.before.ledger}px printed, ${got.after.ledger}px after, ${got.after.n} of them)`);
+}
+
 // ------------------------------- nothing thin is left in the space beside it --
 //
 // B flat to C moves the notes a single step, so a ledger line the rubbing
