@@ -1460,6 +1460,62 @@ for (const file of ["fixtures/low-bass-in-b-flat.pdf", "fixtures/nocturne-in-e-f
     + ` (${got.before}px printed, ${got.after}px after)`);
 }
 
+// ------------------ a sign the move rewrites replaces the old one, not joins it --
+//
+// The old mark is rubbed out and the new one written in its place, and what
+// does the rubbing is a rule that spares ink reaching the edge of the box
+// because that is something passing through. When the accidental is touching
+// that something the rule spares the accidental too, and then the new sign
+// is drawn on top of the old: a flat with a natural over it, which reads as
+// a flat. "밤편지 동그라미가 조옮김 하면 제자리가 되야지."
+//
+// There is no need to know which sign is which to catch that. One sign in
+// place of another is about as much ink as was there before, and never
+// appreciably more. Two signs on top of each other are more.
+const signInk = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const s = window.__staff.scale, c = document.querySelector("canvas");
+  const g = c.getContext("2d");
+  const boxes = [];
+  for (const st of rep.perStaff ?? []) {
+    const sp = st.geometry.space;
+    for (const a of st.signs ?? []) {
+      if (!a.handled || a.to === a.was || a.to === null || a.to === undefined) continue;
+      const x0 = Math.round((a.x - sp * 0.2) * s), x1 = Math.round(a.nx * s);
+      const y0 = Math.round((a.ty - sp * 2.05) * s), y1 = Math.round((a.ty + sp * 1.75) * s);
+      if (x1 - x0 < 3 || y1 - y0 < 3 || x0 < 0 || y0 < 0) continue;
+      boxes.push({ x0, y0, w: x1 - x0, h: y1 - y0, was: a.was, to: a.to });
+    }
+  }
+  const ink = () => boxes.map((bx) => {
+    const d = g.getImageData(bx.x0, bx.y0, bx.w, bx.h).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 200) n++;
+    return n;
+  });
+  const after = ink();
+  await window.__staff.move(0);
+  await new Promise((r) => setTimeout(r, 400));
+  const before = ink();
+  const fat = [];
+  for (let k = 0; k < boxes.length; k++) {
+    if (after[k] > before[k] * 1.15 + 4) fat.push(`${before[k]}->${after[k]}`);
+  }
+  return { n: boxes.length, fat };
+}, [file, by]);
+
+for (const [file, by] of [["fixtures/accidentals-in-g.pdf", -1],
+  ["fixtures/accidentals-in-e-flat.pdf", 1], ["fixtures/nocturne-in-e-flat.pdf", 1],
+  ["fixtures/accidentals-in-g.pdf", 2]]) {
+  const got = await signInk(file, by);
+  check(got.n > 0 && got.fat.length === 0,
+    `${file.replace(/.*\//, "")} ${by > 0 ? "+" : ""}${by}: a rewritten sign replaces the old one`
+    + ` (${got.n} rewritten${got.fat.length ? `, ${got.fat.length} came back heavier: ${got.fat.join(" ")}` : ""})`);
+}
+
 // --------------------- the stave under the new key signature is still a stave --
 //
 // The box the old key is rubbed out of has the five lines put back across it,
