@@ -1749,12 +1749,12 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   const across = Math.ceil((staff.weight * scale) / 2) + 1;
   const barCols = [];
   for (const bar of opts.barlines ?? []) {
-    const centre = Math.round(bar.at * scale) - bx;
-    for (let k = -across; k <= across; k++) {
-      if (centre + k < 0 || centre + k >= bw) continue;
-      cols.push(centre + k);
-      barCols.push([centre + k,
-        Math.round(bar.y0 * scale) - by, Math.round(bar.y1 * scale) - by]);
+    const from = Math.round((bar.x0 ?? bar.at) * scale) - bx - across;
+    const to = Math.round((bar.x1 ?? bar.at) * scale) - bx + across;
+    for (let x = from; x <= to; x++) {
+      if (x < 0 || x >= bw) continue;
+      cols.push(x);
+      barCols.push([x, Math.round(bar.y0 * scale) - by, Math.round(bar.y1 * scale) - by]);
     }
   }
   /**
@@ -2486,7 +2486,13 @@ export function findBarlines(data, w, h, scale, staff, limit = {}) {
     let y0 = top, y1 = bottom;
     while (y0 - 1 >= ceiling && ink(mid, y0 - 1)) y0--;
     while (y1 + 1 <= floor && ink(mid, y1 + 1)) y1++;
-    return { at: mid / scale, y0: y0 / scale, y1: y1 / scale };
+    // And how wide the whole run is, not just where its middle is. A double
+    // bar's two lines are closer together than a stave space, so they come
+    // back as one run — and a rubbing cut two pixels either side of that
+    // run's middle lands between them and takes neither. Both then travel
+    // with the music: "겹세로줄은 같이 올라가거나 내려감."
+    return { at: mid / scale, x0: r.x0 / scale, x1: r.x1 / scale,
+      y0: y0 / scale, y1: y1 / scale };
   });
 }
 
