@@ -1444,11 +1444,42 @@ function rubAccidental(ctx, scale, staff, a, thick) {
    * is the mark and whatever is touching it inside the box — a pixel or two
    * of a stem, which the drawing puts back.
    */
-  let any = 0;
-  for (let i = 0; i < doomed.length; i++) if (doomed[i]) { any = 1; break; }
-  if (!any) {
-    for (let y = 1; y < rh - 1; y++) {
-      for (let x = 1; x < rw - 1; x++) if (dark(x, y)) doomed[y * rw + x] = 1;
+  // Not "when nothing else was rubbed", which is what this used to say.
+  //
+  // That reads as: if the careful rule found something it could take, trust
+  // it. But the careful rule can take a speck of something else and leave
+  // the sign — one stray mark inside the box and the whole fallback is off,
+  // and whether there is a stray mark depends on the size the page happens
+  // to be drawn at. A rule that works at one size and not another is not a
+  // rule. "다른키로갔다와도 똑같애 플랫보이지?"
+  //
+  // The sign's own ink goes every time. It is found by walking in from the
+  // left of the box along the sign's own rows — the box stops short of the
+  // notehead, so what is in there is the sign, and whatever is touching it
+  // inside the box, which is a pixel or two of a stem at worst.
+  const seedTop = Math.max(1, Math.round((a.ty - space * 0.9) * scale) - (by - 1));
+  const seedBot = Math.min(rh - 2, Math.round((a.ty + space * 0.9) * scale) - (by - 1));
+  const seedFrom = Math.max(1, Math.round(a.x * scale) - (bx - 1) - 1);
+  let sx = -1, sy = -1;
+  for (let x = seedFrom; x < rw - 1 && sx < 0; x++) {
+    for (let y = seedTop; y <= seedBot; y++) if (dark(x, y)) { sx = x; sy = y; break; }
+  }
+  if (sx >= 0) {
+    const seen = new Uint8Array(rw * rh);
+    const stack = [sx, sy];
+    seen[sy * rw + sx] = 1;
+    while (stack.length) {
+      const qy = stack.pop(), qx = stack.pop();
+      doomed[qy * rw + qx] = 1;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = qx + dx, ny = qy + dy;
+          if (nx < 1 || ny < 1 || nx >= rw - 1 || ny >= rh - 1) continue;
+          if (seen[ny * rw + nx] || !dark(nx, ny)) continue;
+          seen[ny * rw + nx] = 1;
+          stack.push(nx, ny);
+        }
+      }
     }
   }
   const back = ctx.getImageData(bx, by, bw, bh);
