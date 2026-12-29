@@ -714,8 +714,8 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
   // Clamped, not thrown away. A run that measures thick has run into
   // something — the head it carries, most often — but its length and its
   // middle are still the page's own answer and worth keeping.
-  const thin = Math.min(cap, deep[deep.length >> 1]);
-  return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w, thick: thin };
+  return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w,
+    thick: Math.min(cap, deep[deep.length >> 1]) };
 }
 
 // What to draw when the page has no ledger line to measure: a note arriving
@@ -1637,12 +1637,25 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // because a chord's other notes sit exactly where its ledger lines run.
   // Read first, then rubbed out: how long this engraver's ledger lines are,
   // and where in the notehead they sit. The new ones are drawn to match.
-  const seen = [];
+  const seen = [], weights = [];
   for (const n of notes) {
     for (const deg of ledgersFor(n.degree)) {
       const got = measureLedger(band, bw, bh, scale, bx, by,
         staff.bottom - deg * staff.half, n, staff.space);
-      if (got) seen.push(got);
+      if (!got) continue;
+      seen.push(got);
+      // How thick it is, but not from the row the note itself is sitting on.
+      // The reading is taken at the ends of the run, and at the note's own
+      // row those ends are the ends of the notehead — where the oval has
+      // tapered to five pixels on a page whose ledger lines are two. Half
+      // the readings on a stave came back the notehead's, and the lines were
+      // then drawn a pixel heavier than the ones the move never touched.
+      // Measured on one stave: six readings of 2.1 spaces by 2px, which are
+      // the lines, and six of 1.3 by 5, which are the heads. "2분음표에
+      // 덧줄 두드러짐." How long it is and where its middle sits are safe
+      // from that — the head stands inside the line's span, not past it —
+      // so those still come from every row.
+      if (deg !== n.degree) weights.push(got.thick);
     }
   }
   const ledgerLen = middleOf(seen.map((g) => g.len)) ?? staff.space * LEDGER_SPACES;
@@ -1694,9 +1707,14 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * a notehead can no longer get into it, and a fifth of a space is still
    * nothing like a notehead's whole one.
    */
-  const ledgerThick = Math.max(2,
-    Math.min(Math.max(thick + 1, Math.round(staff.space * scale * 0.28)),
-      middleOf(seen.map((g) => g.thick)) ?? thick + 1));
+  const ledgerCap = Math.max(thick + 1, Math.round(staff.space * scale * 0.28));
+  const ledgerWeight = middleOf(weights) ?? thick;
+  // A row over the measurement, which is the soft edge the renderer puts
+  // round the line and the rubbing has to take with it.
+  const ledgerThick = Math.max(2, Math.min(ledgerCap, ledgerWeight + 1));
+  // And the weight to draw a new one in, which is the measurement itself:
+  // a drawn line has no soft edge of its own to allow for.
+  const ledgerInk = Math.max(thick, Math.min(ledgerCap, ledgerWeight));
   /**
    * And a row of margin either side of it, because a line is never only the
    * rows it is thick.
@@ -1906,7 +1924,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       // single-pixel line is grey where a three-pixel one is black. A row of
       // notes then has a row of ledger lines of two different colours:
       // "전체적으로 덧줄이 흔들려."
-      drawLedger(ctx, staff, scale, n.x + n.w * ledgerMid, ledgerLen, deg, ledgerThick);
+      drawLedger(ctx, staff, scale, n.x + n.w * ledgerMid, ledgerLen, deg, ledgerInk);
     }
   }
 
