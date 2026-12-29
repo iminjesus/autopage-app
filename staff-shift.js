@@ -701,21 +701,36 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
    * that measures thicker has run into something.
    */
   const cap = Math.max(2, Math.round(space * 0.3 * scale));  // a line, not a head
-  const deep = [];
+  const deep = [], wide = [], off = [];
   for (const k of [2, 3, 4, 28, 29, 30]) {
     const probe = Math.round(l + ((r - l) * k) / 32);
     if (probe <= l || probe >= r || at(probe) >= 128) continue;
     let t = py; while (t > 0 && at(probe, t - 1) < 128) t--;
     let b2 = py; while (b2 < bh - 1 && at(probe, b2 + 1) < 128) b2++;
     deep.push(b2 - t + 1);
+    // And the same run read to the paper, which is a row or two wider: the
+    // renderer greys the edges of a line rather than dropping them, and a
+    // grey row left behind travels with the music just as a black one does.
+    let t2 = t; while (t2 > 0 && at(probe, t2 - 1) < 245) t2--;
+    let b3 = b2; while (b3 < bh - 1 && at(probe, b3 + 1) < 245) b3++;
+    wide.push(b3 - t2 + 1);
+    // Where it actually lies, against where the stave says it should. The
+    // row is worked out from the lines the reader found, and the engraver's
+    // own line can sit a pixel or two off it; a rubbing centred on the
+    // reckoning rather than on the ink is a rubbing a row short at one end.
+    off.push((t2 + b3) / 2 - py);
   }
   if (!deep.length) return null;
   deep.sort((a, b) => a - b);
+  wide.sort((a, b) => a - b);
+  off.sort((a, b) => a - b);
   // Clamped, not thrown away. A run that measures thick has run into
   // something — the head it carries, most often — but its length and its
   // middle are still the page's own answer and worth keeping.
   return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w,
-    thick: Math.min(cap, deep[deep.length >> 1]) };
+    thick: Math.min(cap, deep[deep.length >> 1]),
+    soft: Math.min(cap + 2, wide[wide.length >> 1]),
+    off: off[off.length >> 1] };
 }
 
 // What to draw when the page has no ledger line to measure: a note arriving
@@ -1655,7 +1670,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       // 덧줄 두드러짐." How long it is and where its middle sits are safe
       // from that — the head stands inside the line's span, not past it —
       // so those still come from every row.
-      if (deg !== n.degree) weights.push(got.thick);
+      if (deg !== n.degree) weights.push(got);
     }
   }
   const ledgerLen = middleOf(seen.map((g) => g.len)) ?? staff.space * LEDGER_SPACES;
@@ -1708,13 +1723,16 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * nothing like a notehead's whole one.
    */
   const ledgerCap = Math.max(thick + 1, Math.round(staff.space * scale * 0.28));
-  const ledgerWeight = middleOf(weights) ?? thick;
-  // A row over the measurement, which is the soft edge the renderer puts
-  // round the line and the rubbing has to take with it.
-  const ledgerThick = Math.max(2, Math.min(ledgerCap, ledgerWeight + 1));
-  // And the weight to draw a new one in, which is the measurement itself:
-  // a drawn line has no soft edge of its own to allow for.
-  const ledgerInk = Math.max(thick, Math.min(ledgerCap, ledgerWeight));
+  // What the rubbing takes: the line read all the way out to the paper, so
+  // that no greyed edge of it is left to travel with the music.
+  const ledgerThick = Math.max(2,
+    Math.min(ledgerCap + 2, middleOf(weights.map((g) => g.soft)) ?? thick + 2));
+  // Centred where that ink is, not where the reckoning puts it.
+  const ledgerOff = Math.round(middleOf(weights.map((g) => g.off)) ?? 0);
+  // And the weight to draw a new one in, which is the line's own body: a
+  // drawn line has no greyed edge of its own to allow for.
+  const ledgerInk = Math.max(thick,
+    Math.min(ledgerCap, middleOf(weights.map((g) => g.thick)) ?? thick));
   /**
    * And a row of margin either side of it, because a line is never only the
    * rows it is thick.
@@ -1735,7 +1753,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * fifteen pixels against six.
    */
   const ledgerCore = (y) => {
-    const top = Math.round(y * scale - ledgerThick / 2) - by - 1;
+    const top = Math.round(y * scale + ledgerOff - ledgerThick / 2) - by - 1;
     return { top, bot: top + ledgerThick };
   };
 
