@@ -751,10 +751,23 @@ function ledgersFor(degree) {
  * 1.33 stave spaces long and LilyPond 2.07, and neither number is worth
  * guessing when the page is right there.
  */
-const drawLedger = (ctx, staff, scale, cx, len, degree, thick) => {
+const drawLedger = (ctx, staff, scale, cx, len, degree, thick, shape = null, off = 0) => {
   const y = (staff.bottom - degree * staff.half) * scale;
-  ctx.fillRect(Math.round((cx - len / 2) * scale), Math.round(y - thick / 2),
-    Math.round(len * scale), thick);
+  const left = Math.round((cx - len / 2) * scale), wide = Math.round(len * scale);
+  // In the shape and the shade the page draws its own, when there was one to
+  // read: a printed line is a black row with a grey one against it, and a
+  // crisp black bar of the same height is a different line beside it. Only
+  // when there is nothing to copy is one drawn from the reckoned weight.
+  if (shape && shape.length) {
+    const was = ctx.fillStyle;
+    for (const [dy, v] of shape) {
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(left, Math.round(y) + off + dy, wide, 1);
+    }
+    ctx.fillStyle = was;
+    return;
+  }
+  ctx.fillRect(left, Math.round(y - thick / 2), wide, thick);
 };
 
 /**
@@ -803,13 +816,21 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
    * that measures thicker has run into something.
    */
   const cap = Math.max(2, Math.round(space * 0.3 * scale));  // a line, not a head
-  const deep = [], wide = [], off = [];
+  const deep = [], wide = [], off = [], shape = [];
   for (const k of [2, 3, 4, 28, 29, 30]) {
     const probe = Math.round(l + ((r - l) * k) / 32);
     if (probe <= l || probe >= r || at(probe) >= 128) continue;
     let t = py; while (t > 0 && at(probe, t - 1) < 128) t--;
     let b2 = py; while (b2 < bh - 1 && at(probe, b2 + 1) < 128) b2++;
     deep.push(b2 - t + 1);
+    // And the shape of it, row by row, read to the paper: a line is a black
+    // row with a grey one against it, and a crisp black bar the same height
+    // is not the same line. This is what the new ones are painted with.
+    if (!shape.length) {
+      let t3 = t; while (t3 > 0 && at(probe, t3 - 1) < 245) t3--;
+      let b4 = b2; while (b4 < bh - 1 && at(probe, b4 + 1) < 245) b4++;
+      for (let y = t3; y <= b4; y++) shape.push([y - py, at(probe, y)]);
+    }
     // And the same run read to the paper, which is a row or two wider: the
     // renderer greys the edges of a line rather than dropping them, and a
     // grey row left behind travels with the music just as a black one does.
@@ -832,7 +853,7 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
   return { len, mid: (((l + r) / 2 + bx) / scale - n.x) / n.w,
     thick: Math.min(cap, deep[deep.length >> 1]),
     soft: Math.min(cap + 2, wide[wide.length >> 1]),
-    off: off[off.length >> 1] };
+    off: off[off.length >> 1], shape };
 }
 
 // What to draw when the page has no ledger line to measure: a note arriving
@@ -1910,6 +1931,11 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     Math.min(ledgerCap + 2, middleOf(weights.map((g) => g.soft)) ?? thick + 2));
   // Centred where that ink is, not where the reckoning puts it.
   const ledgerOff = Math.round(middleOf(weights.map((g) => g.off)) ?? 0);
+  // And drawn in the shape the page draws them: the middle-length reading of
+  // the rows a printed one covers, each with its own shade.
+  const shapes = weights.map((g) => g.shape).filter((a) => a && a.length);
+  shapes.sort((a, b) => a.length - b.length);
+  const ledgerShape = shapes.length ? shapes[shapes.length >> 1] : null;
   // And the weight to draw a new one in, which is the line's own body: a
   // drawn line has no greyed edge of its own to allow for.
   const ledgerInk = Math.max(thick,
@@ -2232,7 +2258,8 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       // single-pixel line is grey where a three-pixel one is black. A row of
       // notes then has a row of ledger lines of two different colours:
       // "전체적으로 덧줄이 흔들려."
-      drawLedger(ctx, staff, scale, n.x + n.w * ledgerMid, ledgerLen, deg, ledgerInk);
+      drawLedger(ctx, staff, scale, n.x + n.w * ledgerMid, ledgerLen, deg, ledgerInk,
+        ledgerShape, ledgerOff);
     }
   }
 
