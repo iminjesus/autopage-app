@@ -1050,7 +1050,26 @@ export function findAccidentals(staff, read, notes, glyphs, music, staves, pixel
     // under it kept its flat and sounded a semitone wrong in the new key.
     const known = read.accidentalCode === g.code;
     const wide = g.w / staff.space;
-    if (!known && wide > 1.45) continue;
+    const shape = pixels ? signShape(pixels, g, staff, note.x - staff.space * 0.08) : null;
+    /**
+     * And the shape gets a say before the width throws it out.
+     *
+     * A cap set a hair above what one chart reported is a cap that drops
+     * the same mark somewhere else, because the same file does not report
+     * the same widths everywhere: one device found three signs on a page
+     * where this found four, and the one it lost was the flat — reported
+     * at 1.48 spaces against a cap of 1.45 — so a D flat stayed a flat
+     * through a move that should have made it a natural. The same page
+     * read here, on the same build, found it. Four rounds of looking at
+     * photographs could not tell us that; the device saying what it found
+     * could. "앱 완전히 닫았다 열었는데도 똑같애."
+     *
+     * What the cap is for is a rest that happens to line up with a
+     * notehead, and a rest has no upright: one is a flat, two are a sharp
+     * or a natural, and anything else still has to answer to the cap.
+     */
+    const upright = shape && shape.uprights >= 1 && shape.uprights <= 2;
+    if (!known && !upright && wide > 1.45) continue;
     // Which of the three it is, read off its shape.
     //
     // Width was asked first and it answered for the flats as well. A flat
@@ -1074,7 +1093,6 @@ export function findAccidentals(staff, read, notes, glyphs, music, staves, pixel
     // as a sharp is a note moved the wrong way. Both are things only a flat
     // does; a sharp and a natural are symmetrical about the line they sit
     // on and built on two uprights apiece.
-    const shape = pixels ? signShape(pixels, g, staff, note.x - staff.space * 0.08) : null;
     if (known) sign = read.signature.kind === "sharp" ? 1 : -1;
     else if (!shape) sign = wide > 0.72 && wide < 0.95 ? -1 : wide > 0.78 ? 1 : 0;
     else {
