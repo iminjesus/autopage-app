@@ -1612,6 +1612,16 @@ const ledgerRows = (file, by) => p.evaluate(async ([file, by]) => {
 }, [file, by]);
 
 {
+  // And never for a small change. The other way round is always an octave
+  // off, and an octave is a long way to move a page for the sake of some
+  // ledger lines: "한키 낮췄는데 한옥타브 높이는건 바람직하지 않음."
+  const small = await ledgerRows("fixtures/low-bass-in-b-flat.pdf", 3);
+  check(small.steps === 2,
+    `B flat to D flat stays a third up, ledger lines or no`
+    + ` (the notes move ${small.steps} steps)`);
+}
+
+{
   const got = await ledgerRows("fixtures/low-bass-in-b-flat.pdf", 7);
   check(got.steps === 4,
     `B flat up a fifth rather than down a fourth: the notes move ${got.steps} steps`);
