@@ -1788,11 +1788,78 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       if (d < low) low = d;
     }
   }
+  /**
+   * Around two things, rather than through them.
+   *
+   * What the rubbing cannot tell apart is a line and something exactly as
+   * thin lying exactly on it, and a ledger row has two such things on it.
+   *
+   * A notehead in the space beside the row has its top or bottom edge on it.
+   * Rubbed, every note in that space comes back with a flat slice off it —
+   * and the row is rubbed right across the stave because one note somewhere
+   * on it needed a ledger line. "여기가 잘리네." A head's own width is the
+   * one place the line does not have to come off: what is left there is
+   * behind the head or inside it, where the printed page had ledger ink too.
+   *
+   * And a slur passing under the stave is flattest at the bottom of its
+   * curve, which is where it crosses these rows. A ledger line is straight:
+   * read its ink at both ends of a run and in the middle and it sits on the
+   * same rows. A slur drifts. So a run that drifts is left alone.
+   */
+  const inkMid = (x, top, bot) => {
+    let t = null, b2 = null;
+    for (let y = top; y <= bot; y++) {
+      if (y < 0 || y >= bh || band.data[(y * bw + x) * 4] >= 128) continue;
+      if (t === null) t = y;
+      b2 = y;
+    }
+    return t === null ? null : (t + b2) / 2;
+  };
+  const straight = (l, r, core) => {
+    const top = core.top - pad - 2, bot = core.bot + pad + 2;
+    const at3 = [l + Math.max(1, Math.round((r - l) * 0.1)), (l + r) >> 1,
+      r - Math.max(1, Math.round((r - l) * 0.1))].map((x) => inkMid(x, top, bot));
+    if (at3.some((v) => v === null)) return true;
+    return Math.max(...at3) - Math.min(...at3) <= 0.5;
+  };
+  // And nothing longer than a ledger line can be. Two of them touching is
+  // possible and left alone; a slur crossing the row is not a ledger at all.
+  const tooLong = Math.round(ledgerLen * scale * 1.6);
+  const rubRow = (y, deg) => {
+    const core = ledgerCore(y);
+    const row = Math.max(0, Math.min(bh - 1, (core.top + core.bot) >> 1));
+    // Only where the row is at the head's edge, never where it runs through
+    // the middle of one. A head sitting on a ledger line has that line
+    // through it on the printed page and will have one through it again, so
+    // the old one has to come off or it travels; a head in the space beside
+    // the row has only its own edge there, and that is not a ledger line.
+    const skip = notes.filter((n) => Math.abs(n.degree - deg) === 1).map((n) => [
+      // The middle of it, not the whole width. The flat of the head's edge
+      // is in the middle; its sides are steep enough that the rubbing keeps
+      // them anyway. And what is left behind is then shorter than a ledger
+      // line, which is what stops it reading as one when it travels.
+      Math.round((n.x + n.w * 0.22) * scale) - bx,
+      Math.round((n.x + n.w * 0.78) * scale) - bx]);
+    let x = 0;
+    while (x < bw) {
+      if (band.data[(row * bw + x) * 4] >= 128) { x++; continue; }
+      let z = x; while (z < bw && band.data[(row * bw + z) * 4] < 128) z++;
+      if (z - x > tooLong || !straight(x, z - 1, core)) skip.push([x, z]);
+      x = z;
+    }
+    skip.sort((a, b) => a[0] - b[0]);
+    let from = 0;
+    for (const [a, z] of skip) {
+      if (a > from) stripLines(band, bw, bh, [core], pad, from, Math.min(a, bw));
+      from = Math.max(from, z);
+    }
+    if (from < bw) stripLines(band, bw, bh, [core], pad, from, bw);
+  };
   for (const [first, step, limit] of [[10, 2, high], [-2, -2, low]]) {
     for (let deg = first; step > 0 ? deg <= limit : deg >= limit; deg += step) {
       const y = staff.bottom - deg * staff.half;
       if (y < staff.top - up || y > staff.bottom + down) break;
-      stripLines(band, bw, bh, [ledgerCore(y)], pad);
+      rubRow(y, deg);
     }
   }
 
