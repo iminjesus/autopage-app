@@ -625,6 +625,44 @@ function stripColumns(band, bw, bh, cols, reach) {
   for (const i of keep) { d[i] = d[i + 1] = d[i + 2] = 0; }
 }
 
+/**
+ * How heavy this page draws its stave lines, in whole pixels.
+ *
+ * Measured over every stave on the page and not one at a time, because one
+ * at a time it comes back 2 for most of them and 1 for a few — and a stave
+ * redrawn a pixel lighter than the ones above and below it is the one the
+ * eye picks out. "세번째줄 오선지는 흐리고."
+ *
+ * A line is bare for most of its length, so the middle column along it is
+ * the line on its own, and it is read to the paper rather than to the black:
+ * a printed line is a black row with a grey one against it, and a crisp
+ * black row by itself is lighter than that.
+ */
+export function staveWeight(pixels, w, h, scale, staves) {
+  const seen = [];
+  for (const staff of staves) {
+    for (const l of staff.lines ?? []) {
+      const y = Math.round((l.y ?? l) * scale);
+      if (y < 1 || y >= h - 1) continue;
+      const from = Math.max(0, Math.round((staff.x0 ?? 0) * scale));
+      const to = Math.min(w, Math.round((staff.x1 ?? w / scale) * scale));
+      if (to - from < 40) continue;
+      const here = [];
+      for (let k = 1; k < 60; k++) {
+        const x = from + Math.round(((to - from) * k) / 60);
+        if (pixels[(y * w + x) * 4] >= 215) continue;
+        let t = y; while (t > 0 && pixels[((t - 1) * w + x) * 4] < 215) t--;
+        let b = y; while (b < h - 1 && pixels[((b + 1) * w + x) * 4] < 215) b++;
+        here.push(b - t + 1);
+      }
+      here.sort((a, b) => a - b);
+      if (here.length) seen.push(here[here.length >> 1]);
+    }
+  }
+  seen.sort((a, b) => a - b);
+  return seen.length ? seen[seen.length >> 1] : null;
+}
+
 /** The ledger lines a note needs: the lines of the stave, carried on past it. */
 function ledgersFor(degree) {
   const out = [];
@@ -1633,50 +1671,56 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     const top = Math.round(y * scale - thick / 2) - by;
     return { top, bot: top + thick - 1 };
   };
-  /**
-   * How heavy the stave's own lines are drawn, measured rather than reckoned.
-   *
-   * `thick` comes from the stave's weight as the reader measured it, and on
-   * a chart whose lines land on two pixels that rounds to one. The lines are
-   * rubbed off the copy and drawn again, so after a key change the whole
-   * stave came back a pixel lighter than it was printed — and on a phone,
-   * where the page is scaled down to the screen, a one-pixel line is the
-   * first thing to disappear. One line of five went missing: "맨윗줄은
-   * 오선지 4번째줄이 안보이고."
-   *
-   * A line is bare for most of its length, so the middle column along it is
-   * the line on its own. It is read to the paper rather than to the black: a
-   * printed line is a black row with a grey one against it, and a crisp
-   * black row on its own is lighter than that. Which of the five then
-   * disappears on a phone is down to where each one lands when the page is
-   * scaled to the screen.
-   */
-  const lineInk = (() => {
-    try {
-    const thin = [];
-    for (const l of staff.lines) {
-      const y = Math.round(l.y * scale) - by;
-      if (y < 1 || y >= bh - 1) continue;
-      const seenHere = [];
-      for (let k = 1; k < 60; k++) {
-        const x = Math.round((bw * k) / 60);
-        if (x < 0 || x >= bw || band.data[(y * bw + x) * 4] >= 215) continue;
-        let t = y; while (t > 0 && band.data[((t - 1) * bw + x) * 4] < 215) t--;
-        let b2 = y; while (b2 < bh - 1 && band.data[((b2 + 1) * bw + x) * 4] < 215) b2++;
-        seenHere.push(b2 - t + 1);
-      }
-      // The middle column, not the thinnest. A line is bare for most of its
-      // length, so the middle column is the line on its own; the thinnest is
-      // wherever the renderer happened to drop a row of it.
-      const here = middleOf(seenHere);
-      if (here !== null) thin.push(here);
-    }
-    return Math.max(thick, Math.min(thick + 2, middleOf(thin) ?? thick));
-    } catch { return thick; }
-  })();
   const pad = Math.max(1, Math.round(thick * 0.6));
   const reach = Math.max(2, Math.round(staff.space * scale * 0.4));
+  /**
+   * The stave's own lines, kept rather than redrawn. "오선지는 고정시키면
+   * 안돼?"
+   *
+   * They used to be rubbed off the copy and five new ones drawn across the
+   * band, which meant deciding how heavy to draw them — and whatever that
+   * decision was, it was not what the engraver had put down. A pixel light
+   * and the stave is faint; a pixel heavy and the page darkens. A stave
+   * redrawn a pixel lighter than the ones above and below it is the one the
+   * eye picks out.
+   *
+   * So the pixels the rubbing takes off are kept, and put back afterwards
+   * exactly where they were and exactly as they were — soft edges, sub-pixel
+   * position and all. Only what the rubbing decided was the line comes back:
+   * ink it kept is something crossing the line, and that travels with the
+   * music.
+   */
+  const before = new Uint8ClampedArray(band.data);
   stripLines(band, bw, bh, staff.lines.map((l) => coreOf(l.y)), pad);
+  // Row by row, the shade the rubbing took off. Not the pixels themselves:
+  // where a stem or a notehead crosses the line, the rubbing keeps the ink
+  // and it travels with the music, so putting the pixels back as they were
+  // would leave the line in pieces wherever anything stood on it. The middle
+  // shade of what came off that row is the line's own, and it goes back
+  // across the whole band.
+  const lineBack = new ImageData(bw, bh);
+  let lineBackAny = false;
+  for (const l of staff.lines) {
+    const c = coreOf(l.y);
+    for (let y = c.top - pad; y <= c.bot + pad; y++) {
+      if (y < 0 || y >= bh) continue;
+      const took = [];
+      for (let x = 0; x < bw; x++) {
+        const i = (y * bw + x) * 4;
+        if (band.data[i] === 255 && before[i] !== 255) took.push(before[i]);
+      }
+      if (took.length < bw * 0.2) continue;
+      took.sort((a, b) => a - b);
+      const v = took[took.length >> 1];
+      if (v >= 250) continue;
+      for (let x = 0; x < bw; x++) {
+        const i = (y * bw + x) * 4;
+        lineBack.data[i] = lineBack.data[i + 1] = lineBack.data[i + 2] = v;
+        lineBack.data[i + 3] = 255;
+      }
+      lineBackAny = true;
+    }
+  }
 
   // And the bar lines, which span the stave and must go on spanning it.
   const cols = [];
@@ -2006,16 +2050,19 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // Whole pixels. A line drawn on a fraction is antialiased into the row
   // above and the row below, and five lines a page redrawn a shade heavier
   // every time is a page that gets darker each time the key is changed.
-  ctx.fillStyle = "#000";
-  for (const l of staff.lines) {
-    ctx.fillRect(bx, Math.round(l.y * scale - lineInk / 2), bw, lineInk);
-  }
   const tmp = document.createElement("canvas");
   tmp.width = bw; tmp.height = bh;
   tmp.getContext("2d").putImageData(band, 0, 0);
   ctx.globalCompositeOperation = "multiply";
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(tmp, bx, by - dropPx);
+  // And the lines, back where they were, under whatever landed on them.
+  if (lineBackAny) {
+    const pen = document.createElement("canvas");
+    pen.width = bw; pen.height = bh;
+    pen.getContext("2d").putImageData(lineBack, 0, 0);
+    ctx.drawImage(pen, bx, by);
+  }
   ctx.restore();
 
   // 4. the marks that do not move, back where they were — their ink only,
@@ -2202,7 +2249,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
 }
 
 /** Rub out the old key signature and write the new one in its place. */
-export function replaceSignature(ctx, scale, staff, read, signature) {
+export function replaceSignature(ctx, scale, staff, read, signature, weight) {
   const space = staff.space;
   const from = read.keyX - space * 0.45;
 
@@ -2252,7 +2299,7 @@ export function replaceSignature(ctx, scale, staff, read, signature) {
    * stave under the new key signature came back lighter than the rest of
    * the stave beside it.
    */
-  const thick = (() => {
+  const thick = weight ?? (() => {
     const reck = Math.max(1, Math.round(staff.weight * scale));
     // Reading the canvas can fail — a tainted one, a context that has lost
     // its backing — and a key signature drawn a shade light is nothing
@@ -2860,6 +2907,9 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
 
   // Read every stave before moving any of them, because which octave the
   // page lands in is one decision for the whole page.
+  // One weight for the page's stave lines, measured before anything moves.
+  const pageWeight = staveWeight(pixels, w, h, scale, staves);
+
   const prepared = [];
   for (const staff of staves) {
     const read = drawn ? readDrawnStaff(staff, shapes, staves)
@@ -3028,7 +3078,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
     const did = shiftStaff(ctx, scale, staff, read, notes, steps, others,
       { barlines, gapAbove, gapBelow, stems,
         accidentals: accidentals.filter((a) => a.handled) });
-    replaceSignature(ctx, scale, staff, read, signature);
+    replaceSignature(ctx, scale, staff, read, signature, pageWeight);
     moved += notes.length;
     done.push({ clef: read.kind, fromKey, toKey, steps, notes: notes.length,
       drawn, toSignature: signature,
