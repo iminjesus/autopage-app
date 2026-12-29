@@ -1406,6 +1406,40 @@ for (const file of ["fixtures/nocturne-in-e-flat.pdf", "fixtures/viola-and-piano
     + ` (${got.n} of them, ${got.bitten} short of it, ${room} allowed)`);
 }
 
+// --------------------------------------------- the move does not bury a page --
+//
+// B flat to F is a fourth down or a fifth up: the same key either way, an
+// octave apart. The planner took the shorter of the two, and on a piano part
+// whose left hand already sat at the bottom of its stave the shorter one was
+// the wrong one — every bass note dropped below the stave and came back under
+// a ladder of ledger lines the printed page never had. "오히려 4분음표에도
+// 필요없는 덧줄이 들어감."
+const ledgerRows = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const rows = (d) => (d >= 10 ? Math.floor((d - 8) / 2) : 0)
+    + (d <= -2 ? Math.floor(-d / 2) : 0);
+  let was = 0, now = 0, steps = 0;
+  for (const st of rep.perStaff ?? []) {
+    steps = st.steps;
+    for (const n of st.list ?? []) { was += rows(n.degree); now += rows(n.degree + st.steps); }
+  }
+  return { was, now, steps };
+}, [file, by]);
+
+{
+  const got = await ledgerRows("fixtures/low-bass-in-b-flat.pdf", 7);
+  check(got.steps === 4,
+    `B flat up a fifth rather than down a fourth: the notes move ${got.steps} steps`);
+  // The page is allowed to need more ledger lines than it had — a key change
+  // moves the music — but not several times more when the other way round
+  // would have left it where it was.
+  check(got.was > 4 && got.now <= got.was * 1.6,
+    `and the page is not buried under them (${got.was} ledger rows printed, ${got.now} after)`);
+}
+
 // ------------------------------------------ no ledger left inside a notehead --
 //
 // The one place a leftover ledger line cannot be seen is inside a filled

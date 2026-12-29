@@ -439,6 +439,45 @@ const SHARP_KEYS = ["C", "G", "D", "A", "E", "B", "F#"];
 const FLAT_KEYS = ["C", "F", "Bb", "Eb", "Ab", "Db", "Gb"];
 
 /**
+ * Which way round the seven letters the page goes.
+ *
+ * "오히려 4분음표에도 필요없는 덧줄이 들어감."
+ *
+ * B flat to F is a fourth down or a fifth up — the same key either way, an
+ * octave apart — and `plan` takes the shorter of the two because a tone down
+ * must not become a seventh up. For a piano part that already sits low, the
+ * shorter move is the wrong one: every bass note drops below its stave and
+ * comes back under a ladder of ledger lines that the printed page never had.
+ * Counted on the chart that showed it, over three pages: 1002 ledger rows the
+ * short way, 459 on the printed page, 137 the other way.
+ *
+ * So the page is asked. Only when the other way round is a rout — a third of
+ * the ledger lines or fewer — is it taken, because this is decided a page at
+ * a time and two pages of one score must not land an octave apart. A move of
+ * a step or two never comes close: its other way round is a sixth or a
+ * seventh, which buries the page.
+ */
+function octaveFor(prepared, semitones) {
+  const rows = (d) => (d >= 10 ? Math.floor((d - 8) / 2) : 0)
+    + (d <= -2 ? Math.floor(-d / 2) : 0);
+  let near = 0, far = 0, notes = 0;
+  for (const { notes: list, fromKey } of prepared) {
+    const { steps } = plan(fromKey, semitones);
+    if (!steps) return 0;
+    const other = steps > 0 ? steps - 7 : steps + 7;
+    for (const n of list) {
+      near += rows(n.degree + steps);
+      far += rows(n.degree + other);
+      notes++;
+    }
+  }
+  if (!notes || near <= notes) return 0;
+  if (far * 3 >= near) return 0;
+  const { steps } = plan(prepared[0].fromKey, semitones);
+  return steps > 0 ? -7 : 7;
+}
+
+/**
  * The key a signature describes, and the key it becomes.
  *
  * Only the major name is needed, and only its letter: a chart in E minor and
@@ -1849,6 +1888,89 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     }
   }
 
+  // 6b. and the rows half a step out, where no ledger line can be
+  //
+  // "오히려 4분음표에도 필요없는 덧줄이 들어감."
+  //
+  // Rubbing the ledger rows out of the copy only reaches the rows the reader
+  // knew to ask for: it goes out as far as the furthest note it found, and a
+  // note it missed takes its ledger lines with it into the new key. They land
+  // half a step off a row, which is a place no engraver puts one, and the
+  // page comes back with a ladder of lines that do not line up with anything.
+  // Measured on the chart that showed it: 111 such dashes on the printed
+  // page, 141 after the move.
+  //
+  // There was a sweep here once and it ate the noteheads, because a hollow
+  // head's top edge is also a thin horizontal run about a notehead wide with
+  // paper above it. What it has that a ledger has not is a wall: at either
+  // end of that edge the ink carries on down to the edge a space below. A
+  // ledger line, stacked above another ledger line, has paper in between.
+  // So that is the question asked here, and only here — on rows that are
+  // already impossible.
+  const outRows = [];
+  for (const [first, step, limit] of [[11, 2, high + 2], [-3, -2, low - 2]]) {
+    for (let deg = first; step > 0 ? deg <= limit : deg >= limit; deg += step) {
+      const y = staff.bottom - deg * staff.half;
+      if (y < staff.top - up || y > staff.bottom + down) break;
+      outRows.push(Math.round(y * scale));
+    }
+  }
+  if (outRows.length) {
+    const out = ctx.getImageData(bx, by, bw, bh);
+    const od = out.data;
+    const dark = (x, y) => x >= 0 && x < bw && y >= 0 && y < bh && od[(y * bw + x) * 4] < 128;
+    const wall = Math.round(staff.space * scale);
+    const tall = ledgerThick + 2;
+    const minLen = Math.round(staff.space * scale * 0.55);
+    const maxLen = Math.round(staff.space * scale * 3);
+    // A column that runs from this row to the one a space away without a
+    // break: the side of a notehead, and the one thing a stray ledger has
+    // nothing like.
+    const walled = (x, y) => {
+      for (const dir of [1, -1]) {
+        let k = 0;
+        while (k <= wall * 1.25 && dark(x, y + dir * k)) k++;
+        if (k > wall * 0.75) return true;
+      }
+      return false;
+    };
+    for (const py of outRows) {
+      const y = py - by;
+      if (y < 1 || y >= bh - 1) continue;
+      let x = 0;
+      while (x < bw) {
+        if (!dark(x, y)) { x++; continue; }
+        let z = x; while (z < bw && dark(z, y)) z++;
+        const len = z - x, mid = (x + z) >> 1;
+        let keep = len < minLen || len > maxLen;
+        // Thin, or it is not a line at all.
+        if (!keep) {
+          let t = y; while (t > 0 && dark(mid, t - 1)) t--;
+          let b2 = y; while (b2 < bh - 1 && dark(mid, b2 + 1)) b2++;
+          if (b2 - t + 1 > tall) keep = true;
+        }
+        if (!keep) {
+          const near = Math.max(1, Math.round(len * 0.12));
+          if (walled(x + near, y) || walled(z - 1 - near, y)) keep = true;
+        }
+        if (!keep) {
+          for (let k = y - 1; k <= y + 1; k++) {
+            if (k < 0 || k >= bh) continue;
+            for (let q = x; q < z; q++) {
+              let t = k; while (t > 0 && dark(q, t - 1)) t--;
+              let b2 = k; while (b2 < bh - 1 && dark(q, b2 + 1)) b2++;
+              if (b2 - t + 1 > tall) continue;  // something crossing it stays
+              const i = (k * bw + q) * 4;
+              od[i] = od[i + 1] = od[i + 2] = 255;
+            }
+          }
+        }
+        x = z;
+      }
+    }
+    ctx.putImageData(out, bx, by);
+  }
+
   // 7. the stems that have changed sides
   for (const t of flipped) {
     const n = t.col[0];
@@ -2495,14 +2617,24 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
 
   const done = [];
   let moved = 0;
+
+  // Read every stave before moving any of them, because which octave the
+  // page lands in is one decision for the whole page.
+  const prepared = [];
   for (const staff of staves) {
     const read = drawn ? readDrawnStaff(staff, shapes, staves)
       : readStaff(staff, glyphs, music, staves);
     if (!read) continue;
     const notes = drawn ? read.notes : nameNotes(staff, read, music.heads, glyphs, staves);
     if (!notes.length) continue;
-    const fromKey = keyOfSignature(read.signature);
-    const { toKey, steps, signature } = plan(fromKey, semitones);
+    prepared.push({ staff, read, notes, fromKey: keyOfSignature(read.signature) });
+  }
+  const lift = octaveFor(prepared, semitones);
+
+  for (const { staff, read, notes, fromKey } of prepared) {
+    const chosen = plan(fromKey, semitones);
+    const { toKey, signature } = chosen;
+    const steps = chosen.steps + lift;
     // The accidentals written beside the notes, and the stems the notes
     // share. Both are read from the page as it was drawn, before anything
     // on it has been touched.
