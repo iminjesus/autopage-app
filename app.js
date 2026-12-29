@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-29z the sign's own ink, every time";
+const BUILD = "2026-12-29aa what became of the signs, in the diagnostics";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4608,10 +4608,22 @@ async function rasterize(n) {
     const flats = sig ? sig.kind === "flat" : spelling(keyChord, transposeBy);
     const chords = placeChords(wctx, chordsByPage.get(n), transposeBy, flats, big,
       staveRules(staves, big));
+    // And what became of the accidentals, which is the one part of a move
+    // that cannot be checked by looking at a photograph of a phone: a flat
+    // and a natural are four pixels apart at the size a page is shown.
+    const signs = (staves?.perStaff ?? []).flatMap((st) => st.signs ?? []);
     lastMove = {
       notes: staves?.notes ?? 0,
       chords,
       key: staves?.perStaff?.[0]?.toKey ?? null,
+      page: n,
+      signs: {
+        found: signs.length,
+        rewritten: signs.filter((a) => a.handled && a.to !== a.was).length,
+        list: signs.slice(0, 8).map((a) =>
+          `${a.letter ?? "?"}${a.was > 0 ? "#" : a.was < 0 ? "b" : "n"}`
+          + `->${a.handled ? (a.to > 0 ? "#" : a.to < 0 ? "b" : "n") : "left"}`),
+      },
     };
     // The page has just been read, so what it is printed in is known for
     // nothing. The thumb's ladder wants it and would otherwise pay for a
@@ -9564,6 +9576,11 @@ function renderDiag() {
       : "turns: none yet",
     lastCheck ? `last update check: ${lastCheck}` : "",
     staffTrouble ? `the notes could not be moved on ${staffTrouble}` : "",
+    lastMove.signs
+      ? `signs on page ${lastMove.page}: ${lastMove.signs.found} found,`
+        + ` ${lastMove.signs.rewritten} rewritten`
+        + (lastMove.signs.list.length ? `  ${lastMove.signs.list.join(" ")}` : "")
+      : "",
     startLog() ? `starts (newest first):\n${startLog()}` : "",
   ];
 
