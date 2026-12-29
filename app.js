@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-29aa what became of the signs, in the diagnostics";
+const BUILD = "2026-12-29ab the signs of every page, and where they are";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4541,6 +4541,8 @@ let staffShift = null;
 let staffTrouble = null;
 /** What the last move managed, so the screen can say it rather than guess. */
 let lastMove = { notes: 0, chords: 0, key: null };
+/** What became of the accidentals, page by page, for the diagnostics. */
+const signsByPage = new Map();
 const loadStaffShift = async () => (staffShift ??= await import("./staff-shift.js"));
 
 async function rasterize(n) {
@@ -4611,19 +4613,24 @@ async function rasterize(n) {
     // And what became of the accidentals, which is the one part of a move
     // that cannot be checked by looking at a photograph of a phone: a flat
     // and a natural are four pixels apart at the size a page is shown.
+    // Kept per page, not just for the last one drawn. The page a reader is
+    // looking at is not the last page drawn: the next one is made ready
+    // behind it, so a line about "the last page" is a line about the page
+    // nobody is looking at. Which is what happened.
     const signs = (staves?.perStaff ?? []).flatMap((st) => st.signs ?? []);
+    signsByPage.set(n, {
+      found: signs.length,
+      rewritten: signs.filter((a) => a.handled && a.to !== a.was).length,
+      // And where each one is across the page, so a mark on the glass can
+      // be matched to a mark in here.
+      list: signs.slice(0, 10).map((a) =>
+        `${Math.round(a.x)}:${a.letter ?? "?"}${a.was > 0 ? "#" : a.was < 0 ? "b" : "n"}`
+        + `->${a.handled ? (a.to > 0 ? "#" : a.to < 0 ? "b" : "n") : "left"}`),
+    });
     lastMove = {
       notes: staves?.notes ?? 0,
       chords,
       key: staves?.perStaff?.[0]?.toKey ?? null,
-      page: n,
-      signs: {
-        found: signs.length,
-        rewritten: signs.filter((a) => a.handled && a.to !== a.was).length,
-        list: signs.slice(0, 8).map((a) =>
-          `${a.letter ?? "?"}${a.was > 0 ? "#" : a.was < 0 ? "b" : "n"}`
-          + `->${a.handled ? (a.to > 0 ? "#" : a.to < 0 ? "b" : "n") : "left"}`),
-      },
     };
     // The page has just been read, so what it is printed in is known for
     // nothing. The thumb's ladder wants it and would otherwise pay for a
@@ -9576,11 +9583,9 @@ function renderDiag() {
       : "turns: none yet",
     lastCheck ? `last update check: ${lastCheck}` : "",
     staffTrouble ? `the notes could not be moved on ${staffTrouble}` : "",
-    lastMove.signs
-      ? `signs on page ${lastMove.page}: ${lastMove.signs.found} found,`
-        + ` ${lastMove.signs.rewritten} rewritten`
-        + (lastMove.signs.list.length ? `  ${lastMove.signs.list.join(" ")}` : "")
-      : "",
+    ...[...signsByPage.entries()].sort((a, b) => a[0] - b[0]).map(([page, g]) =>
+      `signs on page ${page}: ${g.found} found, ${g.rewritten} rewritten`
+      + (g.list.length ? `  ${g.list.join(" ")}` : "")),
     startLog() ? `starts (newest first):\n${startLog()}` : "",
   ];
 
