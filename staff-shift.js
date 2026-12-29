@@ -2414,8 +2414,17 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * the bar lines already off it, the ledger rows still on — is laid down
    * again where the head landed. Multiplied, so it can only put ink back.
    * Everything in that square moved by the same step as the rest of the
-   * band, so it lands where it belongs; and the piece of ledger line inside
-   * it is inside a filled head, where no one can see it.
+   * band, so it lands where it belongs.
+   *
+   * Every ledger row but the head's own is left out of the square.
+   *
+   * The piece of the head's own row inside the square is inside the head,
+   * where no one can see it. A neighbouring row is not: a head standing in
+   * the space beside a ledger has that line along its edge, inside the
+   * square, and putting the square back carried the line along with the
+   * head — a second ledger half a space above the one just drawn, the
+   * width of the notehead, on every low note of the stave.
+   * "두번째줄 낮은음자리표 f에서 여전히 덧줄보임."
    */
   const putBack = notes.filter((n) => solid.get(n));
   if (putBack.length) {
@@ -2429,11 +2438,46 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       const sy = Math.round((n.ty - staff.space * 0.56) * scale) - by;
       const sw = Math.round(n.w * 1.16 * scale), sh = Math.round(staff.space * 1.12 * scale);
       if (sx < 0 || sy < 0 || sw < 3 || sh < 3 || sx + sw >= bw || sy + sh >= bh) continue;
+      const own = Math.round(degreeOf(staff, n.ty));
+      const skip = (yb) => {
+        const deg = (staff.bottom - (yb + by) / scale) / staff.half;
+        const row = Math.round(deg / 2) * 2;
+        if (row > -2 && row < 10) return false;   // the stave's own, already off
+        if (row === own) return false;            // the head's own, behind the head
+        // A row wider each way than the rub takes. The renderer greys the
+        // edge of a line rather than dropping it, and a grey row carried
+        // back with the head is a faint second ledger along its edge.
+        const core = ledgerCore(staff.bottom - row * staff.half);
+        return yb >= core.top - 1 && yb <= core.bot + 1;
+      };
+      // On such a row, what belongs to the head and what belongs to the line
+      // are the same ink, so the row cannot simply be dropped: a head lying
+      // in the space between two ledgers is bounded by one above and one
+      // below, and dropping both left it a block with its top and bottom
+      // sliced off. Instead the row is masked by the nearest row of the head
+      // that no line runs along: ink there, ink here. The line's overhang —
+      // a ledger reaches a fifth of a space past the head on either side —
+      // has paper above and below it and falls away; the head's own edge
+      // has the head above or below it and stays.
       const box = new ImageData(sw, sh);
-      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
-        const a = (((y + sy) * bw) + (x + sx)) * 4, b = (y * sw + x) * 4;
-        box.data[b] = beforeLedgers[a]; box.data[b + 1] = beforeLedgers[a + 1];
-        box.data[b + 2] = beforeLedgers[a + 2]; box.data[b + 3] = 255;
+      for (let y = 0; y < sh; y++) {
+        const yb = y + sy;
+        const cut = skip(yb);
+        let ref = -1;
+        if (cut) {
+          const step = (yb + by) / scale < n.ty ? 1 : -1;
+          let r = yb + step, guard = 0;
+          while (r > 0 && r < bh - 1 && skip(r) && guard++ < 16) r += step;
+          if (r > 0 && r < bh - 1) ref = r;
+        }
+        for (let x = 0; x < sw; x++) {
+          const a = ((yb * bw) + (x + sx)) * 4, b = (y * sw + x) * 4;
+          const off = cut && !(ref >= 0 && beforeLedgers[((ref * bw) + (x + sx)) * 4] < 215);
+          box.data[b] = off ? 255 : beforeLedgers[a];
+          box.data[b + 1] = off ? 255 : beforeLedgers[a + 1];
+          box.data[b + 2] = off ? 255 : beforeLedgers[a + 2];
+          box.data[b + 3] = 255;
+        }
       }
       pen.width = sw; pen.height = sh;
       pctx.putImageData(box, 0, 0);
