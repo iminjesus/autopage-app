@@ -826,9 +826,22 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
     // And the shape of it, row by row, read to the paper: a line is a black
     // row with a grey one against it, and a crisp black bar the same height
     // is not the same line. This is what the new ones are painted with.
-    if (!shape.length) {
+    //
+    // Only from a probe that found a line, and the thinnest of those.
+    //
+    // The thickness is clamped, because a run that measures thick has run
+    // into the head it carries. The shape was not: it was whatever the
+    // first probe saw. Where four low notes stand close enough that their
+    // ledgers touch, the reader follows one run across all four, and a
+    // probe a sixteenth of the way along a run that long is inside the
+    // first head. The shape then came back a space tall, every ledger of
+    // that stave was painted as a bar a space deep, and the row of notes
+    // came out as a row of black blocks. "맨 밑에줄은 뭉개짐."
+    if (b2 - t + 1 <= cap && (!shape.length || b2 - t + 1 < shape.deep)) {
       let t3 = t; while (t3 > 0 && at(probe, t3 - 1) < 245) t3--;
       let b4 = b2; while (b4 < bh - 1 && at(probe, b4 + 1) < 245) b4++;
+      shape.length = 0;
+      shape.deep = b2 - t + 1;
       for (let y = t3; y <= b4; y++) shape.push([y - py, at(probe, y)]);
     }
     // And the same run read to the paper, which is a row or two wider: the
