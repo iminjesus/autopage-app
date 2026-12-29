@@ -2121,6 +2121,30 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       bot: Math.max(core.bot, bots[bots.length >> 1]),
     };
   };
+  /**
+   * The square of the copy a filled head is put back from, or nothing when
+   * the band does not hold all of it.
+   *
+   * A head hanging below its own stave can sit at the very edge of the
+   * band, and a square that runs off the edge cannot be lifted. The rubbing
+   * has to know which heads those are: it takes its row off a filled head
+   * outright on the understanding that the head comes back afterwards, and
+   * where it does not come back, taking the row off cuts the head in half.
+   * A chord's bottom note came back as a sliver of its own underside.
+   * "동그라미 부근 맨아래음표 깨짐."
+   */
+  const boxOf = (n) => {
+    const sx = Math.round((n.x - n.w * 0.08) * scale) - bx;
+    const sy = Math.round((n.ty - staff.space * 0.56) * scale) - by;
+    const sw = Math.round(n.w * 1.16 * scale);
+    // Clipped to the band rather than given up on: a head at the edge gets
+    // back as much of itself as the band holds, which is better than the
+    // bite the rubbing leaves.
+    const sh = Math.min(Math.round(staff.space * 1.12 * scale), bh - 1 - sy);
+    if (sx < 0 || sy < 0 || sw < 3 || sh < 3 || sx + sw >= bw) return null;
+    return { sx, sy, sw, sh };
+  };
+  const restored = new Set(notes.filter((n) => solid.get(n) && boxOf(n)));
   const rubRow = (y, deg) => {
     const core = tune(ledgerCore(y));
     const row = Math.max(0, Math.min(bh - 1, (core.top + core.bot) >> 1));
@@ -2175,7 +2199,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
      * come off it outright and the put-back can decide what belongs.
      */
     for (const n of notes) {
-      if (!solid.get(n) || Math.abs(n.degree - deg) > 1) continue;
+      if (!restored.has(n) || Math.abs(n.degree - deg) > 1) continue;
       const x0 = Math.max(0, Math.round((n.x - n.w * 0.06) * scale) - bx);
       const x1 = Math.min(bw, Math.round((n.x + n.w * 1.06) * scale) - bx);
       for (let y = Math.max(0, core.top - pad); y <= Math.min(bh - 1, core.bot + pad); y++) {
@@ -2501,7 +2525,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * width of the notehead, on every low note of the stave.
    * "두번째줄 낮은음자리표 f에서 여전히 덧줄보임."
    */
-  const putBack = notes.filter((n) => solid.get(n));
+  const putBack = notes.filter((n) => restored.has(n));
   if (putBack.length) {
     const pen = document.createElement("canvas");
     const pctx = pen.getContext("2d");
@@ -2509,10 +2533,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     ctx.globalCompositeOperation = "multiply";
     ctx.imageSmoothingEnabled = false;
     for (const n of putBack) {
-      const sx = Math.round((n.x - n.w * 0.08) * scale) - bx;
-      const sy = Math.round((n.ty - staff.space * 0.56) * scale) - by;
-      const sw = Math.round(n.w * 1.16 * scale), sh = Math.round(staff.space * 1.12 * scale);
-      if (sx < 0 || sy < 0 || sw < 3 || sh < 3 || sx + sw >= bw || sy + sh >= bh) continue;
+      const { sx, sy, sw, sh } = boxOf(n);
       const own = Math.round(degreeOf(staff, n.ty));
       const skip = (yb) => {
         const deg = (staff.bottom - (yb + by) / scale) / staff.half;
