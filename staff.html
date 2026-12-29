@@ -127,7 +127,11 @@ const ctx = canvas.getContext("2d", { willReadFrequently: true });
 // Three pixels to the point. Two is enough to find the lines and not enough to
 // keep a beam's edge through the staff-line removal; past three it is slower
 // for nothing a reader can see.
-const SCALE = 3;
+// The size the page is drawn at. Three unless the address asks for
+// another: the app draws at whatever fits the screen, which on a phone is
+// nearer one and a half, and a fault that turns on where a line falls
+// between two pixels shows at one size and not the other.
+const SCALE = Number(new URLSearchParams(location.search).get("scale")) || 3;
 
 let doc = null, pageNo = 1, semitones = 0, lastReport = null;
 
