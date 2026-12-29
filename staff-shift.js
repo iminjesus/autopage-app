@@ -2757,7 +2757,25 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
     const read = drawn ? readDrawnStaff(staff, shapes, staves)
       : readStaff(staff, glyphs, music, staves);
     if (!read) continue;
-    const notes = drawn ? read.notes : nameNotes(staff, read, music.heads, glyphs, staves);
+    const all = drawn ? read.notes : nameNotes(staff, read, music.heads, glyphs, staves);
+    /**
+     * And nothing that is not on this stave.
+     *
+     * "저기 줄들은 뭐야?" — a ladder of nine ledger lines under every note of
+     * a melody line, drawn straight down through the words.
+     *
+     * The stave those notes belong to was not found, so the stave below it
+     * took them: ten notes at degrees 23 to 28, which is eleven ledger lines
+     * above a stave they are nowhere near. They do not move — they are
+     * outside the band that is lifted — but their ledger lines were drawn
+     * all the same, and landed in the gap between the two staves, over the
+     * lyrics.
+     *
+     * Five ledger lines is already an extreme note. Past that the reading is
+     * wrong, and a note the reader cannot place is better left alone than
+     * drawn for.
+     */
+    const notes = all.filter((n) => Math.abs(n.degree - 4) <= 14);
     if (!notes.length) continue;
     prepared.push({ staff, read, notes, fromKey: keyOfSignature(read.signature) });
   }
