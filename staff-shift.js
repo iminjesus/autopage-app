@@ -438,9 +438,39 @@ export function nameNotes(staff, read, heads, glyphs, staves = [staff]) {
   const altered = new Set(signatureLetters(read.signature));
   const base = BOTTOM[read.kind];
   const out = [];
+  /**
+   * Which stave a notehead belongs to: the one its column belongs to.
+   *
+   * A chord's lowest note can be nearer the stave below than its own. On a
+   * piano brace with a tight gap, the bottom note of a right-hand chord sat
+   * 14.9pt under its own stave and 14.1pt over the next one, so the left
+   * hand took it — and then neither moved it, because it is outside both
+   * bands, while its ledger lines went up with the music around it. A
+   * notehead with lines through it and nothing under it: "이제 이런 덧줄만
+   * 깔끔하면 거의 완벽해."
+   *
+   * A chord is set in one column, so the note nearest a stave decides for
+   * the whole column. Both staves work it out the same way, so neither
+   * claims a note twice and neither drops one.
+   */
+  const column = glyphs.filter((g) => heads.has(g.code) && g.font === read.clef.font);
+  const middleOfStaff = (st) => (st.top + st.bottom) / 2;
+  const owner = (g) => {
+    let best = null, how = Infinity;
+    for (const o of column) {
+      // The same column and the same chord: a notehead four spaces away is
+      // another voice's, or another system's.
+      if (Math.abs(o.x - g.x) > staff.space * 0.7) continue;
+      if (Math.abs(o.ty - g.ty) > staff.space * 4) continue;
+      const st = nearestStaff(staves, o.ty).staff;
+      const d = Math.abs(o.ty - middleOfStaff(st));
+      if (d < how) { how = d; best = st; }
+    }
+    return best ?? nearestStaff(staves, g.ty).staff;
+  };
   for (const g of glyphs) {
     if (!heads.has(g.code) || g.font !== read.clef.font) continue;
-    if (nearestStaff(staves, g.ty).staff !== staff) continue;
+    if (owner(g) !== staff) continue;
     if (g.x < read.musicStartX - staff.space) continue;
     const degree = Math.round(degreeOf(staff, g.ty));
     const dn = base + degree;
