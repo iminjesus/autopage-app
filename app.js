@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-29ac the shape gets a say before the width";
+const BUILD = "2026-12-29ad why a sign was not taken for one";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4623,6 +4623,7 @@ async function rasterize(n) {
       rewritten: signs.filter((a) => a.handled && a.to !== a.was).length,
       // And where each one is across the page, so a mark on the glass can
       // be matched to a mark in here.
+      dropped: (staves?.perStaff ?? []).flatMap((st) => st.dropped ?? []).slice(0, 12),
       list: signs.slice(0, 10).map((a) =>
         `${Math.round(a.x)}:${a.letter ?? "?"}${a.was > 0 ? "#" : a.was < 0 ? "b" : "n"}`
         + `->${a.handled ? (a.to > 0 ? "#" : a.to < 0 ? "b" : "n") : "left"}`),
@@ -9585,7 +9586,8 @@ function renderDiag() {
     staffTrouble ? `the notes could not be moved on ${staffTrouble}` : "",
     ...[...signsByPage.entries()].sort((a, b) => a[0] - b[0]).map(([page, g]) =>
       `signs on page ${page}: ${g.found} found, ${g.rewritten} rewritten`
-      + (g.list.length ? `  ${g.list.join(" ")}` : "")),
+      + (g.list.length ? `  ${g.list.join(" ")}` : "")
+      + (g.dropped?.length ? `  dropped: ${g.dropped.join(" ")}` : "")),
     startLog() ? `starts (newest first):\n${startLog()}` : "",
   ];
 
