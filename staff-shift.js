@@ -296,8 +296,53 @@ export function classifyGlyphs(glyphs, staves) {
      */
     loose.add(k.code);
   }
-  return { musicFont: primary.font, heads, loose, all, primaryWidth: primary.width };
+
+  /**
+   * A page can set its notes in more than one font.
+   *
+   * Finale embeds a subset per font it reaches for, and a chart whose half
+   * notes came out of a second subset had every one of them read as
+   * nothing: ten on the page, all of them on a stave, the width of a
+   * notehead and square on their degrees, and not one of them in the font
+   * the rest of the music was set in.
+   *
+   * What that costs is not one note. The band that lifts a stave begins at
+   * the first notehead, so a system opening with a half note began its band
+   * after it — the note kept the old pitch while everything to its right
+   * went up a step, and every slur across that line came out in two pieces
+   * at two heights. "이음줄만 좀 깔끔해져도 좋을텐데."
+   *
+   * Only the kinds that look like noteheads are taken, and not the font
+   * they came in: a second subset is usually a handful of marks, and what
+   * else it holds has no say in where the music starts. Taken on stricter
+   * terms than the primary font's own kinds, too — there is no run of a
+   * hundred glyphs here to make the median mean anything.
+   */
+  const headsOf = new Map([[primary.font, heads]]);
+  for (const k of all) {
+    if (k.font === primary.font || k.n < 3) continue;
+    if (k.at < 0.2) continue;
+    const ratio = k.width / primary.width;
+    if (!(ratio >= 0.8 && ratio <= 1.3 && k.degrees >= 3 && k.off < 0.2 && k.spread < 0.12)) continue;
+    if (!headsOf.has(k.font)) headsOf.set(k.font, new Set());
+    headsOf.get(k.font).add(k.code);
+  }
+  return { musicFont: primary.font, heads, loose, all, headsOf,
+    fonts: new Set(headsOf.keys()), primaryWidth: primary.width };
 }
+
+/**
+ * Is this glyph a notehead — in whichever of the page's fonts it was set?
+ *
+ * `heads` on its own is a set of codes, and a code means nothing without
+ * the font it was read in: 46 is an augmentation dot in one subset of a
+ * page's font and could be a notehead in the next.
+ */
+export const isHead = (music, g) => {
+  if (!g || !music) return false;
+  if (music.headsOf) return music.headsOf.get(g.font)?.has(g.code) ?? false;
+  return !!music.heads?.has(g.code) && (!music.musicFont || g.font === music.musicFont);
+};
 
 // ============================================================
 // Clefs and key signatures
@@ -327,7 +372,8 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   // piano brace says yes to the bass stave's high notes — and then draws
   // them a ladder of ledger lines down from its own bottom line.
   const mine = glyphs
-    .filter((g) => g.font === music.musicFont && nearestStaff(staves, g.ty).staff === staff)
+    .filter((g) => (g.font === music.musicFont || isHead(music, g))
+      && nearestStaff(staves, g.ty).staff === staff)
     .sort((a, b) => a.x - b.x);
   if (!mine.length) return null;
 
@@ -347,7 +393,7 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
    * starts is further out than that, and it is the only other thing on the
    * stave.
    */
-  const firstHead = mine.find((g) => music.heads.has(g.code));
+  const firstHead = mine.find((g) => isHead(music, g));
   const headless = !firstHead;
   const upTo = firstHead ?? { x: clef.x + clef.w + staff.space * 8 };
 
@@ -402,7 +448,7 @@ export function readStaff(staff, glyphs, music, staves = [staff]) {
   const ownsFirst = (g) => firstHead && (firstHead.x - (g.x + g.w)) < staff.space
     && Math.abs(degreeOf(staff, g.ty) - headDeg) < 0.4;
   const beforeNote = mine.filter((g) => g.x < upTo.x - staff.space * 0.3
-    && !music.heads.has(g.code) && !ownsFirst(g));
+    && !isHead(music, g) && !ownsFirst(g));
   const lastFixed = beforeNote[beforeNote.length - 1];
   const musicStartX = Math.min(
     lastFixed
@@ -434,7 +480,7 @@ export function signatureLetters({ kind, count }) {
 }
 
 /** What the notes of a stave are called, before anything is moved. */
-export function nameNotes(staff, read, heads, glyphs, staves = [staff]) {
+export function nameNotes(staff, read, music, glyphs, staves = [staff]) {
   const altered = new Set(signatureLetters(read.signature));
   const base = BOTTOM[read.kind];
   const out = [];
@@ -453,7 +499,7 @@ export function nameNotes(staff, read, heads, glyphs, staves = [staff]) {
    * the whole column. Both staves work it out the same way, so neither
    * claims a note twice and neither drops one.
    */
-  const column = glyphs.filter((g) => heads.has(g.code) && g.font === read.clef.font);
+  const column = glyphs.filter((g) => isHead(music, g));
   const middleOfStaff = (st) => (st.top + st.bottom) / 2;
   const owner = (g) => {
     let best = null, how = Infinity;
@@ -469,7 +515,7 @@ export function nameNotes(staff, read, heads, glyphs, staves = [staff]) {
     return best ?? nearestStaff(staves, g.ty).staff;
   };
   for (const g of glyphs) {
-    if (!heads.has(g.code) || g.font !== read.clef.font) continue;
+    if (!isHead(music, g)) continue;
     if (owner(g) !== staff) continue;
     if (g.x < read.musicStartX - staff.space) continue;
     const degree = Math.round(degreeOf(staff, g.ty));
@@ -3279,7 +3325,7 @@ export function drawnFurniture(staff, shapes, staves) {
  */
 export function placeRuns(data, w, h, scale, staves, glyphs, music) {
   if (!music?.musicFont) return 0;
-  const isHead = (g) => music.heads.has(g.code) && g.font === music.musicFont;
+  const head = (g) => isHead(music, g);
 
   // A run that does not start with a notehead is one piece of drawing.
   //
@@ -3291,13 +3337,13 @@ export function placeRuns(data, w, h, scale, staves, glyphs, music) {
   // stayed where it belonged.
   const first = new Map();
   for (const g of glyphs) if (g.run !== undefined && !first.has(g.run)) first.set(g.run, g);
-  for (const g of glyphs) if (g.guessed && !isHead(first.get(g.run))) g.guessed = false;
+  for (const g of glyphs) if (g.guessed && !head(first.get(g.run))) g.guessed = false;
 
-  if (!glyphs.some((g) => g.guessed && isHead(g))) return 0;
+  if (!glyphs.some((g) => g.guessed && head(g))) return 0;
 
   let put = 0;
   for (const staff of staves) {
-    const mine = glyphs.filter((g) => isHead(g) && nearestStaff(staves, g.ty).staff === staff);
+    const mine = glyphs.filter((g) => head(g) && nearestStaff(staves, g.ty).staff === staff);
     const loose = mine.filter((g) => g.guessed);
     if (!loose.length) continue;
     const ink = findHeads(data, w, h, scale, staff);
@@ -3508,7 +3554,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
     const read = drawn ? readDrawnStaff(staff, shapes, staves)
       : readStaff(staff, glyphs, music, staves);
     if (!read) continue;
-    const notes = drawn ? read.notes : nameNotes(staff, read, music.heads, glyphs, staves);
+    const notes = drawn ? read.notes : nameNotes(staff, read, music, glyphs, staves);
     const fromKey = keyOfSignature(read.signature);
     if (!notes.length) { signsOnly.push({ staff, read, fromKey }); continue; }
     prepared.push({ staff, read, notes, fromKey });
@@ -3582,7 +3628,8 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       Math.abs(g.ty - n.ty) <= staff.space * 0.75);
     const others = [
       // Words whole, music a glyph at a time.
-      ...(textContent.items ?? []).filter((i) => i.str?.trim() && i.fontName !== music.musicFont)
+      ...(textContent.items ?? []).filter((i) => i.str?.trim()
+        && !(music.fonts ?? new Set([music.musicFont])).has(i.fontName))
         .map((i) => ({ x: i.transform[4], ty: pageHeight - i.transform[5], w: i.width ?? 0,
           chars: i.str.trim().length,
           size: Math.abs(i.transform[3]) || 10,

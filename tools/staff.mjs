@@ -14,7 +14,7 @@
 // there and still straight.
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
-import { glyphsOf, placeRuns, readStaff } from "../staff-shift.js";
+import { classifyGlyphs, glyphsOf, nameNotes, placeRuns, readStaff } from "../staff-shift.js";
 
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
@@ -974,7 +974,7 @@ const small = await p.evaluate(async () => {
   const music = sh.classifyGlyphs(glyphs, staves);
   const st = staves[0];
   const read = sh.readStaff(st, glyphs, music, staves);
-  const notes = sh.nameNotes(st, read, music.heads, glyphs, staves);
+  const notes = sh.nameNotes(st, read, music, glyphs, staves);
   const reach = { top: st.top - st.space * 6.5, bottom: st.bottom + st.space * 6.5 };
   const all = sh.findBarlines(d, c.width, c.height, 3, st, reach);
   const kept = sh.barlinesOf(d, c.width, c.height, 3, st, reach, notes);
@@ -1081,6 +1081,52 @@ check(!gloomy.scan && gloomy.notes > 0,
   const fooled = readStaff(staff, [flats[0], tempo, ...flats.slice(1), g(99, 120, 3), g(99, 150, 5)], music);
   check(fooled?.signature?.kind === "flat" && fooled.signature.count === 3,
     `and still three with a tempo mark over the clef: ${JSON.stringify(fooled?.signature)}`);
+}
+
+// ------------------------------------- a notehead set in a second font ----
+//
+// Finale embeds a subset per font it reaches for, and a lead sheet had its
+// half notes come out of a second subset: ten on the page, every one of
+// them on a stave, the width of a notehead and square on its degree, and
+// none of them in the font the rest of the music was set in. The reader
+// kept one font and threw the rest away, so those ten were not notes.
+//
+// What that costs is not one note. The band that lifts a stave begins at
+// the first notehead, so each of the three systems that opened with a half
+// note began its band after it: the note stayed at the old pitch while
+// everything to its right went up a step, and both slurs across those
+// lines came out in two pieces at two heights. "이음줄만 좀 깔끔해져도
+// 좋을텐데."
+//
+// Built by hand because LilyPond sets a page in one font and so cannot make
+// this mistake.
+{
+  const space = 10, half = space / 2, top = 100, bottom = top + space * 4;
+  const staff = { top, bottom, space, half, weight: 1, x0: 0, x1: 500,
+    lines: [0, 1, 2, 3, 4].map((k) => ({ y: top + k * space })) };
+  const at = (deg) => bottom - deg * half;
+  const g = (code, x, deg, font = "m") => ({ code, x, ty: at(deg), w: 6, font, size: 10, run: x });
+  // A clef, three flats, then a half note of the second font where the
+  // music starts and the rest of the bar in the first.
+  const furniture = [g(2, 10, 2), g(1, 55, 4), g(1, 65, 7), g(1, 75, 3)];
+  const halves = [g(7, 120, 3, "n"), g(7, 260, 5, "n"), g(7, 400, 8, "n")];
+  const quavers = [0, 1, 2, 4, 6, 7, 5, 3].map((deg, i) => g(99, 200 + i * 25, deg));
+  const glyphs = [...furniture, ...halves, ...quavers].sort((a, b) => a.x - b.x);
+  const music = classifyGlyphs(glyphs, [staff]);
+  check(music.musicFont === "m", `the font most of the music is in is the music font: ${music.musicFont}`);
+  check(music.headsOf?.get("n")?.has(7) === true,
+    `and a notehead in a second font is still a notehead: ${[...(music.headsOf?.keys() ?? [])].join(",")}`);
+  const read = readStaff(staff, glyphs, music, [staff]);
+  check(read?.signature?.kind === "flat" && read.signature.count === 3,
+    `the key signature is read past it: ${JSON.stringify(read?.signature)}`);
+  check(read?.firstHead?.x === 120,
+    `the first notehead on the stave is the one that is really first: ${read?.firstHead?.x}`);
+  // The band starts before it, which is the whole point: everything from
+  // here rightwards moves, and a slur that begins at this note is not cut.
+  check(read?.musicStartX < 120 && read.musicStartX > 81,
+    `so the music starts after the key signature and before that note: ${read?.musicStartX}`);
+  const named = nameNotes(staff, read, music, glyphs, [staff]);
+  check(named.length === 11, `and all eleven noteheads are named: ${named.length}`);
 }
 
 // --------------------------------------------------- which ink is a word --
