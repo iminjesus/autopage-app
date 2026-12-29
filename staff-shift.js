@@ -516,6 +516,18 @@ function octaveFor(prepared, semitones) {
   for (const { notes: list, fromKey } of prepared) {
     const { steps } = plan(fromKey, semitones);
     if (!steps) return 0;
+    /**
+     * And never for a small change. "한키 낮췄는데 한옥타브 높이는건
+     * 바람직하지 않음."
+     *
+     * The other way round is always an octave from this one, and an octave
+     * is a long way to move a page for the sake of some ledger lines. It is
+     * worth it when the move is already a fourth or more — B flat to F is a
+     * fourth down or a fifth up, and a player reads either as the same
+     * change — but a semitone that comes back a seventh away is not the key
+     * change anybody asked for, however tidy it looks.
+     */
+    if (Math.abs(steps) < 3) return 0;
     const other = steps > 0 ? steps - 7 : steps + 7;
     for (const n of list) {
       near += rows(n.degree + steps);
