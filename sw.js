@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v280";
+const CACHE = "autopage-v281";
 
 /**
  * Which release this is, in the words the player reads in Setup.
@@ -10,7 +10,7 @@ const CACHE = "autopage-v280";
  * agrees for ever. This is the thing that can be compared against what the
  * page is actually running.
  */
-const BUILD = "2026-12-29ad why a sign was not taken for one";
+const BUILD = "2026-12-29ae the stave that never got a word in";
 
 // The face model lives in its own cache, and that name never changes.
 //

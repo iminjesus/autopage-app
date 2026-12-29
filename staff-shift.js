@@ -1033,7 +1033,7 @@ export function findAccidentals(staff, read, notes, glyphs, music, staves, pixel
   // outside. Kept on the result for the diagnostics to carry.
   const dropped = [];
   out.dropped = dropped;
-  const drop = (g, why) => { if (dropped.length < 12) dropped.push(`${Math.round(g.x)}${why}`); };
+  const drop = (g, why) => { if (dropped.length < 14) dropped.push(`${Math.round(g.x)}${why}`); };
   if (!read.accidentalCode) { /* no labelled example; width and ink still work */ }
   for (const g of glyphs) {
     if (g.font !== music.musicFont) continue;
