@@ -1406,6 +1406,60 @@ for (const file of ["fixtures/nocturne-in-e-flat.pdf", "fixtures/viola-and-piano
     + ` (${got.n} of them, ${got.bitten} short of it, ${room} allowed)`);
 }
 
+// ------------------------------- the stave comes back the weight it was in --
+//
+// The lines are rubbed off the copy and drawn again on every key change, and
+// they were being drawn at the weight the reader measured — which rounds to
+// a single pixel on a chart whose lines are printed as a black row with a
+// grey one against it. A crisp black row on its own is lighter than that,
+// and on a phone, where the page is scaled down to the screen, which of the
+// five then disappears is down to where each one lands in the scaling.
+// "맨윗줄은 오선지 4번째줄이 안보이고."
+const staveWeight = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const s = window.__staff.scale;
+  const mid = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
+  const weigh = () => {
+    const c = document.querySelector("canvas");
+    const { data, width: w, height: h } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+    // To the paper, not to the black: the grey row against a line is part of
+    // how heavy it looks.
+    const ink = (x, y) => y >= 0 && y < h && data[(y * w + x) * 4] < 215;
+    const seen = [];
+    for (const st of rep.perStaff ?? []) {
+      const g = st.geometry;
+      if (!g?.lines?.length) continue;
+      for (const l of g.lines) {
+        const y = Math.round(l * s);
+        let least = null;
+        for (let k = 1; k < 40; k++) {
+          const x = Math.round((g.x0 + (g.x1 - g.x0) * k / 40) * s);
+          if (!ink(x, y)) continue;
+          let t = y; while (ink(x, t - 1)) t--;
+          let b = y; while (ink(x, b + 1)) b++;
+          if (least === null || b - t + 1 < least) least = b - t + 1;
+        }
+        if (least !== null) seen.push(least);
+      }
+    }
+    return mid(seen);
+  };
+  const after = weigh();
+  await window.__staff.move(0);
+  await new Promise((r) => setTimeout(r, 400));
+  return { before: weigh(), after };
+}, [file, by]);
+
+for (const file of ["fixtures/low-bass-in-b-flat.pdf", "fixtures/nocturne-in-e-flat.pdf"]) {
+  const got = await staveWeight(file, 2);
+  check(got.before > 0 && got.after >= got.before,
+    `${file.replace(/.*\//, "")}: the stave comes back the weight it was printed`
+    + ` (${got.before}px printed, ${got.after}px after)`);
+}
+
 // ---------------------------- a ledger comes back the weight it was drawn in --
 //
 // A ledger line is not the weight of a stave line. On a chart set with a
