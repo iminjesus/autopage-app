@@ -54,7 +54,15 @@ export function findStaves(data, w, h, scale) {
   for (let y = 0; y < h; y++) {
     let ink = 0, first = -1, last = -1;
     for (let x = 0; x < w; x++) {
-      if (data[(y * w + x) * 4] < 128) { ink++; if (first < 0) first = x; last = x; }
+      // Grey counts. A stave line is a line because it is long and solid,
+      // not because it is black: one whose centre falls between two pixel
+      // rows is drawn as two grey ones, and on page two of a chart that put
+      // three of a stave's five lines at 136, 128 and 129 against a
+      // threshold of 128. Two of the five were then invisible, the stave was
+      // never found, and that whole line of music kept its printed key while
+      // everything around it moved — "두번째줄 조표가 안바뀌었음". What keeps
+      // this from finding lines everywhere is the test below, not the shade.
+      if (data[(y * w + x) * 4] < 190) { ink++; if (first < 0) first = x; last = x; }
     }
     // Most of the width, and nearly solid across that width. A beam is solid
     // but short; a row of noteheads is long but mostly paper.
