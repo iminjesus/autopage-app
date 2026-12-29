@@ -1406,6 +1406,62 @@ for (const file of ["fixtures/nocturne-in-e-flat.pdf", "fixtures/viola-and-piano
     + ` (${got.n} of them, ${got.bitten} short of it, ${room} allowed)`);
 }
 
+// ------------------------------------------ no ledger left inside a notehead --
+//
+// The one place a leftover ledger line cannot be seen is inside a filled
+// notehead, and the one place it shows up plainly is inside a hollow one.
+// A ledger drawn three pixels wide lands on four when its centre falls
+// between two of them; rubbing three took three and left the fourth, and
+// that pale row travelled up with the music and came to rest across the
+// middle of the half notes. "2분음표에 특히 필요없는 덧줄이 보임. 4분음표는
+// 검은색이어서 안보이는지도."
+//
+// So: a note that has landed in a space has nothing to show but its own two
+// walls. A third run between them is a line that should have gone.
+const insideHeads = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const scale = window.__staff.scale;
+  const c = document.querySelector("canvas");
+  const { data, width: w } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+  let looked = 0, crossed = 0;
+  for (const st of rep.perStaff ?? []) {
+    const g = st.geometry;
+    if (!g?.half) continue;
+    for (const n of st.list ?? []) {
+      // Only the ones that landed in a space: a head on a line has a line
+      // through it, and that one is the engraver's.
+      if (Math.abs((n.degree + st.steps) % 2) !== 1) continue;
+      const x = Math.round((n.x + n.w * 0.46) * scale);
+      const cy = (n.ty - st.steps * g.half) * scale;
+      const r = Math.round(g.half * 0.95 * scale);
+      const runs = [];
+      for (let y = Math.round(cy) - r; y <= Math.round(cy) + r; y++) {
+        if (data[(y * w + x) * 4] >= 128) continue;
+        let z = y; while (z <= Math.round(cy) + r && data[(z * w + x) * 4] < 128) z++;
+        runs.push(z - y); y = z;
+      }
+      looked++;
+      if (runs.length > 2) crossed++;
+    }
+  }
+  return { looked, crossed };
+}, [file, by]);
+
+for (const file of ["fixtures/ledgers-in-c.pdf", "fixtures/nocturne-in-e-flat.pdf",
+                    "fixtures/viola-and-piano-in-g.pdf"]) {
+  const got = await insideHeads(file, 2);
+  // A beam, a slur or a neighbour's stem crosses a head here and there, and
+  // on a real page that is a note or two. A rubbing that leaves a row behind
+  // leaves it behind at every ledger row on the page.
+  const room = Math.max(1, Math.round(got.looked * 0.06));
+  check(got.looked >= 4 && got.crossed <= room,
+    `${file.replace(/.*\//, "")}: nothing is left drawn across a notehead`
+    + ` (${got.crossed} of ${got.looked} crossed, ${room} allowed)`);
+}
+
 // ------------------------------------- no ledger line in an impossible place --
 //
 // A ledger line sits on an even degree: it is a stave line carried on past
