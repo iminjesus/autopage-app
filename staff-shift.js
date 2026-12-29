@@ -1971,10 +1971,22 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * The margin cannot take a notehead with it. What the rubbing keeps is
    * ink taller than the core, and a head's side wall is a whole space —
    * fifteen pixels against six.
+   *
+   * A row either side, not one row in all. The margin was written as a row
+   * off the top and the same count of rows kept, which is the core shifted
+   * up rather than widened: a line whose centre fell the other way between
+   * two pixels left its bottom row behind. On a bass stave of a piano part
+   * that row travelled up with the music and came to rest half a step out,
+   * one pixel of grey above each of the ledger lines just drawn — close
+   * enough to the new one to read as a second line, far enough to confuse.
+   * It showed on one bar of a system and not on the bar beside it, because
+   * which way a line falls between two pixels is settled by where it is on
+   * the page. "덧줄들이 너무 붙어서 여러개가 겹쳐나오니까 없어야 할곳에도
+   * 남아있고 그런거 같아."
    */
   const ledgerCore = (y) => {
     const top = Math.round(y * scale + ledgerOff - ledgerThick / 2) - by - 1;
-    return { top, bot: top + ledgerThick };
+    return { top, bot: top + ledgerThick + 1 };
   };
 
   /**
