@@ -2032,6 +2032,36 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // And nothing longer than a ledger line can be. Two of them touching is
   // possible and left alone; a slur crossing the row is not a ledger at all.
   const tooLong = Math.round(ledgerLen * scale * 1.6);
+  /**
+   * Which noteheads are filled, read a quarter of the way up and down them.
+   *
+   * Not across the middle, which is where a ledger line runs: a hollow head
+   * sitting on one measures as solid there. A quarter of the way up, a
+   * filled head is solid right across and a hollow one is its two walls
+   * with its own paper between them.
+   */
+  const solid = new Map();
+  for (const n of notes) {
+    // Well inside the oval, which is narrower a quarter of the way up than
+    // it is across its middle: asking the full width there answers paper on
+    // a perfectly solid head.
+    const fx0 = Math.max(0, Math.round((n.x + n.w * 0.28) * scale) - bx);
+    const fx1 = Math.min(bw, Math.round((n.x + n.w * 0.72) * scale) - bx);
+    let ink = 0, all = 0;
+    for (const away of [-0.28, 0.28]) {
+      const y = Math.round((n.ty + staff.space * away) * scale) - by;
+      if (y < 0 || y >= bh) continue;
+      for (let x = fx0; x < fx1; x++) {
+        all++; if (band.data[(y * bw + x) * 4] < 128) ink++;
+      }
+    }
+    solid.set(n, all > 8 && ink > all * 0.78);
+  }
+  // The copy as it stands, with the stave's lines and the bar lines already
+  // off it and the ledger rows still on. A filled head's own square of this
+  // goes back down after the move, which is what lets the ledger rows come
+  // off right across it.
+  const beforeLedgers = new Uint8ClampedArray(band.data);
   const rubRow = (y, deg) => {
     const core = ledgerCore(y);
     const row = Math.max(0, Math.min(bh - 1, (core.top + core.bot) >> 1));
@@ -2040,13 +2070,19 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     // through it on the printed page and will have one through it again, so
     // the old one has to come off or it travels; a head in the space beside
     // the row has only its own edge there, and that is not a ledger line.
-    const skip = notes.filter((n) => Math.abs(n.degree - deg) === 1).map((n) => [
-      // The middle of it, not the whole width. The flat of the head's edge
-      // is in the middle; its sides are steep enough that the rubbing keeps
-      // them anyway. And what is left behind is then shorter than a ledger
-      // line, which is what stops it reading as one when it travels.
-      Math.round((n.x + n.w * 0.22) * scale) - bx,
-      Math.round((n.x + n.w * 0.78) * scale) - bx]);
+    // A filled head is put back from the copy afterwards, so the row comes
+    // off right across it and nothing of the old line is left to travel on
+    // its own. A hollow head cannot be put back that way — the line inside
+    // it would show through — so its own width is left alone.
+    const skip = notes.filter((n) => Math.abs(n.degree - deg) === 1 && !solid.get(n))
+      .map((n) => [
+      // The whole of it. A notehead is an oval, so the row along its edge
+      // crosses the curve at both ends, and leaving only the middle of the
+      // width alone takes the oval's corners off and leaves a rectangle.
+      // This is only the hollow heads now — a filled one is put back from
+      // the copy instead, so its row comes off whole.
+      Math.round((n.x - n.w * 0.06) * scale) - bx,
+      Math.round((n.x + n.w * 1.06) * scale) - bx]);
     let x = 0;
     while (x < bw) {
       if (band.data[(row * bw + x) * 4] >= 128) { x++; continue; }
@@ -2353,6 +2389,51 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     ctx.putImageData(out, bx, by);
   }
 
+  /**
+   * 6c. and the filled heads, put back from the copy where they landed.
+   *
+   * A head standing on a ledger row, or in the space beside one, has that
+   * row taken off it and the gap travels with it: eleven pixels tall, back
+   * as seven, with a bite out of it. Nothing in the rubbing can tell the
+   * head's edge from the line it is lying on.
+   *
+   * So the square of the copy the head was in — the stave's own lines and
+   * the bar lines already off it, the ledger rows still on — is laid down
+   * again where the head landed. Multiplied, so it can only put ink back.
+   * Everything in that square moved by the same step as the rest of the
+   * band, so it lands where it belongs; and the piece of ledger line inside
+   * it is inside a filled head, where no one can see it.
+   */
+  const putBack = notes.filter((n) => solid.get(n));
+  if (putBack.length) {
+    const pen = document.createElement("canvas");
+    const pctx = pen.getContext("2d");
+    ctx.save();
+    ctx.globalCompositeOperation = "multiply";
+    ctx.imageSmoothingEnabled = false;
+    for (const n of putBack) {
+      const sx = Math.round((n.x - n.w * 0.08) * scale) - bx;
+      const sy = Math.round((n.ty - staff.space * 0.56) * scale) - by;
+      const sw = Math.round(n.w * 1.16 * scale), sh = Math.round(staff.space * 1.12 * scale);
+      if (sx < 0 || sy < 0 || sw < 3 || sh < 3 || sx + sw >= bw || sy + sh >= bh) continue;
+      const box = new ImageData(sw, sh);
+      for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) {
+        const a = (((y + sy) * bw) + (x + sx)) * 4, b = (y * sw + x) * 4;
+        box.data[b] = beforeLedgers[a]; box.data[b + 1] = beforeLedgers[a + 1];
+        box.data[b + 2] = beforeLedgers[a + 2]; box.data[b + 3] = 255;
+      }
+      pen.width = sw; pen.height = sh;
+      pctx.putImageData(box, 0, 0);
+      // A head the spelling moved a step of its own goes down a step of its
+      // own too, or it comes back twice: once where the band put it and
+      // once where the spelling did.
+      const extra = nudged.has(n) ? (n.extraStep ?? 0) : 0;
+      ctx.drawImage(pen, bx + sx,
+        by + sy - dropPx - Math.round(extra * staff.half * scale));
+    }
+    ctx.restore();
+  }
+
   // 7. the stems that have changed sides
   for (const t of flipped) {
     const n = t.col[0];
@@ -2489,18 +2570,44 @@ export function replaceSignature(ctx, scale, staff, read, signature, weight) {
   // Each row of each line in the shade it is drawn in just past the patch,
   // rather than a black bar the reckoned weight. A stave redrawn heavier
   // than the stave it runs into is as plain to see as one redrawn lighter.
+  //
+  // Asked of plain stave, and of more than one column of it.
+  //
+  // One column was read, a little past the box, and the rows of it darker
+  // than paper were taken for the line. On the first system of a chart
+  // that column stands in the time signature: a solid glyph taller than
+  // the window, so every row of the window read as ink and each of the
+  // five lines went back as a thirteen-row black bar. The key signature
+  // came out a black ladder with the sharps sitting on top of it, on both
+  // staves of the brace. "첫페이지가 또 불안하네."
+  //
+  // So the run is followed from the line's own row outwards, which is what
+  // a line is, and a run too tall to be one — a time signature, a
+  // notehead, a stem crossing — is passed over for the next column along.
   const shades = (l) => {
     const y = Math.round(l.y * scale);
-    const at = Math.max(0, Math.min(ctx.canvas.width - 1, toward + Math.round(space * 0.6 * scale)));
-    const out = [];
-    try {
-      const col = ctx.getImageData(at, Math.max(0, y - 6), 1, 13).data;
-      for (let k = 0; k < 13; k++) {
-        if (col[k * 4] >= 215) continue;
-        out.push([y - 6 + k, col[k * 4]]);
+    const top0 = y - 6;
+    const cap = Math.max(2, Math.round(space * 0.5 * scale));
+    const got = [];
+    if (top0 >= 0 && top0 + 13 <= ctx.canvas.height) {
+      for (let k = 1; k <= 16; k++) {
+        const at = toward + Math.round(space * 0.6 * k * scale);
+        if (at < 0 || at >= ctx.canvas.width) break;
+        let col;
+        try { col = ctx.getImageData(at, top0, 1, 13).data; } catch { break; }
+        if (col[6 * 4] >= 215) continue;
+        let t = 6; while (t > 0 && col[(t - 1) * 4] < 215) t--;
+        let b = 6; while (b < 12 && col[(b + 1) * 4] < 215) b++;
+        if (b - t + 1 > cap) continue;
+        const rows = [];
+        for (let i = t; i <= b; i++) rows.push([top0 + i, col[i * 4]]);
+        got.push(rows);
       }
-    } catch { /* fall through to the reckoned weight */ }
-    if (out.length) return out;
+    }
+    if (got.length) {
+      got.sort((a, b) => a.length - b.length);
+      return got[got.length >> 1];
+    }
     const top = Math.round(l.y * scale - thick / 2);
     return Array.from({ length: thick }, (_, k) => [top + k, 0]);
   };

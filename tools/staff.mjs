@@ -1460,6 +1460,75 @@ for (const file of ["fixtures/low-bass-in-b-flat.pdf", "fixtures/nocturne-in-e-f
     + ` (${got.before}px printed, ${got.after}px after)`);
 }
 
+// --------------------- the stave under the new key signature is still a stave --
+//
+// The box the old key is rubbed out of has the five lines put back across it,
+// each row in the shade that row is drawn in just past the box. That shade
+// was read from one column a little to the right of the box — and on the
+// first system of a page, a little to the right of the key signature is the
+// time signature: a solid glyph taller than the window the reader looks
+// through. Every row of it read as ink, so each of the five lines went back
+// as a bar thirteen rows deep and the key came out a black ladder with the
+// sharps sitting on top of it, on both staves of the brace.
+// "첫페이지가 또 불안하네."
+//
+// So, line by line: the thinnest the line gets anywhere inside the box,
+// against the thinnest it gets out on the open stave. The accidentals stand
+// in the box and their strokes are thick, so a narrow box — one sharp, say —
+// can be covered by the sharp itself and read thick honestly. A line or two
+// of a page that way is the engraving; five of them are a ladder.
+const patchWeight = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  await new Promise((r) => setTimeout(r, 900));
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 400));
+  const s = window.__staff.scale;
+  const c = document.querySelector("canvas");
+  const { data, width: w, height: h } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+  const ink = (x, y) => y >= 0 && y < h && x >= 0 && x < w && data[(y * w + x) * 4] < 215;
+  const runAt = (x, y) => {
+    if (!ink(x, y)) return 0;
+    let t = y; while (ink(x, t - 1)) t--;
+    let b = y; while (ink(x, b + 1)) b++;
+    return b - t + 1;
+  };
+  let bad = 0, lines = 0;
+  const list = [];
+  for (const st of rep.perStaff ?? []) {
+    const g = st.geometry;
+    if (!g?.lines?.length || !(g.keyW > 0)) continue;
+    const from = Math.round((g.keyX - g.space * 0.45) * s);
+    const to = Math.round((g.keyX + g.keyW) * s);
+    for (const l of g.lines) {
+      const y = Math.round(l * s);
+      let box = null, open = null;
+      for (let x = from; x <= to; x++) {
+        const n = runAt(x, y);
+        if (n && (box === null || n < box)) box = n;
+      }
+      for (let k = 1; k < 40; k++) {
+        const x = Math.round((g.x0 + (g.x1 - g.x0) * k / 40) * s);
+        const n = runAt(x, y);
+        if (n && (open === null || n < open)) open = n;
+      }
+      if (box === null || open === null) continue;
+      lines++;
+      if (box > open + 3) { bad++; list.push(`${box}/${open}`); }
+    }
+  }
+  return { bad, lines, list };
+}, [file, by]);
+
+for (const file of ["fixtures/menuet-in-g.pdf", "fixtures/nocturne-in-e-flat.pdf",
+  "fixtures/low-bass-in-b-flat.pdf"]) {
+  const got = await patchWeight(file, 2);
+  const room = Math.max(1, Math.round(got.lines * 0.08));
+  check(got.lines > 0 && got.bad <= room,
+    `${file.replace(/.*\//, "")}: the key signature is not a black ladder`
+    + ` (${got.bad} of ${got.lines} lines thick in the box, ${room} allowed`
+    + `${got.list.length ? `: ${got.list.join(" ")}` : ""})`);
+}
+
 // ---------------------------- a ledger comes back the weight it was drawn in --
 //
 // A ledger line is not the weight of a stave line. On a chart set with a
