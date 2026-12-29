@@ -1633,6 +1633,45 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     const top = Math.round(y * scale - thick / 2) - by;
     return { top, bot: top + thick - 1 };
   };
+  /**
+   * How heavy the stave's own lines are drawn, measured rather than reckoned.
+   *
+   * `thick` comes from the stave's weight as the reader measured it, and on
+   * a chart whose lines land on two pixels that rounds to one. The lines are
+   * rubbed off the copy and drawn again, so after a key change the whole
+   * stave came back a pixel lighter than it was printed — and on a phone,
+   * where the page is scaled down to the screen, a one-pixel line is the
+   * first thing to disappear. One line of five went missing: "맨윗줄은
+   * 오선지 4번째줄이 안보이고."
+   *
+   * A line is bare for most of its length, so the middle column along it is
+   * the line on its own. It is read to the paper rather than to the black: a
+   * printed line is a black row with a grey one against it, and a crisp
+   * black row on its own is lighter than that. Which of the five then
+   * disappears on a phone is down to where each one lands when the page is
+   * scaled to the screen.
+   */
+  const lineInk = (() => {
+    const thin = [];
+    for (const l of staff.lines) {
+      const y = Math.round(l.y * scale) - by;
+      if (y < 1 || y >= bh - 1) continue;
+      const seenHere = [];
+      for (let k = 1; k < 60; k++) {
+        const x = Math.round((bw * k) / 60);
+        if (x < 0 || x >= bw || band.data[(y * bw + x) * 4] >= 215) continue;
+        let t = y; while (t > 0 && band.data[((t - 1) * bw + x) * 4] < 215) t--;
+        let b2 = y; while (b2 < bh - 1 && band.data[((b2 + 1) * bw + x) * 4] < 215) b2++;
+        seenHere.push(b2 - t + 1);
+      }
+      // The middle column, not the thinnest. A line is bare for most of its
+      // length, so the middle column is the line on its own; the thinnest is
+      // wherever the renderer happened to drop a row of it.
+      const here = middleOf(seenHere);
+      if (here !== null) thin.push(here);
+    }
+    return Math.max(thick, Math.min(thick + 2, middleOf(thin) ?? thick));
+  })();
   const pad = Math.max(1, Math.round(thick * 0.6));
   const reach = Math.max(2, Math.round(staff.space * scale * 0.4));
   stripLines(band, bw, bh, staff.lines.map((l) => coreOf(l.y)), pad);
@@ -1955,7 +1994,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
   // every time is a page that gets darker each time the key is changed.
   ctx.fillStyle = "#000";
   for (const l of staff.lines) {
-    ctx.fillRect(bx, Math.round(l.y * scale - thick / 2), bw, thick);
+    ctx.fillRect(bx, Math.round(l.y * scale - lineInk / 2), bw, lineInk);
   }
   const tmp = document.createElement("canvas");
   tmp.width = bw; tmp.height = bh;
@@ -2170,7 +2209,33 @@ export function replaceSignature(ctx, scale, staff, read, signature) {
   const wide = Math.round(width * scale);
   const y0 = Math.round((staff.top - space * 2.2) * scale);
   const high = Math.round((staff.bottom - staff.top + space * 4.4) * scale);
-  const thick = Math.max(1, Math.round(staff.weight * scale));
+  /**
+   * And the lines put back in the weight they are drawn in just to the right
+   * of here, not the weight the reader measured.
+   *
+   * The stave's weight rounds to a single pixel on a chart whose lines are
+   * printed as a black row with a grey one against it. Drawn at that, the
+   * stave under the new key signature came back lighter than the rest of
+   * the stave beside it.
+   */
+  const thick = (() => {
+    const reck = Math.max(1, Math.round(staff.weight * scale));
+    const at = Math.min(ctx.canvas.width - 1, x0 + wide + Math.round(space * 0.4 * scale));
+    const seen = [];
+    for (const l of staff.lines) {
+      const y = Math.round(l.y * scale);
+      if (y < 1 || y >= ctx.canvas.height - 1) continue;
+      const col = ctx.getImageData(at, Math.max(0, y - 6), 1, 13).data;
+      const dark = (k) => k >= 0 && k < 13 && col[k * 4] < 215;
+      if (!dark(6)) continue;
+      let t = 6; while (dark(t - 1)) t--;
+      let b = 6; while (dark(b + 1)) b++;
+      seen.push(b - t + 1);
+    }
+    seen.sort((a, b) => a - b);
+    const got = seen.length ? seen[seen.length >> 1] : reck;
+    return Math.max(reck, Math.min(reck + 2, got));
+  })();
   ctx.save();
   ctx.fillStyle = "#fff";
   ctx.fillRect(x0, y0, wide, high);
