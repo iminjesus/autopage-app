@@ -1358,7 +1358,25 @@ function rubAccidental(ctx, scale, staff, a, thick) {
   const space = staff.space;
   const edge = space * 0.2;
   const bx = Math.round((a.x - edge) * scale);
-  const bw = Math.round((Math.min(a.w, space * 1.3) + edge * 2) * scale);
+  /**
+   * And stopping short of the notehead it belongs to.
+   *
+   * What this rubs out is a mark that keeps to itself: ink that reaches the
+   * edge of the box is something passing through — a stem, a beam, a slur —
+   * and is left alone. A flat is wider than a sharp or a natural, and on a
+   * close-set page the box drawn around one reached past its own notehead.
+   * The flat was then one piece of ink with the head, the head's stem left
+   * the box, and so the flat stayed: a D flat that should have come back a
+   * natural came back a flat with a natural drawn over it. Measured on the
+   * page: 182 pixels of ink in the box, none of them rubbed, where the
+   * naturals beside it rubbed 212 of 212. "조옮김 하면 제자리가 되야지."
+   */
+  const edgeOf = a.x - edge + Math.min(a.w, space * 1.3) + edge * 2;
+  const bw = Math.round(Math.min(edgeOf, a.note ? a.note.x - space * 0.06 : edgeOf) * scale) - bx;
+  // Tall enough for a flat. Its stem is the tallest part of any of the
+  // three signs and reached above a box cut at two spaces: the rest of it
+  // came off and the top of the stem stayed, a grey tick in the air over
+  // the natural drawn in its place.
   const by = Math.round((a.ty - space * 2.05) * scale);
   const bh = Math.round(space * 3.8 * scale);
   if (bw < 3 || bh < 3 || bx < 1 || by < 1
@@ -1410,6 +1428,29 @@ function rubAccidental(ctx, scale, staff, a, thick) {
     }
   }
 
+  /**
+   * And if nothing in the box kept to itself, the box goes anyway.
+   *
+   * The rule here is that ink reaching the edge is something passing
+   * through and is left alone. It is a good rule and it fails completely
+   * when the accidental is touching that something: then there is nothing
+   * it will rub at all, and the old sign stays on the page with the new one
+   * drawn over the top of it. On a close-set page a flat touches the head
+   * it belongs to, or the beam above it, often enough to matter.
+   *
+   * The reader found an accidental here and the move has decided what
+   * should stand in its place, so leaving the old one is not one of the
+   * answers. The stave's own lines are already off this copy, so what goes
+   * is the mark and whatever is touching it inside the box — a pixel or two
+   * of a stem, which the drawing puts back.
+   */
+  let any = 0;
+  for (let i = 0; i < doomed.length; i++) if (doomed[i]) { any = 1; break; }
+  if (!any) {
+    for (let y = 1; y < rh - 1; y++) {
+      for (let x = 1; x < rw - 1; x++) if (dark(x, y)) doomed[y * rw + x] = 1;
+    }
+  }
   const back = ctx.getImageData(bx, by, bw, bh);
   for (let y = 0; y < bh; y++) {
     for (let x = 0; x < bw; x++) {
@@ -1422,7 +1463,12 @@ function rubAccidental(ctx, scale, staff, a, thick) {
           else if (x + k < bw && !doomed[(y + 1) * rw + (x + k + 1)]) j = (y * bw + x + k) * 4;
         }
       }
-      for (let c = 0; c < 3; c++) back.data[i + c] = j < 0 ? 255 : back.data[j + c];
+      // And where a stave line crosses a box with nothing left of it to copy
+      // from, the page just outside the box says what that row looks like.
+      const beside = online[y + 1] ? ring.data[((y + 1) * rw) * 4] : 255;
+      for (let c = 0; c < 3; c++) {
+        back.data[i + c] = j < 0 ? (online[y + 1] ? beside : 255) : back.data[j + c];
+      }
       back.data[i + 3] = 255;
     }
   }
