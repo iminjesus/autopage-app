@@ -646,17 +646,25 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
    * ledger row. Which is to say it rubbed out the noteheads. "여전히
    * 음표머리가 깎임."
    *
-   * So: the middle answer of seven columns along the run rather than one,
-   * and never thicker than a line can be. The thinnest column alone is a
-   * pixel short of the line's body wherever the renderer softened an edge,
-   * and a rubbing a pixel short leaves a ledger behind. A ledger line is
-   * about the weight of a stave line; a third of a space is already
-   * generous, and a run thicker than that has run into something else.
+   * Seven columns along the run were the next try, and the middle answer of
+   * those is no better: a ledger line is about a sixth of a space thick and
+   * the head sitting on it is a whole space, so the head wins four of the
+   * seven and the middle answer is the head's. Rubbing that band out of
+   * every ledger row took a third of the height out of every notehead
+   * standing on one — which is why a half note came back looking like a bare
+   * ledger line with a sliver of ink on it: "2분음표에 특히 필요없는 덧줄이
+   * 보임. 4분음표는 검은색이어서 안보이는지도."
+   *
+   * So: the ends of the run, where a ledger is only ever a line. It reaches
+   * about a fifth of a space past the head on either side, and that is the
+   * one part of it the head cannot be standing in. The middle answer of
+   * those, capped: a ledger is about the weight of a stave line, and a run
+   * that measures thicker has run into something.
    */
-  const cap = Math.max(2, Math.round(space * 0.45 * scale));  // a line, not a head
+  const cap = Math.max(2, Math.round(space * 0.3 * scale));  // a line, not a head
   const deep = [];
-  for (let k = 1; k < 8; k++) {
-    const probe = Math.round(l + ((r - l) * k) / 8);
+  for (const k of [2, 3, 4, 28, 29, 30]) {
+    const probe = Math.round(l + ((r - l) * k) / 32);
     if (probe <= l || probe >= r || at(probe) >= 128) continue;
     let t = py; while (t > 0 && at(probe, t - 1) < 128) t--;
     let b2 = py; while (b2 < bh - 1 && at(probe, b2 + 1) < 128) b2++;
@@ -1629,14 +1637,35 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * Taking the middle of that gives eight, and a rubbing eight pixels deep
    * swallows the whole side wall of a hollow head — which is then not ink
    * passing through the line any more, so the rubbing takes it. Half a
-   * notehead, gone. Two pixels over the stave's own weight is enough for
-   * any line and not enough for anything else.
+   * notehead, gone. A pixel over the stave's own weight is enough for any
+   * line and not enough for anything else — the measurement is taken at the
+   * ends of the run now, where only the line is, so it no longer needs the
+   * slack it needed when a notehead could get into it.
    */
   const ledgerThick = Math.max(2,
-    Math.min(thick + 2, middleOf(seen.map((g) => g.thick)) ?? thick + 2));
+    Math.min(thick + 1, middleOf(seen.map((g) => g.thick)) ?? thick + 1));
+  /**
+   * And a row of margin either side of it, because a line is never only the
+   * rows it is thick.
+   *
+   * A ledger drawn three pixels wide lands on four when its centre falls
+   * between two of them, and the renderer greys the outer row rather than
+   * dropping it. Rubbing exactly three took three and left the fourth: a
+   * single pale row, in the wrong place by a half step once the music had
+   * moved under it. Inside a hollow notehead that row is a line across the
+   * middle of the note, and inside a filled one it is invisible — which is
+   * the whole of "2분음표에 특히 필요없는 덧줄이 보임. 4분음표는 검은색이어서
+   * 안보이는지도". Measured on a page of half notes: a 1-pixel remnant at
+   * every rubbed row below the stave, none above, because only the rows
+   * below happened to land between pixels.
+   *
+   * The margin cannot take a notehead with it. What the rubbing keeps is
+   * ink taller than the core, and a head's side wall is a whole space —
+   * fifteen pixels against six.
+   */
   const ledgerCore = (y) => {
-    const top = Math.round(y * scale - ledgerThick / 2) - by;
-    return { top, bot: top + ledgerThick - 1 };
+    const top = Math.round(y * scale - ledgerThick / 2) - by - 1;
+    return { top, bot: top + ledgerThick };
   };
 
   /**
