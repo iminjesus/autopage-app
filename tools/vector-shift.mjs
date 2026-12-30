@@ -36,15 +36,16 @@ const run = (file, semitones) => p.evaluate(async ([file, semitones]) => {
   const node = doc.getPage(0).node;
   const c = node.Contents();
   const parts = c instanceof L.PDFArray ? c.asArray().map((r) => doc.context.lookup(r)) : [c];
-  let report = null, touched = 0;
+  let report = null, touched = 0, why = null;
   const out = [];
   for (const s of parts) {
     const text = new TextDecoder("latin1").decode(L.decodePDFRawStream(s).decode());
     const got = V.shiftStream({ text, glyphs: before.glyphs, pageHeight: before.h,
       pageWidth: before.w, semitones });
-    if (got) { report = got.report; touched++; out.push(got.text); } else out.push(text);
+    if (got && !got.why) { report = got.report; touched++; out.push(got.text); }
+    else { why ??= got?.why; out.push(text); }
   }
-  if (!report) return { why: "nothing to move" };
+  if (!report) return { why: why ?? "nothing to move" };
   const joined = out.join("\n");
   const stream = doc.context.flateStream(Uint8Array.from(joined, (ch) => ch.charCodeAt(0) & 255));
   node.set(L.PDFName.of("Contents"), doc.context.register(stream));
