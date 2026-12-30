@@ -382,8 +382,8 @@ const LETTERS = "CDEFGAB";
 const BOTTOM = { treble: 30, bass: 18 };
 // The order accidentals are written in, as stave degrees under a treble clef.
 // A bass clef is the same shapes two steps lower.
-const SHARP_DEGREES = [8, 5, 9, 6, 3, 7, 4];   // F C G D A E B
-const FLAT_DEGREES = [4, 7, 3, 6, 2, 5, 1];    // B E A D G C F
+export const SHARP_DEGREES = [8, 5, 9, 6, 3, 7, 4];   // F C G D A E B
+export const FLAT_DEGREES = [4, 7, 3, 6, 2, 5, 1];    // B E A D G C F
 
 /**
  * The clef, read from where its own glyph sits.

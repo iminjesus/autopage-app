@@ -1,0 +1,211 @@
+/**
+ * Moving the music instead of the picture of it.
+ *
+ * The raster move lifts a band of pixels off a drawn page and puts it down
+ * a step higher. It is the only way in for a photograph, and two days of
+ * this chart's bugs were all one bug: a band of pixels does not know what
+ * is in it, so the stave lines, the ledger lines and the words come up
+ * with the notes and have to be picked back out by measurement.
+ *
+ * A file exported by a notation program never lost that knowledge. Its
+ * music is instructions — this glyph at this point, that line from here to
+ * there — and a transposition is one move applied to some of them: every
+ * note on a stave goes the same number of steps, so its stem, its beam,
+ * its slur and its dot go with it by the same amount. Nothing is
+ * re-laid-out, nothing is redrawn, and nothing that was not asked to move
+ * can move, because moving is adding a number to an instruction and the
+ * stave's own instructions are never given one.
+ *
+ * What this cannot do it refuses to do. Where the page is a photograph,
+ * where the signature it needs is written with a mark the page does not
+ * have, where a stave cannot be found in the file's own drawing — it
+ * returns nothing, and the caller falls back to the picture.
+ */
+import { marks, rewrite } from "./pdf-edit.js";
+import { classifyGlyphs, FLAT_DEGREES, isHead, keyOfSignature, nameNotes, plan, readStaff,
+  SHARP_DEGREES } from "./staff-shift.js";
+
+/**
+ * The staves the file drew.
+ *
+ * Found in the drawing rather than in a rendering of it: five rules, long,
+ * flat and evenly spaced, is what a stave is and what nothing else on a
+ * page of music looks like. It costs no rasterising and it is exact — the
+ * engraver's own numbers, not a reading of pixels that landed between two
+ * rows.
+ *
+ * Returned the way the rest of the reader wants them, with y counted down
+ * from the top of the page, because that is how a glyph's place arrives
+ * from pdf.js and the two have to be comparable.
+ */
+export function stavesFrom(paths, pageHeight, wide = 150) {
+  const rules = paths.filter((p) => p.y1 - p.y0 < 1 && p.x1 - p.x0 > wide)
+    .map((p) => ({ y: (p.y0 + p.y1) / 2, x0: p.x0, x1: p.x1 }));
+  const by = new Map();
+  for (const r of rules) {
+    const k = Math.round(r.y * 20) / 20;
+    const seen = by.get(k);
+    if (seen) { seen.x0 = Math.min(seen.x0, r.x0); seen.x1 = Math.max(seen.x1, r.x1); }
+    else by.set(k, { y: k, x0: r.x0, x1: r.x1 });
+  }
+  const ys = [...by.values()].sort((a, b) => a.y - b.y);
+  const out = [];
+  for (let i = 0; i + 4 < ys.length;) {
+    const five = ys.slice(i, i + 5);
+    const gaps = [1, 2, 3, 4].map((k) => five[k].y - five[k - 1].y);
+    if (Math.max(...gaps) - Math.min(...gaps) > Math.max(...gaps) * 0.08) { i++; continue; }
+    // Back to y counted down the page, which turns the five upside down.
+    const lines = five.map((r) => ({ y: pageHeight - r.y, x0: r.x0, x1: r.x1, weight: 1 })).reverse();
+    const top = lines[0].y, bottom = lines[4].y;
+    out.push({ lines, top, bottom, space: (bottom - top) / 4, half: (bottom - top) / 8, weight: 1,
+      x0: Math.min(...lines.map((l) => l.x0)), x1: Math.max(...lines.map((l) => l.x1)) });
+    i += 5;
+  }
+  return out;
+}
+
+/** Which stave a point on the page belongs to, if any. */
+const owner = (staves, yDown, reach = 7) => {
+  let best = null, how = Infinity;
+  for (const s of staves) {
+    const away = yDown < s.top ? s.top - yDown : yDown > s.bottom ? yDown - s.bottom : 0;
+    if (away < how) { how = away; best = s; }
+  }
+  return best && how <= best.space * reach ? best : null;
+};
+
+/**
+ * The music of one page, moved.
+ *
+ * Returns the edits to make to this content stream, or null when the page
+ * is not one this can speak for.
+ */
+export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 }) {
+  const seen = marks(text);
+  const staves = stavesFrom(seen.paths, pageHeight, Math.min(150, pageWidth * 0.25));
+  if (!staves.length) return null;                    // no stave drawn here
+
+  const music = classifyGlyphs(glyphs, staves);
+  if (!music.musicFont) return null;                  // the notes are drawn, not set
+
+  const edits = [];
+  const report = { staves: staves.length, moved: 0, left: 0, notes: 0, signs: 0, chords: 0, signChange: 0 };
+
+  for (const staff of staves) {
+    const read = readStaff(staff, glyphs, music, staves);
+    if (!read) continue;
+    const from = read.signature.kind === "none" ? "C" : keyOfSignature(read.signature);
+    const { steps, signature } = plan(from, semitones);
+    if (!steps && signature.count === read.signature.count && signature.kind === read.signature.kind) continue;
+    const lift = steps * staff.half;                  // points up the page
+    const band = { top: staff.top - staff.space * 6, bottom: staff.bottom + staff.space * 6 };
+
+    // --- the glyphs: noteheads, and the dots that belong to them ---
+    const notes = nameNotes(staff, read, music, glyphs, staves);
+    const near = (a, b) => Math.abs(a) < b;
+    for (const s of seen.shows) {
+      const yDown = pageHeight - s.y;
+      // One stave each. A mark in the gap is near two of them, and asked
+      // twice it is moved twice — or, since the second answer lands on the
+      // first, refused as two edits over one span.
+      if (owner(staves, yDown) !== staff) continue;
+      if (yDown < band.top || yDown > band.bottom) continue;
+      if (s.x < staff.x0 - staff.space || s.x > staff.x1 + staff.space) continue;
+      const g = glyphs.find((q) => near(q.x - s.x, 0.6) && near(q.ty - yDown, 0.6));
+      if (!g) continue;
+      const head = isHead(music, g);
+      const dot = !head && g.w < staff.space * 0.8
+        && notes.some((n) => s.x > n.x + n.w * 0.3 && s.x < n.x + n.w + staff.space * 1.3
+          && near(yDown - n.ty, staff.space * 0.75));
+      if (!head && !dot) continue;
+      const by = (lift / (s.scale || 1)).toFixed(5);
+      edits.push({ at: s.at, end: s.end, text: `0 ${by} Td ${text.slice(s.at, s.end)} 0 -${by} Td` });
+      report.notes++;
+    }
+
+    // --- the drawing: stems, beams, slurs, ties, ledger lines ---
+    const onRule = (yPdf) => staff.lines.some((l) => near(pageHeight - l.y - yPdf, 0.4));
+    for (const p of seen.paths) {
+      const mid = pageHeight - (p.y0 + p.y1) / 2;
+      if (owner(staves, mid) !== staff) continue;
+      if (mid < band.top || mid > band.bottom) continue;
+      if (p.x1 < staff.x0 - staff.space || p.x0 > staff.x1 + staff.space) continue;
+      const w = p.x1 - p.x0, h = p.y1 - p.y0, S = staff.space;
+      let is = null;
+      if (h < 1 && w > S * 0.8 && w < S * 4) is = "ledger";
+      else if (h < 1) is = null;                                      // a rule, or something flat and long
+      else if (w < 1 && h > S * 0.5 && h < S * 6 && !(onRule(p.y0) && onRule(p.y1))) is = "stem";
+      else if (w < 1) is = null;                                      // a bar line
+      else if (p.fill && h < S * 2 && w > S * 0.4) is = p.curve ? "slur" : "beam";
+      if (!is) { report.left++; continue; }
+      const d = p.ctm?.[3] || 1;
+      const by = lift / d;
+      for (const o of p.parts) {
+        const nums = o.args.map((a) => a.value);
+        if (o.op === "re") nums[1] += by;
+        else for (let k = 1; k < nums.length; k += 2) nums[k] += by;
+        edits.push({ at: o.at, end: o.end, text: `${nums.map((n) => trim(n)).join(" ")} ${o.op}` });
+      }
+      report.moved++;
+    }
+
+    /**
+     * The key signature: fewer of the mark the page already writes, or
+     * more of it, copied from the ones that are there.
+     *
+     * Nothing is drawn here. A sharp the page has never written is a
+     * sharp this has no way to make — the shape lives inside the
+     * engraver's font and there is no honest guess at it — so a move
+     * that asks for one is refused and the caller falls back to the
+     * picture, which can draw.
+     */
+    if (signature.kind !== read.signature.kind && signature.count && read.signature.count) return null;
+    const run = seen.shows.filter((s) => {
+      const yDown = pageHeight - s.y;
+      return yDown > staff.top - staff.space * 3 && yDown < staff.bottom + staff.space * 3
+        && s.x >= read.keyX - 0.6 && s.x <= read.keyX + read.keyW + 0.6
+        && glyphs.some((q) => near(q.x - s.x, 0.6) && near(q.ty - yDown, 0.6) && q.code === read.accidentalCode);
+    }).sort((a, b) => a.x - b.x);
+    if (signature.count > run.length && !run.length) return null;
+    const degs = signature.kind === "sharp" ? SHARP_DEGREES : FLAT_DEGREES;
+    const up = read.kind === "bass" ? 2 : 0;
+    const where = (k) => pageHeight - (staff.bottom - (degs[k] - up) * staff.half);
+
+    for (const s of run.slice(signature.count)) {
+      edits.push({ at: s.at, end: s.end, text: "" });
+      report.signs++; report.signChange--;
+    }
+    if (signature.count > run.length) {
+      // Set where the page sets them: the step along is the one it used,
+      // and the mark sits off its own line by however far the last one did.
+      const model = run[run.length - 1];
+      const pitch = run.length > 1 ? (model.x - run[0].x) / (run.length - 1) : staff.space * 1.15;
+      const off = model.y - where(run.length - 1);
+      // Written the way this one was written: the same text matrix with its
+      // own translate moved, inside the block the model stands in, so the
+      // font and its size are already what they should be. The matrix is
+      // put back afterwards, because whatever follows was placed relative
+      // to it.
+      const same = (m) => m.map(trim).join(" ") + " Tm";
+      const add = [];
+      for (let k = run.length; k < signature.count; k++) {
+        const to = [...model.tm];
+        to[4] += (run[0].x + pitch * k - model.x) / (model.ctm[0] || 1);
+        to[5] += (where(k) + off - model.y) / (model.ctm[3] || 1);
+        add.push(`${same(to)} (${model.str})Tj`);
+        report.signs++; report.signChange++;
+      }
+      edits.push({ at: model.end, end: model.end,
+        text: " " + add.join(" ") + " " + same(model.tm) });
+    }
+  }
+  return { edits, report };
+}
+
+const trim = (n) => (Math.round(n * 1e4) / 1e4).toString();
+
+/** The same content stream, with the music a few steps along. */
+export function shiftStream(args) {
+  const got = planPage(args);
+  return got ? { text: rewrite(args.text, got.edits), report: got.report } : null;
+}

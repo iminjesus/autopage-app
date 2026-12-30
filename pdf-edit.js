@@ -195,6 +195,11 @@ export function marks(text) {
           const m = mul(tm, ctm);
           shows.push({ font, size: Math.abs(tm[3]) * Math.abs(ctm[3]) * (size || 1),
             scale: Math.abs(tm[3]) || 1, hex: show[0].kind === "hex",
+            // The matrices themselves, so that a copy of this glyph can be
+            // set the way this engraver sets one: the size lives in `Tf`
+            // for one of them and in the text matrix for another, and a
+            // copy written to the wrong convention comes out a hairline.
+            tm: [...tm], ctm: [...ctm],
             str: show[0].value, parts: show.length, x: m[4], y: m[5], at: o.at, end: o.end });
         }
         break;
