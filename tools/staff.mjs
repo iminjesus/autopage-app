@@ -1263,6 +1263,47 @@ check(!gloomy.scan && gloomy.notes > 0,
     `and with no line there at all, nothing is read: ${JSON.stringify(read(null))}`);
 }
 
+// ------------------------- the same pitch, written twice, read as one ----
+//
+// Which line or space a notehead is on is a rounding, and an engraver does
+// not write a pitch at the same height every time. On one chart's bottom
+// stave the four notes of one bar came out two tenths of a step below their
+// line and the four of another six tenths below theirs — one pitch, eight
+// noteheads, and the rounding split them down the middle: four on the line,
+// four in the space under it.
+//
+// They went up a step together, as one band of ink does, and then four of
+// them were given the ledger line that belongs to a note on a line while
+// the other four, at the same height, were not. "동그라미 친 부분 덧줄
+// 정리."
+//
+// Nothing on the page settles it: the ink reads the same as the file does,
+// a hair under half a step, and the ledger under it is drawn as low as the
+// head. What settles it is that they are one pitch — two pitches are a
+// whole step apart and cannot both land inside half of one.
+{
+  const space = 10, half = space / 2, top = 100, bottom = top + space * 4;
+  const staff = { top, bottom, space, half, weight: 1, x0: 0, x1: 500,
+    lines: [0, 1, 2, 3, 4].map((k) => ({ y: top + k * space })) };
+  const music = { musicFont: "m", heads: new Set([99]) };
+  const read = { kind: "bass", signature: { kind: "none", count: 0 }, musicStartX: 0,
+    clef: { font: "m" } };
+  const g = (x, deg) => ({ code: 99, x, ty: bottom - deg * half, w: 6, font: "m", size: 10 });
+  const split = nameNotes(staff, read, music, [
+    g(20, -2.2), g(40, -2.2), g(60, -2.2), g(80, -2.2), g(100, -2.2),
+    g(200, -2.6), g(220, -2.6), g(240, -2.6)], [staff]);
+  check(new Set(split.map((n) => n.degree)).size === 1,
+    `one pitch written at two heights is one pitch: ${JSON.stringify(split.map((n) => n.degree))}`);
+  check(split[0].degree === -2,
+    `and it is the one most of them were written as: ${split[0].degree}`);
+  // And a pitch that really is another pitch stays another pitch. A whole
+  // step is 1.0 and nothing here is within half of that.
+  const apart = nameNotes(staff, read, music, [
+    g(20, -2.2), g(40, -2.2), g(60, -2.2), g(300, -3.2), g(320, -3.2)], [staff]);
+  check(new Set(apart.map((n) => n.degree)).size === 2,
+    `but a step apart is still a step apart: ${JSON.stringify(apart.map((n) => n.degree))}`);
+}
+
 // --------------------------------------------------- which ink is a word --
 //
 // A PDF says so: every mark carries a font and a string, and that is how

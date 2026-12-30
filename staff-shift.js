@@ -542,11 +542,58 @@ export function nameNotes(staff, read, music, glyphs, staves = [staff]) {
     }
     return best ?? nearestStaff(staves, g.ty).staff;
   };
-  for (const g of glyphs) {
-    if (!isHead(music, g)) continue;
-    if (owner(g) !== staff) continue;
-    if (g.x < read.musicStartX - staff.space) continue;
-    const degree = Math.round(degreeOf(staff, g.ty));
+  const mine = glyphs.filter((g) => isHead(music, g) && owner(g) === staff
+    && g.x >= read.musicStartX - staff.space)
+    .map((g) => ({ g, raw: degreeOf(staff, g.ty), degree: Math.round(degreeOf(staff, g.ty)) }));
+
+  /**
+   * The same pitch, written twice, read as the same pitch.
+   *
+   * Which line or space a notehead is on is a rounding, and an engraver
+   * does not write a pitch at the same height every time. On one chart's
+   * bottom stave the four notes of one bar came out two tenths of a step
+   * below their line and the four of another five tenths below theirs —
+   * one pitch, eight noteheads, and the rounding split them down the
+   * middle: four on the line, four in the space under it. They went up a
+   * step together, as one band of ink does, and then four of them were
+   * given the ledger line that belongs to a note on a line while the other
+   * four, at the same height, were not. "동그라미 친 부분 덧줄 정리."
+   *
+   * Nothing on the page settles it. The ink says the same as the file does
+   * — a hair under half a step — and the ledger line under it is drawn as
+   * low as the head is, so measuring harder measures the same ambiguity
+   * more precisely.
+   *
+   * What does settle it is that they are one pitch. Two different pitches
+   * are a whole step apart and cannot both land inside half of one, so
+   * every notehead on a stave within half a step of another is the same
+   * note as it, and whatever most of them round to is what all of them
+   * are. Only within half a step: an engraving that drifts further than
+   * that across a page is one this cannot speak for, and those are left as
+   * they were read.
+   */
+  const order = [...mine].sort((a, b) => a.raw - b.raw);
+  for (let i = 0; i < order.length;) {
+    // Everything within half a step of the lowest one still unspoken for.
+    // Not a chain of near neighbours: a page that writes one pitch at two
+    // heights and nothing in between is exactly the page this is for, and
+    // a chain has nothing to walk along.
+    let j = i;
+    while (j + 1 < order.length && order[j + 1].raw - order[i].raw < 0.55) j++;
+    const group = order.slice(i, j + 1);
+    i = j + 1;
+    if (group.length < 2) continue;
+    const votes = new Map();
+    for (const m of group) votes.set(m.degree, (votes.get(m.degree) ?? 0) + 1);
+    const mid = (group[0].raw + group[group.length - 1].raw) / 2;
+    let best = group[0].degree, most = -1;
+    for (const [deg, n] of votes) {
+      if (n > most || (n === most && Math.abs(deg - mid) < Math.abs(best - mid))) { best = deg; most = n; }
+    }
+    for (const m of group) m.degree = best;
+  }
+
+  for (const { g, degree } of mine) {
     const dn = base + degree;
     const letter = LETTERS[((dn % 7) + 7) % 7];
     out.push({ x: g.x, ty: g.ty, w: g.w, degree, letter,
@@ -2534,13 +2581,53 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     const spare = notes.filter((n) => Math.abs(n.degree - deg) <= 1 && !solid.get(n))
       .map((n) => [Math.round((n.x - n.w * 0.06) * scale) - bx,
         Math.round((n.x + n.w * 1.06) * scale) - bx]);
+    /**
+     * The line where this note has it, not where the row's median puts it.
+     *
+     * How far a ledger sits off the row the stave reckons is one number
+     * for the whole stave, and on a chart whose engraver is not consistent
+     * one number does not fit: on the bottom stave of this one, one bar's
+     * ledgers sit two tenths of a step below the line and another bar's
+     * six tenths. The band taken off is cut to the middle answer, so the
+     * lower bar's lines kept their bottom two rows — a dash either side of
+     * every notehead at its own height, once the music had moved up to
+     * meet them.
+     *
+     * The row is still the row; what is read here is only how far the ink
+     * on it strays at this one note. Read beside the head, where the line
+     * is on its own, and only taken when what is found is thin enough to
+     * be a line.
+     */
+    const lineBy = (cx, from, reach, thin) => {
+      if (cx < 0 || cx >= bw) return null;
+      for (let d = 0; d <= reach; d++) {
+        for (const y2 of d ? [from + d, from - d] : [from]) {
+          if (y2 < 1 || y2 >= bh - 1 || band.data[(y2 * bw + cx) * 4] >= 128) continue;
+          let t = y2; while (t > 0 && band.data[((t - 1) * bw + cx) * 4] < 128) t--;
+          let b2 = y2; while (b2 < bh - 1 && band.data[((b2 + 1) * bw + cx) * 4] < 128) b2++;
+          return b2 - t + 1 > thin ? null : { t, b: b2 };
+        }
+      }
+      return null;
+    };
     for (const n of notes) {
       if (!restored.has(n) || Math.abs(n.degree - deg) > 1) continue;
       const mid = (n.x + n.w * ledgerMid) * scale;
       const reach = (ledgerLen * scale) / 2;
       const x0 = Math.max(0, Math.round(Math.min((n.x - n.w * 0.06) * scale, mid - reach)) - bx);
       const x1 = Math.min(bw, Math.round(Math.max((n.x + n.w * 1.06) * scale, mid + reach)) - bx);
-      for (let y = Math.max(0, core.top - pad); y <= Math.min(bh - 1, core.bot + pad); y++) {
+      let top = core.top, bot = core.bot;
+      const ink = inkOf.get(n);
+      const row = (core.top + core.bot) >> 1;
+      const stray = Math.max(2, Math.round(staff.space * 0.45 * scale));
+      const thin = Math.max(2, Math.round(staff.space * 0.4 * scale));
+      for (const cx of [(ink ? ink.lo : x0) - 2, (ink ? ink.hi : x1 - 1) + 2]) {
+        const got = lineBy(cx, row, stray, thin);
+        if (!got) continue;
+        top = Math.min(top, Math.max(got.t, core.top - stray));
+        bot = Math.max(bot, Math.min(got.b, core.bot + stray));
+      }
+      for (let y = Math.max(0, top - pad); y <= Math.min(bh - 1, bot + pad); y++) {
         for (let x = x0; x < x1; x++) {
           if (spare.some(([a, z]) => x >= a && x < z)) continue;
           const i = (y * bw + x) * 4;
