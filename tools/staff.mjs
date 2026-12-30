@@ -1129,6 +1129,45 @@ check(!gloomy.scan && gloomy.notes > 0,
   check(named.length === 11, `and all eleven noteheads are named: ${named.length}`);
 }
 
+// ------------------------------------------- and the words are not notes --
+//
+// The measurements that say what a notehead is were drawn up against a
+// page's main font, where a kind is a hundred glyphs and a median means
+// something. Set loose on a second font they are three or four glyphs wide,
+// and on 밤편지 they let the lyrics in: the dash that runs between two
+// syllables is a notehead's width, it is written on four different degrees
+// over the page, and how far it sits off a degree is a number about the
+// stave above it rather than about the dash. At nine render scales out of
+// fourteen it came back a notehead — and Korean syllables with it — and
+// every one was then given the ledger lines a note six spaces under the
+// stave needs, drawn straight through the words. "이젠 가사가 깨짐."
+//
+// Nothing about the glyphs tells them apart. Where they sit does, and so
+// does the font they came in: a subset that carries a notehead carries a
+// handful of marks, a subset that carries words carries the alphabet.
+{
+  const space = 10, half = space / 2, top = 100, bottom = top + space * 4;
+  const staff = { top, bottom, space, half, weight: 1, x0: 0, x1: 500,
+    lines: [0, 1, 2, 3, 4].map((k) => ({ y: top + k * space })) };
+  const at = (deg) => bottom - deg * half;
+  const g = (code, x, deg, font = "m") => ({ code, x, ty: at(deg), w: 6, font, size: 10, run: x });
+  const quavers = [0, 1, 2, 4, 6, 7, 5, 3].map((deg, i) => g(99, 100 + i * 25, deg));
+  // A line of words under the stave: the dash that joins two syllables,
+  // written often enough and on enough different degrees to pass every
+  // test that is about the glyph rather than about where it is.
+  const dashes = [-12, -12.1, -11.9, -12.2].map((deg, i) => g(45, 120 + i * 80, deg, "w"));
+  const words = "가나다라마바사".split("").map((ch, i) =>
+    g(ch.codePointAt(0), 140 + i * 40, -12, "w"));
+  const lyric = classifyGlyphs([...quavers, ...dashes, ...words], [staff]);
+  check(lyric.headsOf?.has("w") !== true,
+    `a line of words under the stave is not a second font of noteheads: ${[...(lyric.headsOf?.keys() ?? [])].join(",")}`);
+  // And the same dashes, in a font that holds nothing else, still are not:
+  // they are not on the stave, and that is what settles it.
+  const bare = classifyGlyphs([...quavers, ...dashes], [staff]);
+  check(bare.headsOf?.has("w") !== true,
+    `nor on their own: ${[...(bare.headsOf?.keys() ?? [])].join(",")}`);
+}
+
 // --------------------------------------------------- which ink is a word --
 //
 // A PDF says so: every mark carries a font and a string, and that is how

@@ -204,8 +204,12 @@ export function classifyGlyphs(glyphs, staves) {
     if (!staff || away > staff.space * 7) continue;
     const deg = degreeOf(staff, g.ty);
     const key = g.font + "\u0000" + g.code;
-    const k = kinds.get(key) ?? { font: g.font, code: g.code, n: 0, degrees: new Set(), w: [], off: [], lean: [], at: 0 };
+    const k = kinds.get(key) ?? { font: g.font, code: g.code, n: 0, on: 0, degrees: new Set(), w: [], off: [], lean: [], at: 0 };
     k.n++;
+    // On the stave, or within two ledger lines of it. Lyrics and chord
+    // symbols are near a stave — that is what makes them lyrics — but they
+    // are never on one.
+    if (Math.abs(deg - 4) <= 9) k.on++;
     k.degrees.add(Math.round(deg));
     k.w.push(g.w / staff.space);
     k.off.push(Math.abs(deg - Math.round(deg)));
@@ -319,9 +323,33 @@ export function classifyGlyphs(glyphs, staves) {
    * hundred glyphs here to make the median mean anything.
    */
   const headsOf = new Map([[primary.font, heads]]);
+  /**
+   * How many different marks a font puts near a stave.
+   *
+   * The measurements that say what a notehead is were all drawn up against
+   * a page's main font, where a kind is a hundred glyphs and a median means
+   * something. Set loose on a second font they are three or four glyphs
+   * wide, and they let in a page's lyrics: the width of the dash that runs
+   * between two syllables is a notehead's width, it is written on four
+   * different degrees over the page, and how far it sits off a degree is a
+   * number about the stave above it and not about the dash. At nine scales
+   * out of fourteen it came back a notehead — and Korean syllables with it
+   * — and every one of them was then given the ledger lines a note six
+   * spaces under the stave needs. "이젠 가사가 깨짐."
+   *
+   * Nothing about the glyphs tells them apart. What the fonts they came in
+   * does: a subset that carries a notehead carries a handful of marks, and
+   * a subset that carries words carries the alphabet.
+   */
+  const marksIn = new Map();
+  for (const k of all) marksIn.set(k.font, (marksIn.get(k.font) ?? 0) + 1);
   for (const k of all) {
     if (k.font === primary.font || k.n < 3) continue;
     if (k.at < 0.2) continue;
+    // Every one of them on a stave, not most: one dash that happens to fall
+    // between the lines cannot speak for the rest of the line of words.
+    if (k.on < k.n) continue;
+    if ((marksIn.get(k.font) ?? 0) > 6) continue;
     const ratio = k.width / primary.width;
     if (!(ratio >= 0.8 && ratio <= 1.3 && k.degrees >= 3 && k.off < 0.2 && k.spread < 0.12)) continue;
     if (!headsOf.has(k.font)) headsOf.set(k.font, new Set());
