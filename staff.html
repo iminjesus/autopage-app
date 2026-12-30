@@ -173,7 +173,25 @@ async function moved() {
    */
   const texts = parts.map((part) =>
     new TextDecoder("latin1").decode(PDFLib.decodePDFRawStream(part).decode()));
-  const got = shiftPage({ texts, glyphs, pageHeight: vp.height, pageWidth: vp.width, semitones });
+  /**
+   * The drawn page, for the one question the file cannot answer.
+   *
+   * Which of the three a sign is lives in its shape — one upright with a
+   * bowl, or two crossed, or two hung unevenly — and a shape has to be
+   * looked at. Everything else here is read out of the file and written
+   * back into it; this one reading is borrowed from the old engine,
+   * which has spent a long time learning to tell them apart.
+   */
+  const cv = document.createElement("canvas");
+  const vr = page.getViewport({ scale: SCALE });
+  cv.width = Math.ceil(vr.width); cv.height = Math.ceil(vr.height);
+  const ink = cv.getContext("2d", { willReadFrequently: true });
+  ink.fillStyle = "#fff";
+  ink.fillRect(0, 0, cv.width, cv.height);
+  await page.render({ canvasContext: ink, viewport: vr }).promise;
+  const im = ink.getImageData(0, 0, cv.width, cv.height);
+  const got = shiftPage({ texts, glyphs, pageHeight: vp.height, pageWidth: vp.width, semitones,
+    pixels: { data: im.data, width: im.width, height: im.height, scale: SCALE } });
   if (!got || got.why) return got ?? { why: "nothing here to move" };
   const report = got.report;
   const stream = pdf.context.flateStream(Uint8Array.from(got.text, (c) => c.charCodeAt(0) & 255));
@@ -337,7 +355,8 @@ async function draw() {
         : v.refused ? `vector: refused, moved the old way instead — ${v.refused}`
         : `vector: the file's own drawing moved. ${v.notes} noteheads and what `
           + `belongs to them, ${v.moved} stems, beams and ledgers, ${v.signs} signature `
-          + `marks, ${v.tucked} sharps and flats carried with their note; `
+          + `marks, ${v.tucked} sharps and flats carried with their note of which `
+          + `${v.rewritten} rewritten for the new key; `
           + `ledger lines ${v.rungs.kept} kept where they were, ${v.rungs.gone} taken away, `
           + `${v.rungs.drawn} newly ruled; `
           + `${v.left} marks it could not name and left alone, over ${v.streams} stream(s). `
