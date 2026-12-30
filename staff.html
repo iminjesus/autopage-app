@@ -335,11 +335,13 @@ async function draw() {
       const v = report.vector;
       lines.push(!v ? "vector: not asked for — the page was not moved at all"
         : v.refused ? `vector: refused, moved the old way instead — ${v.refused}`
-        : `vector: the file's own drawing moved. ${v.notes} noteheads, `
-          + `${v.moved} stems, beams and ledgers, ${v.signs} signature marks; `
+        : `vector: the file's own drawing moved. ${v.notes} noteheads and what `
+          + `belongs to them, ${v.moved} stems, beams and ledgers, ${v.signs} signature `
+          + `marks, ${v.tucked} sharps and flats carried with their note; `
           + `${v.left} marks it could not name and left alone, over ${v.streams} stream(s). `
-          + "The chords are still painted over the page, and the accidentals "
-          + "in the music are not moved yet.");
+          + "The chords are painted over the page. What an accidental should be "
+          + "spelled as in the new key, and which ledger lines a note still needs, "
+          + "are not worked out yet.");
     }
     lines.push(`staves ${report.staves}   notes moved ${report.notes}   ` +
       `chord symbols ${report.chords.moved} of ${report.chords.found}` +
