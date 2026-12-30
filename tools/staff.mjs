@@ -2008,6 +2008,71 @@ for (const file of ["fixtures/nocturne-in-e-flat.pdf", "fixtures/menuet-in-g.pdf
     + ` (${got.before} such dashes before, ${got.after} after)`);
 }
 
+// ------------------------------- nor a dash beside the note that carried --
+//
+// A note that was sitting on a ledger line and lands in the space beside it
+// needs no line at all, and the old one has to come off. It did not quite.
+//
+// Two things kept a sliver of it. The run at a ledger row is the line and
+// the head it carries in one piece, and a run with a head in it does not
+// read as straight, so the stripping passed over all of it — so the row was
+// taken off over the head's own width instead, which left the tip of the
+// line sticking out past the oval. And the square a head is put back from
+// is cut to the width the file gives the glyph, which on a Finale chart is
+// a fifth of a space wider than the oval on the right — so whatever of the
+// old line ran through that strip came back with the head.
+//
+// Both leave the same thing: a dash at the note's own height, touching the
+// oval, pointing away from it. Four low notes to a bar and eight of them.
+// "오른쪽 동그라미 낮은음자리표 파에 덧줄이 아직 좀 남아있음. 왼쪽
+// 동그라미 쪽에서 점들 있어서 좀 지저분."
+//
+// Measured against the head's own ink rather than against the width the
+// file gives it, read a third of a space off the note's row where no ledger
+// line can be.
+const besideTheNote = (file, by) => p.evaluate(async ([file, by]) => {
+  await window.__staff.open(file);
+  const rep = await window.__staff.move(by);
+  await new Promise((r) => setTimeout(r, 1200));
+  const S = window.__staff.scale;
+  const c = document.querySelector("canvas");
+  const { data, width: w, height: h } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+  const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h && data[((y | 0) * w + (x | 0)) * 4] < 128;
+  let stubs = 0, looked = 0;
+  for (const st of rep.perStaff ?? []) {
+    const g = st.geometry;
+    if (!g?.lines?.length) continue;
+    for (const n of st.list) {
+      const deg = n.degree + st.steps;
+      if (deg % 2 === 0) continue;         // a row a ledger line may be on
+      if (deg > -1 && deg < 9) continue;   // and one inside the stave
+      const ty = g.bottom - deg * g.half, y = Math.round(ty * S);
+      let lo = Infinity, hi = -Infinity;
+      for (const away of [-0.3, 0.3]) {
+        const yy = Math.round((ty + g.space * away) * S);
+        for (let x = Math.round((n.x - g.space) * S); x < Math.round((n.x + n.w + g.space) * S); x++)
+          if (ink(x, yy)) { if (x < lo) lo = x; if (x > hi) hi = x; }
+      }
+      if (hi < lo) continue;
+      const cx = Math.round((lo + hi) / 2);
+      if (!ink(cx, y)) continue;
+      let l = cx; while (ink(l - 1, y)) l--;
+      let r = cx; while (ink(r + 1, y)) r++;
+      looked++;
+      if (Math.max(lo - l, r - hi) > 2) stubs++;
+    }
+  }
+  return { stubs, looked };
+}, [file, by]);
+
+for (const [file, by] of [["fixtures/nocturne-in-e-flat.pdf", -1],
+                          ["fixtures/low-bass-in-b-flat.pdf", -1]]) {
+  const got = await besideTheNote(file, by);
+  check(got.looked > 3 && got.stubs === 0,
+    `${file.replace(/.*\//, "")} ${by}: no ledger line is left beside the note that carried it`
+    + ` (${got.stubs} of ${got.looked} notes in a space have one)`);
+}
+
 // --------------------------------------------- the lines across the page --
 //
 // "조옮김 했을 때 오선지 이외의 가로줄이 좀 깨지네."
