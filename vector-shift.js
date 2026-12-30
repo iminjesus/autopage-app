@@ -172,7 +172,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
 
   const edits = [];
   const report = { staves: staves.length, streams: pen.filter((p) => !p).length, moved: 0, left: 0,
-    notes: 0, signs: 0, chords: 0, signChange: 0 };
+    notes: 0, tucked: 0, signs: 0, chords: 0, signChange: 0 };
 
   for (const staff of staves) {
     const read = readStaff(staff, glyphs, kinds, staves);
@@ -206,12 +206,32 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
     const onStaff = shows.filter(here);
     const notes = onStaff.filter(isHeadShow);
     for (const s of onStaff) {
-      // A dot stands just to the right of a head and level with it, and
-      // it is the only other thing that has to travel with the note.
-      const dot = !isHeadShow(s) && s.size < staff.space * 4
+      const head = isHeadShow(s);
+      // A dot stands just to the right of a head and level with it.
+      const dot = !head && s.size < staff.space * 4
         && notes.some((n) => s.x > n.x + staff.space * 0.4 && s.x < n.x + staff.space * 2.4
           && near(s.y - n.y, staff.space * 0.75));
-      if (!isHeadShow(s) && !dot) continue;
+      /**
+       * And whatever is tucked in front of one goes with it too.
+       *
+       * Usually a sharp, a flat or a natural; sometimes a bracket round
+       * one, sometimes a mark this has no name for. It does not matter
+       * which. A thing set at music size, standing in the slot to the
+       * left of a notehead and level with it, is that note's own and
+       * means nothing anywhere else — left behind while the note moves,
+       * it does not merely look unfinished, it says something false
+       * about whichever note it ends up beside.
+       *
+       * This moves them. It does not yet rewrite them, so a sharp that
+       * the new key should spell as a natural is still a sharp, on the
+       * right line.
+       */
+      const tuck = !head && !dot && s.size > staff.space * 2
+        && s.x > (read.musicStartX ?? 0) - staff.space
+        && notes.some((n) => s.x < n.x - staff.space * 0.1 && s.x > n.x - staff.space * 3.2
+          && near(s.y - n.y, staff.space * 0.4));
+      if (!head && !dot && !tuck) continue;
+      if (tuck) report.tucked++;
       // Lift it, draw it, put the pen back, so the rest of the chain never
       // knows. Both numbers are worked out; writing the second as a minus
       // in front of the first spells `--2.49` on the way down, which is

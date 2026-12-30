@@ -90,12 +90,12 @@ const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, step
 // down: LilyPond sets the clef and the key sharp after it in a single
 // show, so there is no separate mark there to take away. Splitting a show
 // is the next piece of work; until then this says so instead of guessing.
-for (const [file, semis, steps, want, note] of [
+for (const [file, semis, steps, want, note, tucked] of [
   ["fixtures/lead-sheet-in-g.pdf", -2, -1, "refused", "a sharp page cannot be given flats"],
   ["fixtures/menuet-in-g.pdf", 2, 1, "refused", "the clef and the key sharp share one show"],
-  ["fixtures/nocturne-in-e-flat.pdf", 2, 1, "moved", "three flats down to one"],
+  ["fixtures/nocturne-in-e-flat.pdf", 2, 1, "moved", "three flats down to one", 5],
   ["fixtures/nocturne-in-e-flat.pdf", -2, -1, "moved", "three flats up to five, and the page goes down"],
-  ["fixtures/low-bass-in-b-flat.pdf", -2, -1, "moved", "two flats up to four"],
+  ["fixtures/low-bass-in-b-flat.pdf", -2, -1, "moved", "two flats up to four", 1],
 ]) {
   const got = await run(file, semis, steps);
   const name = `${file.replace(/.*\//, "")} ${semis > 0 ? "+" : ""}${semis}`;
