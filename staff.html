@@ -112,7 +112,7 @@
 <script type="module">
 import * as pdfjsLib from "./vendor/pdf.js";
 import { glyphsOf, transposePage, shapesOf } from "./staff-shift.js";
-import { shiftStream } from "./vector-shift.js";
+import { shiftPage } from "./vector-shift.js";
 import * as PDFLib from "./vendor/pdf-lib.js";
 // The same painter the app uses on the same chord symbols. One copy, so the
 // two cannot drift: a chart checked here is checked against what the stand
@@ -166,33 +166,17 @@ async function moved() {
   /**
    * All of the page or none of it.
    *
-   * A page can be written as one stream or as one per system. Moving the
-   * systems it can and leaving the rest is the worst thing it could do:
-   * half a page a step up and half a page where it was is not a hard
-   * score to read, it is an unreadable one, and it looks like a bug in
-   * the music rather than a job not done. So the first stream that holds
-   * a stave and cannot be moved ends the attempt, and the page is moved
-   * the old way, whole.
+   * Moving the systems it can read and leaving the rest is the worst
+   * thing it could do: half a page a step up and half a page where it
+   * was is not a hard score to read, it is an unreadable one, and it
+   * looks like a fault in the music rather than a job not done.
    */
-  let report = null, why = null;
-  const out = parts.map((part) => {
-    const text = new TextDecoder("latin1").decode(PDFLib.decodePDFRawStream(part).decode());
-    const got = shiftStream({ text, glyphs, pageHeight: vp.height, pageWidth: vp.width, semitones });
-    // A stream with no stave in it has no music in it: that is where the
-    // pen marks live, and they are not to be moved or counted against it.
-    if (!got || got.why) {
-      if (got?.why && got.why !== "no stave in this stream's own drawing") why ??= got.why;
-      return text;
-    }
-    report ??= { staves: 0, notes: 0, moved: 0, left: 0, signs: 0, streams: 0 };
-    for (const k of ["staves", "notes", "moved", "left", "signs"]) report[k] += got.report[k];
-    report.streams++;
-    return got.text;
-  });
-  if (why) return { why };
-  if (!report) return null;
-  if (!report) return null;
-  const stream = pdf.context.flateStream(Uint8Array.from(out.join("\n"), (c) => c.charCodeAt(0) & 255));
+  const texts = parts.map((part) =>
+    new TextDecoder("latin1").decode(PDFLib.decodePDFRawStream(part).decode()));
+  const got = shiftPage({ texts, glyphs, pageHeight: vp.height, pageWidth: vp.width, semitones });
+  if (!got || got.why) return got ?? { why: "nothing here to move" };
+  const report = got.report;
+  const stream = pdf.context.flateStream(Uint8Array.from(got.text, (c) => c.charCodeAt(0) & 255));
   node.set(PDFLib.PDFName.of("Contents"), pdf.context.register(stream));
   return { bytes: await pdf.save(), report };
 }
@@ -248,7 +232,13 @@ async function draw() {
   // one, because that is printed evidence. Only when there is no stave to
   // read does the key get inferred from the chords themselves.
   let chords = { found: 0, moved: 0 };
-  if (semitones && !(vector && !vector.refused)) {
+  // The chords are painted over the page either way. The vector move
+  // changes the file's own drawing and then the page is rendered from it,
+  // so by the time this runs there is a canvas with the music already a
+  // step along, and the chord patches land on it exactly as before. Not
+  // moving them would not be a job left undone, it would be a page whose
+  // notes and whose chords disagree.
+  if (semitones) {
     const marksOnPage = findMarks(text);
     const sig = report.perStaff?.[0]?.toSignature;
     const flats = sig ? sig.kind === "flat"
@@ -348,7 +338,8 @@ async function draw() {
         : `vector: the file's own drawing moved. ${v.notes} noteheads, `
           + `${v.moved} stems, beams and ledgers, ${v.signs} signature marks; `
           + `${v.left} marks it could not name and left alone, over ${v.streams} stream(s). `
-          + "Chord symbols and the accidentals in the music are not moved yet.");
+          + "The chords are still painted over the page, and the accidentals "
+          + "in the music are not moved yet.");
     }
     lines.push(`staves ${report.staves}   notes moved ${report.notes}   ` +
       `chord symbols ${report.chords.moved} of ${report.chords.found}` +

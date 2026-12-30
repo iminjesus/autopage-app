@@ -36,18 +36,13 @@ const run = (file, semitones) => p.evaluate(async ([file, semitones]) => {
   const node = doc.getPage(0).node;
   const c = node.Contents();
   const parts = c instanceof L.PDFArray ? c.asArray().map((r) => doc.context.lookup(r)) : [c];
-  let report = null, touched = 0, why = null;
-  const out = [];
-  for (const s of parts) {
-    const text = new TextDecoder("latin1").decode(L.decodePDFRawStream(s).decode());
-    const got = V.shiftStream({ text, glyphs: before.glyphs, pageHeight: before.h,
-      pageWidth: before.w, semitones });
-    if (got && !got.why) { report = got.report; touched++; out.push(got.text); }
-    else { why ??= got?.why; out.push(text); }
-  }
-  if (!report) return { why: why ?? "nothing to move" };
-  const joined = out.join("\n");
-  const stream = doc.context.flateStream(Uint8Array.from(joined, (ch) => ch.charCodeAt(0) & 255));
+  const texts = parts.map((part) =>
+    new TextDecoder("latin1").decode(L.decodePDFRawStream(part).decode()));
+  const got = V.shiftPage({ texts, glyphs: before.glyphs, pageHeight: before.h,
+    pageWidth: before.w, semitones });
+  if (!got || got.why) return { why: got?.why ?? "nothing to move" };
+  const { report } = got;
+  const stream = doc.context.flateStream(Uint8Array.from(got.text, (ch) => ch.charCodeAt(0) & 255));
   node.set(L.PDFName.of("Contents"), doc.context.register(stream));
   const after = await read(await doc.save());
 
@@ -56,7 +51,7 @@ const run = (file, semitones) => p.evaluate(async ([file, semitones]) => {
   const key = (g) => `${g.font}\u0000${g.code}\u0000${g.x.toFixed(2)}`;
   const was = new Map();
   for (const g of before.glyphs) was.set(key(g) + "\u0000" + g.ty.toFixed(2), g);
-  return { report, touched, streams: parts.length, signChange: report.signChange ?? 0,
+  return { report, streams: parts.length, signChange: report.signChange ?? 0,
     before: before.glyphs.length, after: after.glyphs.length,
     moves: after.glyphs.map((g) => {
       const same = before.glyphs.find((q) => q.font === g.font && q.code === g.code
