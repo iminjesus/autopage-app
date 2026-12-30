@@ -2578,7 +2578,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
      * copy afterwards and a hollow one does not, so a hollow head beside a
      * low note would come back with a bite out of it.
      */
-    const spare = notes.filter((n) => Math.abs(n.degree - deg) <= 1 && !solid.get(n))
+    const spare = notes.filter((n) => Math.abs(n.degree - deg) === 1 && !solid.get(n))
       .map((n) => [Math.round((n.x - n.w * 0.06) * scale) - bx,
         Math.round((n.x + n.w * 1.06) * scale) - bx]);
     /**
@@ -2611,7 +2611,8 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       return null;
     };
     for (const n of notes) {
-      if (!restored.has(n) || Math.abs(n.degree - deg) > 1) continue;
+      const standing = !solid.get(n) && n.degree === deg && inkOf.has(n);
+      if (!standing && (!restored.has(n) || Math.abs(n.degree - deg) > 1)) continue;
       const mid = (n.x + n.w * ledgerMid) * scale;
       const reach = (ledgerLen * scale) / 2;
       const x0 = Math.max(0, Math.round(Math.min((n.x - n.w * 0.06) * scale, mid - reach)) - bx);
@@ -2621,15 +2622,58 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       const row = (core.top + core.bot) >> 1;
       const stray = Math.max(2, Math.round(staff.space * 0.45 * scale));
       const thin = Math.max(2, Math.round(staff.space * 0.4 * scale));
+      let lineT = -1, lineB = -1;
       for (const cx of [(ink ? ink.lo : x0) - 2, (ink ? ink.hi : x1 - 1) + 2]) {
         const got = lineBy(cx, row, stray, thin);
         if (!got) continue;
         top = Math.min(top, Math.max(got.t, core.top - stray));
         bot = Math.max(bot, Math.min(got.b, core.bot + stray));
+        lineT = lineT < 0 ? got.t : Math.min(lineT, got.t);
+        lineB = Math.max(lineB, got.b);
+      }
+      /**
+       * And a hollow head keeps its walls and loses the line between them.
+       *
+       * A filled head is put back from the copy afterwards, so the row can
+       * come off it outright. A hollow one cannot — the copy has the line
+       * in it — so its width used to be left alone altogether, and a half
+       * note that no longer needs a ledger kept the whole of the one it
+       * had, drawn straight through the middle of it. "2분음표에 필요없는
+       * 덧줄있음."
+       *
+       * The stripping cannot sort it out either: what it keeps is ink that
+       * carries on above the line and below it, and a hollow head's walls
+       * are at their widest exactly where the line is, so at that column
+       * they do neither.
+       *
+       * Where they are is written a row above the line and a row below it,
+       * though: there the head is two short runs with its own paper
+       * between them. A wall at the line's own row stands between where it
+       * is above and where it is below, so the two together say which
+       * columns are the head's. Everything else across the span is the
+       * line.
+       */
+      const walls = new Uint8Array(bw);
+      if (standing) {
+        const ink2 = inkOf.get(n);
+        // The row above the line's own ink and the row below it, which is
+        // not the same as the row above and below the band that comes off:
+        // that band is cut wide enough to take the line's soft edges and
+        // on this page it begins five rows above the line, which is up
+        // inside the head where the oval's own arc crosses the middle.
+        // Probed there, what was kept was the hole and what came off were
+        // the walls.
+        for (const probe of [(lineT < 0 ? top : lineT) - 1, (lineB < 0 ? bot : lineB) + 1]) {
+          if (probe < 0 || probe >= bh) continue;
+          for (let x = Math.max(0, ink2.lo - 1); x <= Math.min(bw - 1, ink2.hi + 1); x++) {
+            if (band.data[(probe * bw + x) * 4] >= 128) continue;
+            for (let k = Math.max(0, x - 1); k <= Math.min(bw - 1, x + 1); k++) walls[k] = 1;
+          }
+        }
       }
       for (let y = Math.max(0, top - pad); y <= Math.min(bh - 1, bot + pad); y++) {
         for (let x = x0; x < x1; x++) {
-          if (spare.some(([a, z]) => x >= a && x < z)) continue;
+          if (walls[x] || spare.some(([a, z]) => x >= a && x < z)) continue;
           const i = (y * bw + x) * 4;
           band.data[i] = band.data[i + 1] = band.data[i + 2] = 255;
         }
