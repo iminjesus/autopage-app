@@ -185,6 +185,11 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
 
   const edits = [];
   const signs = [];
+  // Shaped the way the drawn-page engine shapes it, because what comes
+  // after a move is the same either way: the chord symbols go where the
+  // staves are not, and they should not have to ask which engine moved
+  // the notes.
+  const perStaff = [];
   // What the page's own key signature marks say, which is known from where
   // they stand rather than from their shape.
   const known = new Map();
@@ -196,8 +201,10 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
     const read = readStaff(staff, glyphs, kinds, staves);
     if (!read) continue;
     const from = read.signature.kind === "none" ? "C" : keyOfSignature(read.signature);
-    const { steps, signature } = plan(from, semitones);
+    const { steps, signature, toKey } = plan(from, semitones);
     report.steps = steps;
+    perStaff.push({ toSignature: signature, toKey,
+      geometry: { lines: staff.lines, weight: staff.weight } });
     if (!steps && signature.count === read.signature.count && signature.kind === read.signature.kind) continue;
     const lift = steps * staff.half;                  // points up the page
     const band = { top: staff.top - staff.space * 6, bottom: staff.bottom + staff.space * 6 };
@@ -540,6 +547,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
       text: `0 ${(lift / sc).toFixed(5)} Td ${text} 0 ${(-lift / sc).toFixed(5)} Td` });
   }
 
+  report.perStaff = perStaff;
   return { edits, report, joined };
 }
 

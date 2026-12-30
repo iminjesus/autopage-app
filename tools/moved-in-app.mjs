@@ -1,0 +1,70 @@
+// Does Volti itself move the page by its own drawing?
+//
+// The engine is tested next door in vector-shift.mjs, against the file. This
+// is the other half, and the half a player meets: the app renders a page,
+// reads the signs off that render, builds the moved page, draws it, and
+// paints the chords on top — and where it cannot, falls back to painting
+// over the page as it always did.
+//
+// Which of the two ran is the single most useful thing to know about a move,
+// because the two fail in completely different ways and look identical in a
+// photograph of a phone. So it is asserted rather than admired.
+import { chromium } from "playwright-core";
+import { executablePath } from "./browser.mjs";
+
+const b = await chromium.launch({ executablePath });
+const p = await (await b.newContext()).newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(e.message));
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+/** Open a score, move it, and say which engine did it. */
+const move = async (file, semitones) => {
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+  await p.setInputFiles("#fileInput", `/workspace/autopage-app/fixtures/${file}`);
+  await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+  // Let the first render finish before asking for another key. Pressing the
+  // button mid-render cancels the render, which is what the button does too
+  // — it does not wait on the promise, and neither does this.
+  await p.waitForFunction(() => window.__autopage.lastMove !== null, { timeout: 20000 });
+  await p.waitForTimeout(400);
+  await p.evaluate((s) => { window.__autopage.setKeyShift(s); }, semitones);
+  await p.waitForFunction(() => window.__autopage.lastMove.notes > 0, { timeout: 20000 });
+  // The page the reader is on, not the last one drawn: the next page is
+  // made ready behind it, so "the last move" is the move nobody can see.
+  await p.waitForFunction(() => window.__autopage.movedOn(window.__autopage.state.page).by,
+    { timeout: 20000 });
+  return p.evaluate(() => {
+    const on = window.__autopage.movedOn(window.__autopage.state.page);
+    return { ...window.__autopage.lastMove, by: on.by ?? null, why: on.why ?? null };
+  });
+};
+
+// --- The page moves itself --------------------------------------------------
+const low = await move("low-bass-in-b-flat.pdf", -2);
+check(low.by === "drawing", `low-bass down a step moves by the file's own drawing: ${low.by}`
+  + `${low.why ? ` — ${low.why}` : ""}`);
+check(low.notes > 0 && low.key === "Ab",
+  `and it lands in A flat with ${low.notes} notes moved`);
+
+const acc = await move("accidentals-in-g.pdf", -5);
+check(acc.by === "drawing", `a page whose signs must be rewritten still moves itself: ${acc.by}`
+  + `${acc.why ? ` — ${acc.why}` : ""}`);
+
+// --- And where it cannot, the old way runs ----------------------------------
+//
+// A scan has no drawing to move: there is nothing in the file but a picture
+// of a page. It must still transpose, by painting, exactly as before.
+const scan = await move("scanned-nocturne.pdf", 2);
+check(scan.by === "painting", `a scan has no stave to read, so it is painted: ${scan.by}`);
+check(/stave/.test(scan.why ?? ""), `and it says why: ${scan.why ?? "(nothing)"}`);
+
+// --- Nothing threw ----------------------------------------------------------
+check(!errs.length, `and the page raised nothing: ${errs.slice(0, 2).join(" | ") || "clean"}`);
+
+console.log(bad ? `\n${bad} failed` : "\nthe app moves the page the file's own way, or says why not");
+await b.close();
+process.exit(bad ? 1 : 0);

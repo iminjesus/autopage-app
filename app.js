@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-30m what the sign must say";
+const BUILD = "2026-12-30n the page moves itself";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4545,6 +4545,64 @@ let lastMove = { notes: 0, chords: 0, key: null };
 const signsByPage = new Map();
 const loadStaffShift = async () => (staffShift ??= await import("./staff-shift.js"));
 
+let vectorShift = null;
+const loadVectorShift = async () => (vectorShift ??= await import("./vector-shift.js"));
+
+/**
+ * The page moved by its own drawing, rather than by painting over it.
+ *
+ * A move done this way is the file saying the new key itself: the glyphs
+ * the engraver set, shifted, so the lyrics underneath are untouched and
+ * the result is as sharp as the page was. It cannot do every page — a
+ * scan has no drawing to move, and some pages ask for a mark they have
+ * not got — and when it cannot, it says so and the painted move runs
+ * instead, exactly as before.
+ *
+ * Kept per page and key, because turning back to a page should not do
+ * the work again.
+ */
+const moved = new Map();
+const movedByPage = new Map();
+// A way back to the painted move, for a Sunday where something is wrong
+// with the new one and there is no time to find out what: ?vector=0.
+const BY_DRAWING = new URLSearchParams(location.search).get("vector") !== "0";
+async function movedPage(n, semitones, pageHeight, pageWidth, glyphs, pixels) {
+  const key = `${n}:${semitones}`;
+  if (moved.has(key)) return moved.get(key);
+  let out = null;
+  try {
+    const { shiftPage } = await loadVectorShift();
+    const L = await import("./vendor/pdf-lib.js");
+    const doc = await L.PDFDocument.load(state.bytes);
+    const node = doc.getPage(n - 1).node;
+    const c = node.Contents();
+    const parts = c instanceof L.PDFArray ? c.asArray().map((r) => doc.context.lookup(r)) : [c];
+    const texts = parts.map((q) =>
+      new TextDecoder("latin1").decode(L.decodePDFRawStream(q).decode()));
+    const got = shiftPage({ texts, glyphs, pageHeight, pageWidth, semitones, pixels });
+    if (got && !got.why) {
+      const stream = doc.context.flateStream(
+        Uint8Array.from(got.text, (ch) => ch.charCodeAt(0) & 255));
+      node.set(L.PDFName.of("Contents"), doc.context.register(stream));
+      const made = await pdfjsLib.getDocument({ data: await doc.save() }).promise;
+      out = { page: await made.getPage(n), report: got.report, doc: made };
+    } else out = { why: got?.why ?? "nothing to move" };
+  } catch (err) {
+    out = { why: err?.message ?? String(err) };
+  }
+  moved.set(key, out);
+  // A moved page is a whole second copy of the file, so a set played
+  // through every key is a set that quietly holds a dozen of them. The
+  // oldest goes, and its document with it — a page kept and a document
+  // dropped is a page that throws the next time it is drawn.
+  while (moved.size > 8) {
+    const [first] = moved.keys();
+    moved.get(first)?.doc?.destroy?.();
+    moved.delete(first);
+  }
+  return out;
+}
+
 async function rasterize(n) {
   const page = await state.doc.getPage(n);
   const { scale, dpr } = fitScale(page.getViewport({ scale: 1 }));
@@ -4582,7 +4640,24 @@ async function rasterize(n) {
     // is read as well as the text. That is the only way in for anything
     // built by jsPDF, which is what SongSelect hands a worship team.
     let staves = null;
-    try {
+    // First, the page moving itself. wctx holds the page as it was drawn,
+    // which is the one thing the file cannot say: which of the three a
+    // sign is lives in its shape. So it is read off here, before the
+    // moved page is drawn over it.
+    let byDrawing = null;
+    if (state.bytes && BY_DRAWING) {
+      const { glyphsOf } = await loadStaffShift();
+      const im = wctx.getImageData(0, 0, work.width, work.height);
+      byDrawing = await movedPage(n, transposeBy, wide.height / big, wide.width / big,
+        glyphsOf(text, wide.height / big),
+        { data: im.data, width: im.width, height: im.height, scale: big });
+    }
+    if (byDrawing?.page) {
+      wctx.fillStyle = "#fff";
+      wctx.fillRect(0, 0, work.width, work.height);
+      await byDrawing.page.render({ canvasContext: wctx, viewport: wide }).promise;
+      staves = { perStaff: byDrawing.report.perStaff, notes: byDrawing.report.moved, vector: true };
+    } else try {
       const { transposePage, shapesOf } = await loadStaffShift();
       const shapes = shapesOf(await page.getOperatorList(), pdfjsLib.OPS, wide.height / big);
       staves = transposePage(wctx, big, text, wide.height / big, transposeBy, shapes);
@@ -4633,10 +4708,20 @@ async function rasterize(n) {
         `${Math.round(a.x)}:${a.letter ?? "?"}${a.was > 0 ? "#" : a.was < 0 ? "b" : "n"}`
         + `->${a.handled ? (a.to > 0 ? "#" : a.to < 0 ? "b" : "n") : "left"}`),
     });
+    // Which engine moved it, and why not the other one — the single most
+    // useful line in a report from a phone, because the two fail in
+    // completely different ways and look the same in a photograph.
+    //
+    // Per page, for the same reason the signs are: the last page drawn is
+    // not the page anybody is looking at. The next one is made ready
+    // behind it, so a line about "the last move" is a line about the page
+    // nobody can see — which is exactly what it said when asked.
+    movedByPage.set(n, { by: staves?.vector ? "drawing" : "painting", why: byDrawing?.why ?? null });
     lastMove = {
       notes: staves?.notes ?? 0,
       chords,
       key: staves?.perStaff?.[0]?.toKey ?? null,
+      ...movedByPage.get(n),
     };
     // The page has just been read, so what it is printed in is known for
     // nothing. The thumb's ladder wants it and would otherwise pay for a
@@ -5414,6 +5499,13 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   const doc = await pdfjsLib.getDocument({ data: bytes.slice(0) }).promise;
 
   state.doc = doc;
+  // The file as it arrived. pdf.js is handed a copy and leaves that one
+  // detached, so these are still here — and moving a page by its own
+  // drawing needs the drawing, which only the file has.
+  state.bytes = bytes;
+  for (const m of moved.values()) m?.doc?.destroy?.();
+  moved.clear();
+  movedByPage.clear();
   state.pageCount = doc.numPages;
   state.name = name;
   state.scoreId = id;
@@ -13604,6 +13696,9 @@ window.addEventListener("resize", () => {
 });
 
 window.__autopage = {
+  // Which engine moved the last page, and the reason the other one did not.
+  get lastMove() { return { ...lastMove }; },
+  movedOn: (n) => ({ ...(movedByPage.get(n) ?? {}) }),
   leaveFor,
   openNote, closeNote,
   get noteOpen() { return !!(el.noteCard && !el.noteCard.hidden); },
@@ -13678,6 +13773,7 @@ window.__autopage = {
   get thumbUpSteps() { return thumbUpSteps(); },
   get thumbHoldMs() { return THUMB_HOLD_MS; },
   get keyShift() { return transposeBy; },
+  setKeyShift,
   get faceFrames() { return faceFrames; },
   get handFrames() { return handFrames; },
   // The one gate the key row and the hand loop share. A score with no chord
