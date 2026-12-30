@@ -14,7 +14,7 @@
 // there and still straight.
 import { chromium } from "playwright-core";
 import { executablePath } from "./browser.mjs";
-import { classifyGlyphs, glyphsOf, nameNotes, placeRuns, readStaff } from "../staff-shift.js";
+import { classifyGlyphs, glyphsOf, measureLedger, nameNotes, placeRuns, readStaff } from "../staff-shift.js";
 
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
@@ -1166,6 +1166,50 @@ check(!gloomy.scan && gloomy.notes > 0,
   const bare = classifyGlyphs([...quavers, ...dashes], [staff]);
   check(bare.headsOf?.has("w") !== true,
     `nor on their own: ${[...(bare.headsOf?.keys() ?? [])].join(",")}`);
+}
+
+// ------------------------------- a watermark is not part of the line ------
+//
+// A ledger line is read off the page before it is rubbed out, so that the
+// new ones can be drawn the length, the weight and the shade the engraver
+// drew his. The reading follows the line out to the paper — a renderer
+// greys the edge of a line rather than dropping it, and a grey row left
+// behind travels with the music just as a black one does — and it took
+// paper to mean anything lighter than 245.
+//
+// On a watermarked page that is not paper. 밤편지 carries a pale blue stamp
+// across the middle of it at 234, so the walk went out of the ledger line,
+// into the watermark, and kept going: the line's middle came back 33 rows
+// below the line and its shape came back 23 rows deep. Every ledger on that
+// stave was then painted as a grey block two and a half spaces further
+// down — in the gap under the stave, which is where the words are.
+// "여기 깨진거 보이지?"
+{
+  const scale = 3, space = 10, bw = 120, bh = 80, row = 30;
+  const make = (stamp) => {
+    const data = new Uint8ClampedArray(bw * bh * 4).fill(255);
+    const put = (x, y, v) => {
+      const i = (y * bw + x) * 4;
+      data[i] = data[i + 1] = v; data[i + 2] = 255; data[i + 3] = 255;
+    };
+    // A pale blue stamp over the lower half of the band, paper to the eye
+    // and not to a threshold of 245.
+    if (stamp) for (let y = row + 2; y < bh; y++) for (let x = 0; x < bw; x++) put(x, y, 234);
+    // And a ledger line, three rows of it, with the note sitting on it.
+    for (let y = row - 1; y <= row + 1; y++) for (let x = 20; x <= 70; x++) put(x, y, 0);
+    return { data };
+  };
+  const n = { x: 7, w: 6, degree: -2, ty: row / scale };
+  const read = (stamp) =>
+    measureLedger(make(stamp), bw, bh, scale, 0, 0, row / scale, n, space);
+  const clean = read(false), stamped = read(true);
+  check(clean && stamped, `a ledger line is found either way: ${!!clean} ${!!stamped}`);
+  check(Math.abs(stamped.off) <= 2,
+    `a watermark under a ledger line does not drag it down the page: off ${stamped.off} (clean ${clean.off})`);
+  check(stamped.shape.length <= clean.shape.length + 4,
+    `nor swallow its shape: ${stamped.shape.length} rows against ${clean.shape.length}`);
+  check(stamped.thick === clean.thick && Math.abs(stamped.len - clean.len) < 0.01,
+    `and the line is the same line: ${stamped.thick}/${clean.thick} ${stamped.len}/${clean.len}`);
 }
 
 // --------------------------------------------------- which ink is a word --
