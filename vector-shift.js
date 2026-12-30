@@ -83,10 +83,10 @@ const owner = (staves, yDown, reach = 7) => {
 export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 }) {
   const seen = marks(text);
   const staves = stavesFrom(seen.paths, pageHeight, Math.min(150, pageWidth * 0.25));
-  if (!staves.length) return null;                    // no stave drawn here
+  if (!staves.length) return { why: "no stave in this stream's own drawing" };
 
   const music = classifyGlyphs(glyphs, staves);
-  if (!music.musicFont) return null;                  // the notes are drawn, not set
+  if (!music.musicFont) return { why: "the notes here are drawn, not set in a font" };
 
   const edits = [];
   const report = { staves: staves.length, moved: 0, left: 0, notes: 0, signs: 0, chords: 0, signChange: 0 };
@@ -134,7 +134,12 @@ export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 
       let is = null;
       if (h < 1 && w > S * 0.8 && w < S * 4) is = "ledger";
       else if (h < 1) is = null;                                      // a rule, or something flat and long
-      else if (w < 1 && h > S * 0.5 && h < S * 6 && !(onRule(p.y0) && onRule(p.y1))) is = "stem";
+      // A stem has a notehead at the foot of it. The tempo mark over a
+      // stave carries a little note of its own, set in the words' font
+      // and drawn with a real stem, and that stem stands inside the band
+      // and measures like any other: moved, it leaves its head behind.
+      else if (w < 1 && h > S * 0.5 && h < S * 6 && !(onRule(p.y0) && onRule(p.y1))
+        && notes.some((n) => n.x < p.x1 + S * 0.6 && n.x + n.w > p.x0 - S * 0.6)) is = "stem";
       else if (w < 1) is = null;                                      // a bar line
       else if (p.fill && h < S * 2 && w > S * 0.4) is = p.curve ? "slur" : "beam";
       if (!is) { report.left++; continue; }
@@ -159,14 +164,18 @@ export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 
      * that asks for one is refused and the caller falls back to the
      * picture, which can draw.
      */
-    if (signature.kind !== read.signature.kind && signature.count && read.signature.count) return null;
+    if (signature.kind !== read.signature.kind && signature.count && read.signature.count) {
+      return { why: `this key wants ${signature.count} ${signature.kind}s and the page writes only ${read.signature.kind}s` };
+    }
     const run = seen.shows.filter((s) => {
       const yDown = pageHeight - s.y;
       return yDown > staff.top - staff.space * 3 && yDown < staff.bottom + staff.space * 3
         && s.x >= read.keyX - 0.6 && s.x <= read.keyX + read.keyW + 0.6
         && glyphs.some((q) => near(q.x - s.x, 0.6) && near(q.ty - yDown, 0.6) && q.code === read.accidentalCode);
     }).sort((a, b) => a.x - b.x);
-    if (signature.count > run.length && !run.length) return null;
+    if (signature.count > run.length && !run.length) {
+      return { why: `this key wants ${signature.count} ${signature.kind}${signature.count === 1 ? "" : "s"} and there is no such mark here to copy` };
+    }
     const degs = signature.kind === "sharp" ? SHARP_DEGREES : FLAT_DEGREES;
     const up = read.kind === "bass" ? 2 : 0;
     const where = (k) => pageHeight - (staff.bottom - (degs[k] - up) * staff.half);
@@ -207,5 +216,6 @@ const trim = (n) => (Math.round(n * 1e4) / 1e4).toString();
 /** The same content stream, with the music a few steps along. */
 export function shiftStream(args) {
   const got = planPage(args);
-  return got ? { text: rewrite(args.text, got.edits), report: got.report } : null;
+  if (!got || got.why) return got ?? { why: "nothing here to move" };
+  return { text: rewrite(args.text, got.edits), report: got.report };
 }
