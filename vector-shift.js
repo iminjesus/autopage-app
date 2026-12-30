@@ -80,19 +80,73 @@ const owner = (staves, yDown, reach = 7) => {
  * Returns the edits to make to this content stream, or null when the page
  * is not one this can speak for.
  */
-export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 }) {
-  const seen = marks(text);
-  const staves = stavesFrom(seen.paths, pageHeight, Math.min(150, pageWidth * 0.25));
-  if (!staves.length) return { why: "no stave in this stream's own drawing" };
+export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612 }) {
+  /**
+   * The page is read whole, and only written stream by stream.
+   *
+   * A page may be cut into one stream per system, and reading each of
+   * them on its own looked like it ought to work: the system's staff is
+   * in it and so are its notes. It does not work, because the glyphs
+   * arrive from pdf.js for the whole page at once, and a reader given one
+   * stave and eight systems' worth of glyphs hands that stave all of
+   * them. Six of this chart's seven systems came back as bass clefs with
+   * no key signature, which is not a near miss — it is the reading of a
+   * stave with another system's clef sitting on it.
+   *
+   * So the marks of every stream are gathered first and labelled with the
+   * stream they came from, the page is read once as a page, and each edit
+   * is posted back to the stream that owns it.
+   */
+  /**
+   * A page's content streams are one stream, and must be read as one.
+   *
+   * It is tempting to read each separately — this chart is written as
+   * eight of them, and the first guess is one per system. They are not.
+   * Every one is 6950 bytes but the last, which is a file cut into equal
+   * pieces, and the format allows the cut to fall between any two tokens.
+   * Read apart, three of this page's twenty-four key-signature flats
+   * simply were not there: they sat across a seam. Joined, all
+   * twenty-four are, and every system reads its key.
+   */
+  const spans = [];
+  let joined = "";
+  for (const t of texts) {
+    const at = joined.length ? joined.length + 1 : 0;
+    joined = joined.length ? joined + "\n" + t : t;
+    spans.push([at, at + t.length]);
+  }
+  const seen = marks(joined);
+  const wide = Math.min(150, pageWidth * 0.25);
 
-  const music = classifyGlyphs(glyphs, staves);
-  if (!music.musicFont) return { why: "the notes here are drawn, not set in a font" };
+  /**
+   * The pen is not the music, and it is kept out by where it is written.
+   *
+   * A page this app has saved carries the user's own handwriting in a
+   * stream of its own: no stave ruled in it and not a glyph set in it,
+   * only strokes. Nothing in a stroke says it is not a slur, and a long
+   * flat one would measure like a ledger line, so such a stream's marks
+   * are never offered to the classifier. The streams are read together
+   * now, but which of them a mark was written in is still known, and
+   * that is what this asks.
+   */
+  const rule = (p) => p.y1 - p.y0 < 1 && p.x1 - p.x0 > wide;
+  const inside = (at, i) => at >= spans[i][0] && at < spans[i][1];
+  const pen = spans.map((_, i) =>
+    !seen.shows.some((h) => inside(h.at, i)) && !seen.paths.some((q) => rule(q) && inside(q.at, i)));
+  const paths = seen.paths.filter((q) => !pen.some((is, i) => is && inside(q.at, i)));
+  const shows = seen.shows.filter((h) => !pen.some((is, i) => is && inside(h.at, i)));
+  const staves = stavesFrom(paths, pageHeight, wide);
+  if (!staves.length) return { why: "no stave in the page's own drawing" };
+
+  const kinds = classifyGlyphs(glyphs, staves);
+  if (!kinds.musicFont) return { why: "the notes here are drawn, not set in a font" };
 
   const edits = [];
-  const report = { staves: staves.length, moved: 0, left: 0, notes: 0, signs: 0, chords: 0, signChange: 0 };
+  const report = { staves: staves.length, streams: pen.filter((p) => !p).length, moved: 0, left: 0,
+    notes: 0, signs: 0, chords: 0, signChange: 0 };
 
   for (const staff of staves) {
-    const read = readStaff(staff, glyphs, music, staves);
+    const read = readStaff(staff, glyphs, kinds, staves);
     if (!read) continue;
     const from = read.signature.kind === "none" ? "C" : keyOfSignature(read.signature);
     const { steps, signature } = plan(from, semitones);
@@ -101,9 +155,9 @@ export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 
     const band = { top: staff.top - staff.space * 6, bottom: staff.bottom + staff.space * 6 };
 
     // --- the glyphs: noteheads, and the dots that belong to them ---
-    const notes = nameNotes(staff, read, music, glyphs, staves);
+    const notes = nameNotes(staff, read, kinds, glyphs, staves);
     const near = (a, b) => Math.abs(a) < b;
-    for (const s of seen.shows) {
+    for (const s of shows) {
       const yDown = pageHeight - s.y;
       // One stave each. A mark in the gap is near two of them, and asked
       // twice it is moved twice — or, since the second answer lands on the
@@ -113,19 +167,20 @@ export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 
       if (s.x < staff.x0 - staff.space || s.x > staff.x1 + staff.space) continue;
       const g = glyphs.find((q) => near(q.x - s.x, 0.6) && near(q.ty - yDown, 0.6));
       if (!g) continue;
-      const head = isHead(music, g);
+      const head = isHead(kinds, g);
       const dot = !head && g.w < staff.space * 0.8
         && notes.some((n) => s.x > n.x + n.w * 0.3 && s.x < n.x + n.w + staff.space * 1.3
           && near(yDown - n.ty, staff.space * 0.75));
       if (!head && !dot) continue;
       const by = (lift / (s.scale || 1)).toFixed(5);
-      edits.push({ at: s.at, end: s.end, text: `0 ${by} Td ${text.slice(s.at, s.end)} 0 -${by} Td` });
+      edits.push({ at: s.at, end: s.end,
+        text: `0 ${by} Td ${joined.slice(s.at, s.end)} 0 -${by} Td` });
       report.notes++;
     }
 
     // --- the drawing: stems, beams, slurs, ties, ledger lines ---
     const onRule = (yPdf) => staff.lines.some((l) => near(pageHeight - l.y - yPdf, 0.4));
-    for (const p of seen.paths) {
+    for (const p of paths) {
       const mid = pageHeight - (p.y0 + p.y1) / 2;
       if (owner(staves, mid) !== staff) continue;
       if (mid < band.top || mid > band.bottom) continue;
@@ -149,7 +204,8 @@ export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 
         const nums = o.args.map((a) => a.value);
         if (o.op === "re") nums[1] += by;
         else for (let k = 1; k < nums.length; k += 2) nums[k] += by;
-        edits.push({ at: o.at, end: o.end, text: `${nums.map((n) => trim(n)).join(" ")} ${o.op}` });
+        edits.push({ at: o.at, end: o.end,
+          text: `${nums.map((n) => trim(n)).join(" ")} ${o.op}` });
       }
       report.moved++;
     }
@@ -167,7 +223,7 @@ export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 
     if (signature.kind !== read.signature.kind && signature.count && read.signature.count) {
       return { why: `this key wants ${signature.count} ${signature.kind}s and the page writes only ${read.signature.kind}s` };
     }
-    const run = seen.shows.filter((s) => {
+    const run = shows.filter((s) => {
       const yDown = pageHeight - s.y;
       return yDown > staff.top - staff.space * 3 && yDown < staff.bottom + staff.space * 3
         && s.x >= read.keyX - 0.6 && s.x <= read.keyX + read.keyW + 0.6
@@ -208,14 +264,16 @@ export function planPage({ text, glyphs, pageHeight, semitones, pageWidth = 612 
         text: " " + add.join(" ") + " " + same(model.tm) });
     }
   }
-  return { edits, report };
+  return { edits, report, joined };
 }
 
 const trim = (n) => (Math.round(n * 1e4) / 1e4).toString();
 
-/** The same content stream, with the music a few steps along. */
-export function shiftStream(args) {
+/** The same page, stream by stream, with its music a few steps along. */
+export function shiftPage(args) {
   const got = planPage(args);
   if (!got || got.why) return got ?? { why: "nothing here to move" };
-  return { text: rewrite(args.text, got.edits), report: got.report };
+  // One stream back, whatever it arrived as: the pieces were only ever a
+  // way of cutting the file up, and nothing is owed to where the cuts were.
+  return { text: rewrite(got.joined, got.edits), report: got.report };
 }
