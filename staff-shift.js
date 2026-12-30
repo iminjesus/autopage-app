@@ -2298,7 +2298,7 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * filled head is solid right across and a hollow one is its two walls
    * with its own paper between them.
    */
-  const solid = new Map();
+  const solid = new Map(), inkOf = new Map();
   for (const n of notes) {
     // Well inside the oval, which is narrower a quarter of the way up than
     // it is across its middle: asking the full width there answers paper on
@@ -2314,6 +2314,34 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       }
     }
     solid.set(n, all > 8 && ink > all * 0.78);
+    /**
+     * And how far the head's own ink reaches, off the same two rows.
+     *
+     * The width a file gives a notehead is the width of its place in a run
+     * of text, which on this chart is a fifth of a space wider than the
+     * oval on the right-hand side. The square a head is put back from is
+     * cut to that width, so it brought back the strip of paper beside the
+     * head — and the old ledger line that was running through it. The row
+     * came off the head and the line came back beside it: a dash on the
+     * right of every low note, at the height of the note itself.
+     * "오른쪽 동그라미 낮은음자리표 파에 덧줄이 아직 좀 남아있음."
+     *
+     * Read a quarter of a space off the head's own row, where the ledger
+     * line is not, so that it measures the head and not the line.
+     */
+    let lo = Infinity, hi = -Infinity;
+    for (const away of [-0.28, 0.28]) {
+      const y = Math.round((n.ty + staff.space * away) * scale) - by;
+      if (y < 0 || y >= bh) continue;
+      const from = Math.max(0, Math.round((n.x - n.w * 0.2) * scale) - bx);
+      const to = Math.min(bw, Math.round((n.x + n.w * 1.2) * scale) - bx);
+      for (let x = from; x < to; x++) {
+        if (band.data[(y * bw + x) * 4] >= 128) continue;
+        if (x < lo) lo = x;
+        if (x > hi) hi = x;
+      }
+    }
+    if (hi >= lo) inkOf.set(n, { lo, hi });
   }
   // The copy as it stands, with the stave's lines and the bar lines already
   // off it and the ledger rows still on. A filled head's own square of this
@@ -2367,9 +2395,13 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
    * "동그라미 부근 맨아래음표 깨짐."
    */
   const boxOf = (n) => {
-    const sx = Math.round((n.x - n.w * 0.08) * scale) - bx;
+    // The head's own ink where it was found, and the width the file gives
+    // it where it was not. One of them is the oval; the other is the room
+    // the oval was set in.
+    const ink = inkOf.get(n);
+    const sx = ink ? ink.lo - 1 : Math.round((n.x - n.w * 0.08) * scale) - bx;
     const sy = Math.round((n.ty - staff.space * 0.56) * scale) - by;
-    const sw = Math.round(n.w * 1.16 * scale);
+    const sw = ink ? ink.hi - ink.lo + 3 : Math.round(n.w * 1.16 * scale);
     // Clipped to the band rather than given up on: a head at the edge gets
     // back as much of itself as the band holds, which is better than the
     // bite the rubbing leaves.
@@ -2431,12 +2463,38 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
      * A filled head is put back from the copy afterwards, so the row can
      * come off it outright and the put-back can decide what belongs.
      */
+    /**
+     * Across the line as well as across the head.
+     *
+     * The run at a ledger row is the line and the head it carries in one
+     * piece, and a run with a head in it does not read as straight, so the
+     * stripping passes over the whole of it — the line with the head.
+     * Taking the row off over the head's own width then leaves the tip of
+     * the old line sticking out beside it. It travels with the music and
+     * comes to rest half a step out: a dash beside every low note, and
+     * four low notes in a bar make eight of them. "왼쪽 동그라미 쪽에서
+     * 점들 있어서 좀 지저분."
+     *
+     * So the row comes off over the line as this engraver draws it — which
+     * is where the new one is about to be drawn, so nothing is taken that
+     * is not about to be put back.
+     *
+     * Never over a hollow head, though. A filled one comes back from the
+     * copy afterwards and a hollow one does not, so a hollow head beside a
+     * low note would come back with a bite out of it.
+     */
+    const spare = notes.filter((n) => Math.abs(n.degree - deg) <= 1 && !solid.get(n))
+      .map((n) => [Math.round((n.x - n.w * 0.06) * scale) - bx,
+        Math.round((n.x + n.w * 1.06) * scale) - bx]);
     for (const n of notes) {
       if (!restored.has(n) || Math.abs(n.degree - deg) > 1) continue;
-      const x0 = Math.max(0, Math.round((n.x - n.w * 0.06) * scale) - bx);
-      const x1 = Math.min(bw, Math.round((n.x + n.w * 1.06) * scale) - bx);
+      const mid = (n.x + n.w * ledgerMid) * scale;
+      const reach = (ledgerLen * scale) / 2;
+      const x0 = Math.max(0, Math.round(Math.min((n.x - n.w * 0.06) * scale, mid - reach)) - bx);
+      const x1 = Math.min(bw, Math.round(Math.max((n.x + n.w * 1.06) * scale, mid + reach)) - bx);
       for (let y = Math.max(0, core.top - pad); y <= Math.min(bh - 1, core.bot + pad); y++) {
         for (let x = x0; x < x1; x++) {
+          if (spare.some(([a, z]) => x >= a && x < z)) continue;
           const i = (y * bw + x) * 4;
           band.data[i] = band.data[i + 1] = band.data[i + 2] = 255;
         }
