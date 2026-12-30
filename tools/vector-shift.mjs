@@ -38,13 +38,95 @@ const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, step
   const parts = c instanceof L.PDFArray ? c.asArray().map((r) => doc.context.lookup(r)) : [c];
   const texts = parts.map((part) =>
     new TextDecoder("latin1").decode(L.decodePDFRawStream(part).decode()));
+  // The drawn page, for the one question the file cannot answer: which of
+  // the three a sign is. Its shape says, and a shape wants pixels.
+  const ink = async (what = bytes) => {
+    const d2 = await pdfjsLib.getDocument({ data: what.slice() }).promise;
+    const pg = await d2.getPage(1);
+    const vp = pg.getViewport({ scale: 3 });
+    const cv = document.createElement("canvas");
+    cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    const g = cv.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height);
+    await pg.render({ canvasContext: g, viewport: vp }).promise;
+    const im = g.getImageData(0, 0, cv.width, cv.height);
+    return { data: im.data, width: im.width, height: im.height, scale: 3 };
+  };
   const got = V.shiftPage({ texts, glyphs: before.glyphs, pageHeight: before.h,
-    pageWidth: before.w, semitones });
+    pageWidth: before.w, semitones, pixels: await ink() });
   if (!got || got.why) return { why: got?.why ?? "nothing to move" };
   const { report } = got;
   const stream = doc.context.flateStream(Uint8Array.from(got.text, (ch) => ch.charCodeAt(0) & 255));
   node.set(L.PDFName.of("Contents"), doc.context.register(stream));
-  const after = await read(await doc.save());
+  const out = await doc.save();
+  const after = await read(out);
+
+  /**
+   * And what each sign says, read off the page as it was drawn.
+   *
+   * The sign is the one thing in a bar that cannot be checked by
+   * arithmetic alone: moved and left alone it is often still right, and
+   * moved and left alone it is sometimes a semitone wrong, and the file
+   * says the same bytes either way. So both pages are rendered and both
+   * marks looked at, and what the new one says has to be what the move
+   * makes of what the old one said.
+   */
+  const P = await import("./pdf-edit.js");
+  const close = (a, b) => Math.abs(a) < b;
+  const key = (h) => `${h.font}\u0000${h.str}`;
+  // The characters that are noteheads, learned once from the page as it
+  // arrived. Learning them again from the page as it was written back
+  // finds fewer, because pdf.js runs adjacent text together and then the
+  // stream and the reader no longer agree on where a glyph is — and a
+  // sign whose note is not found is a sign not looked at.
+  let headKeys = null;
+  const signsOf = async (what, page) => {
+    const pix = await ink(what);
+    const m = P.marks(page.join("\n"));
+    const st = V.stavesFrom(m.paths, after.h, Math.min(150, after.w * 0.25));
+    const g2 = (await (async () => {
+      const d2 = await pdfjsLib.getDocument({ data: what.slice() }).promise;
+      return S.glyphsOf(await (await d2.getPage(1)).getTextContent(), after.h);
+    })());
+    const kinds = S.classifyGlyphs(g2, st);
+    if (!headKeys) {
+      headKeys = new Set();
+      for (const q of m.shows) {
+        const z = g2.find((w) => close(w.x - q.x, 0.6) && close(w.ty - (after.h - q.y), 0.6));
+        if (z && S.isHead(kinds, z)) headKeys.add(key(q));
+      }
+    }
+    const hd = headKeys;
+    const hs = m.shows.filter((q) => hd.has(key(q)));
+    const near = (y) => st.reduce((b, t) => {
+      const a = y < t.top ? t.top - y : y > t.bottom ? y - t.bottom : 0;
+      return !b || a < b.a ? { a, t } : b; }, null).t;
+    const found = [];
+    for (const q of m.shows) {
+      if (hd.has(key(q))) continue;
+      const t = near(after.h - q.y), sp = t.space;
+      if (!(q.size > sp * 2)) continue;
+      const n = hs.find((z) => q.x < z.x - sp * 0.1 && q.x > z.x - sp * 3.2 && close(q.y - z.y, sp * 0.4));
+      if (!n) continue;
+      const sh = S.signShape(pix, { x: q.x, ty: after.h - q.y, w: sp * 1.3 }, t, n.x - sp * 0.08);
+      const was = !sh ? null : sh.uprights === 1 ? -1
+        : sh.uprights === 2 ? (sh.offset > 0.12 ? 0 : 1) : null;
+      const rd = S.readStaff(t, g2, S.classifyGlyphs(g2, st), st);
+      const deg = Math.round(S.degreeOf(t, after.h - n.y));
+      found.push({ was, x: q.x, y: q.y,
+        letter: "CDEFGAB"[(((S.BOTTOM[rd.kind] + deg) % 7) + 7) % 7] });
+    }
+    // In reading order, which is the one order the move does not change:
+    // the letters do change, so pairing a mark with itself by its name
+    // pairs it with somebody else.
+    return found.sort((a, b) => a.x - b.x || b.y - a.y);
+  };
+  const saidBefore = await signsOf(bytes, texts);
+  const saidAfter = await signsOf(out, [got.text]);
+
+  const signsWanted = saidBefore.map((b, i) => ({ letter: b.letter,
+    sign: b.was === null ? null : S.respell(b.letter, b.was, semitones, got.report.steps).sign,
+    says: saidAfter[i]?.was ?? null }));
 
   /**
    * Every notehead one step along, measured in the file.
@@ -56,9 +138,6 @@ const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, step
    * the same characters are found in the page as it was written back and
    * asked where they are.
    */
-  const P = await import("./pdf-edit.js");
-  const close = (a, b) => Math.abs(a) < b;
-  const key = (h) => `${h.font}\u0000${h.str}`;
   const was = P.marks(texts.join("\n")).shows;
   const kinds = S.classifyGlyphs(before.glyphs, V.stavesFrom(P.marks(texts.join("\n")).paths,
     before.h, Math.min(150, before.w * 0.25)));
@@ -114,7 +193,7 @@ const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, step
     if (!ends.some((n) => sits(q, n) && rungsFor(n.deg).includes(g))) spare++;
   }
 
-  return { report, streams: parts.length, signChange: report.signChange ?? 0,
+  return { report, signsWanted, streams: parts.length, signChange: report.signChange ?? 0,
     want, missing, spare,
     before: before.glyphs.length, after: after.glyphs.length, right, wrong };
 }, [file, semitones, steps]);
@@ -129,12 +208,15 @@ const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, step
 // down: LilyPond sets the clef and the key sharp after it in a single
 // show, so there is no separate mark there to take away. Splitting a show
 // is the next piece of work; until then this says so instead of guessing.
-for (const [file, semis, steps, want, note, tucked, shoved] of [
+for (const [file, semis, steps, want, note, tucked, shoved, rewritten] of [
   ["fixtures/lead-sheet-in-g.pdf", -2, -1, "refused", "a sharp page cannot be given flats"],
   ["fixtures/menuet-in-g.pdf", 2, 1, "refused", "the clef and the key sharp share one show"],
-  ["fixtures/nocturne-in-e-flat.pdf", 2, 1, "moved", "three flats down to one", 5],
+  ["fixtures/nocturne-in-e-flat.pdf", 2, 1, "refused",
+    "a flat on an E must become a natural, and this page's mark will not be read twice the same"],
   ["fixtures/nocturne-in-e-flat.pdf", -2, -1, "refused", "five flats will not fit where three were engraved"],
-  ["fixtures/low-bass-in-b-flat.pdf", -2, -1, "moved", "two flats up to four, and the room found for them", 1, 2],
+  ["fixtures/low-bass-in-b-flat.pdf", -2, -1, "moved", "two flats up to four, and the room found for them", 1, 2, 0],
+  ["fixtures/accidentals-in-g.pdf", -5, -3, "moved",
+    "down a fourth, and the one sign the new key spells differently rewritten", 5, 1, 1],
 ]) {
   const got = await run(file, semis, steps);
   const name = `${file.replace(/.*\//, "")} ${semis > 0 ? "+" : ""}${semis}`;
@@ -158,6 +240,20 @@ for (const [file, semis, steps, want, note, tucked, shoved] of [
   check(got.report.tucked === tucked,
     `and ${got.report.tucked} marks tucked in front of a note travelled with it`
     + `, ${tucked} expected`);
+  if (rewritten !== undefined) {
+    check(got.report.rewritten === rewritten,
+      `and ${got.report.rewritten} of them were rewritten for the new key, ${rewritten} expected`);
+    // And each one says, on the page as it is now drawn, what the move
+    // makes of what it said on the page as it arrived.
+    let right = 0, wrong = [];
+    for (const w of got.signsWanted) {
+      if (w.sign === null || w.says === null) continue;
+      if (w.says === w.sign) right++;
+      else wrong.push(`${w.letter} wanted ${w.sign} and says ${w.says}`);
+    }
+    check(!wrong.length, `and every sign on the drawn page says what the new key wants`
+      + `: ${right} read${wrong.length ? `, wrong: ${wrong.join("; ")}` : ""}`);
+  }
   if (shoved != null) {
     check(got.report.shoved === shoved,
       `and ${got.report.shoved} marks moved over to make room for a longer signature`

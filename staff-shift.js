@@ -379,7 +379,7 @@ export const isHead = (music, g) => {
 const LETTERS = "CDEFGAB";
 // The bottom line, as a diatonic number where C0 is 0: E4 under a treble clef,
 // G2 under a bass one.
-const BOTTOM = { treble: 30, bass: 18 };
+export const BOTTOM = { treble: 30, bass: 18 };
 // The order accidentals are written in, as stave degrees under a treble clef.
 // A bass clef is the same shapes two steps lower.
 export const SHARP_DEGREES = [8, 5, 9, 6, 3, 7, 4];   // F C G D A E B

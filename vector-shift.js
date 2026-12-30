@@ -22,8 +22,8 @@
  * returns nothing, and the caller falls back to the picture.
  */
 import { marks, rewrite } from "./pdf-edit.js";
-import { classifyGlyphs, degreeOf, FLAT_DEGREES, isHead, keyOfSignature, plan, readStaff,
-  SHARP_DEGREES } from "./staff-shift.js";
+import { BOTTOM, classifyGlyphs, degreeOf, FLAT_DEGREES, isHead, keyOfSignature, plan,
+  readStaff, respell, SHARP_DEGREES, signShape } from "./staff-shift.js";
 
 /**
  * The staves the file drew.
@@ -80,7 +80,7 @@ const owner = (staves, yDown, reach = 7) => {
  * Returns the edits to make to this content stream, or null when the page
  * is not one this can speak for.
  */
-export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612 }) {
+export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612, pixels = null }) {
   /**
    * The page is read whole, and only written stream by stream.
    *
@@ -184,15 +184,20 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
     && p.x1 - p.x0 > staves[0].space * 0.8 && p.x1 - p.x0 < staves[0].space * 4);
 
   const edits = [];
+  const signs = [];
+  // What the page's own key signature marks say, which is known from where
+  // they stand rather than from their shape.
+  const known = new Map();
   const report = { staves: staves.length, streams: pen.filter((p) => !p).length, moved: 0, left: 0,
     notes: 0, tucked: 0, signs: 0, chords: 0, signChange: 0,
-    shoved: 0, rungs: { kept: 0, gone: 0, drawn: 0 } };
+    steps: 0, rewritten: 0, shoved: 0, rungs: { kept: 0, gone: 0, drawn: 0 } };
 
   for (const staff of staves) {
     const read = readStaff(staff, glyphs, kinds, staves);
     if (!read) continue;
     const from = read.signature.kind === "none" ? "C" : keyOfSignature(read.signature);
     const { steps, signature } = plan(from, semitones);
+    report.steps = steps;
     if (!steps && signature.count === read.signature.count && signature.kind === read.signature.kind) continue;
     const lift = steps * staff.half;                  // points up the page
     const band = { top: staff.top - staff.space * 6, bottom: staff.bottom + staff.space * 6 };
@@ -241,13 +246,21 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
        * the new key should spell as a natural is still a sharp, on the
        * right line.
        */
-      const tuck = !head && !dot && s.size > staff.space * 2
-        && s.x > (read.musicStartX ?? 0) - staff.space
-        && notes.some((n) => s.x < n.x - staff.space * 0.1 && s.x > n.x - staff.space * 3.2
+      const its = head || dot || !(s.size > staff.space * 2)
+        || !(s.x > (read.musicStartX ?? 0) - staff.space) ? null
+        : notes.find((n) => s.x < n.x - staff.space * 0.1 && s.x > n.x - staff.space * 3.2
           && near(s.y - n.y, staff.space * 0.4));
-      if (!head && !dot && !tuck) continue;
-      if (tuck) report.tucked++;
+      if (!head && !dot && !its) continue;
       touched.add(s.at);
+      if (its) {
+        // Held back, not written yet: a sign that has to be rewritten is
+        // written in the same breath as it is moved, and two edits over
+        // one glyph are refused — rightly, since the second would land on
+        // the first and one of them would be lost.
+        signs.push({ s, note: its, staff, read, steps, lift });
+        report.tucked++;
+        continue;
+      }
       // Lift it, draw it, put the pen back, so the rest of the chain never
       // knows. Both numbers are worked out; writing the second as a minus
       // in front of the first spells `--2.49` on the way down, which is
@@ -374,6 +387,10 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
     if (signature.count > run.length && !run.length) {
       return { why: `this key wants ${signature.count} ${signature.kind}${signature.count === 1 ? "" : "s"} and there is no such mark here to copy` };
     }
+    for (const q of run) {
+      const was = read.signature.kind === "sharp" ? 1 : -1;
+      if (!known.has(mark(q))) known.set(mark(q), { sign: was, show: q });
+    }
     const degs = signature.kind === "sharp" ? SHARP_DEGREES : FLAT_DEGREES;
     const up = read.kind === "bass" ? 2 : 0;
     const where = (k) => pageHeight - (staff.bottom - (degs[k] - up) * staff.half);
@@ -439,8 +456,96 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
         text: " " + add.join(" ") + " " + same(model.tm) });
     }
   }
+  /**
+   * What each sign has to say in the new key.
+   *
+   * A sharp is not a sharp after the move. In E flat an E natural goes up
+   * a step to an F, and the two are a semitone apart where the move is
+   * two, so the F wants a sharp. Carried across unchanged the mark is not
+   * untidy, it is the wrong note — which is what this did until now, on
+   * every page that has a sign on an E or a B.
+   *
+   * How much a mark must change by does not need the mark read: it is the
+   * same number for every sign on a letter, namely what a natural on that
+   * letter would want after the move. Where that is nought the mark is
+   * right where it stands whatever it says, and under most moves most
+   * letters come out nought. Where it is not, the mark has to be read,
+   * and reading which of the three it is wants its shape and so wants the
+   * drawn page. Given it, the sign is read and the mark swapped for the
+   * one the page already uses for what it must now say. Without it, or
+   * without such a mark anywhere on the page to copy, the page is handed
+   * back — a mark rewritten by guess is the one thing here that could
+   * make a page say something false.
+   */
+  const says = new Map();                 // what a mark on the page means
+  const writes = new Map();               // and which mark says that
+  if (pixels) {
+    /**
+     * Every instance of a mark, and only an answer they all agree on.
+     *
+     * The shape is read off the drawn page, and one reading is not
+     * evidence: the same glyph in the same file came back with one
+     * upright twice and none the third time, measured at the same box.
+     * A mark read wrong and then rewritten is a wrong note, so a glyph
+     * whose instances disagree is treated as one this cannot read.
+     *
+     * No upright at all is an answer too, and a useful one. A sign is
+     * built on uprights — one for a flat, two for the others — and a
+     * thing standing beside a notehead with none is not a sign but an
+     * articulation, a bracket, a mark of some other kind. It travels
+     * with its note like anything else there and never wants rewriting.
+     */
+    const votes = new Map();
+    for (const { s, note, staff } of signs) {
+      const seen = signShape(pixels, { x: s.x, ty: pageHeight - s.y, w: staff.space * 1.3 },
+        staff, note.x - staff.space * 0.08);
+      const was = !seen ? null : seen.uprights === 0 ? "none"
+        : seen.uprights === 1 ? -1
+        : seen.uprights === 2 ? (seen.offset > 0.12 ? 0 : 1) : null;
+      const key = mark(s);
+      if (!votes.has(key)) votes.set(key, []);
+      votes.get(key).push({ was, s });
+    }
+    for (const [key, all] of votes) {
+      const first = all[0].was;
+      if (first === null || all.some((v) => v.was !== first)) continue;   // no agreement, no answer
+      says.set(key, first);
+      if (first !== "none" && !writes.has(first)) writes.set(first, all[0].s);
+    }
+  }
+  for (const [key, it] of known) {
+    if (!says.has(key)) says.set(key, it.sign);
+    if (!writes.has(it.sign)) writes.set(it.sign, it.show);
+  }
+  for (const { s, note, staff, read, steps, lift } of signs) {
+    const deg = Math.round(degreeOf(staff, pageHeight - note.y));
+    const letter = LETTERS[(((BOTTOM[read.kind] + deg) % 7) + 7) % 7];
+    const by = respell(letter, 0, semitones, steps).sign;
+    const was = by ? says.get(mark(s)) : "none";
+    let text = joined.slice(s.at, s.end);
+    if (by && was !== "none") {
+      if (was == null) {
+        return { why: `a sign on ${letter} must be rewritten and this cannot read which sign it is` };
+      }
+      const other = writes.get(was + by);
+      if (!other || other.font !== s.font) {
+        return { why: `a sign on ${letter} must become ${NAMED[was + by] ?? "a double sign"}`
+          + ", and the page has not got one to copy" };
+      }
+      text = joined.slice(other.at, other.end);
+      report.rewritten++;
+    }
+    const sc = s.scale || 1;
+    edits.push({ at: s.at, end: s.end,
+      text: `0 ${(lift / sc).toFixed(5)} Td ${text} 0 ${(-lift / sc).toFixed(5)} Td` });
+  }
+
   return { edits, report, joined };
 }
+
+const NAMED = { "-2": "a double flat", "-1": "a flat", 0: "a natural", 1: "a sharp", 2: "a double sharp" };
+
+const LETTERS = "CDEFGAB";
 
 const trim = (n) => (Math.round(n * 1e4) / 1e4).toString();
 
