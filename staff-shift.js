@@ -918,6 +918,27 @@ export function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
     let t = py; while (t > 0 && at(probe, t - 1) < 128) t--;
     let b2 = py; while (b2 < bh - 1 && at(probe, b2 + 1) < 128) b2++;
     deep.push(b2 - t + 1);
+    /**
+     * And nothing else from a probe that ran into the head.
+     *
+     * The probes stand at the ends of the run, where only the line is —
+     * unless the line is not on this row at all, and then the run is the
+     * head and every probe is inside it. The reading cannot fail: it comes
+     * back with the head's measurements under the line's name.
+     *
+     * `thick` was clamped against that and the shape was taken only from a
+     * probe that found a line, but where the line lies and how far its edge
+     * greys were taken from every probe. A head is a space tall and sits
+     * below the row it hangs from, so its middle is five rows down: every
+     * ledger line on that stave was drawn two thirds of a step low and
+     * twice its own weight, which put the pair of them close enough to
+     * touch and the notehead between them instead of on the lower one.
+     * "맨밑쪽에 덧줄이 좀 겹침."
+     *
+     * A probe that found no line says nothing about the line, and a row
+     * where no probe found one has no line on it to measure.
+     */
+    if (b2 - t + 1 > cap) continue;
     // And the shape of it, row by row, read to the paper: a line is a black
     // row with a grey one against it, and a crisp black bar the same height
     // is not the same line. This is what the new ones are painted with.
@@ -932,7 +953,7 @@ export function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
     // first head. The shape then came back a space tall, every ledger of
     // that stave was painted as a bar a space deep, and the row of notes
     // came out as a row of black blocks. "맨 밑에줄은 뭉개짐."
-    if (b2 - t + 1 <= cap && (!shape.length || b2 - t + 1 < shape.deep)) {
+    if (!shape.length || b2 - t + 1 < shape.deep) {
       let t3 = t; while (t3 > 0 && t - t3 < soft && at(probe, t3 - 1) < 245) t3--;
       let b4 = b2; while (b4 < bh - 1 && b4 - b2 < soft && at(probe, b4 + 1) < 245) b4++;
       shape.length = 0;
@@ -951,7 +972,7 @@ export function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
     // reckoning rather than on the ink is a rubbing a row short at one end.
     off.push((t2 + b3) / 2 - py);
   }
-  if (!deep.length) return null;
+  if (!deep.length || !wide.length) return null;
   deep.sort((a, b) => a - b);
   wide.sort((a, b) => a - b);
   off.sort((a, b) => a - b);

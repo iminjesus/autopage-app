@@ -1249,15 +1249,18 @@ check(!gloomy.scan && gloomy.notes > 0,
   };
   const n = { x: 7, w: 6, degree: -2, ty: row / scale };
   const read = (lineAt) => measureLedger(band(lineAt), bw, bh, scale, 0, 0, row / scale, n, space);
-  const onRow = read(row), offRow = read(row + 4);
-  check(onRow && offRow, `a run is found on the note's own row either way: ${!!onRow} ${!!offRow}`);
-  check(Math.abs(onRow.len - 22) < 1,
-    `with the line on the row, the row reads the line: ${onRow.len.toFixed(1)}pt of 22`);
-  check(offRow.len < 15,
-    `with the line off it, the same row reads the head and calls it a line: ${offRow.len.toFixed(1)}pt`);
-  // Which is why the length comes from the rows the weight comes from.
-  check(read(null)?.len < 15,
-    `and with no line there at all it still answers: ${read(null)?.len.toFixed(1)}pt`);
+  const onRow = read(row);
+  check(onRow && Math.abs(onRow.len - 22) < 1,
+    `with the line on the row, the row reads the line: ${onRow?.len.toFixed(1)}pt of 22`);
+  check(onRow && Math.abs(onRow.off) <= 1 && onRow.thick <= 4,
+    `and reads it where it is: off ${onRow?.off}, ${onRow?.thick} rows thick`);
+  // And where the line is not on the row, the head is all there is to find.
+  // A probe that found no line says nothing about the line, and a row where
+  // no probe found one has no line on it to measure.
+  check(read(row + 4) === null,
+    `with the line off the row, the row is not a reading of it: ${JSON.stringify(read(row + 4))}`);
+  check(read(null) === null,
+    `and with no line there at all, nothing is read: ${JSON.stringify(read(null))}`);
 }
 
 // --------------------------------------------------- which ink is a word --
