@@ -2121,8 +2121,35 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
       if (deg !== n.degree) weights.push(got);
     }
   }
-  const ledgerLen = middleOf(seen.map((g) => g.len)) ?? staff.space * LEDGER_SPACES;
-  const ledgerMid = middleOf(seen.map((g) => g.mid)) ?? LEDGER_MID;
+  /**
+   * And how long it is, and where it sits — from the same rows as the
+   * weight, and not from the row the note is standing on.
+   *
+   * This used to take every row, on the reasoning that the head stands
+   * inside the line's span and so cannot lengthen it. What it can do is
+   * stand there when the line does not. The reading follows a run of ink
+   * across a single row, and on a note's own row there is always the
+   * head's ink to find, so the reading never comes back empty — it comes
+   * back the head. Where the engraver's line sits a pixel off the row the
+   * stave reckons, that is all it finds: one notehead, a space and a
+   * quarter wide, reported as a ledger line two and a fifth across.
+   *
+   * On the stave that showed it: eight such readings between five and six
+   * points, against five of the line itself at eleven, and the middle
+   * answer was the head's. Nothing is drawn from this — the drawing was
+   * right — but the rubbing is sized from it, and a line longer than a
+   * ledger line can be is left alone, on the grounds that it is a slur.
+   * So that stave's ledger lines were never rubbed out: four of them went
+   * up a step with the music and came to rest half a step above the notes
+   * they had carried, with the new ones drawn underneath. "덧줄 정리."
+   *
+   * The weight already came from these rows and not from the note's own.
+   * Where every low note on a stave sits on its one ledger there is no
+   * other row to ask, and then the head's answer is the only one there is.
+   */
+  const spans = weights.length ? weights : seen;
+  const ledgerLen = middleOf(spans.map((g) => g.len)) ?? staff.space * LEDGER_SPACES;
+  const ledgerMid = middleOf(spans.map((g) => g.mid)) ?? LEDGER_MID;
   /**
    * And how thick, which decides what the rubbing counts as the line.
    *

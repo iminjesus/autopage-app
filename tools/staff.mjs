@@ -1212,6 +1212,54 @@ check(!gloomy.scan && gloomy.notes > 0,
     `and the line is the same line: ${stamped.thick}/${clean.thick} ${stamped.len}/${clean.len}`);
 }
 
+// ----------------------- nor is the note's own row a reading of the line --
+//
+// How long a ledger line is, how thick, and where it sits are all read off
+// the page before the old ones are rubbed out, so the new ones can be drawn
+// to match. The reading follows a run of ink across a single row.
+//
+// On a note's own row there is always the head's ink to find, so the
+// reading never comes back empty — it comes back the head. Where the
+// engraver's line does not land on the row the stave reckons, that is all
+// it finds: one notehead reported as a ledger line.
+//
+// Measured on the stave that showed it: eight such readings between five
+// and six points against five of the line itself at eleven, and the middle
+// answer was the head's. Nothing is drawn from the length — the drawing was
+// right — but the rubbing is sized from it, and a run longer than a ledger
+// line can be is left alone on the grounds that it is a slur. So that
+// stave's ledger lines were never rubbed out: four of them went up a step
+// with the music and came to rest half a step above the notes they had
+// carried, with the new ones drawn underneath. "덧줄 정리."
+//
+// The weight already came from the other rows. This is the same rule for
+// the length and the middle, and this is why it is needed. No committed
+// fixture moves the median: it takes an engraver whose line misses the
+// reckoned row, and LilyPond's does not.
+{
+  const scale = 3, space = 10, bw = 160, bh = 90, row = 40;
+  // A ledger line two and a fifth spaces across, and a notehead one and
+  // three tenths across sitting on it — the proportions this engraver uses.
+  const band = (lineAt) => {
+    const data = new Uint8ClampedArray(bw * bh * 4).fill(255);
+    const put = (x, y) => { const i = (y * bw + x) * 4; data[i] = data[i + 1] = data[i + 2] = 0; };
+    if (lineAt !== null) for (let y = lineAt - 1; y <= lineAt + 1; y++) for (let x = 6; x <= 72; x++) put(x, y);
+    for (let y = row - 13; y <= row + 13; y++) for (let x = 20; x <= 58; x++) put(x, y);
+    return { data };
+  };
+  const n = { x: 7, w: 6, degree: -2, ty: row / scale };
+  const read = (lineAt) => measureLedger(band(lineAt), bw, bh, scale, 0, 0, row / scale, n, space);
+  const onRow = read(row), offRow = read(row + 4);
+  check(onRow && offRow, `a run is found on the note's own row either way: ${!!onRow} ${!!offRow}`);
+  check(Math.abs(onRow.len - 22) < 1,
+    `with the line on the row, the row reads the line: ${onRow.len.toFixed(1)}pt of 22`);
+  check(offRow.len < 15,
+    `with the line off it, the same row reads the head and calls it a line: ${offRow.len.toFixed(1)}pt`);
+  // Which is why the length comes from the rows the weight comes from.
+  check(read(null)?.len < 15,
+    `and with no line there at all it still answers: ${read(null)?.len.toFixed(1)}pt`);
+}
+
 // --------------------------------------------------- which ink is a word --
 //
 // A PDF says so: every mark carries a font and a string, and that is how
