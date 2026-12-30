@@ -22,7 +22,7 @@
  * returns nothing, and the caller falls back to the picture.
  */
 import { marks, rewrite } from "./pdf-edit.js";
-import { classifyGlyphs, FLAT_DEGREES, isHead, keyOfSignature, nameNotes, plan, readStaff,
+import { classifyGlyphs, FLAT_DEGREES, isHead, keyOfSignature, plan, readStaff,
   SHARP_DEGREES } from "./staff-shift.js";
 
 /**
@@ -141,6 +141,35 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
   const kinds = classifyGlyphs(glyphs, staves);
   if (!kinds.musicFont) return { why: "the notes here are drawn, not set in a font" };
 
+  /**
+   * Which character is a notehead, asked of one reader; where it is,
+   * asked of the other.
+   *
+   * pdf.js runs adjacent text together: five separate `Tj`, each with its
+   * own text matrix, come back as one item reading "œœœœœ" at the first
+   * one's height, and the five glyphs are then spread along it at that
+   * one height. On a rising figure four of the five are reported half a
+   * space from where they are — which does not look wrong, it looks like
+   * the note next door, and seventy of this chart's hundred and
+   * seventy-seven noteheads were quietly never moved.
+   *
+   * The stream has each one's matrix and cannot be wrong about it. What
+   * it does not know is which character is a notehead rather than a rest
+   * or a letter, and that is exactly what the glyph reader is good at. So
+   * the question is asked once, of the shows whose place both readers
+   * agree on, and the answer — this font, this character — is then
+   * applied to every show, agreed or not.
+   */
+  const close = (a, b) => Math.abs(a) < b;
+  const mark = (s) => `${s.font}\u0000${s.str}`;
+  const heads = new Set();
+  for (const s of shows) {
+    const g = glyphs.find((q) => close(q.x - s.x, 0.6) && close(q.ty - (pageHeight - s.y), 0.6));
+    if (g && isHead(kinds, g)) heads.add(mark(s));
+  }
+  if (!heads.size) return { why: "no notehead on this page could be named" };
+  const isHeadShow = (s) => heads.has(mark(s));
+
   const edits = [];
   const report = { staves: staves.length, streams: pen.filter((p) => !p).length, moved: 0, left: 0,
     notes: 0, signs: 0, chords: 0, signChange: 0 };
@@ -155,26 +184,42 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
     const band = { top: staff.top - staff.space * 6, bottom: staff.bottom + staff.space * 6 };
 
     // --- the glyphs: noteheads, and the dots that belong to them ---
-    const notes = nameNotes(staff, read, kinds, glyphs, staves);
     const near = (a, b) => Math.abs(a) < b;
-    for (const s of shows) {
-      const yDown = pageHeight - s.y;
+    /**
+     * A notehead belongs to the nearest stave, however far out it sits.
+     *
+     * The band that keeps the classifier honest about stems and beams is
+     * the wrong rule here. A note is known to be a note by the character
+     * it is set in, not by where it is, and a bass part can run six, eight
+     * or ten ledger lines under its stave. Held to the band, half the
+     * noteheads of a part written low stayed where they were while the
+     * rest of the stave moved, which is the one outcome worse than not
+     * moving at all.
+     */
+    const here = (s) => {
       // One stave each. A mark in the gap is near two of them, and asked
-      // twice it is moved twice — or, since the second answer lands on the
-      // first, refused as two edits over one span.
-      if (owner(staves, yDown) !== staff) continue;
-      if (yDown < band.top || yDown > band.bottom) continue;
-      if (s.x < staff.x0 - staff.space || s.x > staff.x1 + staff.space) continue;
-      const g = glyphs.find((q) => near(q.x - s.x, 0.6) && near(q.ty - yDown, 0.6));
-      if (!g) continue;
-      const head = isHead(kinds, g);
-      const dot = !head && g.w < staff.space * 0.8
-        && notes.some((n) => s.x > n.x + n.w * 0.3 && s.x < n.x + n.w + staff.space * 1.3
-          && near(yDown - n.ty, staff.space * 0.75));
-      if (!head && !dot) continue;
-      const by = (lift / (s.scale || 1)).toFixed(5);
+      // twice it is moved twice — or, since the second answer lands on
+      // the first, refused as two edits over one span.
+      return owner(staves, pageHeight - s.y, Infinity) === staff
+        && s.x >= staff.x0 - staff.space && s.x <= staff.x1 + staff.space;
+    };
+    const onStaff = shows.filter(here);
+    const notes = onStaff.filter(isHeadShow);
+    for (const s of onStaff) {
+      // A dot stands just to the right of a head and level with it, and
+      // it is the only other thing that has to travel with the note.
+      const dot = !isHeadShow(s) && s.size < staff.space * 4
+        && notes.some((n) => s.x > n.x + staff.space * 0.4 && s.x < n.x + staff.space * 2.4
+          && near(s.y - n.y, staff.space * 0.75));
+      if (!isHeadShow(s) && !dot) continue;
+      // Lift it, draw it, put the pen back, so the rest of the chain never
+      // knows. Both numbers are worked out; writing the second as a minus
+      // in front of the first spells `--2.49` on the way down, which is
+      // not a number, and the glyph after it goes nowhere this can read.
+      const sc = s.scale || 1;
+      const up = (lift / sc).toFixed(5), back = (-lift / sc).toFixed(5);
       edits.push({ at: s.at, end: s.end,
-        text: `0 ${by} Td ${joined.slice(s.at, s.end)} 0 -${by} Td` });
+        text: `0 ${up} Td ${joined.slice(s.at, s.end)} 0 ${back} Td` });
       report.notes++;
     }
 
@@ -194,7 +239,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
       // and drawn with a real stem, and that stem stands inside the band
       // and measures like any other: moved, it leaves its head behind.
       else if (w < 1 && h > S * 0.5 && h < S * 6 && !(onRule(p.y0) && onRule(p.y1))
-        && notes.some((n) => n.x < p.x1 + S * 0.6 && n.x + n.w > p.x0 - S * 0.6)) is = "stem";
+        && notes.some((n) => n.x < p.x1 + S * 0.6 && n.x + S > p.x0 - S * 0.6)) is = "stem";
       else if (w < 1) is = null;                                      // a bar line
       else if (p.fill && h < S * 2 && w > S * 0.4) is = p.curve ? "slur" : "beam";
       if (!is) { report.left++; continue; }

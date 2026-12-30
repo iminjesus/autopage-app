@@ -135,6 +135,7 @@ export function marks(text) {
   let open = null;
   let cm = null;                         // the transform this path was given
   let tm = null, tlm = null, size = 1, font = null, leading = 0;
+  let rise = 0;
   const num = (a, k) => Number(a[k]?.value ?? 0);
   const put = (o, x, y) => {
     if (!open) open = { at: o.at, ctm, cm, pts: [], parts: [], fill: false, curve: false };
@@ -180,10 +181,22 @@ export function marks(text) {
         break;
       }
       case "W": case "W*": break;
-      case "BT": tm = tlm = [1, 0, 0, 1, 0, 0]; break;
+      case "BT": tm = tlm = [1, 0, 0, 1, 0, 0]; rise = 0; break;
       case "ET": tm = tlm = null; break;
       case "Tf": font = o.args[0]?.value ?? null; size = num(o.args, 1); break;
       case "TL": leading = num(o.args, 0); break;
+      /**
+       * A glyph set above its own line: `Ts`, text rise.
+       *
+       * It is meant for a superscript and this engraver uses it for the
+       * stave. A run of repeated notes is written as one show with the
+       * line set at one pitch, and the rise lifts the whole run to
+       * another. Untracked, seventy of this chart's hundred and
+       * seventy-seven noteheads were reported two and three tenths of a
+       * point from where they are — which is exactly half a space, so
+       * they did not look wrong, they looked like the note next door.
+       */
+      case "Ts": rise = num(o.args, 0); break;
       case "Tm": tm = tlm = [num(o.args, 0), num(o.args, 1), num(o.args, 2), num(o.args, 3), num(o.args, 4), num(o.args, 5)]; break;
       case "Td": if (tlm) tm = tlm = mul([1, 0, 0, 1, num(o.args, 0), num(o.args, 1)], tlm); break;
       case "TD": if (tlm) { leading = -num(o.args, 1); tm = tlm = mul([1, 0, 0, 1, num(o.args, 0), num(o.args, 1)], tlm); } break;
@@ -192,7 +205,7 @@ export function marks(text) {
         if ((o.op === "'" || o.op === "\"") && tlm) tm = tlm = mul([1, 0, 0, 1, 0, -leading], tlm);
         const show = o.args.filter((a) => a.kind === "string" || a.kind === "hex");
         if (tm && show.length) {
-          const m = mul(tm, ctm);
+          const m = mul(mul([1, 0, 0, 1, 0, rise], tm), ctm);
           shows.push({ font, size: Math.abs(tm[3]) * Math.abs(ctm[3]) * (size || 1),
             scale: Math.abs(tm[3]) || 1, hex: show[0].kind === "hex",
             // The matrices themselves, so that a copy of this glyph can be
