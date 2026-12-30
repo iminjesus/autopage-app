@@ -338,10 +338,11 @@ async function draw() {
         : `vector: the file's own drawing moved. ${v.notes} noteheads and what `
           + `belongs to them, ${v.moved} stems, beams and ledgers, ${v.signs} signature `
           + `marks, ${v.tucked} sharps and flats carried with their note; `
+          + `ledger lines ${v.rungs.kept} kept where they were, ${v.rungs.gone} taken away, `
+          + `${v.rungs.drawn} newly ruled; `
           + `${v.left} marks it could not name and left alone, over ${v.streams} stream(s). `
           + "The chords are painted over the page. What an accidental should be "
-          + "spelled as in the new key, and which ledger lines a note still needs, "
-          + "are not worked out yet.");
+          + "spelled as in the new key is not worked out yet.");
     }
     lines.push(`staves ${report.staves}   notes moved ${report.notes}   ` +
       `chord symbols ${report.chords.moved} of ${report.chords.found}` +

@@ -22,7 +22,7 @@
  * returns nothing, and the caller falls back to the picture.
  */
 import { marks, rewrite } from "./pdf-edit.js";
-import { classifyGlyphs, FLAT_DEGREES, isHead, keyOfSignature, plan, readStaff,
+import { classifyGlyphs, degreeOf, FLAT_DEGREES, isHead, keyOfSignature, plan, readStaff,
   SHARP_DEGREES } from "./staff-shift.js";
 
 /**
@@ -170,9 +170,23 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
   if (!heads.size) return { why: "no notehead on this page could be named" };
   const isHeadShow = (s) => heads.has(mark(s));
 
+  /**
+   * A line to copy when one has to be drawn.
+   *
+   * The stave a note moves out of may have no ledger line ruled on it at
+   * all, and then there is nothing there to copy. Any one on the page
+   * will do: it is the engraver's own line, with the width and the
+   * colour and the way of painting it uses for every other, and where it
+   * goes is worked out in page points, so which stave it was first drawn
+   * under does not matter.
+   */
+  const ruler = paths.find((p) => p.y1 - p.y0 < 1
+    && p.x1 - p.x0 > staves[0].space * 0.8 && p.x1 - p.x0 < staves[0].space * 4);
+
   const edits = [];
   const report = { staves: staves.length, streams: pen.filter((p) => !p).length, moved: 0, left: 0,
-    notes: 0, tucked: 0, signs: 0, chords: 0, signChange: 0 };
+    notes: 0, tucked: 0, signs: 0, chords: 0, signChange: 0,
+    shoved: 0, rungs: { kept: 0, gone: 0, drawn: 0 } };
 
   for (const staff of staves) {
     const read = readStaff(staff, glyphs, kinds, staves);
@@ -204,6 +218,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
         && s.x >= staff.x0 - staff.space && s.x <= staff.x1 + staff.space;
     };
     const onStaff = shows.filter(here);
+    const touched = new Set();
     const notes = onStaff.filter(isHeadShow);
     for (const s of onStaff) {
       const head = isHeadShow(s);
@@ -232,6 +247,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
           && near(s.y - n.y, staff.space * 0.4));
       if (!head && !dot && !tuck) continue;
       if (tuck) report.tucked++;
+      touched.add(s.at);
       // Lift it, draw it, put the pen back, so the rest of the chain never
       // knows. Both numbers are worked out; writing the second as a minus
       // in front of the first spells `--2.49` on the way down, which is
@@ -244,6 +260,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
     }
 
     // --- the drawing: stems, beams, slurs, ties, ledger lines ---
+    const ruled = [];
     const onRule = (yPdf) => staff.lines.some((l) => near(pageHeight - l.y - yPdf, 0.4));
     for (const p of paths) {
       const mid = pageHeight - (p.y0 + p.y1) / 2;
@@ -263,6 +280,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
       else if (w < 1) is = null;                                      // a bar line
       else if (p.fill && h < S * 2 && w > S * 0.4) is = p.curve ? "slur" : "beam";
       if (!is) { report.left++; continue; }
+      if (is === "ledger") { ruled.push(p); continue; }   // answered below, as a grid
       const d = p.ctm?.[3] || 1;
       const by = lift / d;
       for (const o of p.parts) {
@@ -273,6 +291,65 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
           text: `${nums.map((n) => trim(n)).join(" ")} ${o.op}` });
       }
       report.moved++;
+    }
+
+    /**
+     * A ledger line belongs to the stave, not to the note.
+     *
+     * Moving it with the note was the obvious thing and it is wrong. The
+     * ledger lines are the stave's own ruling continued past its edge —
+     * fixed rungs, one space apart, in the same places for every note on
+     * that stave. A note that moves does not carry its rungs up with it:
+     * it stops needing the outermost one, or starts needing a new one,
+     * and the rest stay exactly where they were. Carried along, they
+     * come to rest half a space off the grid, and then the note that is
+     * genuinely on that line has nothing under it while a note in the
+     * space has a line through it.
+     *
+     * So none of them move. Each is kept if some note still wants a rung
+     * there, taken away if none does, and where a note has moved out to a
+     * rung that was never ruled, one is drawn by copying a line the
+     * engraver drew — its own width, its own colour, its own way of
+     * painting, shifted to where it is wanted.
+     */
+    const rungs = (deg) => {
+      const out = [];
+      if (deg <= -1.5) for (let g = -2; g >= deg - 0.4; g -= 2) out.push(g);
+      if (deg >= 9.5) for (let g = 10; g <= deg + 0.4; g += 2) out.push(g);
+      return out;
+    };
+    const gridY = (g) => pageHeight - (staff.bottom - g * staff.half);   // page y, counted up
+    const degOfLine = (p) => Math.round(degreeOf(staff, pageHeight - (p.y0 + p.y1) / 2));
+    const centre = (n) => n.x + staff.space * 0.6;
+    const covers = (p, n) => centre(n) > p.x0 - staff.space * 0.4 && centre(n) < p.x1 + staff.space * 0.4;
+
+    // Where each note will be, and what it will want under or over it.
+    const wants = notes.map((n) => ({ n, deg: degreeOf(staff, pageHeight - n.y) + steps }));
+    const model = ruled[0] ?? ruler ?? null;
+    for (const p of ruled) {
+      const g = degOfLine(p);
+      const kept = wants.some((w) => covers(p, w.n) && rungs(w.deg).some((r) => r === g));
+      if (kept) { report.rungs.kept++; continue; }
+      for (const o of p.parts) edits.push({ at: o.at, end: o.end, text: "" });
+      edits.push({ at: p.end - p.paint.length, end: p.end, text: "" });
+      report.rungs.gone++;
+    }
+    for (const w of wants) {
+      for (const g of rungs(w.deg)) {
+        if (ruled.some((p) => covers(p, w.n) && degOfLine(p) === g)) continue;
+        if (!model) return { why: "a note moves out past the stave and there is no ruled line to copy" };
+        const a = model.ctm?.[0] || 1, dd = model.ctm?.[3] || 1;
+        const dx = (centre(w.n) - (model.x0 + model.x1) / 2) / a;
+        const dy = (gridY(g) - (model.y0 + model.y1) / 2) / dd;
+        const drawn = model.parts.map((o) => {
+          const nums = o.args.map((q) => q.value);
+          if (o.op === "re") { nums[0] += dx; nums[1] += dy; }
+          else for (let k = 0; k + 1 < nums.length; k += 2) { nums[k] += dx; nums[k + 1] += dy; }
+          return `${nums.map((q) => trim(q)).join(" ")} ${o.op}`;
+        }).join(" ");
+        edits.push({ at: model.end, end: model.end, text: ` ${drawn} ${model.paint}` });
+        report.rungs.drawn++;
+      }
     }
 
     /**
@@ -310,6 +387,39 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
       // and the mark sits off its own line by however far the last one did.
       const model = run[run.length - 1];
       const pitch = run.length > 1 ? (model.x - run[0].x) / (run.length - 1) : staff.space * 1.15;
+
+      /**
+       * A longer signature needs the room for it.
+       *
+       * Two flats becoming four is two more marks on a stave that was
+       * engraved for two, and the engraver left exactly the room it
+       * needed. Written without making room, the third and fourth are
+       * drawn straight through the time signature — not crowded, printed
+       * on top of it, so that neither can be read.
+       *
+       * So whatever stands between the signature and the first note
+       * moves over by as much as the signature grew. If that would push
+       * it into the music the page is handed back instead, because a
+       * time signature shoved under a notehead is no better than one
+       * written through.
+       */
+      const grow = (signature.count - run.length) * pitch;
+      const first = Math.min(...notes.map((n) => n.x));
+      const between = onStaff.filter((q) => !touched.has(q.at)
+        && q.x > read.keyX + read.keyW + 0.1 && q.x < first - staff.space * 0.2
+        && pageHeight - q.y > staff.top - staff.space && pageHeight - q.y < staff.bottom + staff.space);
+      const edge = between.length
+        ? Math.max(...between.map((q) => q.x)) + staff.space * 1.4
+        : read.keyX + read.keyW;
+      if (edge + grow > first - staff.space * 0.4) {
+        return { why: `the longer key signature has nowhere to go on this stave` };
+      }
+      for (const q of between) {
+        const over = (grow / (q.scale || 1)).toFixed(5), home = (-grow / (q.scale || 1)).toFixed(5);
+        edits.push({ at: q.at, end: q.end,
+          text: `${over} 0 Td ${joined.slice(q.at, q.end)} ${home} 0 Td` });
+        report.shoved++;
+      }
       const off = model.y - where(run.length - 1);
       // Written the way this one was written: the same text matrix with its
       // own translate moved, inside the block the model stands in, so the
