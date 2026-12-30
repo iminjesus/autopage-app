@@ -852,7 +852,7 @@ const drawLedger = (ctx, staff, scale, cx, len, degree, thick, shape = null, off
  * long to be one line — two notes close enough for their ledgers to touch,
  * or a beam lying along the row.
  */
-function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
+export function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
   const py = Math.round(y * scale) - by;
   if (py < 0 || py >= bh) return null;
   const at = (x, row = py) => band.data[(((row) * bw + x) * 4)];
@@ -890,6 +890,27 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
    * that measures thicker has run into something.
    */
   const cap = Math.max(2, Math.round(space * 0.3 * scale));  // a line, not a head
+  /**
+   * How far past its own ink a line's soft edge can reach.
+   *
+   * The reading below follows the line out to the paper — a renderer greys
+   * the edge of a line rather than dropping it, and a grey row left behind
+   * travels with the music just as a black one does — and it took paper to
+   * mean anything lighter than 245. On a watermarked page that is not
+   * paper. 밤편지 carries a pale blue stamp across the middle of it at
+   * 234, so the walk went out of the ledger line, into the watermark, and
+   * kept going: the line's middle came back 33 rows below where the line
+   * is and its shape came back 23 rows deep.
+   *
+   * Every ledger line on that stave was then painted as a grey block two
+   * and a half spaces further down — in the gap under the stave, which is
+   * where the words are. "여기 깨진거 보이지?"
+   *
+   * A row or two is what the comment on the reading already said it was
+   * after, so that is what it gets. The threshold is left alone: it is the
+   * right question asked over too long a distance.
+   */
+  const soft = 2;
   const deep = [], wide = [], off = [], shape = [];
   for (const k of [2, 3, 4, 28, 29, 30]) {
     const probe = Math.round(l + ((r - l) * k) / 32);
@@ -912,8 +933,8 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
     // that stave was painted as a bar a space deep, and the row of notes
     // came out as a row of black blocks. "맨 밑에줄은 뭉개짐."
     if (b2 - t + 1 <= cap && (!shape.length || b2 - t + 1 < shape.deep)) {
-      let t3 = t; while (t3 > 0 && at(probe, t3 - 1) < 245) t3--;
-      let b4 = b2; while (b4 < bh - 1 && at(probe, b4 + 1) < 245) b4++;
+      let t3 = t; while (t3 > 0 && t - t3 < soft && at(probe, t3 - 1) < 245) t3--;
+      let b4 = b2; while (b4 < bh - 1 && b4 - b2 < soft && at(probe, b4 + 1) < 245) b4++;
       shape.length = 0;
       shape.deep = b2 - t + 1;
       for (let y = t3; y <= b4; y++) shape.push([y - py, at(probe, y)]);
@@ -921,8 +942,8 @@ function measureLedger(band, bw, bh, scale, bx, by, y, n, space) {
     // And the same run read to the paper, which is a row or two wider: the
     // renderer greys the edges of a line rather than dropping them, and a
     // grey row left behind travels with the music just as a black one does.
-    let t2 = t; while (t2 > 0 && at(probe, t2 - 1) < 245) t2--;
-    let b3 = b2; while (b3 < bh - 1 && at(probe, b3 + 1) < 245) b3++;
+    let t2 = t; while (t2 > 0 && t - t2 < soft && at(probe, t2 - 1) < 245) t2--;
+    let b3 = b2; while (b3 < bh - 1 && b3 - b2 < soft && at(probe, b3 + 1) < 245) b3++;
     wide.push(b3 - t2 + 1);
     // Where it actually lies, against where the stave says it should. The
     // row is worked out from the lines the reader found, and the engraver's
