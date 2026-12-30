@@ -16,7 +16,7 @@ const p = await browser.newPage({ viewport: { width: 900, height: 700 } });
 p.on("pageerror", (e) => { bad++; console.log("FAIL page threw: " + e.message); });
 await p.goto("http://127.0.0.1:8123/staff.html");
 
-const run = (file, semitones) => p.evaluate(async ([file, semitones]) => {
+const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, steps]) => {
   const pdfjsLib = await import("./vendor/pdf.js");
   const L = await import("./vendor/pdf-lib.js");
   const S = await import("./staff-shift.js");
@@ -46,19 +46,39 @@ const run = (file, semitones) => p.evaluate(async ([file, semitones]) => {
   node.set(L.PDFName.of("Contents"), doc.context.register(stream));
   const after = await read(await doc.save());
 
-  // Line them up by where they were, so a glyph that vanished shows up as
-  // a glyph that vanished rather than as every glyph after it moving.
-  const key = (g) => `${g.font}\u0000${g.code}\u0000${g.x.toFixed(2)}`;
-  const was = new Map();
-  for (const g of before.glyphs) was.set(key(g) + "\u0000" + g.ty.toFixed(2), g);
+  /**
+   * Every notehead one step along, measured in the file.
+   *
+   * Not by looking, and not through pdf.js, which runs adjacent text
+   * together and then reports a rising figure as five glyphs at one
+   * height. The stream has each one's own matrix. So the characters that
+   * are noteheads are learned once from the page as it arrived, and then
+   * the same characters are found in the page as it was written back and
+   * asked where they are.
+   */
+  const P = await import("./pdf-edit.js");
+  const close = (a, b) => Math.abs(a) < b;
+  const key = (h) => `${h.font}\u0000${h.str}`;
+  const was = P.marks(texts.join("\n")).shows;
+  const kinds = S.classifyGlyphs(before.glyphs, V.stavesFrom(P.marks(texts.join("\n")).paths,
+    before.h, Math.min(150, before.w * 0.25)));
+  const heads = new Set();
+  for (const h of was) {
+    const g = before.glyphs.find((q) => close(q.x - h.x, 0.6) && close(q.ty - (before.h - h.y), 0.6));
+    if (g && S.isHead(kinds, g)) heads.add(key(h));
+  }
+  const now = P.marks(got.text).shows.filter((h) => heads.has(key(h)));
+  const mine = was.filter((h) => heads.has(key(h)));
+  const step = V.stavesFrom(P.marks(texts.join("\n")).paths, before.h,
+    Math.min(150, before.w * 0.25))[0].half;
+  let right = 0, wrong = 0;
+  for (const h of mine) {
+    const to = now.find((q) => close(q.x - h.x, 0.05) && close(q.y - h.y - step * steps, 0.05));
+    if (to) right++; else wrong++;
+  }
   return { report, streams: parts.length, signChange: report.signChange ?? 0,
-    before: before.glyphs.length, after: after.glyphs.length,
-    moves: after.glyphs.map((g) => {
-      const same = before.glyphs.find((q) => q.font === g.font && q.code === g.code
-        && Math.abs(q.x - g.x) < 0.01 && Math.abs(q.ty - g.ty) < 0.01);
-      return same ? 0 : null;
-    }).filter((m) => m === null).length };
-}, [file, semitones]);
+    before: before.glyphs.length, after: after.glyphs.length, right, wrong };
+}, [file, semitones, steps]);
 
 // What it can do, and what it says no to.
 //
@@ -70,13 +90,14 @@ const run = (file, semitones) => p.evaluate(async ([file, semitones]) => {
 // down: LilyPond sets the clef and the key sharp after it in a single
 // show, so there is no separate mark there to take away. Splitting a show
 // is the next piece of work; until then this says so instead of guessing.
-for (const [file, semis, want, note] of [
-  ["fixtures/lead-sheet-in-g.pdf", -2, "refused", "a sharp page cannot be given flats"],
-  ["fixtures/menuet-in-g.pdf", 2, "refused", "the clef and the key sharp share one show"],
-  ["fixtures/nocturne-in-e-flat.pdf", 2, "moved", "three flats down to one"],
-  ["fixtures/low-bass-in-b-flat.pdf", -2, "moved", "two flats up to four"],
+for (const [file, semis, steps, want, note] of [
+  ["fixtures/lead-sheet-in-g.pdf", -2, -1, "refused", "a sharp page cannot be given flats"],
+  ["fixtures/menuet-in-g.pdf", 2, 1, "refused", "the clef and the key sharp share one show"],
+  ["fixtures/nocturne-in-e-flat.pdf", 2, 1, "moved", "three flats down to one"],
+  ["fixtures/nocturne-in-e-flat.pdf", -2, -1, "moved", "three flats up to five, and the page goes down"],
+  ["fixtures/low-bass-in-b-flat.pdf", -2, -1, "moved", "two flats up to four"],
 ]) {
-  const got = await run(file, semis);
+  const got = await run(file, semis, steps);
   const name = `${file.replace(/.*\//, "")} ${semis > 0 ? "+" : ""}${semis}`;
   if (want === "refused") {
     check(!!got.why, `${name}: refused rather than faked — ${note}`);
@@ -90,6 +111,9 @@ for (const [file, semis, want, note] of [
   check(got.report.notes > 0 && got.report.moved > 0,
     `${got.report.notes} noteheads, ${got.report.moved} stems, beams and ledgers`
     + `, ${got.report.left} marks it could not name and left alone`);
+  check(got.wrong === 0 && got.right > 0,
+    `and every notehead in the file is one step along: ${got.right} of ${got.right + got.wrong}`
+);
 }
 
 await browser.close();
