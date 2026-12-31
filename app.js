@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-31l a report that says what key";
+const BUILD = "2026-12-31m what the picture gave up";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4918,6 +4918,16 @@ const staffKeyByPage = new Map();
  */
 const staffInkByPage = new Map();
 let staffKeyIsInk = false;
+/**
+ * And what the picture gave up when it was read, for the report.
+ *
+ * A page that comes back having moved nothing has failed somewhere
+ * between being a picture and being a stave, and there is no way to tell
+ * from the outside where. How big it was read, how many staves it gave
+ * up as it stands and after cleaning, and how much writing stands above
+ * them: that is the whole of it, and it is already worked out.
+ */
+let lastPicture = null;
 let staffKeyFor = null;      // the score those readings belong to
 let staffKey = null;         // the current page's, as a key name
 let staffKeyRun = null;      // the reading in flight, if there is one
@@ -4990,9 +5000,18 @@ async function readStaffKey(n = state.page) {
       // is the page saying so the way a player reads it.
       found = read?.perStaff?.[0]?.fromKey ?? read?.inkKey ?? null;
       read2Ink = read?.inkKey ?? null;
+      lastPicture = {
+        w: work.width, h: work.height,
+        staves: read?.staves ?? null,
+        cleaned: read?.scan?.staves?.length ?? null,
+        straightened: read?.scan?.straightened === true,
+        words: read?.scan?.words?.length ?? null,
+        why: read?.why ?? null,
+      };
       page.cleanup();
-    } catch {
+    } catch (err) {
       found = null;
+      lastPicture = { w: work.width, h: work.height, threw: String(err?.message ?? err) };
     }
     work.width = work.height = 0;
     staffKeyByPage.set(n, found);
@@ -9789,10 +9808,21 @@ function renderDiag() {
             + `${lastMove.key ?? "?"} by ${lastMove.by ?? "?"}: `
             + `${lastMove.notes} notes, ${lastMove.chords} chords`
             + (lastMove.left ? `, ${lastMove.left} left as printed` : "")
-          : `nothing moved${lastMove.why ? `: ${lastMove.why}` : ""}`;
+          : `nothing moved by ${lastMove.by ?? "neither engine"}`
+            + (lastMove.why ? `: ${lastMove.why}` : "");
+      const saw = !lastPicture ? ""
+        : lastPicture.threw
+          ? `  |  the picture threw: ${lastPicture.threw}`
+          : `  |  read at ${lastPicture.w}\u00d7${lastPicture.h}: `
+            + `${lastPicture.staves ?? "no"} staves`
+            + (lastPicture.cleaned != null
+              ? `, ${lastPicture.cleaned} once cleaned up` : "")
+            + (lastPicture.straightened ? " and levelled" : "")
+            + `, ${lastPicture.words ?? 0} words above them`;
       return `key on page ${state.page}: `
         + (is ? `${is}, off ${said}` : "not read, by signature or by chord")
         + `  |  ${move}`
+        + saw
         + (el.keyPrintedField && !el.keyPrintedField.hidden
           ? "  |  the printed-key picker is being offered" : "");
     })(),
