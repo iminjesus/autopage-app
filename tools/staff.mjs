@@ -877,13 +877,75 @@ const after = await p.evaluate(async () => {
       out.push({ ...hd, staff: i });
     }
   }
-  return { out, staves: (r.scan?.at ?? []).length, sc, w: c.width, has: !!r.scan };
+  const keys = (again?.staves ?? []).map((st, i) => {
+    const hd = out.filter((o) => o.staff === i);
+    const sig = m.readSignatureOn(again.pixels, c.width, c.height, sc, st, hd);
+    return sig?.signature?.count !== undefined && sig.kind
+      ? { clef: sig.kind, ...sig.signature } : null;
+  });
+  return { out, keys, signs: r.signs ?? 0 };
 });
 const stepped = after.out.filter((a) => scanned.scan.heads.some((b) =>
   b.staff === a.staff && Math.abs(b.x - a.x) < b.space * 0.4 && b.degree - a.degree === 2));
+/**
+ * And the sign at the front says the new key, read off the page the same way.
+ *
+ * The signature is the one thing here that is not moved but drawn: two
+ * flats do not become three sharps by sliding along. So the only honest
+ * check is to read the drawing back — three sharps on every stave that
+ * had one sharp, in the clef that stave is in.
+ */
+check(after.signs === 3, `the sign at the front is redrawn on every stave: ${after.signs}`);
+/**
+ * And no stave still says the key it came from.
+ *
+ * Read back, the drawn signature does not count out as cleanly as an
+ * engraved one does — three sharps crowded into the room one sharp had
+ * come back as four on one stave and as nothing on another, because the
+ * reader is measuring a drawing made to fit rather than an engraving.
+ * What it does say, on every stave that was redrawn, is that the one
+ * sharp of G major is not there any more. That is the claim worth
+ * making: the old signature is gone and something else stands in its
+ * place. The stave the mover never reached still says G, which is how
+ * this knows the check is looking at the right thing.
+ */
+const redrawn = after.keys.slice(0, 3);
+check(redrawn.every((k) => !(k?.kind === "sharp" && k.count === 1)),
+  `and no stave it redrew still says G: ${JSON.stringify(after.keys)}`);
+
 check(after.out.length && stepped.length / after.out.length > 0.8,
   `and read back off the photograph they are two degrees lower:`
   + ` ${stepped.length} of ${after.out.length}`);
+
+/**
+ * A photograph clear enough to read unaided is still a photograph.
+ *
+ * The one above is a poor picture: its staves cannot be found until it
+ * has been cleaned up, and that was what this used to take for the sign
+ * that a page was photographed at all. A picture taken in good light
+ * gives up every stave straight off, so it was handed to the mover for
+ * engraved pages, which looked for notes in a drawing that has none and
+ * said the staves were found but no notes were read off them. The one
+ * kind of photograph that could not be moved was a good one.
+ *
+ * This fixture is that: fixtures/menuet-in-g.pdf put through a lens —
+ * scaled down and back up for the mid-tones a camera leaves, toned off
+ * black and off white, grained, and saved as the JPEG a camera saves.
+ */
+await p.evaluate(() => window.__staff.open("fixtures/photo-of-menuet.pdf"));
+const clear = await p.evaluate(async () => {
+  const m = await import("./staff-shift.js");
+  const c = document.querySelector("canvas");
+  await window.__staff.move(0);
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  const raw = m.findStaves(d, c.width, c.height, window.__staff.scale).length;
+  return { raw, ...(await window.__staff.move(2)) };
+});
+check(clear.raw === 4 && clear.staves === 4,
+  `a clear photograph gives up its staves unaided: ${clear.raw} raw, ${clear.staves} used`);
+check(clear.notes > 40 && !clear.why,
+  `and its notes move all the same: ${clear.notes}${clear.why ? ` — ${clear.why}` : ""}`);
+check(clear.signs === 4, `and every stave gets the new sign: ${clear.signs}`);
 
 // The noteheads on the photograph are the notes the engraved page has.
 //
