@@ -434,17 +434,67 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
    * they are the only writing on it that is. So the size most of them
    * share is the size a chord symbol is, and the rest is somebody's name.
    */
-  const tall = over.map((wd) => wd.h).sort((a, b) => a - b);
-  const usual = tall[tall.length >> 1];
+  // Per stave, not per page.
+  //
+  // Chord symbols are all set at one size, which is what tells them from
+  // a title or a composer's name standing above a stave too. On the chart
+  // the worship team sent they are set at one size per system and two
+  // sizes down the page — eighteen by twenty-two on the first two staves,
+  // twelve by fifteen on the last two — and one median for the page threw
+  // away whichever half was in the minority. A system is as far as that
+  // claim holds, so a system is as far as it is made.
+  const mineOf = (wd) => {
+    let at = -1, gap = Infinity;
+    for (const [i, st] of staves.entries()) {
+      const d = st.top - wd.ty;
+      if (d >= 0 && d < gap) { gap = d; at = i; }
+    }
+    return at;
+  };
+  const sizes = new Map();
+  for (const wd of over) {
+    const i = mineOf(wd);
+    if (!sizes.has(i)) sizes.set(i, []);
+    sizes.get(i).push(wd.h);
+  }
+  for (const list of sizes.values()) list.sort((a, b) => a - b);
+  const usualOf = (wd) => {
+    const list = sizes.get(mineOf(wd));
+    return list?.length ? list[list.length >> 1] : 0;
+  };
   // Down the page and then across it. Sorting by position alone puts the
   // first symbol of one line after the last of the line above, so "what
   // stands next" was a symbol three hundred points to the left — which
   // left no room at all, and every root was set at half size to fit a gap
   // that was not there.
-  const mine = over.filter((wd) => Math.abs(wd.h - usual) < usual * 0.25)
+  const mine = over.filter((wd) => {
+    const usual = usualOf(wd);
+    return usual > 0 && Math.abs(wd.h - usual) < usual * 0.25;
+  })
     .sort((a, b) => (a.ty - b.ty) || (a.x - b.x));
   return mine.map((wd) => ({ wd, r: readChord(grey, w, h, scale, wd, shapes) }));
 }
+
+/**
+ * How tall a symbol has to stand in the photograph itself before it is
+ * worth writing over.
+ *
+ * Not in the rendering. A page can be rendered at any size and a letter
+ * three pixels tall in the picture is fifteen pixels tall rendered at
+ * five times, where it can be measured, boxed, squashed and matched
+ * against every letter in the alphabet, and none of it means anything.
+ *
+ * Ten. On the chart the worship team sent the symbols stand between
+ * eight and a half and fourteen pixels of photograph, and the likeness
+ * they come back with follows that and nothing else: the ones at twelve
+ * and fourteen read at seven tenths and above, the ones at eight and a
+ * half to nine and a half read between a half and seven tenths. One of
+ * the latter was an E read as a C and written out as a D, which is a
+ * chord nobody on that page ever played. The chart under
+ * fixtures/photo-of-lead-sheet.pdf stands at twenty-two and every one of
+ * its twenty symbols is read.
+ */
+const READABLE = 10;
 
 /**
  * What key a photographed page is in, read off its own chord symbols.
@@ -459,8 +509,12 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
  * caught above a stave is not a chord, and a root with its own quality
  * joined to it is not read well enough to name a key on.
  */
-export function keyOfChords(grey, w, h, scale, staves, words, shapes) {
+export function keyOfChords(grey, w, h, scale, staves, words, shapes, fine) {
   for (const { r } of chordsOn(grey, w, h, scale, staves, words, shapes)) {
+    // Named off a symbol this would redraw, and off no other. A page
+    // whose lettering is too small to rewrite is too small to read a key
+    // off, and saying so leaves the player the picker to say it with.
+    if (fine && r && r.at.h * fine < READABLE) continue;
     // The same bar as rewriting one: a symbol this would redraw in the
     // new key is a symbol it will name the old key from. Asking for more
     // than that — a clear margin over second place as well — threw away
@@ -472,7 +526,8 @@ export function keyOfChords(grey, w, h, scale, staves, words, shapes) {
   return null;
 }
 
-export function repaintChords(ctx, grey, w, h, scale, staves, words, shapes, move, shade) {
+
+export function repaintChords(ctx, grey, w, h, scale, staves, words, shapes, move, shade, fine) {
   const nothing = { done: [], left: 0 };
   const found = chordsOn(grey, w, h, scale, staves, words, shapes);
   if (!found.length) return nothing;
@@ -495,6 +550,8 @@ export function repaintChords(ctx, grey, w, h, scale, staves, words, shapes, mov
      * tall, so a root that is has company, and the symbol is let alone.
      */
     if (r.at.w > r.at.h * 1.05) { left++; continue; }
+    // And a letter with not enough photograph behind it to have been read.
+    if (fine && r.at.h * fine < READABLE) { left++; continue; }
     const was = r.letter + (r.mark ?? "");
     const now = move(was);
     if (!now || now === was) continue;

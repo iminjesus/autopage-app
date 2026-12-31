@@ -115,9 +115,15 @@ const keyLine = (line ?? "").split("\n").find((l) => l.startsWith("key on page")
 check(/^key on page \d+: G, off the chord symbols in the picture/.test(keyLine),
   `the report says what key the page was read as, and off what: ${keyLine}`);
 // And what the picture gave up, which is the only way to tell a page too
-// small to read from a page this simply failed on.
-check(/read at \d+\u00d7\d+: [1-9]\d* staves, [1-9]\d* words above them/.test(keyLine),
-  "and how big it was read, how many staves it gave up, and how much writing stands above them");
+// small to read from a page this simply failed on. The picture's own size,
+// not the canvas it was rendered onto: the report said "read at 2526 by
+// 2067" of a page carrying a five-hundred-pixel photograph, and that is
+// the number the reading was chased with for an afternoon.
+check(/a picture \d+\u00d7\d+, read at \d+\u00d7\d+ \(\d\.\d\d picture pixels to the point\): /
+  .test(keyLine),
+  `how big the picture is and how big it was read: ${keyLine}`);
+check(/: [1-9]\d* staves, [1-9]\d* words above them/.test(keyLine),
+  "and how many staves it gave up, and how much writing stands above them");
 
 // --- The player saying what the page is printed in -------------------------
 //
