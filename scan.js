@@ -53,6 +53,46 @@ export function paperLevel(data) {
 export const inkCut = (data) => Math.max(100, Math.round(paperLevel(data) * 0.78));
 
 /**
+ * Whether the page that gets read is the cleaned one.
+ *
+ * Two kinds of page come through here and only one of them has a choice.
+ *
+ * A page whose notes came out of a music font can be read off its own
+ * glyphs — where every note is, exactly, with no looking at pixels at
+ * all. Cleaning such a page and reading the cleaning instead is strictly
+ * worse, and a readable chart with a watermark on it came back looking
+ * like a bad photocopy with rings drawn on it. So an export is never
+ * read off the cleaning, however many staves the cleaning found.
+ *
+ * How much of a page is neither ink nor paper tells a scan from an export
+ * — digital pages measured under one and a half per cent, scans seven and
+ * up — but it is a margin, not a wall, and a dense chart with a watermark
+ * across it came in at 3.21 against a scan's 4.04. The page itself settles
+ * it: its notes came out of a font, so somebody exported it, so there is
+ * nothing to clean up.
+ *
+ * A photograph has no glyphs. Its staves are of no use to the glyph
+ * mover, and the cleaned page is not competing with the page — it is the
+ * only way the page can be read at all. This asked the cleaning to find
+ * at least as many staves as the page did unaided, which reads as a fair
+ * contest and is not one. It also asked it the wrong way round once
+ * before, demanding the cleaning beat the page outright: a photograph
+ * taken in good light gives up all seven of its staves unaided, the
+ * cleaner finds the same seven, and the page went to the glyph mover,
+ * which looked for notes in a picture that has none. A clear photograph
+ * was the one kind of photograph this could not move.
+ *
+ * The chart the worship team sent gave up four
+ * staves as it stands and three once cleaned, so the cleaning was thrown
+ * away, and with it every notehead, every chord symbol and the key. Four
+ * staves found on that page, and nothing whatever moved on it. Three
+ * staves moved is not four, and it is not none.
+ */
+export function readCleaned(tried, drawn) {
+  return Boolean(tried && drawn && tried.staves.length);
+}
+
+/**
  * Whether this page is a photograph of a page rather than a rendering of one.
  *
  * By how much of it is neither ink nor paper. A rendered PDF is black on

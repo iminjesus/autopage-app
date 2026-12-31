@@ -20,7 +20,7 @@
 // So: a drawn stave, its lines as thick as the page wants them, and the
 // question is only ever whether the clef and the sharp beside it are still
 // there to be found.
-import { readSignature } from "../scan.js";
+import { readCleaned, readSignature } from "../scan.js";
 
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
@@ -80,6 +80,27 @@ const read = (half) => readSignature(page(half), W, H, 1, staff, [{ x: 260, ty: 
   check(got?.first !== undefined && Math.abs(got.first - 8) < 1.5,
     `the sharp is still where it was drawn, on the top line: ${got?.first}`);
 }
+
+/**
+ * Which page gets read, the one in the file or the cleaned one.
+ *
+ * Asked here rather than through a page because the two cases differ in
+ * what the file is, not in what is on it, and no fixture here reaches
+ * the one that matters: the chart this was found on gives up four staves
+ * as it stands and three once cleaned, and building a photograph that
+ * loses a stave to order turned out to be harder than the cleaner is —
+ * a shadow heavy enough to take out a system is exactly what the cleaner
+ * was built for, and it kept all four through every shadow tried.
+ */
+const some = { staves: [{}, {}, {}] };
+const none = { staves: [] };
+check(readCleaned(some, true) === true,
+  "a picture is read off the cleaning, which is the only reader it has");
+check(readCleaned(none, true) === false,
+  "unless the cleaning found no staves either");
+check(readCleaned(some, false) === false,
+  "a page whose notes are glyphs reads its glyphs, cleaning or no cleaning");
+check(readCleaned(null, true) === false, "and a page never cleaned has none to read");
 
 console.log(bad ? `\nFAIL ${bad}` : "\nthe front of the stave is read however thick its lines");
 process.exit(bad ? 1 : 0);

@@ -30,7 +30,7 @@
  * scan.js, which is given the page when nothing else can read it — and no
  * further: finding a notehead in a photograph is a different trade.
  */
-import { cleanScan, findHeads, findWords, looksPhotographed, readSignature } from "./scan.js";
+import { cleanScan, findHeads, findWords, looksPhotographed, readCleaned, readSignature } from "./scan.js";
 import { chordShapes, keyOfChords, repaintChords } from "./chord-read.js";
 import { transposeChord } from "./transpose.js";
 
@@ -3871,20 +3871,9 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   // the whole thing over the canvas. A readable chart with a watermark on it
   // came back looking like a bad photocopy, with rings drawn on it.
   let scan = null;
+  let tried = null;
   if (!staves.length || looksPhotographed(pixels)) {
-    const tried = cleanScan(pixels, w, h, scale, findStaves);
-    /**
-     * As many staves as the page gave up on its own is enough, not more.
-     *
-     * This asked the cleaner to beat the page before it would believe the
-     * page was a photograph, which is backwards: a photograph taken in
-     * good light gives up all seven of its staves unaided, the cleaner
-     * finds the same seven, and the page was then handed to the engraved
-     * mover — which looked for notes in a drawing that has none and said
-     * the staves were found but no notes were read off them. A clear
-     * photograph was the one kind of photograph this could not move.
-     */
-    if (tried && tried.staves.length >= Math.max(1, staves.length)) scan = tried;
+    tried = cleanScan(pixels, w, h, scale, findStaves);
   }
 
   const glyphs = glyphsOf(textContent, pageHeight);
@@ -3902,16 +3891,9 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   }
   if (!drawn) placeRuns(pixels, w, h, scale, staves, glyphs, music);
 
-  // And a page whose notes are glyphs is not a photograph, whatever its ink
-  // measures.
-  //
-  // How much of a page is neither ink nor paper tells a scan from an export
-  // — digital pages measured under one and a half per cent, scans seven and
-  // up — but it is a margin, not a wall, and a dense chart with a watermark
-  // across it came in at 3.21 against a scan's 4.04. The page itself settles
-  // it: its notes came out of a font, so somebody exported it, so there is
-  // nothing to clean up.
-  if (scan && !drawn) scan = null;
+  // Now that the page has said which kind it is, which is the only thing
+  // the question turns on.
+  scan = readCleaned(tried, drawn) ? tried : null;
   if (scan) staves = scan.staves;
 
   let scanned = null;
