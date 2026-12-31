@@ -1328,6 +1328,71 @@ check(whole.wordHeld, "and the lettering, which is nothing to do with pitch");
 
 
 /**
+ * A page that is not flat.
+ *
+ * Everything else in here asks the page for a row. A book held open
+ * does not have rows: it lifts away from the spine, and its stave lines
+ * come out as shallow arcs. The page is flattened before it is read,
+ * and a page that is already flat is left exactly alone — resampling a
+ * photograph costs it sharpness, and there is no reason to spend that
+ * on a page that has nothing wrong with it.
+ */
+const curve = await p.evaluate(async () => {
+  const sh = await import("./staff-shift.js");
+  const W = 900, H = 500, SP = 18, TOP = 180, LIFT = 36;
+  const draw = (bend) => {
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#000";
+    for (let k = 0; k < 5; k++) {
+      for (let x = 40; x < W - 40; x++) {
+        const up = bend ? LIFT * Math.sin((Math.PI * (x - 40)) / (W - 80)) : 0;
+        g.fillRect(x, Math.round(TOP + k * SP - up), 1, 2);
+      }
+    }
+    return { c, g };
+  };
+  const spaceOf = (st) => st.length === 1
+    ? (st[0].lines[4].y - st[0].lines[0].y) / 4 : null;
+
+  const bowed = draw(true);
+  const bowedData = bowed.g.getImageData(0, 0, W, H).data;
+  const before = sh.findStaves(bowedData, W, H, 1).length;
+  const bend = sh.bendOf(bowedData, W, H, 1);
+  let after = null, space = null;
+  if (bend) {
+    sh.unbend(bowed.g, W, H, bend);
+    const found = sh.findStaves(bowed.g.getImageData(0, 0, W, H).data, W, H, 1);
+    after = found.length;
+    space = spaceOf(found);
+  }
+
+  const level = draw(false);
+  const flat = sh.findStaves(level.g.getImageData(0, 0, W, H).data, W, H, 1);
+  return {
+    before, after, space, SP,
+    worst: bend ? bend.worst : null,
+    tracked: bend ? bend.staves : 0,
+    flatFound: flat.length,
+    flatBend: sh.bendOf(level.g.getImageData(0, 0, W, H).data, W, H, 1),
+  };
+});
+check(curve.before === 0,
+  `a bowed stave is not five rows, so nothing finds it: ${curve.before}`);
+check(curve.tracked === 1 && curve.worst > curve.SP * 0.25,
+  `but walking its lines finds it, and says how far the paper lifted:`
+  + ` ${curve.tracked} staves, ${curve.worst}`);
+check(curve.after === 1, `flattened, it is a stave again: ${curve.after}`);
+check(curve.space !== null && Math.abs(curve.space - curve.SP) <= 1,
+  `with its own spacing kept: ${curve.space} against ${curve.SP}`);
+check(curve.flatFound === 1, "a flat page was a stave all along");
+check(curve.flatBend === null,
+  "and is left alone rather than resampled for nothing");
+
+
+/**
  * A chord with a bass under a slash: read it or leave the whole symbol.
  *
  * An E/G# moved up a tone is F#/A#. Moving the root and leaving the foot

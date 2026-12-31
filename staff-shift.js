@@ -51,6 +51,219 @@ import { transposeChord } from "./transpose.js";
  * @param w,h    its size in pixels
  * @param scale  pixels per PDF point, so the result can be in points
  */
+/**
+ * A page that is not flat.
+ *
+ * Everything in here asks the page for a row: a stave line is a row of
+ * ink most of the way across, a stave is five of them evenly spaced, a
+ * notehead's pitch is how far it sits above a row. That holds for a
+ * scanner, which presses the paper down, and for a page the file itself
+ * describes. It does not hold for a photograph of a book, where the
+ * paper lifts away from the spine and every line is a shallow arc.
+ *
+ * On the piano score the user sent — as good a photograph as this has
+ * been given, fourteen hundred pixels wide — the top system's lines
+ * bend by two to four stave spaces between one end and the other. No
+ * row cuts along them. Tilting the row does not help: the best straight
+ * line through the best angle still catches less than half the ink,
+ * because the line is not straight. Three of that page's eight staves
+ * were invisible, and the music on them kept its printed key while
+ * everything around it moved.
+ *
+ * So the page is flattened first, and everything after it goes on
+ * asking for rows.
+ *
+ * The lines are found by walking them rather than by cutting across
+ * them: start where there is ink, step right a column at a time, and
+ * let the line pull you up or down a pixel or two as it goes. A line
+ * that can be walked most of the way across is a line. Five of them
+ * evenly spaced are a stave, and what each stave says about how far the
+ * paper has lifted at every column is what the page is unbent by.
+ */
+function followLine(data, w, h, x0, y0) {
+  const dark = (x, y) => y >= 0 && y < h && data[(y * w + x) * 4] < 190;
+  const path = new Int16Array(w).fill(-1);
+  const lost = Math.max(20, Math.round(w * 0.08));
+  let got = 0;
+  for (const dir of [1, -1]) {
+    let y = y0, miss = 0;
+    for (let x = x0 + dir; dir > 0 ? x < w : x >= 0; x += dir) {
+      let hit = -1;
+      // Straight on first. A line drifts a pixel at a time; jumping two
+      // at the first opportunity is how a tracker climbs onto a beam.
+      for (const k of [0, -1, 1, -2, 2]) if (dark(x, y + k)) { hit = y + k; break; }
+      if (hit < 0) { if (++miss > lost) break; continue; }
+      miss = 0; y = hit; path[x] = y; got++;
+    }
+  }
+  path[x0] = y0; got++;
+  return { path, got };
+}
+
+/** The same line, with its gaps filled in and its ends held. */
+function wholeLine(path, w) {
+  const out = new Float32Array(w);
+  let first = -1, last = -1;
+  for (let x = 0; x < w; x++) if (path[x] >= 0) { if (first < 0) first = x; last = x; }
+  if (first < 0) return null;
+  let at = first;
+  for (let x = first; x <= last; x++) {
+    if (path[x] >= 0) { at = x; out[x] = path[x]; continue; }
+    let next = x;
+    while (next <= last && path[next] < 0) next++;
+    out[x] = path[at] + (path[next] - path[at]) * ((x - at) / (next - at));
+  }
+  for (let x = 0; x < first; x++) out[x] = out[first];
+  for (let x = last + 1; x < w; x++) out[x] = out[last];
+  return out;
+}
+
+/**
+ * How far the paper has lifted, at every column, all down the page.
+ *
+ * Returns null when the page is flat enough to leave alone — which is
+ * every scanner page, every page a file describes, and most of the
+ * photographs that were already working. A page is only unbent when
+ * unbending it would move something by more than a quarter of a stave
+ * space, because resampling a photograph costs it a little sharpness
+ * and there is no reason to spend that on a page that is already flat.
+ */
+export function bendOf(data, w, h, scale) {
+  const dark = (x, y) => y >= 0 && y < h && data[(y * w + x) * 4] < 190;
+  // Started from several columns, because one column is wherever the
+  // clef or the key signature happens to be: at six per cent across,
+  // the only page this was tried on gave up seven of its forty lines,
+  // three of them from the same stave, which then had nothing to be
+  // recognised by. A line walked from anywhere is the same line, and
+  // the first walk to reach it keeps it.
+  const lines = [];
+  for (const f of [0.06, 0.2, 0.35, 0.5, 0.65, 0.8]) {
+    const from = Math.round(w * f);
+    for (let y = 1; y < h - 1; y++) {
+      // The top edge of a run of ink, so a thick line is started once.
+      if (!dark(from, y) || dark(from, y - 1)) continue;
+      const { path, got } = followLine(data, w, h, from, y);
+      if (got < w * 0.5) continue;
+      const whole = wholeLine(path, w);
+      if (!whole) continue;
+      const mid = whole[w >> 1];
+      if (lines.some((l) => Math.abs(l.mid - mid) < 3)) continue;
+      let lo = whole[0], hi = whole[0];
+      for (let x = 1; x < w; x++) { if (whole[x] < lo) lo = whole[x]; if (whole[x] > hi) hi = whole[x]; }
+      lines.push({ whole, mid, bend: hi - lo });
+    }
+  }
+  lines.sort((a, b) => a.mid - b.mid);
+
+  /**
+   * Five evenly spaced walked lines are a stave, by the same reasoning
+   * as the rows: a beam can be walked too, and a slur, and the rule
+   * under a title. None of them has four companions at its own spacing.
+   *
+   * But "the next five in order" is the wrong way to ask. Walking finds
+   * a page's lines generously — forty-six on a piano score that has
+   * forty — and one long beam lying between two stave lines breaks
+   * every window that contains it, which on this page was every window.
+   * So a line is asked instead whether four others stand at some one
+   * spacing below it, whatever else happens to lie between them. The
+   * smallest spacing that answers is the stave's: a larger one would
+   * step over its lines two at a time.
+   */
+  const staves = [];
+  const used = new Set();
+  for (let i = 0; i < lines.length; i++) {
+    if (used.has(i)) continue;
+    const near = (y, slack) => {
+      let best = -1, off = slack;
+      for (let k = 0; k < lines.length; k++) {
+        if (used.has(k)) continue;
+        const d = Math.abs(lines[k].mid - y);
+        if (d < off) { off = d; best = k; }
+      }
+      return best;
+    };
+    let five = null;
+    for (let j = i + 1; j < lines.length && !five; j++) {
+      const gap = lines[j].mid - lines[i].mid;
+      if (gap < 3 || gap > h / 20) continue;
+      const take = [i, j];
+      for (let k = 2; k < 5; k++) {
+        const at = near(lines[i].mid + gap * k, gap * 0.3);
+        if (at < 0 || take.includes(at)) { take.length = 0; break; }
+        take.push(at);
+      }
+      if (take.length === 5) five = take;
+    }
+    if (!five) continue;
+    for (const k of five) used.add(k);
+    staves.push(five.map((k) => lines[k]));
+  }
+  if (!staves.length) return null;
+
+  const at = staves.map((five) => {
+    const off = new Float32Array(w);
+    let flat = 0;
+    for (let x = 0; x < w; x++) {
+      let sum = 0;
+      for (const l of five) sum += l.whole[x];
+      off[x] = sum / 5;
+      flat += off[x];
+    }
+    flat /= w;
+    for (let x = 0; x < w; x++) off[x] -= flat;
+    return { y: flat, off, space: (five[4].mid - five[0].mid) / 4 };
+  });
+
+  let worst = 0;
+  for (const s of at) for (let x = 0; x < w; x++) worst = Math.max(worst, Math.abs(s.off[x]));
+  const spaces = at.map((s) => s.space).sort((a, b) => a - b);
+  if (worst < spaces[spaces.length >> 1] * 0.25) return null;
+  return { at, worst, staves: at.length };
+}
+
+/**
+ * Flatten the page, picture and all.
+ *
+ * Between two staves the lift is taken to run evenly from one to the
+ * other, and above the first and below the last it is held: a page
+ * lifts off the spine as one sheet, so what its staves say about the
+ * curve is what the words and the chord symbols between them are doing
+ * too. Whole pixels only — a photograph that has already been enlarged
+ * five times does not want a second interpolation — so a mark moves as
+ * a mark and nothing is blurred that was not blurred before.
+ */
+export function unbend(ctx, w, h, bend) {
+  const page = ctx.getImageData(0, 0, w, h);
+  const src = page.data;
+  const out = new ImageData(w, h);
+  const to = out.data;
+  const { at } = bend;
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      let off;
+      if (y <= at[0].y) off = at[0].off[x];
+      else if (y >= at[at.length - 1].y) off = at[at.length - 1].off[x];
+      else {
+        let k = 0;
+        while (k + 1 < at.length && at[k + 1].y < y) k++;
+        const a = at[k], b = at[k + 1];
+        const t = (y - a.y) / (b.y - a.y);
+        off = a.off[x] + (b.off[x] - a.off[x]) * t;
+      }
+      const sy = y + Math.round(off);
+      const q = (y * w + x) * 4;
+      if (sy < 0 || sy >= h) {
+        to[q] = to[q + 1] = to[q + 2] = 255; to[q + 3] = 255;
+        continue;
+      }
+      const p = (sy * w + x) * 4;
+      to[q] = src[p]; to[q + 1] = src[p + 1]; to[q + 2] = src[p + 2]; to[q + 3] = src[p + 3];
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+  return out.data;
+}
+
 export function findStaves(data, w, h, scale) {
   const rows = [];
   for (let y = 0; y < h; y++) {
@@ -4239,6 +4452,37 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       img.data.set(scan.level);
       ctx.putImageData(img, 0, 0);
     }
+
+    /**
+     * And flattened, if the paper was not flat.
+     *
+     * Levelling turns a page that was photographed at a slight angle.
+     * It cannot help a page that is not a plane: a book held open
+     * lifts away from the spine, and its lines come out as shallow
+     * arcs that no straight row cuts along. Everything downstream
+     * asks the page for rows, so the page is given rows to answer
+     * with — the picture is resampled column by column until its
+     * staves lie flat.
+     *
+     * This is a change to the page the reader is looking at, and the
+     * only one of its kind here: the music is still the photograph's
+     * own ink, in the photograph's own places along the stave, but
+     * the paper no longer curls. It is done only when it finds more
+     * staves than the curved page did, and the page is put back
+     * exactly as it was when it does not.
+     */
+    const bend = bendOf(scan.pixels, w, h, scale);
+    if (bend) {
+      const before = ctx.getImageData(0, 0, w, h);
+      unbend(ctx, w, h, bend);
+      const flat = cleanScan(ctx.getImageData(0, 0, w, h).data, w, h, scale, findStaves);
+      if (flat && flat.staves.length > scan.staves.length) {
+        scan = flat;
+        staves = flat.staves;
+        scan.unbent = bend.worst;
+      } else ctx.putImageData(before, 0, 0);
+    }
+
     // And the noteheads, and the clef and key signature over them, which is
     // as far as a photograph goes for now.
     const heads = [];
@@ -4516,6 +4760,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       const perSpace = fine && spaces.length
         ? fine * spaces[spaces.length >> 1] : null;
       return { staves: staves.length, notes: moved, signs, inkKey, fine, perSpace,
+        unbent: scan?.unbent ?? null,
         inked: rooted.done.length, left: rooted.left, rooted: rooted.done,
         scan: scanned, perStaff,
         why: !semitones ? undefined

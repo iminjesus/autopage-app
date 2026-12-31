@@ -146,6 +146,7 @@ const SCALE = Number(new URLSearchParams(location.search).get("scale")) || 3;
  * underneath reports.
  */
 const VECTOR = new URLSearchParams(location.search).has("vector");
+const BOXES = new URLSearchParams(location.search).get("boxes") !== "0";
 
 let doc = null, bytes = null, pageNo = 1, semitones = 0, lastReport = null;
 
@@ -279,7 +280,9 @@ async function draw() {
 
   // On a photograph nothing can move yet, so what it found is drawn instead.
   // A number in a report is not checkable; a ring round a notehead is.
-  for (const hd of report.scan?.heads ?? []) {
+  //
+  // ?boxes=0 leaves them off, for when the page is wanted as a page.
+  for (const hd of BOXES ? report.scan?.heads ?? [] : []) {
     ctx.save();
     ctx.strokeStyle = "rgba(200,0,0,0.75)";
     ctx.lineWidth = Math.max(1, SCALE * 0.6);
@@ -290,7 +293,7 @@ async function draw() {
   }
   // And a box round every word, for the same reason: "48 words" is a
   // number, and a box round "glad - ness" is an answer you can check.
-  for (const t of report.scan?.words ?? []) {
+  for (const t of BOXES ? report.scan?.words ?? [] : []) {
     ctx.save();
     ctx.strokeStyle = "rgba(0,120,110,0.8)";
     ctx.lineWidth = Math.max(1, SCALE * 0.5);

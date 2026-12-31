@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01a the music in one piece";
+const BUILD = "2027-01-01b a page that is not flat";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -5017,6 +5017,7 @@ async function readStaffKey(n = state.page) {
         staves: read?.staves ?? null,
         cleaned: read?.scan?.staves?.length ?? null,
         straightened: read?.scan?.straightened === true,
+        unbent: read?.unbent ?? null,
         words: read?.scan?.words?.length ?? null,
         why: read?.why ?? null,
       };
@@ -9836,6 +9837,8 @@ function renderDiag() {
             + (lastPicture.cleaned != null
               ? `, ${lastPicture.cleaned} once cleaned up` : "")
             + (lastPicture.straightened ? " and levelled" : "")
+            + (lastPicture.unbent
+              ? ` and flattened (the paper lifted ${Math.round(lastPicture.unbent)}px)` : "")
             + `, ${lastPicture.words ?? 0} words above them`;
       return `key on page ${state.page}: `
         + (is ? `${is}, off ${said}` : "not read, by signature or by chord")
