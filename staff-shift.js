@@ -713,10 +713,10 @@ export function plan(fromKey, semitones) {
  * it: on every row the line runs down, ink that is thicker than the line is
  * something else lying on it, and it stays.
  */
-function stripLines(band, bw, bh, cores, pad, from = 0, to = bw) {
+function stripLines(band, bw, bh, cores, pad, from = 0, to = bw, dark = 128) {
   const d = band.data;
   const at = (x, y) => (y * bw + x) * 4;
-  const ink = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && d[at(x, y)] < 128;
+  const ink = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && d[at(x, y)] < dark;
   const a = Math.max(0, Math.round(from)), b = Math.min(bw, Math.round(to));
   if (b <= a) return;
 
@@ -823,6 +823,24 @@ function stripColumns(band, bw, bh, cols, reach) {
  * a printed line is a black row with a grey one against it, and a crisp
  * black row by itself is lighter than that.
  */
+/**
+ * Read a photograph again, after it has been moved.
+ *
+ * The finders read a cleaned scan — contrast pulled out, the page put
+ * straight — and what is on the screen is the photograph itself. So a
+ * test that wants to check the notes landed where they should has to put
+ * the page through the same door the reader came in by, and these are
+ * that door. They do nothing the reader does not already do; they only
+ * let somebody else do it.
+ */
+export function cleanScanFor(data, w, h, scale) {
+  return cleanScan(data, w, h, scale, findStaves);
+}
+
+export function findHeadsOn(data, w, h, scale, staff) {
+  return findHeads(data, w, h, scale, staff);
+}
+
 export function staveWeight(pixels, w, h, scale, staves) {
   const seen = [];
   for (const staff of staves) {
@@ -1745,12 +1763,52 @@ function nudgeHead(ctx, scale, staff, note, stem, extra, dy, thick, ledgers = []
 
   // The mark alone, with the stave lines rubbed out of the copy.
   const marks = ctx.getImageData(hx, hy, hw, hh);
+  /**
+   * What this page calls paper.
+   *
+   * White, on a page somebody exported. Not on a photograph: its paper
+   * comes back at about nine tenths of white, so nothing in the box is
+   * ever bright enough to be copied from, every pixel takes the fallback
+   * instead, and the fallback is white — a white card laid over the page
+   * round every note that moves. Which is what it did, and the notes were
+   * in the right places on a page of forty white boxes.
+   *
+   * So the page is asked rather than assumed: most of a box round a
+   * notehead is paper, so most of what is in it is the colour of paper,
+   * and a good way up the order is a value no ink reaches. A page that
+   * really is white answers 255 and nothing below changes at all.
+   */
+  const lit = [];
+  for (let i = 0; i < marks.data.length; i += 4) lit.push(marks.data[i]);
+  lit.sort((a, b) => a - b);
+  const paper = lit[Math.min(lit.length - 1, Math.floor(lit.length * 0.85))] ?? 255;
+  const bare = paper >= 250 ? 250 : paper - 10;
   const pad = Math.max(1, Math.round(thick * 0.6));
   const coreOf = (y) => {
     const top = Math.round(y * scale - thick / 2) - hy;
     return { top, bot: top + thick - 1 };
   };
-  stripLines(marks, hw, hh, staff.lines.map((l) => coreOf(l.y)), pad);
+  /**
+   * And what this page calls ink.
+   *
+   * Everything above is about telling ink from paper, and the test for
+   * ink was "darker than half way to black". A photograph's ink is not:
+   * it comes back at about two thirds of the brightness of its paper,
+   * which is nowhere near. So on a photograph nothing in the box counted
+   * as ink, nothing counted as passing through the stave line, and the
+   * line was rubbed clean through every notehead sitting on one — each
+   * head came back in two pieces with a bar of paper across it.
+   *
+   * Half way between what this box's ink measures and what its paper
+   * does, then — and the question is what the ink measures, not what the
+   * paper does. The photograph this was found on had been levelled and
+   * its paper came back at 252, all but white, while its ink sat at 167.
+   * Asked about the paper it answered "white page" and went on using 128
+   * and rubbing the heads in half.
+   */
+  const dim = lit[Math.floor(lit.length * 0.05)] ?? 0;
+  const inked = dim < 128 ? 128 : Math.round((dim + paper) / 2);
+  stripLines(marks, hw, hh, staff.lines.map((l) => coreOf(l.y)), pad, 0, hw, inked);
 
   // What the box looks like once the head has left it. Not white with the
   // lines drawn back across it: a line drawn again is a hard bar of black
@@ -1790,6 +1848,7 @@ function nudgeHead(ctx, scale, staff, note, stem, extra, dy, thick, ledgers = []
     }
   }
   const back = ctx.getImageData(hx, hy, hw, hh);
+
   for (let y = 0; y < hh; y++) {
     for (let x = 0; x < hw; x++) {
       const i = (y * hw + x) * 4;
@@ -1799,18 +1858,18 @@ function nudgeHead(ctx, scale, staff, note, stem, extra, dy, thick, ledgers = []
       // row or two of the head with the line, and those rows are in
       // neither picture — not carried up with the head, not cleared from
       // where it was. They stayed behind as a grey shadow under the note.
-      const line = online[y] && marks.data[i] >= 250;
-      const clear = rubbed[y] ? !online[y] : back.data[i] < 250 && !line;
+      const line = online[y] && marks.data[i] >= bare;
+      const clear = rubbed[y] ? !online[y] : back.data[i] < bare && !line;
       if (!clear) continue;
       // Off a line there was nothing but paper under the head.
       let j = -1;
       if (online[y]) {
         for (let k = 1; k < hw && j < 0; k++) {
-          if (x - k >= 0 && marks.data[(y * hw + x - k) * 4] >= 250) j = (y * hw + x - k) * 4;
-          else if (x + k < hw && marks.data[(y * hw + x + k) * 4] >= 250) j = (y * hw + x + k) * 4;
+          if (x - k >= 0 && marks.data[(y * hw + x - k) * 4] >= bare) j = (y * hw + x - k) * 4;
+          else if (x + k < hw && marks.data[(y * hw + x + k) * 4] >= bare) j = (y * hw + x + k) * 4;
         }
       }
-      for (let c = 0; c < 3; c++) back.data[i + c] = j < 0 ? 255 : back.data[j + c];
+      for (let c = 0; c < 3; c++) back.data[i + c] = j < 0 ? paper : back.data[j + c];
       back.data[i + 3] = 255;
     }
   }
@@ -1851,12 +1910,39 @@ function nudgeHead(ctx, scale, staff, note, stem, extra, dy, thick, ledgers = []
     }
   }
 
+  /**
+   * Laid down over the page, and on a photograph laid down rather than
+   * multiplied into it.
+   *
+   * Multiplying is right on a white page: the paper in the copy is 255
+   * and multiplies to nothing, so only the mark lands and the stave line
+   * underneath shows through it. On a photograph the paper is not 255
+   * and neither is anything else. Where the copy still holds a piece of
+   * stave line — and it does, through any head the line runs across,
+   * because that ink is the head's as much as the line's — the piece
+   * lands on the line already there and the two multiply to a hard black
+   * bar across the note, with the stub of it sticking out either side.
+   *
+   * So on a photograph the copy is given an edge instead: paper becomes
+   * clear, ink becomes the ink this page writes in, and what is in
+   * between becomes partly clear in proportion. Then a notehead covers
+   * the line it sits on, which is what a notehead does.
+   */
   const pen = document.createElement("canvas");
   pen.width = hw;
   pen.height = hh;
+  if (inked !== 128) {
+    const span = Math.max(1, paper - dim);
+    for (let i = 0; i < marks.data.length; i += 4) {
+      const v = marks.data[i];
+      const a = Math.max(0, Math.min(255, Math.round(((paper - v) * 255) / span)));
+      marks.data[i] = marks.data[i + 1] = marks.data[i + 2] = dim;
+      marks.data[i + 3] = a;
+    }
+  }
   pen.getContext("2d").putImageData(marks, 0, 0);
   ctx.save();
-  ctx.globalCompositeOperation = "multiply";
+  if (inked === 128) ctx.globalCompositeOperation = "multiply";
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(pen, hx, hy - lift);
   ctx.restore();
@@ -3802,7 +3888,11 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
     // they are when the notes move.
     const words = findWords(scan.plain ?? scan.pixels, w, h, scale, scan.staves, heads);
     scanned = { cut: scan.cut, slope: scan.slope, straightened: scan.straightened,
-      staves: scan.staves.length, heads, read, words,
+      staves: scan.staves.length,
+      // The staves themselves, so the page can be read again after it has
+      // been moved — which is the only way to know that a notehead rubbed
+      // out and drawn again is still a notehead.
+      at: scan.staves, heads, read, words,
       key, signature, agree, voted: read.filter((r) => r.clef).length };
   }
   if (!staves.length) {
@@ -3811,9 +3901,63 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   }
 
   if (drawn && !shapes?.length) {
+    /**
+     * A photograph moves one notehead at a time.
+     *
+     * An engraved page is moved in bands: the whole strip of ink under a
+     * stave goes down together and the marks that must not travel — the
+     * rests, the lyrics, the bar lines — are kept back and laid down
+     * again afterwards. That needs the page to say which mark is which,
+     * and a photograph does not say. It is ink on paper. Move the band
+     * and the bar lines go with it and stand proud of their own stave.
+     *
+     * So nothing is moved but the noteheads, and each one on its own, by
+     * the same hand that has been correcting single heads on engraved
+     * pages all along: the box around it is copied with the stave lines
+     * rubbed out of the copy, the hole it leaves is filled from the rows
+     * either side of it so the lines come back in the page's own grey
+     * rather than a drawn black, the stem is made up out of its own ink
+     * across the gap the head left, and the head is laid down again half
+     * a space along, multiplied over the page so the lines show through
+     * it.
+     *
+     * What this does not do yet is the key signature, which would have
+     * to be drawn rather than moved, and the accidentals, which are
+     * found on an engraved page by asking which glyph they are and on a
+     * photograph are not found at all. So the notes land right and the
+     * page still says the old key at the front of each stave.
+     */
+    if (scanned && semitones) {
+      const thick = Math.max(1, Math.round(
+        (staves[0]?.weight ?? staveWeight(pixels, w, h, scale, staves) / scale) * scale));
+      const perStaff = [];
+      let moved = 0;
+      for (const [i, st] of staves.entries()) {
+        const fromKey = scanned.read[i]?.key ?? scanned.key;
+        const chosen = fromKey ? plan(fromKey, semitones) : null;
+        const mine = scanned.heads.filter((hd) => hd.staff === i);
+        perStaff.push({
+          clef: scanned.read[i]?.clef ?? "?", fromKey, toKey: chosen?.toKey ?? null,
+          steps: chosen?.steps ?? 0, notes: mine.length, was: [],
+          toSignature: chosen?.signature ?? null,
+          geometry: { lines: st.lines, weight: st.weight ?? 1 }, signs: [], dropped: [] });
+        if (!chosen?.steps) continue;
+        for (const hd of mine) {
+          // Where the head is, from its middle: the mover takes a left
+          // edge and a width, as a glyph gives them, and a photograph
+          // gives a centre and nothing else.
+          const wide = st.space * 1.25;
+          if (nudgeHead(ctx, scale, st, { x: hd.x - wide / 2, ty: hd.ty, w: wide },
+            null, chosen.steps, 0, thick)) moved++;
+        }
+      }
+      return { staves: staves.length, notes: moved, scan: scanned, perStaff,
+        why: moved ? null : "the staves and notes were found on a photograph, "
+          + "but this page's key could not be read" };
+    }
     return { staves: staves.length, notes: 0, scan: scanned,
       why: scanned
-        ? "the staves were found on a photograph; reading notes off one is not done yet"
+        ? "the staves were found on a photograph; nothing to move"
         : "no noteheads — the notes are neither glyphs nor shapes" };
   }
 
