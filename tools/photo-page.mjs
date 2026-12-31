@@ -397,6 +397,43 @@ const staff = (u, v) => {
   check(!found.sure && found.corners.length === 4, "an empty picture still answers with four handles");
 }
 
+// ------------------------------------------------------- already black on white
+{
+  /**
+   * A page that needs no evening out must not be thickened by it.
+   *
+   * The light is divided out and then everything between the ink floor and
+   * the paper is stretched to black, which is what makes a photograph's
+   * grey ink read. On a page that is already black on white it is
+   * destructive: the soft edge of a drawn line sits at about three
+   * quarters of the paper, well inside the stretch, and comes out dark
+   * grey — so every line gains a fringe and every mark fattens. A member
+   * of the worship team made a PDF here from a clean image of a hymn and
+   * got back a page with its notes run together and the three sharps of
+   * its key signature welded to the clef. Two copies of the page, they
+   * called it.
+   */
+  const W = 240, H = 240;
+  const img = new Uint8ClampedArray(W * H * 4);
+  // A line two pixels wide with the soft edge a drawing has, on white.
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const d = Math.abs(x - 120);
+      const v = d < 1 ? 0 : d < 2 ? 60 : d < 3 ? 190 : 255;
+      const o = (y * W + x) * 4;
+      img[o] = img[o + 1] = img[o + 2] = v;
+      img[o + 3] = 255;
+    }
+  }
+  const g = grey(flatten(img, W, H).data, W, H);
+  const row = (x) => g[120 * W + x];
+  check(row(120) < 40, `the line itself stays black: ${row(120).toFixed(0)}`);
+  check(row(123) > 220, `and its soft edge stays soft: ${row(123).toFixed(0)}`);
+  let dark = 0;
+  for (let x = 0; x < W; x++) if (row(x) < 128) dark++;
+  check(dark <= 4, `so the line does not fatten: ${dark} dark pixels across it`);
+}
+
 // ------------------------------------------------------------- the light
 
 {
