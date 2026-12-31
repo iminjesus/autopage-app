@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-31k the page says what key it is in";
+const BUILD = "2026-12-31l a report that says what key";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -9766,6 +9766,36 @@ function renderDiag() {
       : "turns: none yet",
     lastCheck ? `last update check: ${lastCheck}` : "",
     staffTrouble ? `the notes could not be moved on ${staffTrouble}` : "",
+    /**
+     * What key this page says it is in, where that came from, and what
+     * the last move made of it.
+     *
+     * A report that cannot say this cannot be used to work out why a
+     * page came back in the wrong key — which is the one thing a report
+     * from a photographed page is ever sent in about. The reading was
+     * going on and the report said nothing of it.
+     */
+    (() => {
+      const text = keyName(keyChord, 0);
+      const said = text ? "the chord symbols, as text in the file"
+        : staffKeyIsInk ? "the chord symbols in the picture"
+        : staffKey ? "the key signature on the stave"
+        : printedKey ? "the player, who was asked"
+        : null;
+      const is = text ?? staffKey ?? printedKey ?? null;
+      const move = !transposeBy ? "not moved"
+        : lastMove.notes || lastMove.chords
+          ? `moved ${transposeBy > 0 ? "+" : ""}${transposeBy} to `
+            + `${lastMove.key ?? "?"} by ${lastMove.by ?? "?"}: `
+            + `${lastMove.notes} notes, ${lastMove.chords} chords`
+            + (lastMove.left ? `, ${lastMove.left} left as printed` : "")
+          : `nothing moved${lastMove.why ? `: ${lastMove.why}` : ""}`;
+      return `key on page ${state.page}: `
+        + (is ? `${is}, off ${said}` : "not read, by signature or by chord")
+        + `  |  ${move}`
+        + (el.keyPrintedField && !el.keyPrintedField.hidden
+          ? "  |  the printed-key picker is being offered" : "");
+    })(),
     ...[...signsByPage.entries()].sort((a, b) => a[0] - b[0]).map(([page, g]) =>
       `signs on page ${page}: ${g.found} found, ${g.rewritten} rewritten`
       + (g.list.length ? `  ${g.list.join(" ")}` : "")
@@ -11317,6 +11347,8 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 on("copyDiagBtn", "click", async () => {
   const text = `${diagText()}\n\nua: ${navigator.userAgent}`;
+  // What was copied, so a test can read it without a clipboard.
+  if (window.__autopage) window.__autopage.lastDiagnostics = text;
   try {
     await navigator.clipboard.writeText(text);
     el.copyDiagBtn.textContent = "Copied";
