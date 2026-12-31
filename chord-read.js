@@ -42,6 +42,17 @@ const FACES = ["bold {}px serif", "{}px serif", "bold {}px sans-serif", "{}px sa
 /** The letters a chord can be rooted on, and what can stand against one. */
 const LETTERS = "ABCDEFG";
 const MARKS = ["#", "b"];
+/**
+ * And the two together, as one shape.
+ *
+ * A sharp set against a small letter runs into it: the G# under the slash
+ * of an E/G# comes through as a single blob seventy pixels wide where a
+ * letter is twenty-five, and there is no white between them to cut on.
+ * Drawing "G#" and asking whether the blob is that shape needs no cut.
+ */
+const PAIRS = [...LETTERS].flatMap((ch) => MARKS.map((m) => ch + m));
+/** And the one letter after a root that changes what key the page is in. */
+const MINOR = "m";
 
 /** A box of ink, squashed to the grid. Where the ink is, not how much. */
 function squash(on, x0, x1, y0, y1) {
@@ -77,14 +88,21 @@ function alike(a, b) {
  * Built once for a page. `canvas` is anything with a 2d context that can
  * draw text — the page's own offscreen canvas does.
  */
+let kept = null;
+/** Built once: they are the same shapes whoever asks for them. */
 export function chordShapes(canvas) {
+  if (kept) return kept;
+  return (kept = buildShapes(canvas));
+}
+
+function buildShapes(canvas) {
   const W = 200, H = 260, SIZE = 140, BASE = 190;
   canvas.width = W;
   canvas.height = H;
   const g = canvas.getContext("2d", { willReadFrequently: true });
   const shapes = [];
   for (const face of FACES) {
-    for (const ch of [...LETTERS, ...MARKS]) {
+    for (const ch of [...LETTERS, ...MARKS, ...PAIRS, MINOR]) {
       g.fillStyle = "#fff";
       g.fillRect(0, 0, W, H);
       g.fillStyle = "#000";
@@ -224,9 +242,137 @@ export function readChord(grey, w, h, scale, box, shapes) {
     if (m && m.like > 0.5) mark = m.ch;
   }
 
+  /**
+   * And the bass under the slash.
+   *
+   * An E/G# moved up a tone is F#/A#. Moving the root and leaving the
+   * bass gives F#/G#, which is a chord somebody could have meant — and
+   * that is what makes it worse than leaving the whole symbol alone. A
+   * page plainly in the old key can be read around; a page that looks
+   * moved and is wrong in one place cannot.
+   *
+   * The slash is the narrow thing standing after the root — no letter is
+   * half as wide as it is tall, and a slash is. Everything after it is
+   * the bass, taken as one shape however many pieces it came in: on a
+   * small picture a G and the sharp beside it touch, and asking whether
+   * the whole of it is the shape of "G#" needs no cut between them.
+   *
+   * It is the last thing in a chord symbol, always, so nothing has to be
+   * carried along behind it.
+   */
+  let bass = null;
+  /**
+   * Which it finds by the lean, not by the width.
+   *
+   * A slash set small and blurred is as wide as a letter beside it — the
+   * one on the hymn this was found on measures twenty by thirty-six where
+   * the E of the bass measures twenty by forty — so width tells them
+   * apart not at all. What a slash has and no letter has is a lean: its
+   * ink sits to the right at the top and to the left at the bottom, by
+   * most of its own width. A B, an E, a G are all upright.
+   */
+  const leanIn = (o, from, to) => {
+    const high = o.y1 - o.y0 + 1;
+    const wide2 = o.x1 - o.x0 + 1;
+    const left = o.x0 + Math.floor(wide2 * from), right = o.x0 + Math.ceil(wide2 * to);
+    const band = (a, b2) => {
+      let sum = 0, n = 0;
+      for (let y = o.y0 + Math.floor(high * a); y < o.y0 + Math.ceil(high * b2); y++) {
+        for (let x = left; x < right; x++) if (on(x, y)) { sum += x; n++; }
+      }
+      return n ? (sum / n - left) / Math.max(1, right - left) : null;
+    };
+    const up = band(0, 0.34), down = band(0.66, 1);
+    return up == null || down == null ? 0 : up - down;
+  };
+  /**
+   * The slash is not always its own piece.
+   *
+   * Set small and blurred it runs into the letter after it, and a lean
+   * measured across the two together is a lean halved — the slash of a
+   * D/E comes out upright that way and the bass is never looked for. So
+   * the front of each piece is asked as well as the whole of it.
+   *
+   * The two mistakes are not the same size: saying there is a slash where
+   * there is none leaves a symbol standing as printed and says so, and
+   * saying there is none where there is one writes F#/G# and says
+   * nothing. But the first is not free either — asked too loosely the E
+   * of an Em on the chart under fixtures/photo-of-lead-sheet.pdf came out
+   * a slash chord and was left in the old key — so the measure that
+   * stands is the one that reads that chart whole.
+   */
+  const leanOf = (o) => Math.max(leanIn(o, 0, 1), leanIn(o, 0, 0.45));
+  /**
+   * And it is not always one piece either.
+   *
+   * Blurred further the slash thins in the middle and comes apart: at one
+   * remove it measures nine by twenty-four, at the next it is two specks
+   * three wide, one above the other and the upper one to the right. Asked
+   * singly neither speck leans — there is nothing in three pixels to
+   * lean. Asked together they plainly do.
+   *
+   * So the question is put to everything standing between the root and
+   * the last piece of the symbol, which in a slash chord is the bass.
+   * What is between them in an Em7 is the m, and an m is upright however
+   * it comes apart.
+   */
+  const between = got.length >= 3
+    ? {
+      x0: Math.min(...got.slice(1, -1).map((o) => o.x0)),
+      x1: Math.max(...got.slice(1, -1).map((o) => o.x1)),
+      y0: Math.min(...got.slice(1, -1).map((o) => o.y0)),
+      y1: Math.max(...got.slice(1, -1).map((o) => o.y1)),
+    }
+    : null;
+  let cut2 = got.findIndex((o, k) => k > 0
+    && leanOf(o) > 0.25
+    && o.y1 - o.y0 + 1 > tall * 0.35);
+  // Asked of a region rather than a stroke this is the weaker question —
+  // an upright m broken in two can lean a little by where its pieces fall
+  // — so it is asked more strictly. At the looser measure the E of an Em
+  // on the chart under fixtures/photo-of-lead-sheet.pdf was taken for a
+  // slash chord and left standing.
+  if (cut2 < 0 && between && leanOf(between) > 0.3
+    && between.y1 - between.y0 + 1 > tall * 0.35) cut2 = got.length - 2;
+  if (cut2 > 0 && cut2 < got.length - 1) {
+    const rest = got.slice(cut2 + 1);
+    const box = {
+      x0: Math.min(...rest.map((o) => o.x0)), x1: Math.max(...rest.map((o) => o.x1)),
+      y0: Math.min(...rest.map((o) => o.y0)), y1: Math.max(...rest.map((o) => o.y1)),
+    };
+    const got2 = rank(box, [...LETTERS, ...PAIRS]);
+    if (got2 && got2.like > 0.45) {
+      bass = { text: got2.ch, like: got2.like, sure: got2.sure,
+        at: { x: box.x0 / scale, y: box.y0 / scale,
+          w: (box.x1 - box.x0 + 1) / scale, h: (box.y1 - box.y0 + 1) / scale } };
+    }
+  }
+
+  /**
+   * And whether it is minor, which is the one thing after the root that
+   * changes what key the page is in.
+   *
+   * Only an m standing straight after the root, with at most one thing
+   * after it: that is an m or an m7. The m of a maj7 has a whole word
+   * behind it, and calling a page in A major a page in A minor would
+   * take three sharps off it.
+   */
+  const next = cut2 > 0 ? (cut2 > 1 ? got[1] : null) : got[1];
+  let minor = false;
+  if (next && (cut2 > 0 ? cut2 : got.length) - 1 <= 2) {
+    const got3 = rank(next, [MINOR, ...LETTERS]);
+    minor = Boolean(got3 && got3.ch === MINOR && got3.like > 0.5);
+  }
+
   return {
     letter: root.ch,
     mark,
+    minor,
+    bass,
+    // Whether there is a bass at all, which is not the same as having read
+    // one: a symbol with a slash whose bass would not come out has to be
+    // left whole, not moved at the root and left at the foot.
+    slashed: cut2 > 0,
     sure: root.sure,
     like: root.like,
     // Where the root stands, so it can be taken out and another put there.
@@ -270,14 +416,13 @@ export function readChord(grey, w, h, scale, box, shapes) {
  * chord in the old key among four in the new is read as though all five
  * were right.
  */
-export function repaintChords(ctx, grey, w, h, scale, staves, words, shapes, move, shade) {
-  const nothing = { done: [], left: 0 };
-  if (!words?.length || !staves.length) return nothing;
+export function chordsOn(grey, w, h, scale, staves, words, shapes) {
+  if (!words?.length || !staves.length) return [];
 
   // Above a stave and clear of it: that is where a chord symbol stands.
   const over = words.filter((wd) => staves.some((st) =>
     wd.ty + wd.h <= st.top + st.space * 0.5 && wd.ty > st.top - st.space * 4));
-  if (!over.length) return nothing;
+  if (!over.length) return [];
 
   /**
    * And the right size for one.
@@ -298,11 +443,43 @@ export function repaintChords(ctx, grey, w, h, scale, staves, words, shapes, mov
   // that was not there.
   const mine = over.filter((wd) => Math.abs(wd.h - usual) < usual * 0.25)
     .sort((a, b) => (a.ty - b.ty) || (a.x - b.x));
+  return mine.map((wd) => ({ wd, r: readChord(grey, w, h, scale, wd, shapes) }));
+}
+
+/**
+ * What key a photographed page is in, read off its own chord symbols.
+ *
+ * A key signature at four pixels to the space is three smudges against a
+ * clef that touches them. A chord symbol is a letter, set clear of
+ * everything, and the first one on a lead sheet is the key it is in —
+ * which is why a player reads the chords and not the signature to find
+ * out. So the page is asked the same way a player asks it.
+ *
+ * The first symbol that reads cleanly, not simply the first: a title
+ * caught above a stave is not a chord, and a root with its own quality
+ * joined to it is not read well enough to name a key on.
+ */
+export function keyOfChords(grey, w, h, scale, staves, words, shapes) {
+  for (const { r } of chordsOn(grey, w, h, scale, staves, words, shapes)) {
+    // The same bar as rewriting one: a symbol this would redraw in the
+    // new key is a symbol it will name the old key from. Asking for more
+    // than that — a clear margin over second place as well — threw away
+    // the first G of the chart under fixtures/photo-of-lead-sheet.pdf,
+    // which is right, for the D after it, which is not.
+    if (!r || r.like < 0.5 || r.at.w > r.at.h * 1.05) continue;
+    return r.letter + (r.mark ?? "") + (r.minor ? "m" : "");
+  }
+  return null;
+}
+
+export function repaintChords(ctx, grey, w, h, scale, staves, words, shapes, move, shade) {
+  const nothing = { done: [], left: 0 };
+  const found = chordsOn(grey, w, h, scale, staves, words, shapes);
+  if (!found.length) return nothing;
 
   const painted = [];
   let left = 0;
-  for (const [i, wd] of mine.entries()) {
-    const r = readChord(grey, w, h, scale, wd, shapes);
+  for (const [i, { wd, r }] of found.entries()) {
     // A letter that is nearly as like a B as an E has not been read, and
     // a chord written over wrongly is worse than one left alone: the team
     // plays what the page says.
@@ -353,14 +530,32 @@ export function repaintChords(ctx, grey, w, h, scale, staves, words, shapes, mov
      * chord symbol is a nuisance and two chord symbols on top of one
      * another is not readable at all.
      */
+    /**
+     * A bass that would not come out means the symbol stays as printed.
+     *
+     * Moving the root of an E/G# and leaving the foot gives F#/G#, which
+     * is a chord somebody could have meant. A reading with nothing
+     * between first and second place is not a reading: the two basses on
+     * the hymn this was found on came out of a tie, one as B# and one as
+     * Gb, where the one that was really read — a plain E — came out a
+     * tenth clear of everything else.
+     */
+    const bass = r.bass && r.bass.sure >= 0.06 ? r.bass : null;
+    if (r.slashed && !bass) { left++; continue; }
+    const movedBass = bass ? move(bass.text) : null;
+    if (bass && !movedBass) { left++; continue; }
+
     const tailX = r.restX != null ? Math.round(r.restX * scale) : null;
-    const edge = Math.round(Math.max(r.endX * scale, (wd.x + wd.w) * scale));
+    // The tail is what goes between the root and the bass — the quality
+    // and the slash — and is carried as it is. The bass is written again.
+    const edge = Math.round(bass ? bass.at.x * scale
+      : Math.max(r.endX * scale, (wd.x + wd.w) * scale));
     // The whole of the old symbol, superscripts and all, is what has to go.
     const roof = Math.max(0, Math.round(Math.min(top - pad * 2, r.topY * scale - pad)));
     const floor = Math.min(h, Math.round(Math.max(base + pad * 2, r.botY * scale + pad)));
     const tailW = tailX != null ? Math.max(0, edge - tailX) : 0;
     // And only a symbol on this line counts as standing next to it.
-    const beside = mine[i + 1];
+    const beside = found[i + 1]?.wd;
     const limit = beside && Math.abs(beside.ty - wd.ty) < wd.h
       ? beside.x * scale - pad : x + wideOld * 3;
     const gap = tailX != null ? Math.max(0, tailX - (x + wideOld)) : 0;
@@ -384,13 +579,22 @@ export function repaintChords(ctx, grey, w, h, scale, staves, words, shapes, mov
     const paper = r.paper != null ? rgb(r.paper) : shade?.paper ?? "#fff";
     const ink = r.ink != null ? rgb(r.ink) : shade?.ink ?? "#000";
     ctx.fillStyle = paper;
-    ctx.fillRect(x - pad, roof,
-      Math.max(wideOld, drawn) + (tailW ? gap + tailW : 0) + pad * 2, floor - roof);
+    const was2 = Math.max(r.endX * scale, (wd.x + wd.w) * scale);
+    const now2 = x + Math.max(wideOld, drawn) + (tailW ? gap + tailW : 0)
+      + (bass ? ctx.measureText(movedBass).width : 0);
+    ctx.fillRect(x - pad, roof, Math.max(was2, now2) - x + pad * 2, floor - roof);
 
     ctx.fillStyle = ink;
     ctx.fillText(now, x, base);
     if (lifted) {
       ctx.putImageData(lifted, Math.round(x + drawn + gap), roof);
+    }
+    if (bass && movedBass) {
+      const bh = bass.at.h * scale;
+      ctx.font = face(bh / 0.72);
+      ctx.fillStyle = ink;
+      ctx.fillText(movedBass, Math.round(x + drawn + gap + tailW),
+        bass.at.y * scale + bh);
     }
 
     ctx.restore();
