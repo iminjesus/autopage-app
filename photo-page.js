@@ -615,6 +615,44 @@ export function flatten(rgba, w, h, floor = INK_FLOOR) {
   const reach = Math.max(2, Math.round(Math.max(w, h) * PAPER_REACH));
   const bg = blur(peak(g, w, h, reach), w, h, reach);
   const out = new Uint8ClampedArray(w * h * 4);
+
+  /**
+   * Unless the page is already black on white, in which case leave it be.
+   *
+   * The floor is where ink starts, and everything from there to the paper
+   * is stretched over the whole range so that a photograph's grey ink
+   * comes out black. On a photograph that is the whole point. On a page
+   * that is already black on white it is destructive: the soft edge of a
+   * drawn line sits around three quarters of the paper's brightness, well
+   * inside the stretch, and comes out dark grey — so every line on the
+   * page gains a dark fringe and every mark fattens. A member of the
+   * worship team made a PDF here out of a clean image of a hymn and got
+   * back a page with the notes run together and the three sharps of its
+   * key signature welded to the clef, which is not a key signature any
+   * reader can count. Two copies of the page, as they put it.
+   *
+   * A page whose darkest ink is already at a fiftieth of its paper has no
+   * room light to divide out and nothing to gain by the stretch. One
+   * photographed in a room does not come close to that, so this changes
+   * nothing about a photograph.
+   */
+  const hist = new Int32Array(256);
+  for (let i = 0; i < g.length; i++) {
+    const r = g[i] / (bg[i] > 1 ? bg[i] : 1);
+    hist[r >= 1 ? 255 : r <= 0 ? 0 : (r * 255) | 0]++;
+  }
+  // Every pixel rather than a sample of them: a page of music is mostly
+  // paper, and a sample taken every so many pixels steps straight over a
+  // stave line, which is two pixels wide and is the thing being asked about.
+  let seen = 0, darkest = 1;
+  for (let k = 0; k < 256; k++) {
+    seen += hist[k];
+    if (seen > g.length * 0.01) { darkest = k / 255; break; }
+  }
+  // Just above this page's own ink, and never above where ink starts by
+  // default. A photograph taken in a room does not come near the bottom of
+  // that range, so nothing about a photograph changes.
+  floor = Math.min(floor, Math.max(0.08, darkest + 0.06));
   const span = 1 - floor;
 
   for (let i = 0; i < g.length; i++) {
