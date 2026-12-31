@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-31p a letter is not a note";
+const BUILD = "2026-12-31q a line the page lost";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4658,6 +4658,7 @@ async function rasterize(n) {
         glyphsOf(text, wide.height / big),
         { data: im.data, width: im.width, height: im.height, scale: big });
     }
+    let shot = null;
     if (byDrawing?.page) {
       wctx.fillStyle = "#fff";
       wctx.fillRect(0, 0, work.width, work.height);
@@ -4667,7 +4668,7 @@ async function rasterize(n) {
       const { transposePage, shapesOf, pictureOf } = await loadStaffShift();
       const ops = await page.getOperatorList();
       const shapes = shapesOf(ops, pdfjsLib.OPS, wide.height / big);
-      const shot = pictureOf(ops, pdfjsLib.OPS, wide.width / big, wide.height / big);
+      shot = pictureOf(ops, pdfjsLib.OPS, wide.width / big, wide.height / big);
       staves = transposePage(wctx, big, text, wide.height / big, transposeBy, shapes,
         printedKey, shot?.fine ?? null);
     } catch (err) {
@@ -4732,6 +4733,8 @@ async function rasterize(n) {
       // them is the one the mover kept while it wrote them over.
       chords: chords || (staves?.inked ?? 0),
       left: staves?.left ?? 0,
+      perSpace: staves?.perSpace ?? null,
+      shotW: shot?.w ?? null,
       key: staves?.perStaff?.[0]?.toKey ?? null,
       ...movedByPage.get(n),
     };
@@ -5009,6 +5012,8 @@ async function readStaffKey(n = state.page) {
         w: work.width, h: work.height,
         shot: shot ? `${shot.w}\u00d7${shot.h}` : null,
         fine: shot?.fine ?? null,
+        dpi: shot?.dpi ?? null,
+        perSpace: read?.perSpace ?? null,
         staves: read?.staves ?? null,
         cleaned: read?.scan?.staves?.length ?? null,
         straightened: read?.scan?.straightened === true,
@@ -9821,9 +9826,11 @@ function renderDiag() {
         : lastPicture.threw
           ? `  |  the picture threw: ${lastPicture.threw}`
           : `  |  ${lastPicture.shot
-            ? `a picture ${lastPicture.shot}, read at `
-              + `${lastPicture.w}\u00d7${lastPicture.h} (${lastPicture.fine.toFixed(2)}`
-              + ` picture pixels to the point): `
+            ? `a picture ${lastPicture.shot} at ${Math.round(lastPicture.dpi)} dpi, `
+              + `read at ${lastPicture.w}\u00d7${lastPicture.h}`
+              + `${lastPicture.perSpace
+                ? `, ${Math.round(lastPicture.perSpace)} picture pixels to a stave space`
+                : ""}: `
             : `read at ${lastPicture.w}\u00d7${lastPicture.h}: `}`
             + `${lastPicture.staves ?? "no"} staves`
             + (lastPicture.cleaned != null

@@ -111,6 +111,86 @@ export function findStaves(data, w, h, scale) {
     i += 4;
   }
 
+  /**
+   * A line the page lost.
+   *
+   * Five lines in a row is what a stave is, and asking for five found in
+   * a row is asking the photograph for all five at once. A row counts as
+   * a line here when it runs most of the way across and is four fifths
+   * solid along that run, and on a piano score set at five and a third
+   * points to the space — the user's Touchdown Boogie, photographed at
+   * fourteen hundred pixels, as good a picture as this has been given —
+   * a beamed run of semiquavers lies along a line for a third of a bar
+   * and the line underneath it is not four fifths of anything. Three of
+   * the five came through on most staves and four on one. Two staves
+   * were found on a page that has eight.
+   *
+   * But three evenly spaced lines already say where the other two are:
+   * the spacing is the stave's, and the only question is whether the
+   * three are the top three, the middle three or the bottom three. So
+   * each placement is tried, the missing rows are looked for where they
+   * would have to be, and the one that finds them wins. Half solid is
+   * enough there, because the whole reason the line was missed is that
+   * something is lying on it.
+   *
+   * This runs second, on the lines no stave took, so a page that is read
+   * today is read exactly as it was.
+   */
+  const inkRow = (py, need) => {
+    const at = Math.round(py * scale);
+    for (const y of [at, at - 1, at + 1, at - 2, at + 2]) {
+      if (y < 0 || y >= h) continue;
+      let ink = 0, first = -1, last = -1;
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4] < 190) { ink++; if (first < 0) first = x; last = x; }
+      }
+      if (last - first > w * 0.4 && ink > (last - first) * need) {
+        return { y: y / scale, x0: first / scale, x1: last / scale, weight: 1 / scale };
+      }
+    }
+    return null;
+  };
+
+  const taken = new Set();
+  for (const st of staves) for (const l of st.lines) taken.add(l);
+  const spare = lines.filter((l) => !taken.has(l));
+  for (let i = 0; i + 2 < spare.length; i++) {
+    let n = 2;
+    while (i + n < spare.length && n < 5) {
+      const gaps = [];
+      for (let k = 1; k <= n; k++) gaps.push(spare[i + k].y - spare[i + k - 1].y);
+      const lo = Math.min(...gaps), hi = Math.max(...gaps);
+      if (lo < 1 || hi > lo * 1.4) break;
+      n++;
+    }
+    if (n < 3) continue;
+    const run = spare.slice(i, i + n);
+    const gap = (run[n - 1].y - run[0].y) / (n - 1);
+    const span = Math.max(...run.map((l) => l.x1)) - Math.min(...run.map((l) => l.x0));
+    if (Math.max(...run.map((l) => l.x0)) - Math.min(...run.map((l) => l.x0)) > span * 0.12) continue;
+    if (Math.max(...run.map((l) => l.x1)) - Math.min(...run.map((l) => l.x1)) > span * 0.12) continue;
+    let best = null;
+    for (let at = 0; at + n <= 5; at++) {
+      const five = [];
+      let ok = true;
+      for (let k = 0; k < 5; k++) {
+        if (k >= at && k < at + n) { five.push(run[k - at]); continue; }
+        const found = inkRow(run[0].y + (k - at) * gap, 0.3);
+        if (!found) { ok = false; break; }
+        five.push(found);
+      }
+      if (!ok) continue;
+      // The one whose filled-in lines sit closest to where they belong.
+      const off = five.reduce((sum, l, k) =>
+        sum + Math.abs(l.y - (five[0].y + k * gap)), 0);
+      if (!best || off < best.off) best = { five, off };
+    }
+    if (!best) continue;
+    staves.push({ lines: best.five });
+    i += n - 1;
+  }
+  staves.sort((a, b) => a.lines[0].y - b.lines[0].y);
+
   return staves.filter((s) => s.lines.length === 5).map((s) => {
     const top = s.lines[0].y, bottom = s.lines[4].y;
     return {
@@ -3544,7 +3624,14 @@ export function pictureOf(opList, OPS, pageWidth, pageHeight) {
   if (!best) return null;
   // Across the page, because a picture of a page is laid across it: the
   // height can be anything if somebody cropped the staves off the bottom.
-  return { ...best, fine: best.w / pageWidth };
+  //
+  // And in dots to the inch as well, because that is the number a player
+  // can do something about. A page is seventy-two points to the inch
+  // whatever is printed on it, so the same measure that says a letter is
+  // nine pixels tall says the photograph of it is a hundred and seventy
+  // dots to the inch, and anybody who has ever scanned anything knows
+  // what to do with that.
+  return { ...best, fine: best.w / pageWidth, dpi: (best.w / pageWidth) * 72 };
 }
 
 export function shapesOf(opList, OPS, pageHeight) {
@@ -4173,7 +4260,19 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         rooted = repaintChords(ctx, pixels, w, h, scale, staves, scanned.words ?? [],
           inkShapes, (root) => transposeChord(root, semitones, flats), shade, fine);
       }
-      return { staves: staves.length, notes: moved, signs, inkKey, fine,
+      // How much photograph there is behind one space of the stave, which
+      // is the measure that decides what can be read off a page and the
+      // one a player can act on. The lead sheet under fixtures carries
+      // eighteen and every symbol on it is read; the hymn the worship
+      // team sent carries six; their Touchdown Boogie, photographed four
+      // times larger, carries thirteen, because it is engraved at five
+      // and a third points to the space where the hymn is at ten. Dots
+      // to the inch alone says the fixture and the Boogie are the same
+      // picture, and they are not the same page.
+      const spaces = staves.map((st) => st.space).sort((a, b) => a - b);
+      const perSpace = fine && spaces.length
+        ? fine * spaces[spaces.length >> 1] : null;
+      return { staves: staves.length, notes: moved, signs, inkKey, fine, perSpace,
         inked: rooted.done.length, left: rooted.left, rooted: rooted.done,
         scan: scanned, perStaff,
         why: !semitones ? undefined

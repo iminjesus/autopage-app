@@ -1204,6 +1204,61 @@ check(!ledgers.some((x) => Math.abs(x - 360) <= 4),
 
 
 /**
+ * A stave is five lines, and the page need not show you all five.
+ *
+ * A row counts as a line when it runs most of the way across and is four
+ * fifths solid along that run, and the stave finder wants five of those
+ * in a row. On a piano score photographed as well as this has been given
+ * — the user's Touchdown Boogie, fourteen hundred pixels across, a
+ * hundred and seventy dots to the inch — a beamed run of semiquavers
+ * lies along a line for a third of a bar and that line is not four
+ * fifths of anything. Three of five came through on most of its staves.
+ * Two staves were found on a page that has eight.
+ *
+ * Three evenly spaced lines already say where the other two are. The
+ * spacing is the stave's; the only question is whether the three are the
+ * top, the middle or the bottom three, and looking for the missing rows
+ * in each of those places answers it.
+ */
+const lost = await p.evaluate(async () => {
+  const sh = await import("./staff-shift.js");
+  const SP = 18, TOP = 90, W = 900, H = 320;
+  const draw = (hide) => {
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#000";
+    for (let k = 0; k < 5; k++) {
+      const y = TOP + k * SP;
+      // Every line the full width. The ones the page lost run the full
+      // width too and are a third of themselves along it, which is what
+      // the Boogie's lines measure where a beam has been over them:
+      // span intact, three tenths solid against the four fifths a line
+      // has to be before this calls it one.
+      if (!hide.includes(k)) { g.fillRect(40, y, W - 100, 2); continue; }
+      for (let x = 40; x < W - 60; x += 10) g.fillRect(x, y, 3, 2);
+    }
+    const im = g.getImageData(0, 0, W, H);
+    return sh.findStaves(im.data, W, H, 1).map((st) =>
+      [st.top, st.bottom, st.space]);
+  };
+  return { all: draw([]), two: draw([0, 1]), one: draw([4]), three: draw([0, 1, 2]) };
+});
+const same = (got) => got.length === 1
+  && Math.abs(got[0][0] - lost.all[0][0]) <= 1
+  && Math.abs(got[0][1] - lost.all[0][1]) <= 1;
+check(lost.all.length === 1 && Math.abs(lost.all[0][2] - 18) < 0.3,
+  `a stave showing all five of its lines is found: ${JSON.stringify(lost.all)}`);
+check(same(lost.one), `and one showing four of them, in the same place: `
+  + JSON.stringify(lost.one));
+check(same(lost.two), `and one showing three, in the same place: `
+  + JSON.stringify(lost.two));
+check(lost.three.length === 0,
+  `two lines are not a stave, wherever they sit: ${JSON.stringify(lost.three)}`);
+
+
+/**
  * A chord with a bass under a slash: read it or leave the whole symbol.
  *
  * An E/G# moved up a tone is F#/A#. Moving the root and leaving the foot
