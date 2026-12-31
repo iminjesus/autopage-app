@@ -1088,6 +1088,122 @@ check(inked.staves >= 2, `off the same page the staves came off: ${inked.staves}
 
 
 /**
+ * And it reads the photograph, not the rendering of it.
+ *
+ * A page is a picture laid on a page of some size in points, and the two
+ * have nothing to do with each other. The chart the worship team sent is
+ * a five-hundred-pixel picture on a page eight hundred points wide: its
+ * chord symbols stand between eight and a half and fourteen pixels of
+ * photograph, rendered at three pixels to the point into letters forty
+ * pixels tall which can be measured, boxed, squashed and matched against
+ * every letter in the alphabet. One of its E chords came back a C and was
+ * written out as a D, which is a chord nobody on that page ever played.
+ *
+ * So the same page, read twice, with only the number of pixels behind it
+ * changed. Nothing about the rendering differs; nothing about the ink
+ * differs; and the reading that cannot have been a reading is refused and
+ * counted as left alone.
+ */
+const behind = await p.evaluate(async () => {
+  const sc = window.__staff.scale;
+  const sh = await import("./staff-shift.js");
+  const sn = await import("./scan.js");
+  const cr = await import("./chord-read.js");
+  const c = document.querySelector("canvas");
+  const im = c.getContext("2d", { willReadFrequently: true })
+    .getImageData(0, 0, c.width, c.height);
+  const st = sh.cleanScanFor(im.data, c.width, c.height, sc);
+  const heads = [];
+  for (const one of st.staves) {
+    for (const hd of sh.findHeadsOn(st.pixels, c.width, c.height, sc, one)) heads.push(hd);
+  }
+  const words = sn.findWords(st.plain ?? st.pixels, c.width, c.height, sc, st.staves, heads);
+  const shapes = cr.chordShapes(document.createElement("canvas"));
+  const { transposeChord } = await import("./transpose.js");
+  const run = (fine) => {
+    const spare = document.createElement("canvas");
+    spare.width = c.width; spare.height = c.height;
+    const g = spare.getContext("2d", { willReadFrequently: true });
+    g.drawImage(c, 0, 0);
+    const got = cr.repaintChords(g, im.data, c.width, c.height, sc, st.staves, words,
+      shapes, (root) => transposeChord(root, 2, false), null, fine);
+    return { done: got.done.length, left: got.left };
+  };
+  return { none: run(null), plenty: run(2.4), few: run(0.6) };
+});
+check(behind.none.done > 0,
+  `a page that says nothing about its picture is read as before: `
+  + `${behind.none.done} moved, ${behind.none.left} left`);
+check(behind.plenty.done === behind.none.done && behind.plenty.left === behind.none.left,
+  `and so is one with pixels enough behind every symbol: `
+  + `${behind.plenty.done} moved, ${behind.plenty.left} left`);
+check(behind.few.done === 0 && behind.few.left === behind.none.done + behind.none.left,
+  `the same page too small to have been read is left as printed: `
+  + `${behind.few.done} moved, ${behind.few.left} left`);
+
+
+/**
+ * A note outside the stave has a ledger line. A letter has not.
+ *
+ * The notehead finder looks four and a half spaces above the stave and
+ * four and a half below, because that is where the notes are. It is also
+ * where the chord symbols are and where the lyrics are, and on a Korean
+ * hymn the syllables are full of circles — the o of 이, the bowl of 요,
+ * the ring of 하 — every one of them a notehead by shape. On the chart
+ * the worship team sent, twelve of them were found on the first stave
+ * alone, moved two degrees up and given stems: the G of the third chord
+ * came back a filled oval with a tail through it, and a whole line of
+ * lyrics came back wearing them.
+ *
+ * Drawn rather than photographed, because what is being asked is whether
+ * a round thing with no line under it is refused, and a fixture cannot
+ * be made to carry the question that plainly.
+ */
+const ledgers = await p.evaluate(async () => {
+  const sn = await import("./scan.js");
+  const SP = 16, TOP = 60, W = 480, H = 240;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#000";
+  for (let k = 0; k < 5; k++) g.fillRect(20, TOP + k * SP, W - 40, 1);
+  const staff = {
+    top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+    x0: 0, x1: W, lines: [0, 1, 2, 3, 4].map((k) => TOP + k * SP),
+  };
+  // Degree eleven is the space above the first ledger line, which is
+  // where the chord symbols on that chart sit.
+  const y = staff.bottom - 11 * staff.half;
+  const head = (cx) => {
+    g.save(); g.translate(cx, y); g.rotate(-0.25);
+    g.beginPath(); g.ellipse(0, 0, SP * 0.65, SP * 0.45, 0, 0, Math.PI * 2);
+    g.fill(); g.restore();
+  };
+  // One with its ledger line under it, one without, and a letter the
+  // same size as either.
+  head(120);
+  g.fillRect(Math.round(120 - SP * 1.2), staff.bottom - 10 * staff.half,
+    Math.round(SP * 2.4), 2);
+  head(240);
+  g.font = `bold ${Math.round(SP * 1.9)}px serif`;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText("G", 360, y);
+  const data = g.getImageData(0, 0, W, H).data;
+  const found = sn.findHeads(data, W, H, 1, staff)
+    .filter((hd) => hd.degree >= 10)
+    .map((hd) => Math.round(hd.x));
+  return found;
+});
+check(ledgers.some((x) => Math.abs(x - 120) <= 4),
+  `a note above the stave on its ledger line is a note: [${ledgers}]`);
+check(!ledgers.some((x) => Math.abs(x - 240) <= 4),
+  `the same note with no line under it is not: [${ledgers}]`);
+check(!ledgers.some((x) => Math.abs(x - 360) <= 4),
+  `and neither is a chord symbol standing where one would be: [${ledgers}]`);
+
+
+/**
  * A chord with a bass under a slash: read it or leave the whole symbol.
  *
  * An E/G# moved up a tone is F#/A#. Moving the root and leaving the foot

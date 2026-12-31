@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-31o a line is thin";
+const BUILD = "2026-12-31p a letter is not a note";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4664,10 +4664,12 @@ async function rasterize(n) {
       await byDrawing.page.render({ canvasContext: wctx, viewport: wide }).promise;
       staves = { perStaff: byDrawing.report.perStaff, notes: byDrawing.report.moved, vector: true };
     } else try {
-      const { transposePage, shapesOf } = await loadStaffShift();
-      const shapes = shapesOf(await page.getOperatorList(), pdfjsLib.OPS, wide.height / big);
+      const { transposePage, shapesOf, pictureOf } = await loadStaffShift();
+      const ops = await page.getOperatorList();
+      const shapes = shapesOf(ops, pdfjsLib.OPS, wide.height / big);
+      const shot = pictureOf(ops, pdfjsLib.OPS, wide.width / big, wide.height / big);
       staves = transposePage(wctx, big, text, wide.height / big, transposeBy, shapes,
-        printedKey);
+        printedKey, shot?.fine ?? null);
     } catch (err) {
       // A page the stave reader cannot cope with is a page whose chords
       // still move. It was a chord chart a moment ago and it is one now.
@@ -4989,12 +4991,15 @@ async function readStaffKey(n = state.page) {
       g.fillStyle = "#fff";
       g.fillRect(0, 0, work.width, work.height);
       await page.render({ canvasContext: g, viewport: vp }).promise;
-      const { transposePage, shapesOf } = await loadStaffShift();
+      const { transposePage, shapesOf, pictureOf } = await loadStaffShift();
       const tall = vp.height / READ_SCALE;
-      const shapes = shapesOf(await page.getOperatorList(), pdfjsLib.OPS, tall);
+      const ops = await page.getOperatorList();
+      const shapes = shapesOf(ops, pdfjsLib.OPS, tall);
+      const shot = pictureOf(ops, pdfjsLib.OPS, vp.width / READ_SCALE, tall);
       // Nought semitones: everything is found and nothing is moved. It draws
       // the signature it already had, onto a canvas nobody will ever see.
-      const read = transposePage(g, READ_SCALE, await page.getTextContent(), tall, 0, shapes);
+      const read = transposePage(g, READ_SCALE, await page.getTextContent(), tall, 0,
+        shapes, null, shot?.fine ?? null);
       // The staves first, then the page's own chord symbols: a signature
       // this could read is the page saying so outright, and a first chord
       // is the page saying so the way a player reads it.
@@ -5002,6 +5007,8 @@ async function readStaffKey(n = state.page) {
       read2Ink = read?.inkKey ?? null;
       lastPicture = {
         w: work.width, h: work.height,
+        shot: shot ? `${shot.w}\u00d7${shot.h}` : null,
+        fine: shot?.fine ?? null,
         staves: read?.staves ?? null,
         cleaned: read?.scan?.staves?.length ?? null,
         straightened: read?.scan?.straightened === true,
@@ -9813,7 +9820,11 @@ function renderDiag() {
       const saw = !lastPicture ? ""
         : lastPicture.threw
           ? `  |  the picture threw: ${lastPicture.threw}`
-          : `  |  read at ${lastPicture.w}\u00d7${lastPicture.h}: `
+          : `  |  ${lastPicture.shot
+            ? `a picture ${lastPicture.shot}, read at `
+              + `${lastPicture.w}\u00d7${lastPicture.h} (${lastPicture.fine.toFixed(2)}`
+              + ` picture pixels to the point): `
+            : `read at ${lastPicture.w}\u00d7${lastPicture.h}: `}`
             + `${lastPicture.staves ?? "no"} staves`
             + (lastPicture.cleaned != null
               ? `, ${lastPicture.cleaned} once cleaned up` : "")

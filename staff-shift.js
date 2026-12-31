@@ -3508,6 +3508,45 @@ export function barlinesOf(data, w, h, scale, staff, limit, notes = []) {
  * operations, keeping the transform stack so each shape can be put back into
  * page coordinates.
  */
+/**
+ * How many pixels of picture there are behind a point of page.
+ *
+ * A photographed page is a picture laid on a page of some size in points,
+ * and the two have nothing to do with each other: the chart the worship
+ * team sent is a five-hundred-pixel picture on a page eight hundred
+ * points wide, so every point of it is six tenths of a pixel and a chord
+ * letter five points tall is three pixels of photograph. Rendering that
+ * at three pixels to the point makes a letter fifteen pixels tall which
+ * can be measured, boxed, squashed and matched against every letter in
+ * the alphabet, and none of it means anything: the information is not
+ * there and no amount of rendering puts it back.
+ *
+ * The report said "read at 2526 by 2067" and that was the canvas. It is
+ * the number I went looking for the fault with, and it sent me looking
+ * in the wrong place for an afternoon.
+ *
+ * Returns null for a page with no picture on it, which is a page that
+ * has its drawing instead and does not need asking.
+ */
+export function pictureOf(opList, OPS, pageWidth, pageHeight) {
+  if (!opList || !OPS || !(pageWidth > 0)) return null;
+  let best = null;
+  for (let i = 0; i < opList.fnArray.length; i++) {
+    const fn = opList.fnArray[i];
+    if (fn !== OPS.paintImageXObject && fn !== OPS.paintJpegXObject
+      && fn !== OPS.paintInlineImageXObject) continue;
+    const args = opList.argsArray[i] ?? [];
+    const w = typeof args[1] === "number" ? args[1] : args[0]?.width;
+    const h = typeof args[2] === "number" ? args[2] : args[0]?.height;
+    if (!(w > 0) || !(h > 0)) continue;
+    if (!best || w * h > best.w * best.h) best = { w, h };
+  }
+  if (!best) return null;
+  // Across the page, because a picture of a page is laid across it: the
+  // height can be anything if somebody cropped the staves off the bottom.
+  return { ...best, fine: best.w / pageWidth };
+}
+
 export function shapesOf(opList, OPS, pageHeight) {
   const mul = (m, n) => [
     m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1],
@@ -3851,7 +3890,7 @@ export function agreeSignature(read) {
 }
 
 export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null,
-  told = null) {
+  told = null, fine = null) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   const pixels = ctx.getImageData(0, 0, w, h).data;
   let staves = findStaves(pixels, w, h, scale);
@@ -4042,7 +4081,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
        */
       const inkShapes = chordShapes(document.createElement("canvas"));
       const inkKey = keyOfChords(pixels, w, h, scale, staves,
-        scanned.words ?? [], inkShapes);
+        scanned.words ?? [], inkShapes, fine);
 
       const perStaff = [];
       let moved = 0;
@@ -4132,9 +4171,9 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         const toKey = pageKey ? plan(pageKey, semitones)?.toKey : null;
         const flats = toKey ? toKey.includes("b") : semitones < 0;
         rooted = repaintChords(ctx, pixels, w, h, scale, staves, scanned.words ?? [],
-          inkShapes, (root) => transposeChord(root, semitones, flats), shade);
+          inkShapes, (root) => transposeChord(root, semitones, flats), shade, fine);
       }
-      return { staves: staves.length, notes: moved, signs, inkKey,
+      return { staves: staves.length, notes: moved, signs, inkKey, fine,
         inked: rooted.done.length, left: rooted.left, rooted: rooted.done,
         scan: scanned, perStaff,
         why: !semitones ? undefined

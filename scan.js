@@ -529,6 +529,56 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
     kept = merged.map((c) => ({ x: c.x / c.n, y: c.y / c.n, n: c.n }));
   }
   kept.sort((a, b) => a.x - b.x);
+
+  /**
+   * Whether there is a ledger line under a note that needs one.
+   *
+   * This looks four and a half spaces above the stave and four and a half
+   * below, which is where the notes are, and it is also where the chord
+   * symbols are, and the lyrics, and on a Korean hymn the syllables are
+   * full of circles: the o of 이, the bowl of 요, the ring of 하. Every
+   * one of them is a notehead by shape, sits on the grid as often as not
+   * at this size, and was moved two degrees up and given a stem. On the
+   * chart the worship team sent that is what the smearing was: the G of
+   * the third chord with a crotchet drawn through it, the B of the Bm7
+   * with another, and a line of lyrics underneath wearing stems.
+   *
+   * What a note out there has and a letter has not is a ledger line. The
+   * space just outside the stave needs none — a note sitting in it hangs
+   * off the top or bottom line — so the rule starts at the first ledger
+   * position, degree ten above and degree minus two below.
+   *
+   * And it looks for the line beside the head, not under it. Under it is
+   * the head's own ink: a note in the space at degree eleven has its
+   * bottom edge on degree ten, so asking whether there is ink along
+   * degree ten where the head is asks whether the head is there, which
+   * it is, and every chord symbol in the band passed. A ledger line is
+   * drawn wider than the note it carries and sticks out both sides. A
+   * letter sticks out of nothing.
+   */
+  const ledgered = (px, deg) => {
+    const y = Math.round((staff.bottom - deg * staff.half) * scale);
+    // Thin ink, because a letter is wider than a notehead and the ink
+    // beside a false head at this height is the letter's own body. A
+    // ledger line is a line: as thick as the stave's own lines and no
+    // thicker, wherever you cut it.
+    const thin = Math.max(3, Math.round(sp * 0.35));
+    const inked = (from, to) => {
+      for (let x = Math.round(from); x <= Math.round(to); x++) {
+        if (x < 0 || x >= w) continue;
+        for (let dy = -1; dy <= 1; dy++) {
+          const yy = y + dy;
+          if (yy < 0 || yy >= h || data[(yy * w + x) * 4] >= 128) continue;
+          let a = yy; while (a > 0 && data[((a - 1) * w + x) * 4] < 128) a--;
+          let z = yy; while (z < h - 1 && data[((z + 1) * w + x) * 4] < 128) z++;
+          if (z - a + 1 <= thin) return true;
+        }
+      }
+      return false;
+    };
+    return inked(px - sp * 1.05, px - sp * 0.6) && inked(px + sp * 0.6, px + sp * 1.05);
+  };
+
   // A notehead sits on the grid: on a line or in a space, never between.
   const snap = opts.snap ?? 0.1;
   const out = [];
@@ -537,6 +587,8 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
     const exact = (staff.bottom - ty) / staff.half;
     const degree = Math.round(exact);
     if (Math.abs(exact - degree) > snap * 2) continue;
+    const needs = degree >= 10 ? 10 : degree <= -2 ? -2 : null;
+    if (needs !== null && opts.ledgers !== false && !ledgered(k.x + x0, needs)) continue;
     out.push({ x: (k.x + x0) / scale, ty, degree, space: staff.space });
   }
   return out;
