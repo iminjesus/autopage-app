@@ -653,14 +653,64 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
   const LIFT = { treble: 0, bass: 2, alto: 1 };
   const lift = LIFT[kind] ?? 0;
   const pieces = [];
+  const boxes = [];
+  // And what stopped the reading, which is the mark the signature must not
+  // run into: the time signature, or the first note when there is none.
+  let stop = null;
   for (const m of after.slice(at + 1).flatMap(split).map(measure)) {
     const wide = (m.x1 - m.x0 + 1) / sp;
     const tall = (m.hi - m.lo + 1) / sp;
-    if (wide < 0.2 || wide > 1.25 || tall < 0.9 || tall > 3.2) break;
+    if (wide < 0.2 || wide > 1.25 || tall < 0.9 || tall > 3.2) { stop = m; break; }
     pieces.push(deg((m.lo + m.hi) / 2) + lift);
+    boxes.push(m);
   }
-  if (!kind || kind === "tenor") return { kind, signature: null, clef };
-  if (!pieces.length) return { kind, signature: { kind: "none", count: 0 }, clef };
+
+  /**
+   * And where they stand, which is the one thing a reader can say about a
+   * key signature that a writer needs.
+   *
+   * Everything above answers what the signature is — how many, sharp or
+   * flat. To put another one in its place somebody has to know where this
+   * one is: where to rub out from, how wide it runs, and where the music
+   * it must not touch begins. The marks have been measured already, in
+   * pixels, so this only keeps what was measured instead of throwing it
+   * away, and gives it back in the page's own units.
+   *
+   * With no marks at all there is still a place: just after the clef, in
+   * front of whatever comes next. A page in C that is going to three
+   * sharps needs that place as much as a page in D does.
+   */
+  const where = (n) => {
+    const used = boxes.slice(0, n);
+    const x0 = used.length ? used[0].x0 : clef.x1 + sp * 0.4;
+    const x1 = used.length ? used[used.length - 1].x1 : x0;
+    /**
+     * And where what comes next begins — the mark itself, not the first
+     * note after it.
+     *
+     * A time signature stands between the key and the music on most
+     * systems, and it is not a note, so a reader looking for the next
+     * notehead looks straight past it and says there is room all the way
+     * there. On this page that put three sharps where one sharp and half
+     * a 3/4 had been: the sharps were drawn over the time signature, and
+     * reading the stave back afterwards found no key signature at all,
+     * because what was there was two drawings on top of each other.
+     *
+     * The reading above already found that mark: it is the one that
+     * stopped it. Either the next signature mark that was not used, or
+     * the mark the loop broke on, or — if the loop ran out — the first
+     * note, and failing that a couple of spaces on.
+     */
+    const next = boxes[n] ?? stop;
+    const note = heads.find((hd) => hd.x * scale > x1 + sp * 0.3);
+    return { keyX: x0 / scale, keyW: Math.max(0, x1 - x0) / scale,
+      // A quarter space short of it, so the two are not touching.
+      musicStartX: next ? next.x0 / scale - staff.space * 0.25
+        : note ? note.x - staff.space * 0.9 : (x1 + sp * 2.5) / scale };
+  };
+
+  if (!kind || kind === "tenor") return { kind, signature: null, clef, ...where(0) };
+  if (!pieces.length) return { kind, signature: { kind: "none", count: 0 }, clef, ...where(0) };
 
   // A key signature is not a row of accidentals, it is *the* row: a sharp
   // three spaces under the one before it, then four over, then three under,
@@ -680,10 +730,10 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
   while (count < pieces.length && count < want.length
     && Math.abs((pieces[count] - pieces[count - 1]) - (want[count] - want[count - 1])) <= 1.2) count++;
   if (Math.abs(pieces[0] - (sharp ? FIRST_SHARP : FIRST_FLAT)) > 2) {
-    return { kind, signature: { kind: "none", count: 0 }, clef };
+    return { kind, signature: { kind: "none", count: 0 }, clef, ...where(0) };
   }
   return { kind, clef, first: +pieces[0].toFixed(2),
-    signature: { kind: sharp ? "sharp" : "flat", count } };
+    signature: { kind: sharp ? "sharp" : "flat", count }, ...where(count) };
 }
 
 /**

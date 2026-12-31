@@ -841,6 +841,10 @@ export function findHeadsOn(data, w, h, scale, staff) {
   return findHeads(data, w, h, scale, staff);
 }
 
+export function readSignatureOn(data, w, h, scale, staff, heads) {
+  return readSignature(data, w, h, scale, staff, heads);
+}
+
 export function staveWeight(pixels, w, h, scale, staves) {
   const seen = [];
   for (const staff of staves) {
@@ -1063,11 +1067,11 @@ const middleOf = (a) => (a.length
   : null);
 
 /** A flat, a sharp or a natural, drawn rather than fetched from a font. */
-function drawAccidental(ctx, kind, cx, cy, space, scale) {
+function drawAccidental(ctx, kind, cx, cy, space, scale, ink = "#000") {
   const S = space * scale, x = cx * scale, y = cy * scale;
   ctx.save();
-  ctx.strokeStyle = "#000";
-  ctx.fillStyle = "#000";
+  ctx.strokeStyle = ink;
+  ctx.fillStyle = ink;
   ctx.lineCap = "butt";
   if (kind === "flat") {
     ctx.lineWidth = S * 0.11;
@@ -3197,7 +3201,22 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
 }
 
 /** Rub out the old key signature and write the new one in its place. */
-export function replaceSignature(ctx, scale, staff, read, signature, weight) {
+export function replaceSignature(ctx, scale, staff, read, signature, weight, shade = null) {
+  /**
+   * What to rub out with, and what to draw in.
+   *
+   * Black on white, on a page that is black on white. A photograph is
+   * neither: its paper came back at 252 on the one this was tried on and
+   * its ink at 167, so a signature rubbed out with #fff left a white card
+   * at the head of every stave, and the sharps drawn on it stood out
+   * blacker than every other mark on the page — a new signature that
+   * announced itself as new.
+   *
+   * The caller measures both off the page it is holding and passes them
+   * in. Nobody who has a white page has to.
+   */
+  const paper = shade?.paper ?? "#fff";
+  const ink = shade?.ink ?? "#000";
   const space = staff.space;
   const from = read.keyX - space * 0.45;
 
@@ -3275,7 +3294,7 @@ export function replaceSignature(ctx, scale, staff, read, signature, weight) {
     }
   })();
   ctx.save();
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = paper;
   ctx.fillRect(x0, y0, wide, high);
   // The lines go back across the whole head of the stave, not just the box.
   //
@@ -3360,7 +3379,7 @@ export function replaceSignature(ctx, scale, staff, read, signature, weight) {
   degrees.forEach((deg, i) => {
     const cx = from + size * 0.5 + i * pitch;
     const cy = staff.bottom - (deg - lift) * staff.half;
-    drawAccidental(ctx, signature.kind, cx, cy, size, scale);
+    drawAccidental(ctx, signature.kind, cx, cy, size, scale, ink);
   });
   ctx.restore();
   return degrees.length;
@@ -3797,7 +3816,18 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   let scan = null;
   if (!staves.length || looksPhotographed(pixels)) {
     const tried = cleanScan(pixels, w, h, scale, findStaves);
-    if (tried && tried.staves.length > staves.length) scan = tried;
+    /**
+     * As many staves as the page gave up on its own is enough, not more.
+     *
+     * This asked the cleaner to beat the page before it would believe the
+     * page was a photograph, which is backwards: a photograph taken in
+     * good light gives up all seven of its staves unaided, the cleaner
+     * finds the same seven, and the page was then handed to the engraved
+     * mover — which looked for notes in a drawing that has none and said
+     * the staves were found but no notes were read off them. A clear
+     * photograph was the one kind of photograph this could not move.
+     */
+    if (tried && tried.staves.length >= Math.max(1, staves.length)) scan = tried;
   }
 
   const glyphs = glyphsOf(textContent, pageHeight);
@@ -3849,6 +3879,9 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       read.push({
         clef: sig?.kind ?? null,
         signature: sig?.signature ?? null,
+        // And where it stands, so another signature can be put there.
+        keyX: sig?.keyX ?? null, keyW: sig?.keyW ?? null,
+        musicStartX: sig?.musicStartX ?? null,
         key: sig?.signature && sig.signature.count !== undefined && sig.kind
           ? keyOfSignature(sig.signature) : null,
         notes: mine.length,
@@ -3900,7 +3933,20 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       why: "no staves — a scan too faint or too crooked to read, or not music" };
   }
 
-  if (drawn && !shapes?.length) {
+  /**
+   * Nothing drawn to move — or a photograph, which is the same thing said
+   * about a different page.
+   *
+   * A photograph's picture comes through the file as a shape, so asking
+   * only whether the file has shapes answered yes and sent it down the
+   * engraved road, to look for notes in a drawing that has none. Asking
+   * whether there is any lettering instead caught a drawn score that
+   * happens to have no text on it. What actually matters is whether the
+   * page was read as a photograph at all, and by here that question has
+   * been settled: a page with a reading is one, and a page without is
+   * not.
+   */
+  if (drawn && (!shapes?.length || scanned)) {
     /**
      * A photograph moves one notehead at a time.
      *
@@ -3930,18 +3976,72 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
     if (scanned && semitones) {
       const thick = Math.max(1, Math.round(
         (staves[0]?.weight ?? staveWeight(pixels, w, h, scale, staves) / scale) * scale));
+      /**
+       * The ink and the paper of this page, measured once.
+       *
+       * The signature is not moved, it is drawn: the old one is rubbed
+       * out and a new one put in its place, because three sharps where
+       * two flats were is not two flats somewhere else. A drawing has to
+       * be made in some colour, and black on white is the wrong pair for
+       * a photograph — a white card at the head of every stave with
+       * sharps on it blacker than anything else on the page.
+       *
+       * So: what nine tenths of the page is, which is its paper, and what
+       * a fiftieth of it is, which is its ink.
+       */
+      const all = [];
+      for (let k = 0; k < pixels.length; k += 64) all.push(pixels[k]);
+      all.sort((a, b) => a - b);
+      const grey = (n) => `rgb(${n},${n},${n})`;
+      const shade = {
+        paper: grey(all[Math.floor(all.length * 0.9)] ?? 255),
+        ink: grey(all[Math.floor(all.length * 0.02)] ?? 0),
+      };
       const perStaff = [];
       let moved = 0;
+      let signs = 0;
       for (const [i, st] of staves.entries()) {
         const fromKey = scanned.read[i]?.key ?? scanned.key;
         const chosen = fromKey ? plan(fromKey, semitones) : null;
-        const mine = scanned.heads.filter((hd) => hd.staff === i);
+        /**
+         * The noteheads of this stave, and nothing that is lettering.
+         *
+         * A chord symbol is a round mark about a space across sitting
+         * just above the stave, and so is a notehead: on a handwritten
+         * lead sheet the C, the D and the G over the first system were
+         * read as notes and moved two degrees, which left the chords
+         * smeared and one of them turned into an o. Nothing measured
+         * about those marks tells them apart, but the page has already
+         * been asked which of its ink is lettering, for the lyrics —
+         * and the chord symbols are lettering by the same reading.
+         */
+        const letters = scanned.words ?? [];
+        const mine = scanned.heads.filter((hd) => hd.staff === i
+          && !letters.some((wd) => hd.x > wd.x - st.space * 0.15
+            && hd.x < wd.x + wd.w + st.space * 0.15
+            && hd.ty > wd.ty - st.space * 0.15
+            && hd.ty < wd.ty + wd.h + st.space * 0.15));
         perStaff.push({
           clef: scanned.read[i]?.clef ?? "?", fromKey, toKey: chosen?.toKey ?? null,
           steps: chosen?.steps ?? 0, notes: mine.length, was: [],
           toSignature: chosen?.signature ?? null,
           geometry: { lines: st.lines, weight: st.weight ?? 1 }, signs: [], dropped: [] });
         if (!chosen?.steps) continue;
+        /**
+         * The sign at the front, put in the new key.
+         *
+         * Before the notes, because the box it rubs out reaches a little
+         * way into the stave and only empty stave is behind it: a head
+         * already moved into that reach would be rubbed out again.
+         */
+        const sig = scanned.read[i];
+        if (sig?.clef && sig.keyX != null && chosen.signature) {
+          replaceSignature(ctx, scale, st, {
+            kind: sig.clef, keyX: sig.keyX, keyW: sig.keyW,
+            musicStartX: sig.musicStartX,
+          }, chosen.signature, thick, shade);
+          signs++;
+        }
         for (const hd of mine) {
           // Where the head is, from its middle: the mover takes a left
           // edge and a width, as a glyph gives them, and a photograph
@@ -3951,7 +4051,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
             null, chosen.steps, 0, thick)) moved++;
         }
       }
-      return { staves: staves.length, notes: moved, scan: scanned, perStaff,
+      return { staves: staves.length, notes: moved, signs, scan: scanned, perStaff,
         why: moved ? null : "the staves and notes were found on a photograph, "
           + "but this page's key could not be read" };
     }
