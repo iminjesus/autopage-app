@@ -3794,6 +3794,60 @@ export function placeRuns(data, w, h, scale, staves, glyphs, music) {
  * symbols already: the page is drawn, and then the parts that the key
  * changes are painted over. Nothing is written back to the PDF.
  */
+/**
+ * One page, one key signature.
+ *
+ * Every stave of a system is written in the same key, and every system on
+ * the page normally is too, so these are not twelve readings of twelve
+ * things — they are twelve readings of one thing, and they can hold each
+ * other up. On a photograph they have to. A lone sharp standing after the
+ * clef and a crotchet standing after the clef are the same width, the same
+ * height and at the same place on the stave, and no amount of measuring
+ * one of them settles which it is. Nine staves saying the same thing
+ * settles it.
+ *
+ * It costs the case where the key changes half way down a page, which is
+ * rare, against a wrong key on three staves of every page, which was
+ * happening every time.
+ *
+ * And a stave that read nothing does not get a vote against one that read
+ * something. Every stave counted the same, so "no accidentals" — which is
+ * what the reader says both when a page really is in C and when it could
+ * not make sense of what stands after the clef — was winning ties against
+ * staves that had actually seen a sharp. On a hand-copied page of the
+ * user's own, three staves of seven read one sharp, one misread a flat and
+ * three read nothing; nothing won, the page was called C major, and a song
+ * in G was moved to D.
+ *
+ * Seeing a mark and naming it is evidence. Seeing nothing is the absence
+ * of evidence, and the two do not weigh the same. So the staves that named
+ * something are counted among themselves first, and the page is only in C
+ * when not one stave on it named an accidental.
+ *
+ * Two staves, though, not one: a single stave saying sharp against six
+ * saying nothing is more likely to be a notehead that measured like a
+ * sharp than a key signature six staves missed. One stave is a reading;
+ * two agreeing is a signature. A page with only one stave read on it has
+ * nothing to agree with and is taken at its word.
+ */
+export function agreeSignature(read) {
+  const votes = new Map();
+  for (const r of read) {
+    if (!r.signature) continue;
+    const as = `${r.signature.kind}:${r.signature.count}`;
+    votes.set(as, (votes.get(as) ?? 0) + 1);
+  }
+  const lone = read.filter((r) => r.signature).length < 2;
+  let agreed = null, agree = 0;
+  for (const [as, n] of votes) {
+    if (as === "none:0") continue;
+    if (n > agree) { agreed = as; agree = n; }
+  }
+  if (agreed && agree < 2 && !lone) { agreed = null; agree = 0; }
+  if (!agreed && votes.get("none:0")) { agreed = "none:0"; agree = votes.get("none:0"); }
+  return { agreed, agree };
+}
+
 export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   const pixels = ctx.getImageData(0, 0, w, h).data;
@@ -3887,28 +3941,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         notes: mine.length,
       });
     }
-    // One page, one key signature.
-    //
-    // Every stave of a system is written in the same key, and every system
-    // on the page normally is too, so these are not twelve readings of
-    // twelve things — they are twelve readings of one thing, and they can
-    // hold each other up. On a photograph they have to. A lone sharp
-    // standing after the clef and a crotchet standing after the clef are
-    // the same width, the same height and at the same place on the stave,
-    // and no amount of measuring one of them settles which it is. Nine
-    // staves saying the same thing settles it.
-    //
-    // It costs the case where the key changes half way down a page, which
-    // is rare, against a wrong key on three staves of every page, which
-    // was happening every time.
-    const votes = new Map();
-    for (const r of read) {
-      if (!r.signature) continue;
-      const as = `${r.signature.kind}:${r.signature.count}`;
-      votes.set(as, (votes.get(as) ?? 0) + 1);
-    }
-    let agreed = null, agree = 0;
-    for (const [as, n] of votes) if (n > agree) { agreed = as; agree = n; }
+    const { agreed, agree } = agreeSignature(read);
     let signature = null, key = null;
     if (agreed) {
       const [kind, count] = agreed.split(":");

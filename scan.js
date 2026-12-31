@@ -465,6 +465,29 @@ const FLAT_SIGNATURE = [4, 7, 3, 6, 2, 5, 1];    // B E A D G C F
  * about half a space wide and two tall, and telling them apart by shape at
  * that size is a coin toss.
  */
+/**
+ * How big a key signature's mark is allowed to be.
+ *
+ * An engraved sharp is about a space wide and two and a half tall, and
+ * these were cut close around that: a quarter over for the width, and
+ * three and a fifth for the height. A hand-copied lead sheet of the
+ * user's own missed its key for exactly that reason — the sharp after
+ * the clef on its third stave sits at degree eight, where the first
+ * sharp of a key signature belongs, and measures 1.34 spaces across. It
+ * was thrown out for being nine hundredths of a space too wide, the
+ * stave read as C major, and a page in G was moved to D.
+ *
+ * A hand does not draw to a quarter of a space. The widths that page
+ * writes are 1.27, 1.34 and 1.49, so the room has to go to a space and
+ * a half. The heights it writes go past three and a fifth as well, but
+ * those are marks that have run into a note above or a stem below, and
+ * letting a whole crotchet count as a sharp is a worse trade than
+ * missing one stave: a page is read by the vote of all its staves, and
+ * a stave that misses says nothing rather than something wrong.
+ */
+const WIDEST = 1.5;
+const TALLEST = 3.6;
+
 export function readSignature(data, w, h, scale, staff, heads = []) {
   const sp = staff.space * scale;
   const half = staff.half * scale;
@@ -626,7 +649,7 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
   // clef's own ink wanders up and down the stave, and splitting on that
   // shatters it.
   const split = (m) => {
-    if ((m.x1 - m.x0 + 1) <= sp * 1.25) return [m];
+    if ((m.x1 - m.x0 + 1) <= sp * WIDEST) return [m];
     const out2 = [];
     let part = null;
     for (let x = m.x0; x <= m.x1; x++) {
@@ -660,7 +683,7 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
   for (const m of after.slice(at + 1).flatMap(split).map(measure)) {
     const wide = (m.x1 - m.x0 + 1) / sp;
     const tall = (m.hi - m.lo + 1) / sp;
-    if (wide < 0.2 || wide > 1.25 || tall < 0.9 || tall > 3.2) { stop = m; break; }
+    if (wide < 0.2 || wide > WIDEST || tall < 0.9 || tall > TALLEST) { stop = m; break; }
     pieces.push(deg((m.lo + m.hi) / 2) + lift);
     boxes.push(m);
   }
