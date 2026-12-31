@@ -111,9 +111,13 @@ const line = await p.evaluate(() => {
   document.getElementById("copyDiagBtn")?.click();
   return window.__autopage.lastDiagnostics ?? null;
 });
-check(typeof line === "string" && /^key on page \d+: G, off the chord symbols in the picture/m
-  .test(line), `the report says what key the page was read as, and off what: `
-  + `${(line ?? "").split("\n").find((l) => l.startsWith("key on page")) ?? "nothing"}`);
+const keyLine = (line ?? "").split("\n").find((l) => l.startsWith("key on page")) ?? "nothing";
+check(/^key on page \d+: G, off the chord symbols in the picture/.test(keyLine),
+  `the report says what key the page was read as, and off what: ${keyLine}`);
+// And what the picture gave up, which is the only way to tell a page too
+// small to read from a page this simply failed on.
+check(/read at \d+\u00d7\d+: [1-9]\d* staves, [1-9]\d* words above them/.test(keyLine),
+  "and how big it was read, how many staves it gave up, and how much writing stands above them");
 
 // --- The player saying what the page is printed in -------------------------
 //
