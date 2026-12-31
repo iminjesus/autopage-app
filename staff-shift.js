@@ -4006,7 +4006,21 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
      * photograph are not found at all. So the notes land right and the
      * page still says the old key at the front of each stave.
      */
-    if (scanned && semitones) {
+    /**
+     * Read whether or not anything is being moved.
+     *
+     * This used to need a transposition before it would read the page at
+     * all, and the key readout is fed by the reading — so a photograph
+     * showed no key until the moment somebody moved it, and the first
+     * thing they learnt about what this page is printed in was learnt
+     * from a page that is no longer printed in it. Worse: a key read
+     * wrongly only showed itself after the move it had already spoilt.
+     *
+     * Nought semitones finds everything and moves nothing. The loop
+     * below already stops at every stave whose step count is nought, so
+     * all this costs is the reading, which is what was wanted.
+     */
+    if (scanned) {
       const thick = Math.max(1, Math.round(
         (staves[0]?.weight ?? staveWeight(pixels, w, h, scale, staves) / scale) * scale));
       /**
@@ -4085,8 +4099,10 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         }
       }
       return { staves: staves.length, notes: moved, signs, scan: scanned, perStaff,
-        why: moved ? null : "the staves and notes were found on a photograph, "
-          + "but this page's key could not be read" };
+        why: !semitones ? undefined
+          : moved ? null
+          : "the staves and notes were found on a photograph, "
+            + "but this page's key could not be read" };
     }
     return { staves: staves.length, notes: 0, scan: scanned,
       why: scanned

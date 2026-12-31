@@ -65,6 +65,38 @@ check(/stave/.test(scan.why ?? ""), `and it says why: ${scan.why ?? "(nothing)"}
 // its notes still have to land in the new key.
 check(scan.notes > 0, `and its notes move anyway: ${scan.notes}`);
 
+// --- The key, before anybody moves anything ---------------------------------
+//
+// A photograph has no chord symbols to read a key off, and the key readout
+// was fed by those alone: it showed a dash until the moment somebody
+// transposed, and then named a key — because transposing is what made the
+// page be read at all. So the first thing anybody learnt about what a page
+// was printed in, they learnt from a page that was no longer printed in it,
+// and a key read wrongly only showed itself after the move it had spoilt.
+const named = async (file) => {
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+  // Back to the printed key first: the shift is the player's, and it is kept
+  // across scores, so the tests above leave it standing at two.
+  await p.evaluate(() => { window.__autopage.setKeyShift(0); });
+  await p.setInputFiles("#fileInput", `/workspace/autopage-app/fixtures/${file}`);
+  // This score, not the one the app reopened on its own: a reload restores
+  // the last score read, and it has a page count and a key of its own.
+  await p.waitForFunction(
+    (f) => window.__autopage.state.name?.includes(f.replace(".pdf", "")), file, { timeout: 20000 });
+  await p.waitForFunction(
+    () => (document.getElementById("keyNow")?.textContent ?? "—") !== "—", { timeout: 20000 });
+  return p.evaluate(() => ({
+    shown: document.getElementById("keyNow")?.textContent ?? null,
+    moved: window.__autopage.lastMove?.notes ?? 0,
+  }));
+};
+const still = await named("photo-of-menuet.pdf");
+check(still.shown === "G", `a photograph names its key before it is moved: ${still.shown}`);
+check(still.moved === 0, `and nothing has been moved to find it out: ${still.moved}`);
+const printed = await named("lead-sheet-in-g.pdf");
+check(printed.shown === "G", `and a page with chords still answers from them: ${printed.shown}`);
+
 // --- Nothing threw ----------------------------------------------------------
 check(!errs.length, `and the page raised nothing: ${errs.slice(0, 2).join(" | ") || "clean"}`);
 

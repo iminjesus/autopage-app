@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-31d a sign written by hand";
+const BUILD = "2026-12-31e the key before you move";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4914,7 +4914,10 @@ let staffKeyReads = 0;       // how many pages have been read, for a test
  * So it waits for a gap, and there is never more than one of it.
  */
 function readStaffKeySoon() {
-  if (!thumbsOn || !state.doc || staffKeyRun) return;
+  if (!state.doc || staffKeyRun) return;
+  // The ladder wants this; so does the key readout, when the chords have
+  // not got an answer and the staves are the only thing that has.
+  if (!thumbsOn && keyChord) return;
   // Not while the camera is getting up. An idle callback with a timeout
   // fires whether or not the thread is actually idle, and the thread the
   // camera starts on is this one.
@@ -4969,6 +4972,8 @@ async function readStaffKey(n = state.page) {
     done();
   }
   staffKey = staffKeyByPage.get(n);
+  // The readout asked before this knew, and will not ask again.
+  if (n === state.page) showKey();
   return staffKey;
 }
 
@@ -5445,7 +5450,19 @@ function showKey() {
     const name = keyName(keyChord, transposeBy)
       ?? (lastMove.key && transposeBy ? lastMove.key : null);
     const by = `${transposeBy > 0 ? "+" : ""}${transposeBy}`;
-    el.keyNow.textContent = !transposeBy ? (keyName(keyChord, 0) ?? "—")
+    /**
+     * And the staves' own answer when the chords have none.
+     *
+     * The key here was read from the chord symbols, which a photograph
+     * has not got, so a photographed score showed a dash until somebody
+     * moved it — and then named a key, because moving it is what made it
+     * read the page. The first thing anybody learnt about what the page
+     * is printed in, they learnt from a page no longer printed in it,
+     * and a key read wrongly only showed itself after the move it had
+     * already spoilt. The staves are read anyway; this says what they
+     * said.
+     */
+    el.keyNow.textContent = !transposeBy ? (keyName(keyChord, 0) ?? staffKey ?? "—")
       : name ? `${name} (${by})` : by;
   }
   if (!el.keyBand) return;
@@ -5506,6 +5523,22 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   for (const m of moved.values()) m?.doc?.destroy?.();
   moved.clear();
   movedByPage.clear();
+  /**
+   * And what the last score said is not what this one says.
+   *
+   * The key readout and the band are fed by the last reading and the
+   * last move, and neither was cleared when a score was opened — so a
+   * photograph opened after a page in E flat named E flat, for as long
+   * as it took its own staves to be read, which is a second or two of
+   * standing there saying something untrue about the page on the screen.
+   */
+  staffKeyByPage.clear();
+  staffKeyFor = null;
+  staffKey = null;
+  lastMove = { notes: 0, chords: 0, key: null };
+  // Said out loud, or the readout keeps the old score's answer on the
+  // screen: clearing what it is fed does not repaint what it shows.
+  showKey();
   state.pageCount = doc.numPages;
   state.name = name;
   state.scoreId = id;
