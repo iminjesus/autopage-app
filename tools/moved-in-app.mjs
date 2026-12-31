@@ -119,9 +119,12 @@ check(/^key on page \d+: G, off the chord symbols in the picture/.test(keyLine),
 // not the canvas it was rendered onto: the report said "read at 2526 by
 // 2067" of a page carrying a five-hundred-pixel photograph, and that is
 // the number the reading was chased with for an afternoon.
-check(/a picture \d+\u00d7\d+, read at \d+\u00d7\d+ \(\d\.\d\d picture pixels to the point\): /
-  .test(keyLine),
-  `how big the picture is and how big it was read: ${keyLine}`);
+check(/a picture \d+\u00d7\d+ at \d+ dpi, read at \d+\u00d7\d+/.test(keyLine),
+  `how big the picture is, in its own pixels and in dots to the inch: ${keyLine}`);
+// And how much of it stands behind one space of the stave, which is what
+// everything read off a photograph is read off.
+check(/, \d+ picture pixels to a stave space: /.test(keyLine),
+  `and how much of it is behind a stave space: ${keyLine}`);
 check(/: [1-9]\d* staves, [1-9]\d* words above them/.test(keyLine),
   "and how many staves it gave up, and how much writing stands above them");
 
