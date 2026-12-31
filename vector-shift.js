@@ -195,7 +195,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
   const known = new Map();
   const report = { staves: staves.length, streams: pen.filter((p) => !p).length, moved: 0, left: 0,
     notes: 0, tucked: 0, signs: 0, chords: 0, signChange: 0,
-    steps: 0, rewritten: 0, shoved: 0, rungs: { kept: 0, gone: 0, drawn: 0 } };
+    arcs: 0, beams: 0, steps: 0, rewritten: 0, shoved: 0, rungs: { kept: 0, gone: 0, drawn: 0 } };
 
   for (const staff of staves) {
     const read = readStaff(staff, glyphs, kinds, staves);
@@ -282,6 +282,41 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
     // --- the drawing: stems, beams, slurs, ties, ledger lines ---
     const ruled = [];
     const onRule = (yPdf) => staff.lines.some((l) => near(pageHeight - l.y - yPdf, 0.4));
+    /**
+     * A beam has a stem at each end of it. A slur has none.
+     *
+     * The two measure alike — filled, under a space tall, a few spaces
+     * long — and told apart by their measurements alone a slur is a beam,
+     * and moves. On a page laid down whole that is nearly harmless: the
+     * arc goes up with its notes. On a page a writer has taken apart
+     * first it is not. Preview, re-saving a chart, leaves a slur as one
+     * middling scrap with forty smaller ones strung along its taper; the
+     * middling one is the size of a beam and moves, the forty are too
+     * small to name and stay, and the arc comes out twice — once in the
+     * new place and once in the old. "이음줄이 두개 나오네."
+     *
+     * Gathering the scraps back into their arc was tried three ways and
+     * each one gathered the whole bar instead, because on a page of music
+     * everything touches everything. What tells the two apart is not the
+     * shape but what is at the ends of it: a beam joins stems, and that
+     * is the whole of what a beam is for.
+     *
+     * So a slur does not move. It stays where it was engraved, half a
+     * space from its notes — which is where the painted move leaves it
+     * too, and has done all along without anyone minding.
+     */
+    const stems = [];
+    for (const p of paths) {
+      const mid = pageHeight - (p.y0 + p.y1) / 2;
+      if (owner(staves, mid) !== staff) continue;
+      if (mid < band.top || mid > band.bottom) continue;
+      const w = p.x1 - p.x0, h = p.y1 - p.y0, S = staff.space;
+      if (w < 1 && h > S * 0.5 && h < S * 6 && !(onRule(p.y0) && onRule(p.y1))
+        && notes.some((n) => n.x < p.x1 + S * 0.6 && n.x + S > p.x0 - S * 0.6)) stems.push(p);
+    }
+    const stemAt = (x, y0, y1) => stems.some((q) =>
+      q.x0 - staff.space * 0.35 < x && q.x1 + staff.space * 0.35 > x
+      && q.y0 < y1 + staff.space * 0.6 && q.y1 > y0 - staff.space * 0.6);
     for (const p of paths) {
       const mid = pageHeight - (p.y0 + p.y1) / 2;
       if (owner(staves, mid) !== staff) continue;
@@ -298,8 +333,13 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
       else if (w < 1 && h > S * 0.5 && h < S * 6 && !(onRule(p.y0) && onRule(p.y1))
         && notes.some((n) => n.x < p.x1 + S * 0.6 && n.x + S > p.x0 - S * 0.6)) is = "stem";
       else if (w < 1) is = null;                                      // a bar line
-      else if (p.fill && h < S * 2 && w > S * 0.4) is = p.curve ? "slur" : "beam";
-      if (!is) { report.left++; continue; }
+      else if (p.fill && h < S * 2 && w > S * 0.4
+        && stemAt(p.x0, p.y0, p.y1) && stemAt(p.x1, p.y0, p.y1)) is = "beam";
+      if (!is) {
+        report.left++;
+        if (p.fill && h < S * 2 && w > S * 0.4) report.arcs++;   // a slur, or something shaped like one
+        continue;
+      }
       if (is === "ledger") { ruled.push(p); continue; }   // answered below, as a grid
       const d = p.ctm?.[3] || 1;
       const by = lift / d;
@@ -311,6 +351,7 @@ export function planPage({ texts, glyphs, pageHeight, semitones, pageWidth = 612
           text: `${nums.map((n) => trim(n)).join(" ")} ${o.op}` });
       }
       report.moved++;
+      if (is === "beam") report.beams++;
     }
 
     /**

@@ -121,6 +121,29 @@ const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, step
     // pairs it with somebody else.
     return found.sort((a, b) => a.x - b.x || b.y - a.y);
   };
+  /**
+   * The page does not gain ink.
+   *
+   * A slur measures like a beam — filled, under a space tall, a few
+   * spaces long — and when it was moved like one, the half of it the
+   * writer had left as scraps stayed behind and the arc came out twice.
+   * Nothing in here saw that: every notehead was one step along, every
+   * rung was where a note wanted it, and the page was wrong anyway.
+   *
+   * Drawn twice is drawn twice, whatever drew it, so the two pages are
+   * weighed. A move takes nothing away and adds only what it says it
+   * adds — a few rungs, a mark or two of key signature — so the ink may
+   * creep up by a little and must not jump.
+   */
+  const weigh = async (what) => {
+    const pix = await ink(what);
+    let n = 0;
+    for (let i = 0; i < pix.data.length; i += 4) if (pix.data[i] < 128) n++;
+    return n;
+  };
+  const inkBefore = await weigh(bytes);
+  const inkAfter = await weigh(out);
+
   const saidBefore = await signsOf(bytes, texts);
   const saidAfter = await signsOf(out, [got.text]);
 
@@ -193,7 +216,7 @@ const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, step
     if (!ends.some((n) => sits(q, n) && rungsFor(n.deg).includes(g))) spare++;
   }
 
-  return { report, signsWanted, streams: parts.length, signChange: report.signChange ?? 0,
+  return { report, signsWanted, inkBefore, inkAfter, streams: parts.length, signChange: report.signChange ?? 0,
     want, missing, spare,
     before: before.glyphs.length, after: after.glyphs.length, right, wrong };
 }, [file, semitones, steps]);
@@ -208,13 +231,17 @@ const run = (file, semitones, steps) => p.evaluate(async ([file, semitones, step
 // down: LilyPond sets the clef and the key sharp after it in a single
 // show, so there is no separate mark there to take away. Splitting a show
 // is the next piece of work; until then this says so instead of guessing.
-for (const [file, semis, steps, want, note, tucked, shoved, rewritten] of [
+for (const [file, semis, steps, want, note, tucked, shoved, rewritten, ink = 4, shaped] of [
   ["fixtures/lead-sheet-in-g.pdf", -2, -1, "refused", "a sharp page cannot be given flats"],
   ["fixtures/menuet-in-g.pdf", 2, 1, "refused", "the clef and the key sharp share one show"],
   ["fixtures/nocturne-in-e-flat.pdf", 2, 1, "refused",
     "a flat on an E must become a natural, and this page's mark will not be read twice the same"],
   ["fixtures/nocturne-in-e-flat.pdf", -2, -1, "refused", "five flats will not fit where three were engraved"],
-  ["fixtures/low-bass-in-b-flat.pdf", -2, -1, "moved", "two flats up to four, and the room found for them", 1, 2, 0],
+  ["fixtures/low-bass-in-b-flat.pdf", -2, -1, "moved", "two flats up to four, and the room found for them", 1, 2, 0, 7],
+  ["fixtures/nocturne-in-e-flat.pdf", -5, -3, "moved",
+    "beams move, because a beam joins two stems, and the arcs stay put", 5, 0, 0, 4, [31, 17]],
+  ["fixtures/slur-over-words-in-g.pdf", 5, 3, "moved",
+    "and a slur over words stays where it was engraved", 0],
   ["fixtures/accidentals-in-g.pdf", -5, -3, "moved",
     "down a fourth, and the one sign the new key spells differently rewritten", 5, 1, 1],
 ]) {
@@ -237,6 +264,26 @@ for (const [file, semis, steps, want, note, tucked, shoved, rewritten] of [
   check(got.missing === 0 && got.spare === 0,
     `and the ledger lines are the stave's own grid: ${got.want} rungs wanted`
     + `, ${got.missing} missing, ${got.spare} ruled that no note wants`);
+  // Every filled shape is either a beam joining two stems, which moves,
+  // or it is not, and then it is still exactly where it was.
+  // How much it may creep by, which is a page's own business: two flats
+  // added to a bare two-stave exercise are a twentieth of all the ink on
+  // it, and on a full page of music they are nothing.
+  const grew = (got.inkAfter - got.inkBefore) / got.inkBefore;
+  check(Math.abs(grew) * 100 < ink,
+    `and the page neither gained nor lost ink: ${(grew * 100).toFixed(1)}% of ${ink}% allowed`
+    + ` (${got.report.beams} beams moved, ${got.report.arcs} arcs left where they were)`);
+  if (shaped) {
+    // The rule itself, pinned. The page this was found on is the user's
+    // own chart and cannot live here, and on a page laid down whole a
+    // slur moved like a beam only goes up with its notes and weighs the
+    // same — so the weighing above would not have caught it. What can be
+    // held here is the judgement: this many shapes join two stems and
+    // move, and this many do not and stay.
+    check(got.report.beams === shaped[0] && got.report.arcs === shaped[1],
+      `and ${got.report.beams} shapes join two stems and ${got.report.arcs} do not`
+      + `, ${shaped[0]} and ${shaped[1]} expected`);
+  }
   check(got.report.tucked === tucked,
     `and ${got.report.tucked} marks tucked in front of a note travelled with it`
     + `, ${tucked} expected`);
