@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-31f no second coat";
+const BUILD = "2026-12-31h the lines are as thick as the page";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -105,6 +105,7 @@ for (const id of [
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "toast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
+  "keyPrintedField", "keyPrinted",
   "thumbsField", "thumbsOn",
   "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
   "dropMarksBtn", "marksTo", "marksToLabel",
@@ -2572,6 +2573,11 @@ function showInkTool() {
 // ============================================================
 
 const KEY_OF = (id) => `autopage-key:${id}`;
+/** What the player said this score is printed in, when it could not say. */
+const PRINTED_OF = (id) => `autopage-printed:${id}`;
+/** The keys a major signature can name, in the order the circle runs. */
+const PRINTED_KEYS = ["C", "G", "D", "A", "E", "B", "F#", "Db", "Ab", "Eb", "Bb", "F"];
+let printedKey = null;
 
 // ============================================================
 // The click
@@ -4660,7 +4666,8 @@ async function rasterize(n) {
     } else try {
       const { transposePage, shapesOf } = await loadStaffShift();
       const shapes = shapesOf(await page.getOperatorList(), pdfjsLib.OPS, wide.height / big);
-      staves = transposePage(wctx, big, text, wide.height / big, transposeBy, shapes);
+      staves = transposePage(wctx, big, text, wide.height / big, transposeBy, shapes,
+        printedKey);
     } catch (err) {
       // A page the stave reader cannot cope with is a page whose chords
       // still move. It was a chord chart a moment ago and it is one now.
@@ -4753,7 +4760,9 @@ async function rasterize(n) {
 }
 
 function rasterizeCached(n) {
-  const key = `${n}@${layoutKey()}@${transposeBy}`;
+  // The key the player told it, too: every page drawn in the old answer
+  // was drawn with the wrong signature at the front.
+  const key = `${n}@${layoutKey()}@${transposeBy}@${printedKey ?? ""}`;
   const hit = pageCache.get(key);
   if (hit) return Promise.resolve(hit);
   if (pending.has(key)) return pending.get(key);
@@ -5462,8 +5471,15 @@ function showKey() {
      * already spoilt. The staves are read anyway; this says what they
      * said.
      */
-    el.keyNow.textContent = !transposeBy ? (keyName(keyChord, 0) ?? staffKey ?? "—")
+    el.keyNow.textContent = !transposeBy
+      ? (keyName(keyChord, 0) ?? printedKey ?? staffKey ?? "—")
       : name ? `${name} (${by})` : by;
+    // The picker, for a page that has no chord symbols to be asked. A page
+    // with chords answers from them and there is nothing to choose.
+    if (el.keyPrintedField) {
+      el.keyPrintedField.hidden = !has || Boolean(keyName(keyChord, 0));
+      if (el.keyPrinted) el.keyPrinted.value = printedKey ?? "";
+    }
   }
   if (!el.keyBand) return;
 
@@ -5535,6 +5551,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   staffKeyByPage.clear();
   staffKeyFor = null;
   staffKey = null;
+  printedKey = id ? remembered(PRINTED_OF(id)) : null;
   lastMove = { notes: 0, chords: 0, key: null };
   // Said out loud, or the readout keeps the old score's answer on the
   // screen: clearing what it is fed does not repaint what it shows.
@@ -10176,6 +10193,29 @@ on("toast", "click", () => setProgress(""));
 on("keyUp", "click", () => setKeyShift(transposeBy + 1));
 on("keyDown", "click", () => setKeyShift(transposeBy - 1));
 on("keyReset", "click", () => setKeyShift(0));
+/**
+ * The player saying what the page is printed in.
+ *
+ * Every page drawn in the old answer is wrong now, so they go; and the
+ * page on the screen is drawn again from the new one.
+ */
+if (el.keyPrinted) {
+  for (const k of ["", ...PRINTED_KEYS]) {
+    const o = document.createElement("option");
+    o.value = k;
+    o.textContent = k || "read from the page";
+    el.keyPrinted.append(o);
+  }
+}
+on("keyPrinted", "change", async () => {
+  printedKey = el.keyPrinted.value || null;
+  if (state.scoreId) remember(PRINTED_OF(state.scoreId), printedKey);
+  moved.clear();
+  movedByPage.clear();
+  showKey();
+  await showPage(state.page);
+  showKey();
+});
 // A key changed by a hand that was not asking is the one bad outcome here,
 // and the band is already the thing on screen saying it happened.
 on("keyBand", "click", () => setKeyShift(0));

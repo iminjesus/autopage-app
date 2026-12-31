@@ -237,6 +237,13 @@
             <button type="button" id="keyReset" class="plain">original</button>
           </div>
 
+          <!-- Only for a page that cannot say what key it is in: a picture
+               with no chord symbols in it and no signature this can read. -->
+          <label class="field" id="keyPrintedField" hidden>
+            <span>Printed key</span>
+            <select id="keyPrinted"></select>
+          </label>
+
           <label class="field field-check" id="thumbsField" hidden>
             <input type="checkbox" id="thumbsOn" />
             <span>Thumbs up or down to change key</span>
