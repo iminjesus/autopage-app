@@ -1259,6 +1259,75 @@ check(lost.three.length === 0,
 
 
 /**
+ * The music moves in one piece, and the stave does not move at all.
+ *
+ * Head by head is what a photograph allows if you only trust the heads,
+ * and on a melody it is nearly right: the stem is short, the flag is
+ * small, what is left behind is a few pixels. On a piano score it is
+ * not. Every note moves by the same number of degrees, whatever it is
+ * spelt, so the music can be slid whole — beams, stems, flags,
+ * accidentals, dots and ties together, in the page's own ink, never
+ * redrawn — and only what the stave is rather than what is on it has to
+ * be held back: its lines, its bar lines, the clef at the front, and
+ * the lettering.
+ */
+const whole = await p.evaluate(async () => {
+  const sh = await import("./staff-shift.js");
+  const SP = 20, TOP = 100, W = 600, H = 320;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#000";
+  const lines = [];
+  for (let k = 0; k < 5; k++) {
+    const y = TOP + k * SP;
+    g.fillRect(60, y, 520, 2);
+    lines.push({ y, x0: 60, x1: 580, weight: 2 });
+  }
+  g.fillRect(20, TOP, 30, 4 * SP);              // the clef, in so many words
+  g.fillRect(300, TOP, 3, 4 * SP);              // a bar line
+  const head = (cx, cy) => {
+    g.beginPath(); g.ellipse(cx, cy, SP * 0.62, SP * 0.42, -0.25, 0, Math.PI * 2); g.fill();
+  };
+  head(150, 150); head(200, 140);               // two notes, stems up
+  g.fillRect(161, 110, 3, 42); g.fillRect(211, 110, 3, 32);
+  g.fillRect(150, 104, 65, 8);                  // and the beam over them
+  g.fillRect(140, 230, 24, 14);                 // a word under the stave
+  const im = g.getImageData(0, 0, W, H);
+  const staff = {
+    top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+    x0: 0, x1: W - 1, lines, weight: 2,
+  };
+  const words = [{ x: 140, ty: 230, w: 24, h: 14 }];
+  sh.liftStave(g, im.data, W, H, 1, staff, 2, words, 55, 2, null);
+  const after = g.getImageData(0, 0, W, H).data;
+  const ink = (x, y) => after[(y * W + x) * 4] < 128;
+  const anyInk = (x0, y0, x1, y1) => {
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (ink(x, y)) return true;
+    return false;
+  };
+  return {
+    beamUp: anyInk(170, 84, 195, 92),
+    beamGone: !anyInk(170, 106, 195, 112),
+    headUp: ink(150, 130),
+    headGone: !anyInk(142, 146, 158, 154),
+    staveHeld: [0, 1, 2, 3, 4].every((k) => ink(260, TOP + k * SP) || ink(260, TOP + k * SP + 1)),
+    barHeld: ink(301, 160),
+    clefHeld: ink(30, 150),
+    wordHeld: ink(150, 236) && !anyInk(140, 208, 163, 222),
+  };
+});
+check(whole.beamUp && whole.beamGone,
+  `a beam goes up with the notes it carries: ${JSON.stringify(whole)}`);
+check(whole.headUp && whole.headGone, "and so do the noteheads under it");
+check(whole.staveHeld, "the stave's five lines stay where they were");
+check(whole.barHeld, "and its bar lines");
+check(whole.clefHeld, "and the clef at the front of it");
+check(whole.wordHeld, "and the lettering, which is nothing to do with pitch");
+
+
+/**
  * A chord with a bass under a slash: read it or leave the whole symbol.
  *
  * An E/G# moved up a tone is F#/A#. Moving the root and leaving the foot

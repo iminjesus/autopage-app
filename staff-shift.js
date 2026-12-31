@@ -3976,6 +3976,212 @@ export function agreeSignature(read) {
   return { agreed, agree };
 }
 
+/**
+ * Move everything a stave's music is made of, by lifting the band.
+ *
+ * The other engine moves noteheads. On a page the file describes that is
+ * no limitation, because the file says "this is a beam" and a beam is
+ * moved by adding a number to it; on a photograph there is no such
+ * sentence, so the head is rubbed out, drawn again a step higher, and
+ * the stem it was on and the beam over it stay exactly where they were.
+ * On a melody line that is nearly invisible. On the user's Touchdown
+ * Boogie, a piano score of continuous beamed runs, it leaves the page
+ * worse than it found it: every head a step out of the beam it hangs
+ * from, every beam at the old pitch.
+ *
+ * What makes this possible at all is that a transposition moves every
+ * note by the same number of degrees. A major second up is one degree
+ * for every note on the page, whatever it is spelt; so is a minor third
+ * down. Which means the music does not need taking apart into notes,
+ * stems and beams and moving piece by piece. It can be slid, whole, by
+ * that one distance — beams, stems, flags, accidentals, dots, ties and
+ * slurs together, in the page's own ink, never redrawn.
+ *
+ * What may not slide is what the stave is rather than what is on it: its
+ * five lines, its bar lines, the clef and signature at the front, and
+ * the lettering, which is the lyrics, the dynamics, the fingering and
+ * the chord symbols. Those four are what this keeps; everything else in
+ * the band goes up or down by the lift.
+ *
+ * `plain` is the page cleaned to black and white, which decides what is
+ * ink; the pixels moved are the photograph's own, out of the canvas, so
+ * the music keeps the paper it was printed on.
+ */
+/** Pixels of photograph to a stave space before the page's own ink is
+ * worth carrying rather than redrawing. */
+const CARRIABLE = 10;
+
+export function liftStave(ctx, plain, w, h, scale, staff, steps, words = [], front = null,
+  thick = 1, shade = null) {
+  const lift = Math.round(steps * staff.half * scale);
+  if (!lift) return 0;
+  const y0 = Math.max(0, Math.round((staff.top - staff.space * 4.5) * scale));
+  const y1 = Math.min(h - 1, Math.round((staff.bottom + staff.space * 4.5) * scale));
+  const x0 = Math.max(0, Math.round(staff.x0 * scale));
+  const x1 = Math.min(w - 1, Math.round(staff.x1 * scale));
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  if (bw < 20 || bh < 20) return 0;
+  const sp = staff.space * scale;
+  const dark = (x, y) => plain[(y * w + x) * 4] < 128;
+
+  const stays = new Uint8Array(bw * bh);
+  const mark = (x, y) => { stays[(y - y0) * bw + (x - x0)] = 1; };
+  const kept = (x, y) => stays[(y - y0) * bw + (x - x0)] === 1;
+
+  // The front of the stave: the clef, the signature and the time, which
+  // the mover has already rewritten by the time this runs.
+  const head = Math.min(x1, Math.round((front ?? staff.x0 + staff.space * 3.5) * scale));
+  for (let x = x0; x <= head; x++) for (let y = y0; y <= y1; y++) mark(x, y);
+
+  /**
+   * The stave's own lines, found rather than taken on trust.
+   *
+   * The reader gives a line's place as the middle of the rows it came
+   * out of, which on a photograph whose lines are six or eight pixels
+   * thick is several pixels from where any particular column's ink
+   * actually is — on the hymn the worship team sent, up to eight. Two
+   * rows either side of the nominal place then miss the line entirely,
+   * nothing is kept, and the whole stave goes up with the music. So
+   * each column is asked where its own line is, within a third of a
+   * space of where it was said to be.
+   *
+   * And only where the ink is the line: a stem crossing one goes on
+   * through it, and keeping the row across would leave a row of every
+   * stem behind at the old pitch. Those gaps are drawn in afterwards.
+   */
+  // Thin, as this page draws thin. A stave line is a tenth of a space
+  // on an engraved page and more than half of one on the hymn the
+  // worship team sent, which is a five-hundred-pixel photograph shown
+  // five times its own size: its lines come out eighteen pixels where
+  // its spaces are thirty-one. A fixed fraction of a space called those
+  // lines thick, kept none of them, and sent the whole stave up with
+  // the music. What the page says its own lines are is the measure.
+  const thin = Math.min(Math.round(sp * 0.75),
+    Math.max(3, Math.round((staff.weight ?? thick ?? 1) * scale * 1.5)));
+  const look = Math.max(2, Math.round(sp * 0.33));
+  const found = [];
+  for (const l of staff.lines ?? []) {
+    const ly = Math.round((l.y ?? l) * scale);
+    const seen = [];
+    for (let x = x0; x <= x1; x++) {
+      let hit = -1;
+      for (let r = 0; r <= look && hit < 0; r++) {
+        if (ly - r >= y0 && dark(x, ly - r)) hit = ly - r;
+        else if (ly + r <= y1 && dark(x, ly + r)) hit = ly + r;
+      }
+      if (hit < 0) continue;
+      let a = hit; while (a > y0 && dark(x, a - 1)) a--;
+      let z = hit; while (z < y1 && dark(x, z + 1)) z++;
+      if (z - a + 1 > thin) continue;
+      for (let y = a; y <= z; y++) mark(x, y);
+      seen.push((a + z) / 2);
+    }
+    seen.sort((a, b) => a - b);
+    found.push(seen.length ? seen[seen.length >> 1] : ly);
+  }
+
+  // The bar lines, which are a narrow run of ink from the top line to
+  // the bottom one and belong to the stave, not to the music.
+  const top = Math.round(staff.top * scale), bot = Math.round(staff.bottom * scale);
+  for (let x = x0; x <= x1; x++) {
+    let run = 0;
+    for (let y = top; y <= bot; y++) if (dark(x, y)) run++;
+    if (run < (bot - top) * 0.9) continue;
+    // The column itself and the one either side, and no wider: a bar
+    // line is a line, and a wide skirt round it freezes whatever note
+    // happens to stand against it.
+    for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx;
+      if (xx < x0 || xx > x1) continue;
+      for (let y = Math.max(y0, top - 2); y <= Math.min(y1, bot + 2); y++) {
+        if (dark(xx, y)) mark(xx, y);
+      }
+    }
+  }
+
+  // And the lettering, which the page has already been asked about.
+  for (const wd of words) {
+    const a = Math.max(x0, Math.round((wd.x - staff.space * 0.2) * scale));
+    const z = Math.min(x1, Math.round((wd.x + wd.w + staff.space * 0.2) * scale));
+    const u = Math.max(y0, Math.round((wd.ty - staff.space * 0.2) * scale));
+    const d = Math.min(y1, Math.round((wd.ty + wd.h + staff.space * 0.2) * scale));
+    for (let y = u; y <= d; y++) for (let x = a; x <= z; x++) mark(x, y);
+  }
+
+  const band = ctx.getImageData(x0, y0, bw, bh);
+  const was = new Uint8ClampedArray(band.data);
+  const take = (x, y, to) => {
+    const from = ((y - y0) * bw + (x - x0)) * 4;
+    for (let c = 0; c < 3; c++) band.data[to + c] = was[from + c];
+    band.data[to + 3] = 255;
+  };
+
+  /**
+   * Where a mark has left, the page's own paper, taken from beside it.
+   *
+   * One grey for the whole band leaves the band showing: a photograph is
+   * lit from one side, and a page the shadow runs across is three or
+   * four greys from top to bottom, so an emptied band filled with the
+   * average of it comes out as a rectangle somebody has painted over. On
+   * the hymn the worship team sent, which is shadowed down its left
+   * edge, every stave got one. The paper nearest the mark in its own
+   * column is the paper that was under the mark.
+   */
+  const reach = Math.round(sp * 3);
+  const paperAt = (x, y, to) => {
+    for (let r = 1; r <= reach; r++) {
+      const up = y - r, dn = y + r;
+      if (up >= y0 && !dark(x, up)) { take(x, up, to); return; }
+      if (dn <= y1 && !dark(x, dn)) { take(x, dn, to); return; }
+    }
+    band.data[to] = band.data[to + 1] = band.data[to + 2] = 255;
+    band.data[to + 3] = 255;
+  };
+
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const to = ((y - y0) * bw + (x - x0)) * 4;
+    if (kept(x, y) && dark(x, y)) { take(x, y, to); continue; }
+    const from = y + lift;
+    if (from >= y0 && from <= y1 && dark(x, from) && !kept(x, from)) { take(x, from, to); continue; }
+    if (!dark(x, y)) { take(x, y, to); continue; }
+    paperAt(x, y, to);
+  }
+  ctx.putImageData(band, x0, y0);
+
+  /**
+   * And the stave, drawn again across what has moved over it.
+   *
+   * Keeping the line where the ink is the line and nothing else is right
+   * about the line and wrong about everywhere a stem, a beam or a
+   * notehead crosses it: there the run is not thin, the pixels go up
+   * with the music, and the line comes back with a bite out of it at
+   * every note. On the hymn the worship team sent, which is blurred
+   * enough that most things touch, the top two lines of every stave
+   * came back in pieces.
+   *
+   * A stave line is five straight lines in known places. Nothing is
+   * gained by carrying the photograph's own across, so after the music
+   * has moved they are simply drawn, the page's own thickness in the
+   * page's own ink.
+   */
+  ctx.save();
+  ctx.fillStyle = shade?.ink ?? "#000";
+  // A stave line is about a tenth of a space thick, and the measured
+  // weight on a blurred page is the blur: four of those drawn over a
+  // stave close it up into a bar of black.
+  const weight = Math.min(
+    Math.max(1, Math.round(sp * 0.14)),
+    Math.max(1, Math.round((thick || staff.weight || 1) * scale)));
+  for (const [k, l] of (staff.lines ?? []).entries()) {
+    const ly = Math.round(found[k] ?? ((l.y ?? l) * scale)) - Math.floor(weight / 2);
+    const a = Math.max(x0, Math.round((l.x0 ?? staff.x0) * scale));
+    const z = Math.min(x1, Math.round((l.x1 ?? staff.x1) * scale));
+    if (z > a) ctx.fillRect(a, ly, z - a + 1, weight);
+  }
+  ctx.restore();
+  return 1;
+}
+
 export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null,
   told = null, fine = null) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
@@ -4231,7 +4437,44 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
           }, chosen.signature, thick, shade);
           signs++;
         }
-        for (const hd of mine) {
+        /**
+         * And the music, in one piece.
+         *
+         * Head by head was the first way and it is what a photograph
+         * allows if you only trust the heads: rub one out, draw it a
+         * step higher, leave the page alone otherwise. On a melody that
+         * is almost right — the stem is short, the flag is small, and
+         * what is left behind is a few pixels. On a piano score it is
+         * not: every beam stays at the old pitch while the heads under
+         * it climb, and the page comes out worse than it went in.
+         *
+         * Every note moves by the same number of degrees, so the music
+         * does not have to be taken apart to be moved.
+         */
+        /**
+         * And which of the two moves this page can take.
+         *
+         * Moving the page's own ink needs the page's own ink to be worth
+         * moving. The hymn the worship team sent is a five-hundred-pixel
+         * photograph of a page eight hundred points wide — six pixels to
+         * a stave space, its lines eighteen pixels thick once it is shown
+         * at size and its spaces thirty-one — and at that the marks are
+         * not marks any more but one run of grey. Sliding it half a space
+         * slides mush half a space. A notehead rubbed out and drawn again
+         * as a clean ellipse is better than anything that could be cut
+         * out of that page, and the beams it leaves behind are the price.
+         *
+         * Ten pixels of photograph to a space is where the ink becomes
+         * worth carrying: their Touchdown Boogie has thirteen and comes
+         * out whole, beams and all.
+         */
+        const perSpace = fine ? fine * st.space : null;
+        if (perSpace === null || perSpace >= CARRIABLE) {
+          if (liftStave(ctx, scan?.plain ?? scan?.pixels ?? pixels, w, h, scale, st,
+            chosen.steps, letters, sig?.musicStartX ?? null, thick, shade)) {
+            moved += mine.length;
+          }
+        } else for (const hd of mine) {
           // Where the head is, from its middle: the mover takes a left
           // edge and a width, as a glyph gives them, and a photograph
           // gives a centre and nothing else.
