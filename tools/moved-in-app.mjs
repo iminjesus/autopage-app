@@ -97,6 +97,24 @@ check(still.moved === 0, `and nothing has been moved to find it out: ${still.mov
 const printed = await named("lead-sheet-in-g.pdf");
 check(printed.shown === "G", `and a page with chords still answers from them: ${printed.shown}`);
 
+/**
+ * And the report says which of them answered.
+ *
+ * A report from a photographed page is only ever sent in to work out why
+ * the page came back in the wrong key, and it could not say what key the
+ * page had been read as, or where that reading came from. Three places
+ * can answer — the chords as text, the chords as ink, the signature on
+ * the stave — and they are not equally worth believing.
+ */
+await named("photo-of-lead-sheet.pdf");
+const line = await p.evaluate(() => {
+  document.getElementById("copyDiagBtn")?.click();
+  return window.__autopage.lastDiagnostics ?? null;
+});
+check(typeof line === "string" && /^key on page \d+: G, off the chord symbols in the picture/m
+  .test(line), `the report says what key the page was read as, and off what: `
+  + `${(line ?? "").split("\n").find((l) => l.startsWith("key on page")) ?? "nothing"}`);
+
 // --- The player saying what the page is printed in -------------------------
 //
 // A page photographed from a small picture can be past reading: five hundred
