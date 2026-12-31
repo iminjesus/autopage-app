@@ -61,6 +61,9 @@ check(acc.by === "drawing", `a page whose signs must be rewritten still moves it
 const scan = await move("scanned-nocturne.pdf", 2);
 check(scan.by === "painting", `a scan has no stave to read, so it is painted: ${scan.by}`);
 check(/stave/.test(scan.why ?? ""), `and it says why: ${scan.why ?? "(nothing)"}`);
+// And it is painted all the same: a photograph has no drawing to move and
+// its notes still have to land in the new key.
+check(scan.notes > 0, `and its notes move anyway: ${scan.notes}`);
 
 // --- Nothing threw ----------------------------------------------------------
 check(!errs.length, `and the page raised nothing: ${errs.slice(0, 2).join(" | ") || "clean"}`);

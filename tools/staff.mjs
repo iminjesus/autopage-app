@@ -846,8 +846,44 @@ check(scanned.staves >= 3,
   `cleaned up, the staves are found: ${scanned.staves} of the 4 on the page`);
 check(scanned.scan?.straightened === true,
   `by levelling it: ${JSON.stringify(scanned.scan)}`);
-check(/photograph/.test(scanned.why ?? ""),
-  `and the page says what it is looking at: ${scanned.why}`);
+check(scanned.notes > 0 && !scanned.why,
+  `and its notes move: ${scanned.notes} of ${scanned.scan.heads.length} found`
+  + `${scanned.why ? ` — ${scanned.why}` : ""}`);
+
+/**
+ * And they land a step along, read back off the photograph.
+ *
+ * Not from what the mover says it did — from the page afterwards, by the
+ * same finder that read it before, which is the only way to know that a
+ * notehead erased and drawn again is a notehead at all. Down a minor
+ * third is two steps down, and every head that is still found has to be
+ * two degrees lower than the head that was nearest its column before.
+ */
+const after = await p.evaluate(async () => {
+  const m = await import("./staff-shift.js");
+  const c = document.querySelector("canvas");
+  const g = c.getContext("2d", { willReadFrequently: true });
+  const im = g.getImageData(0, 0, c.width, c.height);
+  const r = window.__staff.report();
+  const sc = window.__staff.scale;
+  // Cleaned again, because the finder reads a cleaned scan and the canvas
+  // is the photograph: its ink is two thirds of its paper and a finder
+  // looking for black finds none of it. Levelled again too, which is a
+  // no-op on a page that has already been put straight.
+  const again = m.cleanScanFor(im.data, c.width, c.height, sc);
+  const out = [];
+  for (const [i, st] of (again?.staves ?? []).entries()) {
+    for (const hd of m.findHeadsOn(again.pixels, c.width, c.height, sc, st)) {
+      out.push({ ...hd, staff: i });
+    }
+  }
+  return { out, staves: (r.scan?.at ?? []).length, sc, w: c.width, has: !!r.scan };
+});
+const stepped = after.out.filter((a) => scanned.scan.heads.some((b) =>
+  b.staff === a.staff && Math.abs(b.x - a.x) < b.space * 0.4 && b.degree - a.degree === 2));
+check(after.out.length && stepped.length / after.out.length > 0.8,
+  `and read back off the photograph they are two degrees lower:`
+  + ` ${stepped.length} of ${after.out.length}`);
 
 // The noteheads on the photograph are the notes the engraved page has.
 //
