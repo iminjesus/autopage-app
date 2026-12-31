@@ -531,8 +531,18 @@ export function readSignature(data, w, h, scale, staff, heads = []) {
     let peak = 0;
     for (let k = -1; k <= 1; k++) peak = Math.max(peak, rowInk[at + k] ?? 0);
     const keep = Math.max(0.25, peak * 0.4);
+    // How far it may grow is the stave's own business too. Five rows was
+    // enough for a page scanned at the size it was printed; a page built
+    // from a small picture is drawn several times the size it was taken
+    // at, which makes a stave line ten rows thick and more, and the rows
+    // left over put ink in every column of the stave. The whole stave
+    // then comes through as one mark with no clef in it, and three staves
+    // of four on the hymn this was found on read nothing at all. Growth
+    // still stops at the first row that is not mostly ink the whole way
+    // across, so the cap only ever has to be generous.
+    const far = Math.max(5, Math.round(sp * 0.35));
     for (const dir of [-1, 1]) {
-      for (let k = 0; k <= 5; k++) {
+      for (let k = 0; k <= far; k++) {
         const r = at + dir * k;
         if (r < 0 || r >= online.length) break;
         if (k > 1 && rowInk[r] < keep) break;
@@ -786,8 +796,9 @@ export function lineRows(data, w, h, scale, staff) {
     let peak = 0;
     for (let k = -1; k <= 1; k++) if (at + k >= 0 && at + k < h) peak = Math.max(peak, ink(at + k));
     const keep = Math.max(0.25, peak * 0.4);
+    const far = Math.max(5, Math.round(staff.space * scale * 0.35));
     for (const dir of [-1, 1]) {
-      for (let k = 0; k <= 5; k++) {
+      for (let k = 0; k <= far; k++) {
         const r = at + dir * k;
         if (r < 0 || r >= h) break;
         if (k > 1 && ink(r) < keep) break;
