@@ -97,6 +97,54 @@ check(still.moved === 0, `and nothing has been moved to find it out: ${still.mov
 const printed = await named("lead-sheet-in-g.pdf");
 check(printed.shown === "G", `and a page with chords still answers from them: ${printed.shown}`);
 
+// --- The player saying what the page is printed in -------------------------
+//
+// A page photographed from a small picture can be past reading: five hundred
+// pixels across, three sharps twenty-five pixels end to end, running into
+// each other and into the clef at any size. The page then reads as C major
+// and the signature drawn at the front after a move names a key the page is
+// not in. Nobody looking at the page is in any doubt about it; this is how
+// they say so.
+await named("photo-of-menuet.pdf");
+const picker = await p.evaluate(() => ({
+  shown: !document.getElementById("keyPrintedField")?.hidden,
+  options: [...document.getElementById("keyPrinted").options].map((o) => o.value),
+}));
+check(picker.shown, "a page with no chords in it offers the printed key");
+check(picker.options.includes("Eb") && picker.options[0] === "",
+  `and offers the keys a signature can name, or none: ${picker.options.length} of them`);
+
+const told = await p.evaluate(async () => {
+  const sel = document.getElementById("keyPrinted");
+  sel.value = "Eb";
+  sel.dispatchEvent(new Event("change"));
+  await new Promise((r) => setTimeout(r, 1500));
+  return document.getElementById("keyNow")?.textContent ?? null;
+});
+check(told === "Eb", `what they say is what the page says at rest: ${told}`);
+
+await p.evaluate(() => window.__autopage.setKeyShift(2));
+await p.waitForFunction(
+  () => (document.getElementById("keyNow")?.textContent ?? "").includes("+2"), { timeout: 20000 });
+const toward = await p.evaluate(() => ({
+  shown: document.getElementById("keyNow")?.textContent ?? null,
+  key: window.__autopage.lastMove?.key ?? null,
+  notes: window.__autopage.lastMove?.notes ?? 0,
+}));
+// Eb and two semitones is F, whatever this made of the page on its own.
+check(toward.key === "F", `and the move goes where they said, not where it guessed: ${toward.key}`);
+check(toward.shown === "F (+2)", `the readout says so too: ${toward.shown}`);
+check(toward.notes > 0, `and the notes actually moved: ${toward.notes}`);
+
+const forgotten = await p.evaluate(async () => {
+  const sel = document.getElementById("keyPrinted");
+  sel.value = "";
+  sel.dispatchEvent(new Event("change"));
+  await new Promise((r) => setTimeout(r, 1500));
+  return window.__autopage.lastMove?.key ?? null;
+});
+check(forgotten === "A", `and taking it back hands the page back to itself: ${forgotten}`);
+
 // --- Nothing threw ----------------------------------------------------------
 check(!errs.length, `and the page raised nothing: ${errs.slice(0, 2).join(" | ") || "clean"}`);
 

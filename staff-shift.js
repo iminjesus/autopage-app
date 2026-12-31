@@ -3848,7 +3848,8 @@ export function agreeSignature(read) {
   return { agreed, agree };
 }
 
-export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null) {
+export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null,
+  told = null) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   const pixels = ctx.getImageData(0, 0, w, h).data;
   let staves = findStaves(pixels, w, h, scale);
@@ -4048,7 +4049,23 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       let moved = 0;
       let signs = 0;
       for (const [i, st] of staves.entries()) {
-        const fromKey = scanned.read[i]?.key ?? scanned.key;
+        /**
+         * What the player says it is in, before what this made of it.
+         *
+         * A page photographed from a small picture can be past reading:
+         * the hymn this was found on is five hundred pixels across, its
+         * three sharps are twenty-five pixels end to end, and they run
+         * into each other and into the clef at any size it is drawn. The
+         * page then reads as C major and is moved as one — the notes
+         * land in the right places, because the step count happens not
+         * to depend on the key, but the signature drawn at the front
+         * names a key the page is not in, which is worse than useless to
+         * somebody reading it.
+         *
+         * Nobody looking at the page is in any doubt about what key it is
+         * in. This is how they say so.
+         */
+        const fromKey = told ?? scanned.read[i]?.key ?? scanned.key;
         const chosen = fromKey ? plan(fromKey, semitones) : null;
         /**
          * The noteheads of this stave, and nothing that is lettering.
