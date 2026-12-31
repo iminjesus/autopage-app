@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v306";
+const CACHE = "autopage-v308";
 
 /**
  * Which release this is, in the words the player reads in Setup.
@@ -10,7 +10,7 @@ const CACHE = "autopage-v306";
  * agrees for ever. This is the thing that can be compared against what the
  * page is actually running.
  */
-const BUILD = "2026-12-31h the lines are as thick as the page";
+const BUILD = "2026-12-31j the chords move too";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -58,6 +58,7 @@ const ASSETS = [
   "./pdf-edit.js",
   "./vector-shift.js",
   "./scan.js",
+  "./chord-read.js",
   "./chords.html",
   "./style.css",
   "./app.js",

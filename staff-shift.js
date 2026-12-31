@@ -31,6 +31,8 @@
  * further: finding a notehead in a photograph is a different trade.
  */
 import { cleanScan, findHeads, findWords, looksPhotographed, readSignature } from "./scan.js";
+import { chordShapes, repaintChords } from "./chord-read.js";
+import { transposeChord } from "./transpose.js";
 
 // ============================================================
 // Reading the page
@@ -4115,7 +4117,30 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
             null, chosen.steps, 0, thick)) moved++;
         }
       }
-      return { staves: staves.length, notes: moved, signs, scan: scanned, perStaff,
+      /**
+       * And the chords, which are the half a team actually reads.
+       *
+       * The notes have moved by now and the chord symbols have not,
+       * because on a photograph a chord symbol is ink like everything
+       * else. A page in that state disagrees with itself, and a player
+       * reading the chords off it plays the old key over the new one.
+       *
+       * `pixels` is the page as it was drawn, before any of this: the
+       * reading needs the grey, and the chords sit above the staves
+       * where nothing has been touched, so the positions still hold.
+       */
+      let rooted = { done: [], left: 0 };
+      if (semitones) {
+        const pageKey = told ?? scanned.key;
+        const toKey = pageKey ? plan(pageKey, semitones)?.toKey : null;
+        const flats = toKey ? toKey.includes("b") : semitones < 0;
+        rooted = repaintChords(ctx, pixels, w, h, scale, staves, scanned.words ?? [],
+          chordShapes(document.createElement("canvas")),
+          (root) => transposeChord(root, semitones, flats), shade);
+      }
+      return { staves: staves.length, notes: moved, signs,
+        inked: rooted.done.length, left: rooted.left, rooted: rooted.done,
+        scan: scanned, perStaff,
         why: !semitones ? undefined
           : moved ? null
           : "the staves and notes were found on a photograph, "

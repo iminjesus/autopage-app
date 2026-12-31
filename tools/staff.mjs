@@ -968,6 +968,80 @@ check(hand.notes > 40 && !hand.why,
   `and moves: ${hand.notes}${hand.why ? ` — ${hand.why}` : ""}`);
 
 /**
+ * The chords on a photographed chart, which is the half a team reads.
+ *
+ * A PDF from notation software says what its chord symbols are. A
+ * photograph says nothing: the symbol is ink, the same as the notes are
+ * ink. So a photographed chart moved a key up has had its notes moved and
+ * its chords left where they were, and a page that disagrees with itself
+ * is worse to play from than one that never moved.
+ *
+ * Reading the root is the whole of it — what turns Em7 into F#m7 is the E,
+ * and the m7 is the same ink in both. fixtures/photo-of-lead-sheet.pdf is
+ * fixtures/lead-sheet-in-g.pdf put through a lens, and the chart under it
+ * is known: G D Em C G, twice over, then a verse. Every root it reads is
+ * checked against the chart, in order, because a reader that gets four of
+ * five is a reader that will put a team in the wrong key once a line.
+ */
+await p.evaluate(() => window.__staff.open("fixtures/photo-of-lead-sheet.pdf"));
+const roots = await p.evaluate(async () => {
+  const sh = await import("./staff-shift.js");
+  const sn = await import("./scan.js");
+  const cr = await import("./chord-read.js");
+  const c = document.querySelector("canvas");
+  const g = c.getContext("2d", { willReadFrequently: true });
+  const im = g.getImageData(0, 0, c.width, c.height);
+  const sc = window.__staff.scale;
+  const s = sh.cleanScanFor(im.data, c.width, c.height, sc);
+  const heads = [];
+  for (const [i, st] of s.staves.entries()) {
+    for (const hd of sh.findHeadsOn(s.pixels, c.width, c.height, sc, st)) {
+      heads.push({ ...hd, staff: i });
+    }
+  }
+  const words = sn.findWords(s.plain ?? s.pixels, c.width, c.height, sc, s.staves, heads);
+  // Above a stave and clear of it: that is where a chord symbol stands.
+  const above = words.filter((wd) => s.staves.some((st) =>
+    wd.ty + wd.h <= st.top + st.space * 0.5 && wd.ty > st.top - st.space * 4));
+  const shapes = cr.chordShapes(document.createElement("canvas"));
+  const got = above.map((wd) => cr.readChord(im.data, c.width, c.height, sc, wd, shapes));
+  return {
+    read: got.map((r) => (r ? r.letter + (r.mark ?? "") : "?")).join(" "),
+    like: got.map((r) => (r ? +r.like.toFixed(2) : 0)),
+    none: got.filter((r) => !r).length,
+  };
+});
+// The chart, left to right: two lines of five, then the verse.
+const CHART = "G D E C G G D E C G C G D E C G D C D G";
+check(roots.read === CHART, `every chord root on a photographed chart: ${roots.read}`);
+check(roots.none === 0, `and nothing above a stave went unread: ${roots.none} unread`);
+check(Math.min(...roots.like) > 0.55,
+  `each read on its own merits, not by elimination: worst ${Math.min(...roots.like)}`);
+
+/**
+ * And then written back in the new key, which is the point of reading them.
+ *
+ * Every one of the twenty, and right together — a line whose chords moved
+ * above a line whose chords did not is a page in two keys, which is worse
+ * to play from than a page in the old one. That happened: the symbols were
+ * put in order across the page rather than down it and then across, so the
+ * first symbol of the second line counted as standing beside the last of
+ * the first, three hundred points to its left. There was no room between
+ * them, so every root on the page was set at half size to fit a gap that
+ * was not there, and then the second line was not reached at all.
+ */
+const after2 = await p.evaluate((by) => window.__staff.move(by)
+  .then((r) => ({ inked: r.inked, notes: r.notes, left: r.left,
+    rooted: (r.rooted ?? []).map((o) => `${o.was}>${o.now}`).join(" ") })), 2);
+// G D Em C G, two semitones up, is A E F#m D A.
+const MOVED = "G>A D>E E>F# C>D G>A G>A D>E E>F# C>D G>A "
+  + "C>D G>A D>E E>F# C>D G>A D>E C>D D>E G>A";
+check(after2.inked === 20, `every chord symbol on the page is written again: ${after2.inked} of 20`);
+check(after2.rooted === MOVED, `and every root goes where it should: ${after2.rooted}`);
+check(after2.notes > 40, `with the notes moved to match: ${after2.notes}`);
+check(after2.left === 0, `and none of them left standing in the old key: ${after2.left}`);
+
+/**
  * And a stave that read nothing does not outvote one that read something.
  *
  * This is the user's own page, as its seven staves actually read: three

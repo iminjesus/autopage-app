@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-31h the lines are as thick as the page";
+const BUILD = "2026-12-31j the chords move too";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4546,7 +4546,7 @@ let staffShift = null;
 /** The last page the stave reader threw on, for the diagnostics. */
 let staffTrouble = null;
 /** What the last move managed, so the screen can say it rather than guess. */
-let lastMove = { notes: 0, chords: 0, key: null };
+let lastMove = { notes: 0, chords: 0, left: 0, key: null };
 /** What became of the accidentals, page by page, for the diagnostics. */
 const signsByPage = new Map();
 const loadStaffShift = async () => (staffShift ??= await import("./staff-shift.js"));
@@ -4726,7 +4726,10 @@ async function rasterize(n) {
     movedByPage.set(n, { by: staves?.vector ? "drawing" : "painting", why: byDrawing?.why ?? null });
     lastMove = {
       notes: staves?.notes ?? 0,
-      chords,
+      // On a photograph the chord symbols are ink, and the only count of
+      // them is the one the mover kept while it wrote them over.
+      chords: chords || (staves?.inked ?? 0),
+      left: staves?.left ?? 0,
       key: staves?.perStaff?.[0]?.toKey ?? null,
       ...movedByPage.get(n),
     };
@@ -5504,8 +5507,20 @@ function showKey() {
     : lastMove.chords ? "Chords"
     : null;
   const where = keyName(keyChord, transposeBy) ?? lastMove.key;
+  /**
+   * And a chord symbol this could not rewrite has to be said out loud.
+   *
+   * On a photograph a chord symbol is ink, and some of it cannot be made
+   * out — a B with its own m joined to it, a symbol too faint to read.
+   * Those are left exactly as printed, which is right, and silent, which
+   * is not: four chords in the new key beside one in the old is read as
+   * five chords in the new key, and the team plays the odd one wrong
+   * without ever being told there was one.
+   */
+  const left = lastMove.left ?? 0;
+  const but = left ? `  ·  ${left} chord${left > 1 ? "s" : ""} left as printed` : "";
   el.keyBand.textContent = what
-    ? `${what}${where ? ` in ${where}` : ""}  ·  tap to undo`
+    ? `${what}${where ? ` in ${where}` : ""}${but}  ·  tap to undo`
     : "Nothing on this page could be moved  ·  tap to undo";
   // A refresh leaves the clock where it is: the band belongs to the move that
   // put it there, and rewording it is not a new one.
@@ -5552,7 +5567,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   staffKeyFor = null;
   staffKey = null;
   printedKey = id ? remembered(PRINTED_OF(id)) : null;
-  lastMove = { notes: 0, chords: 0, key: null };
+  lastMove = { notes: 0, chords: 0, left: 0, key: null };
   // Said out loud, or the readout keeps the old score's answer on the
   // screen: clearing what it is fed does not repaint what it shows.
   showKey();
