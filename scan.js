@@ -268,18 +268,59 @@ export function hardCopy(data, cut, w, close = 0, bridge = true) {
     // that shape — so its holes are filled however long they are, up to a
     // twentieth of the width.
     const bridge = Math.round(w * 0.05);
+    const from = new Int32Array(h).fill(-1);
+    const to = new Int32Array(h).fill(-1);
+    const looks = new Uint8Array(h);
     for (let y = 0; bridge && y < h; y++) {
       let ink = 0, first = -1, last = -1;
       for (let x = 0; x < w; x++) {
         if (out[(y * w + x) * 4] !== 0) continue;
         ink++; if (first < 0) first = x; last = x;
       }
-      if (last - first < w * 0.4 || ink < (last - first) * 0.45) continue;
-      let prev = -1;
-      for (let x = first; x <= last; x++) {
-        if (out[(y * w + x) * 4] !== 0) continue;
-        if (prev >= 0 && x - prev <= bridge) fill(y, prev, x);
-        prev = x;
+      from[y] = first; to[y] = last;
+      looks[y] = last - first >= w * 0.4 && ink >= (last - first) * 0.45 ? 1 : 0;
+    }
+    /**
+     * And a line is thin, which is the whole of what makes it a line.
+     *
+     * Every row of a system packed with beamed quavers has ink across
+     * most of the page with gaps in it, which is the shape this is
+     * looking for, so every row of it is filled in and the system comes
+     * back a solid black bar a hundred rows deep. No stave lines in it,
+     * so no stave: the third system of the chart the worship team sent
+     * was lost exactly this way, and with it a quarter of the page.
+     *
+     * What tells a line from a band of music is not what any one row
+     * looks like — they look the same — but how many rows in a row look
+     * like it. A stave line and the blur around it ran ten to sixteen
+     * rows on that page, every one of its twenty lines; the welded
+     * system ran a hundred and seven.
+     *
+     * Most of what passes this test on a page of music is a stave line,
+     * because a page of music is mostly staves, so the usual thickness
+     * of these stretches is a line's thickness, measured off this page
+     * rather than guessed. Twice that is not a line.
+     */
+    const runs = [];
+    for (let y = 0; y < h;) {
+      if (!looks[y]) { y++; continue; }
+      let k = y;
+      while (k < h && looks[k]) k++;
+      runs.push([y, k - 1]);
+      y = k;
+    }
+    const deep = runs.map(([a, z]) => z - a + 1).sort((a, z) => a - z);
+    const usual = deep.length ? deep[deep.length >> 1] : 0;
+    const thickest = Math.max(4, usual * 2);
+    for (const [a, z] of runs) {
+      if (z - a + 1 > thickest) continue;
+      for (let y = a; y <= z; y++) {
+        let prev = -1;
+        for (let x = from[y]; x <= to[y]; x++) {
+          if (out[(y * w + x) * 4] !== 0) continue;
+          if (prev >= 0 && x - prev <= bridge) fill(y, prev, x);
+          prev = x;
+        }
       }
     }
   }
