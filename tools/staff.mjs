@@ -947,6 +947,56 @@ check(clear.notes > 40 && !clear.why,
   `and its notes move all the same: ${clear.notes}${clear.why ? ` — ${clear.why}` : ""}`);
 check(clear.signs === 4, `and every stave gets the new sign: ${clear.signs}`);
 
+/**
+ * A page copied by hand, where the marks are not cut to an engraver's size.
+ *
+ * fixtures/photocopy-of-menuet.pdf is fixtures/menuet-in-g.pdf put through
+ * a copier as well as a lens: every mark grown a pixel all round, which is
+ * what takes a sharp past the width an engraved one is cut to. Under the
+ * widths this used to allow the fixture reads as C major; the page is in
+ * G, and a page in G moved as a page in C goes to the wrong key by a
+ * third. The user's own hand-copied lead sheet did exactly that.
+ */
+await p.evaluate(() => window.__staff.open("fixtures/photocopy-of-menuet.pdf"));
+const hand = await p.evaluate(async () => {
+  const r = await window.__staff.move(2);
+  return { ...r, keys: (r.scan?.read ?? []).map((d) => d.key) };
+});
+check(hand.keys.filter((k) => k === "G").length >= 3,
+  `a page copied by hand still reads its key: ${JSON.stringify(hand.keys)}`);
+check(hand.notes > 40 && !hand.why,
+  `and moves: ${hand.notes}${hand.why ? ` — ${hand.why}` : ""}`);
+
+/**
+ * And a stave that read nothing does not outvote one that read something.
+ *
+ * This is the user's own page, as its seven staves actually read: three
+ * saw one sharp, one misread a flat, three saw nothing at all. Counting
+ * every stave the same made that a tie between one sharp and nothing, and
+ * nothing came first, so a song in G went to D. The three staves that read
+ * nothing had not seen a page in C — they had failed to read a page in G.
+ */
+const voted = await p.evaluate(async () => {
+  const m = await import("./staff-shift.js");
+  const sig = (kind, count) => ({ signature: { kind, count } });
+  const seven = [sig("flat", 1), sig("none", 0), sig("sharp", 1), sig("sharp", 1),
+    sig("none", 0), sig("sharp", 1), sig("none", 0)];
+  return {
+    page: m.agreeSignature(seven).agreed,
+    // A page that really is in C still reads as C.
+    empty: m.agreeSignature([sig("none", 0), sig("none", 0), sig("none", 0)]).agreed,
+    // And one stave alone saying sharp against six saying nothing is a
+    // notehead that measured like a sharp, not a signature six staves missed.
+    once: m.agreeSignature([sig("sharp", 1), ...Array(6).fill(sig("none", 0))]).agreed,
+    // Unless it is the only stave there is to ask.
+    only: m.agreeSignature([sig("sharp", 2)]).agreed,
+  };
+});
+check(voted.page === "sharp:1", `three staves that saw a sharp outweigh three that saw nothing: ${voted.page}`);
+check(voted.empty === "none:0", `a page that is in C still reads as C: ${voted.empty}`);
+check(voted.once === "none:0", `one stave alone is a reading, not a signature: ${voted.once}`);
+check(voted.only === "sharp:2", `and a lone stave is taken at its word: ${voted.only}`);
+
 // The noteheads on the photograph are the notes the engraved page has.
 //
 // This is the only test here that can mark its own work: the scanned fixture
