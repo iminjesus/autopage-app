@@ -20,7 +20,7 @@
 // So: a drawn stave, its lines as thick as the page wants them, and the
 // question is only ever whether the clef and the sharp beside it are still
 // there to be found.
-import { readCleaned, readSignature } from "../scan.js";
+import { hardCopy, readCleaned, readSignature } from "../scan.js";
 
 let bad = 0;
 const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
@@ -101,6 +101,56 @@ check(readCleaned(none, true) === false,
 check(readCleaned(some, false) === false,
   "a page whose notes are glyphs reads its glyphs, cleaning or no cleaning");
 check(readCleaned(null, true) === false, "and a page never cleaned has none to read");
+
+/**
+ * A line with holes in it is filled; a system packed with notes is not.
+ *
+ * Every row of a system of beamed quavers has ink across most of the page
+ * with gaps in it, which is exactly the shape a broken stave line has, so
+ * every row of it was filled in and the system came back a solid bar a
+ * hundred rows deep — no lines in it, so no stave. The third system of
+ * the chart this was found on went that way, and a quarter of the page
+ * with it.
+ *
+ * What tells them apart is thickness: a line and its blur ran ten to
+ * sixteen rows on that page, every one of its twenty lines, and the
+ * welded system ran a hundred and seven. The usual is measured off the
+ * page rather than guessed, so the page has to be mostly staves for the
+ * question to mean anything — which a page of music is. Five lines here,
+ * not one, for that reason.
+ */
+{
+  const W = 400, H = 220;
+  const img = new Uint8ClampedArray(W * H * 4).fill(255);
+  for (let i = 3; i < img.length; i += 4) img[i] = 255;
+  const ink = (x, y) => {
+    const j = (y * W + x) * 4;
+    img[j] = img[j + 1] = img[j + 2] = 0;
+  };
+  // A stave: five thin lines, each broken in the middle the way a tired
+  // photocopy breaks one.
+  for (const y of [20, 35, 50, 65, 80]) {
+    for (let x = 10; x < 170; x++) ink(x, y);
+    for (let x = 186; x < 390; x++) ink(x, y);
+  }
+  // And a system of music: sixty rows, each of them ink across most of
+  // the page with gaps in it.
+  for (let y = 130; y < 190; y++) {
+    // Six on, six off: wider than the short gaps that are closed outright,
+    // narrower than the holes a broken line is bridged across.
+    for (let x = 10; x < 390; x++) if ((x + y) % 12 < 6) ink(x, y);
+  }
+  const out = hardCopy(img, 128, W, 4);
+  const dark = (x, y) => out[(y * W + x) * 4] === 0;
+  let gapsLeft = 0;
+  for (let y = 130; y < 190; y++) for (let x = 10; x < 390; x++) if (!dark(x, y)) gapsLeft++;
+  check(dark(172, 50) && dark(178, 50) && dark(184, 50),
+    "a stave line broken across the middle is made whole again");
+  check(gapsLeft > 60 * 380 * 0.2,
+    `and a system packed with notes is left with its gaps: ${gapsLeft} of ${60 * 380}`);
+  check(!dark(196, 160) && !dark(197, 160),
+    "so there are still five lines to find, not one black bar");
+}
 
 console.log(bad ? `\nFAIL ${bad}` : "\nthe front of the stave is read however thick its lines");
 process.exit(bad ? 1 : 0);
