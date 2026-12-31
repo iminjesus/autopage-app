@@ -1843,6 +1843,219 @@ export function readStems(data, w, h, scale, staff, notes) {
 }
 
 /** Which way a column's stem should point, by the note furthest from the middle. */
+/**
+ * The stems on a stave, found without being told where the notes are.
+ *
+ * The stem reader works from the noteheads, which is right on a page
+ * the file describes, where every head is known. On a photograph the
+ * heads are found rather than given, and a page that gives up a quarter
+ * of them gives up a quarter of its stems with them — and then the
+ * beams, because a beam that loses a stem in the middle is read as two
+ * beams or as none.
+ *
+ * A beam does not need the heads. It needs the stems, and a stem is
+ * plain enough on its own: a run of ink down a single column, two
+ * spaces long or more, narrow wherever it is not crossing something.
+ * The qualification matters — a stem crosses stave lines, and at a
+ * stave line the ink beside it runs the width of the page — so
+ * narrowness is asked at several heights and most of them must agree.
+ */
+export function findStems(data, w, h, scale, staff) {
+  const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h
+    && data[((y | 0) * w + (x | 0)) * 4] < 128;
+  const sp = staff.space * scale;
+  const narrow = Math.max(3, Math.round(sp * 0.35));
+  const top = Math.max(0, Math.round((staff.top - staff.space * 5) * scale));
+  const foot = Math.min(h - 1, Math.round((staff.bottom + staff.space * 5) * scale));
+  const x0 = Math.max(0, Math.round(staff.x0 * scale));
+  const x1 = Math.min(w - 1, Math.round(staff.x1 * scale));
+
+  const runs = [];
+  for (let x = x0; x <= x1; x++) {
+    let y = top;
+    while (y <= foot) {
+      if (!ink(x, y)) { y++; continue; }
+      let z = y;
+      while (z + 1 <= foot && ink(x, z + 1)) z++;
+      const tall = z - y + 1;
+      if (tall >= sp * 1.8 && tall <= sp * 7) {
+        let thin = 0;
+        for (let k = 1; k <= 7; k++) {
+          const at = Math.round(y + (tall * k) / 8);
+          let l = x; while (l > x0 && ink(l - 1, at)) l--;
+          let r = x; while (r < x1 && ink(r + 1, at)) r++;
+          if (r - l + 1 <= narrow) thin++;
+        }
+        if (thin >= 4) runs.push({ x, y, z });
+      }
+      y = z + 1;
+    }
+  }
+
+  // One stem is several neighbouring columns saying the same thing.
+  const groups = [];
+  for (const r of runs) {
+    const last = groups[groups.length - 1];
+    if (last && r.x - last.x1 <= 1 && r.y < last.z + sp && r.z > last.y - sp) {
+      last.x1 = r.x; last.cols.push(r);
+    } else groups.push({ x0: r.x, x1: r.x, y: r.y, z: r.z, cols: [r] });
+  }
+
+  const out = [];
+  for (const q of groups) {
+    if (q.x1 - q.x0 + 1 > narrow) continue;
+    const ys = q.cols.map((r) => r.y).sort((a, b) => a - b);
+    const zs = q.cols.map((r) => r.z).sort((a, b) => a - b);
+    const y = ys[ys.length >> 1], z = zs[zs.length >> 1];
+    const stemX = Math.round((q.x0 + q.x1) / 2);
+
+    // Which end the beam is on, by the same measure the stem reader
+    // uses: a stave line is drawn at a fraction of a space and a beam
+    // at about half of one, so the ink beside the end is measured the
+    // short way and anything thicker than a line is a beam.
+    const fatAt = (x, at) => {
+      if (!ink(x, at)) return 0;
+      let a = at, b = at;
+      while (ink(x, a - 1)) a--;
+      while (ink(x, b + 1)) b++;
+      return b - a + 1;
+    };
+    // Measured beyond a notehead's reach. The stem reader can sample
+    // close in because it is told which end the note is on and only
+    // asks about the other; this one is asking both ends, and half a
+    // space from the stem at the note's end is the note. A chord of
+    // three then reads as a beam — and on a page of piano chords, every
+    // one of them did, which put the tip at the wrong end and lost the
+    // beam that was really there. A notehead is a space and a quarter
+    // wide and sits against the stem; a beam goes on to the next stem.
+    const spreadAt = (end, into) => {
+      let most = 0;
+      for (const dx of [-sp * 1.7, -sp * 1.25, sp * 1.25, sp * 1.7]) {
+        for (let k = 0; k <= Math.round(sp * 0.6); k++) {
+          most = Math.max(most, fatAt(Math.round(stemX + dx), end + k * into));
+        }
+      }
+      return most;
+    };
+    const line = staff.weight * scale + 1.5;
+    const up = spreadAt(y, 1), down = spreadAt(z, -1);
+    const beamed = Math.max(up, down) > line;
+    const side = !beamed ? null : up >= down ? "up" : "down";
+    out.push({
+      col: [], side, beamed, stemX, tipY: side === "down" ? z : y,
+      y, z, length: z - y + 1,
+    });
+  }
+  return out;
+}
+
+/**
+ * Which notes a beam holds together, and how many beams hold them.
+ *
+ * The stem reader already answers the only hard question a photograph
+ * asks about a beam — is there one at the end of this stem — by
+ * measuring the ink beside the stem's tip the short way: a stave line
+ * is drawn at a fraction of a space and a beam at about half of one.
+ * What it does not say is which stems share a beam, where that beam
+ * begins and ends, or whether it is one beam or two. None of that can
+ * be had from a stem on its own, and all of it is needed to draw the
+ * beam again somewhere else.
+ *
+ * Shape alone does not find a beam. Asked for ink that is wider than a
+ * notehead and thicker than a stave line, the user's piano score
+ * answers with every beam on it and also with its chord stacks, its
+ * mf, its mp and the serifs of its title: a stack of three noteheads a
+ * third apart is wide and thick, and so is a bold italic letter.
+ *
+ * What a beam is, and those things are not, is a bar lying across the
+ * ends of two stems. So the stems are asked first, and a beam is only
+ * a beam if the ink runs all the way from one stem's tip to the next
+ * one's along the line between them. The count is then read straight
+ * off the page: a vertical cut between two stems crosses one run of
+ * ink for a quaver and two for a semiquaver, with paper in between.
+ */
+export function findBeams(data, w, h, scale, staff, stems) {
+  const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h
+    && data[((y | 0) * w + (x | 0)) * 4] < 128;
+  const sp = staff.space * scale;
+  const mine = stems
+    .filter((t) => t.side && t.beamed && Number.isFinite(t.stemX) && Number.isFinite(t.tipY))
+    .sort((a, b) => a.stemX - b.stemX);
+
+  /** Does the beam run from one tip to the next? */
+  const slack = Math.max(3, Math.round(sp * 0.35));
+  const joined = (a, b) => {
+    const span = b.stemX - a.stemX;
+    if (span < sp * 0.4 || span > sp * 6) return false;
+    // A beam leans, but not much: an engraver holds it to about a space
+    // in two. Two stems whose ends are four spaces apart over a span of
+    // two are not sharing a beam — they are a stem read upside down and
+    // its neighbour, and joining them drew a beam diagonally across the
+    // stave.
+    if (Math.abs(b.tipY - a.tipY) > span * 0.6) return false;
+    // Inward from the tip, because the tip is the beam's outer edge: a
+    // stem that ends on a beam ends at the top of it going up, and at
+    // the bottom of it going down.
+    let hit = 0, tried = 0;
+    for (let x = Math.round(a.stemX + 1); x < Math.round(b.stemX); x++) {
+      const at = a.tipY + ((b.tipY - a.tipY) * (x - a.stemX)) / span;
+      tried++;
+      // At the line between the tips, not merely somewhere near it. A
+      // piano score is dense enough that a window a space deep finds
+      // ink almost everywhere, and asked that loosely the page joined
+      // notes that share nothing.
+      //
+      // Thickness was tried here and does not work on a photograph:
+      // where a beam touches the notehead under it, or the beam below
+      // it, the run at that column is the whole stack and no single
+      // measurement tells a beam from what it is resting on. What does
+      // hold is above — a beam is a straight bar of limited slope — so
+      // the line is asked only to be there.
+      for (let k = -slack; k <= slack; k++) {
+        if (ink(x, Math.round(at + k))) { hit++; break; }
+      }
+    }
+    return tried > 0 && hit > tried * 0.85;
+  };
+
+  /** One run of ink for a quaver, two for a semiquaver, paper between. */
+  const countAt = (t, x, at) => {
+    const into = t.side === "up" ? 1 : -1;
+    let bars = 0, run = 0;
+    for (let k = -2; k <= sp * 2.6; k++) {
+      if (ink(x, Math.round(at + k * into))) { run++; continue; }
+      if (run > Math.max(2, staff.weight * scale + 1)) bars++;
+      run = 0;
+    }
+    if (run > Math.max(2, staff.weight * scale + 1)) bars++;
+    return bars;
+  };
+
+  const out = [];
+  for (let i = 0; i < mine.length;) {
+    const group = [mine[i]];
+    let j = i;
+    while (j + 1 < mine.length && mine[j + 1].side === mine[j].side
+      && joined(mine[j], mine[j + 1])) { group.push(mine[++j]); }
+    i = j + 1;
+    if (group.length < 2) continue;
+    const a = group[0], z = group[group.length - 1];
+    // Counted between the first two stems rather than at either of them,
+    // where the stem's own ink joins the beam's and no paper is left to
+    // tell one bar from the next.
+    const half = Math.round((group[0].stemX + group[1].stemX) / 2);
+    const at = a.tipY + ((z.tipY - a.tipY) * (half - a.stemX)) / (z.stemX - a.stemX || 1);
+    out.push({
+      side: a.side,
+      x0: a.stemX / scale, y0: a.tipY / scale,
+      x1: z.stemX / scale, y1: z.tipY / scale,
+      count: Math.max(1, countAt(a, half, at)),
+      stems: group,
+    });
+  }
+  return out;
+}
+
 export function stemWanted(col, shift = 0) {
   const far = col.reduce((a, n) =>
     Math.abs(n.degree + shift - 4) > Math.abs(a.degree + shift - 4) ? n : a);

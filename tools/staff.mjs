@@ -1393,6 +1393,90 @@ check(curve.flatBend === null,
 
 
 /**
+ * Which notes a beam holds together, and how many beams hold them.
+ *
+ * Shape alone does not find a beam. Asked for ink wider than a notehead
+ * and thicker than a stave line, a piano score answers with every beam
+ * on it and also with its chord stacks, its mf and the serifs of its
+ * title. What a beam is, and those are not, is a bar lying across the
+ * ends of two stems — so the stems are asked first, and the count is
+ * read off a vertical cut between them: one run of ink for a quaver,
+ * two for a semiquaver, paper in between, and a stave line too thin to
+ * be either.
+ */
+const beams = await p.evaluate(async () => {
+  const sh = await import("./staff-shift.js");
+  const SP = 18, TOP = 120, W = 700, H = 360;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#000";
+  const lines = [];
+  for (let k = 0; k < 5; k++) {
+    const y = TOP + k * SP;
+    g.fillRect(40, y, W - 80, 2);
+    lines.push({ y, x0: 40, x1: W - 40, weight: 2 });
+  }
+  const head = (cx, cy) => {
+    g.beginPath();
+    g.ellipse(cx, cy, SP * 0.62, SP * 0.42, -0.25, 0, Math.PI * 2);
+    g.fill();
+  };
+  const BEAM = TOP - 20;
+  const stemUp = (cx, cy) => g.fillRect(cx + SP * 0.5, BEAM, 3, cy - BEAM);
+  const notes = [];
+  const put = (cx, cy) => {
+    head(cx, cy); stemUp(cx, cy);
+    notes.push({ x: cx - SP * 0.62, ty: cy, w: SP * 1.25 });
+  };
+  // A pair of quavers under one beam.
+  put(150, TOP + SP * 2); put(210, TOP + SP * 3);
+  g.fillRect(150, BEAM, 64, Math.round(SP * 0.5));
+  // A pair of semiquavers under two.
+  put(350, TOP + SP * 2.5); put(410, TOP + SP * 1.5);
+  g.fillRect(350, BEAM, 64, Math.round(SP * 0.5));
+  g.fillRect(350, BEAM + Math.round(SP * 0.5) + 6, 64, Math.round(SP * 0.5));
+  // And a chord of three a third apart, which is wide and thick and is
+  // not a beam.
+  for (const k of [0, 1, 2]) put(550, TOP + SP * (1 + k));
+
+  const staff = {
+    top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+    x0: 0, x1: W - 1, lines, weight: 2,
+  };
+  const data = g.getImageData(0, 0, W, H).data;
+  const stems = sh.readStems(data, W, H, 1, staff, notes);
+  const found = sh.findBeams(data, W, H, 1, staff, stems);
+  // And the same page read without being told where any note is.
+  const alone = sh.findStems(data, W, H, 1, staff);
+  const aloneBeams = sh.findBeams(data, W, H, 1, staff, alone);
+  return {
+    beams: found.length,
+    counts: found.map((f) => f.count),
+    at: found.map((f) => [Math.round(f.x0), Math.round(f.x1)]),
+    chordBeamed: stems.filter((t) => t.col.length > 1 && t.beamed).length,
+    aloneStems: alone.length,
+    aloneBeamed: alone.filter((t) => t.beamed).length,
+    aloneBeams: aloneBeams.length,
+    aloneCounts: aloneBeams.map((f) => f.count).sort(),
+  };
+});
+check(beams.beams === 2, `two beams on a page with two: ${JSON.stringify(beams)}`);
+check(beams.counts.includes(1) && beams.counts.includes(2),
+  `one bar over the quavers and two over the semiquavers: ${beams.counts}`);
+check(beams.at.every(([a, z]) => z - a > 40 && z - a < 80),
+  `each reaching from its first stem to its last: ${JSON.stringify(beams.at)}`);
+check(beams.chordBeamed === 0, "and a stack of three noteheads is not a beam");
+check(beams.aloneStems >= 5,
+  `the stems can be found without the noteheads: ${beams.aloneStems}`);
+check(beams.aloneBeamed === 4,
+  `four of them carry a beam, and the chord's does not: ${beams.aloneBeamed}`);
+check(beams.aloneBeams === 2 && beams.aloneCounts.join() === "1,2",
+  `and the same two beams come back: ${beams.aloneBeams} ${beams.aloneCounts}`);
+
+
+/**
  * A chord with a bass under a slash: read it or leave the whole symbol.
  *
  * An E/G# moved up a tone is F#/A#. Moving the root and leaving the foot
