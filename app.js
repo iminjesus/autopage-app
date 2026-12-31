@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2026-12-31j the chords move too";
+const BUILD = "2026-12-31k the page says what key it is in";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4740,6 +4740,7 @@ async function rasterize(n) {
     if (printed) {
       if (staffKeyFor !== state.scoreId) {
         staffKeyByPage.clear();
+        staffInkByPage.clear();
         staffKeyFor = state.scoreId;
       }
       staffKeyByPage.set(n, printed);
@@ -4908,6 +4909,15 @@ function keyPitch() {
  * always a semitone there.
  */
 const staffKeyByPage = new Map();
+/**
+ * And which of those readings came off the page's own chord symbols.
+ *
+ * The printed-key picker is for a page that cannot say what key it is in.
+ * A photograph whose first chord reads as an A has said so, as plainly as
+ * a page ever says it, and asking anyway reads as not having looked.
+ */
+const staffInkByPage = new Map();
+let staffKeyIsInk = false;
 let staffKeyFor = null;      // the score those readings belong to
 let staffKey = null;         // the current page's, as a key name
 let staffKeyRun = null;      // the reading in flight, if there is one
@@ -4950,12 +4960,14 @@ async function readStaffKey(n = state.page) {
   if (staffKeyRun) await staffKeyRun.catch(() => {});
   if (staffKeyFor !== state.scoreId) {
     staffKeyByPage.clear();
+    staffInkByPage.clear();
     staffKeyFor = state.scoreId;
   }
   if (!staffKeyByPage.has(n)) {
     let done;
     staffKeyRun = new Promise((ok) => { done = ok; });
     let found = null;
+    let read2Ink = null;
     staffKeyReads++;
     const work = document.createElement("canvas");
     try {
@@ -4973,17 +4985,23 @@ async function readStaffKey(n = state.page) {
       // Nought semitones: everything is found and nothing is moved. It draws
       // the signature it already had, onto a canvas nobody will ever see.
       const read = transposePage(g, READ_SCALE, await page.getTextContent(), tall, 0, shapes);
-      found = read?.perStaff?.[0]?.fromKey ?? null;
+      // The staves first, then the page's own chord symbols: a signature
+      // this could read is the page saying so outright, and a first chord
+      // is the page saying so the way a player reads it.
+      found = read?.perStaff?.[0]?.fromKey ?? read?.inkKey ?? null;
+      read2Ink = read?.inkKey ?? null;
       page.cleanup();
     } catch {
       found = null;
     }
     work.width = work.height = 0;
     staffKeyByPage.set(n, found);
+    staffInkByPage.set(n, Boolean(read2Ink) && found === read2Ink);
     staffKeyRun = null;
     done();
   }
   staffKey = staffKeyByPage.get(n);
+  staffKeyIsInk = staffInkByPage.get(n) === true;
   // The readout asked before this knew, and will not ask again.
   if (n === state.page) showKey();
   return staffKey;
@@ -5480,7 +5498,7 @@ function showKey() {
     // The picker, for a page that has no chord symbols to be asked. A page
     // with chords answers from them and there is nothing to choose.
     if (el.keyPrintedField) {
-      el.keyPrintedField.hidden = !has || Boolean(keyName(keyChord, 0));
+      el.keyPrintedField.hidden = !has || Boolean(keyName(keyChord, 0)) || staffKeyIsInk;
       if (el.keyPrinted) el.keyPrinted.value = printedKey ?? "";
     }
   }
@@ -5564,6 +5582,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
    * standing there saying something untrue about the page on the screen.
    */
   staffKeyByPage.clear();
+  staffInkByPage.clear();
   staffKeyFor = null;
   staffKey = null;
   printedKey = id ? remembered(PRINTED_OF(id)) : null;
@@ -5583,6 +5602,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   keyChord = null;
   staffKey = null;
   staffKeyByPage.clear();
+  staffInkByPage.clear();
   staffKeyFor = id;
   readStaffKeySoon();
   transposeBy = Number(remembered(KEY_OF(id))) || 0;

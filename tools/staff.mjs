@@ -1042,6 +1042,125 @@ check(after2.notes > 40, `with the notes moved to match: ${after2.notes}`);
 check(after2.left === 0, `and none of them left standing in the old key: ${after2.left}`);
 
 /**
+ * What key a photographed page is in, read off its own chord symbols.
+ *
+ * A key signature at four pixels to the space is three smudges against a
+ * clef that touches them — on the hymn this was found on it read as no
+ * sharps at all, C, for a page in A. The chord symbols above the same
+ * staves read as letters, and the first chord of a lead sheet is the key
+ * it is in. That is how a player finds it, and it is why the printed-key
+ * picker exists at all: for a page with neither.
+ */
+await p.evaluate(() => window.__staff.open("fixtures/photo-of-lead-sheet.pdf"));
+// Read before moving: after the move the symbols on the canvas are
+// this program's own crisp lettering, and reading those back through a
+// reader made for photographed ink says nothing about either.
+// And a minor chord is minor, on that same page: calling a chart in A
+// minor a chart in A major puts three sharps on it that were never there.
+const quality = await p.evaluate(async () => {
+  const sc = window.__staff.scale;
+  const sh = await import("./staff-shift.js");
+  const sn = await import("./scan.js");
+  const cr = await import("./chord-read.js");
+  const c = document.querySelector("canvas");
+  const im = c.getContext("2d", { willReadFrequently: true })
+    .getImageData(0, 0, c.width, c.height);
+  const st = sh.cleanScanFor(im.data, c.width, c.height, sc);
+  const heads = [];
+  for (const one of st.staves) {
+    for (const hd of sh.findHeadsOn(st.pixels, c.width, c.height, sc, one)) heads.push(hd);
+  }
+  const words = sn.findWords(st.plain ?? st.pixels, c.width, c.height, sc, st.staves, heads);
+  const shapes = cr.chordShapes(document.createElement("canvas"));
+  return cr.chordsOn(im.data, c.width, c.height, sc, st.staves, words, shapes)
+    .slice(0, 5)
+    .map(({ r }) => r ? r.letter + (r.mark ?? "") + (r.minor ? "m" : "") : "?")
+    .join(" ");
+});
+check(quality === "G D Em C G",
+  `and a minor chord on it is read as minor: ${quality}`);
+
+const inked = await p.evaluate(() => window.__staff.move(2)
+  .then((r) => ({ key: r.inkKey, staves: r.staves })));
+check(inked.key === "G",
+  `a photographed chart says what key it is in: ${inked.key}`);
+check(inked.staves >= 2, `off the same page the staves came off: ${inked.staves}`);
+
+
+/**
+ * A chord with a bass under a slash: read it or leave the whole symbol.
+ *
+ * An E/G# moved up a tone is F#/A#. Moving the root and leaving the foot
+ * gives F#/G#, which is a chord somebody could have meant, and that is
+ * what makes it worse than not moving it at all: a page plainly in the
+ * old key can be read around, a page that looks moved and is wrong in one
+ * place cannot.
+ *
+ * The bass is found by the slash, and the slash is found by its lean. Set
+ * small and blurred it is as wide as the letter beside it — on the hymn
+ * this was found on, twenty by thirty-six against the bass E's twenty by
+ * forty — so width tells them apart not at all. A slash leans; a B, an E,
+ * a G do not.
+ *
+ * Drawn here rather than photographed, because what is being asked is
+ * whether the reading is refused when it should be, and a fixture can
+ * only be blurred so far before it stops being a page.
+ */
+const slashed = await p.evaluate(async () => {
+  const cr = await import("./chord-read.js");
+  const shapes = cr.chordShapes(document.createElement("canvas"));
+  // A chord symbol as a chart sets one: the root full size, the bass
+  // smaller and on the same baseline, then put through a lens.
+  const draw = (root, bass, blur) => {
+    const W = 300, H = 120, base = 86;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#111"; g.textBaseline = "alphabetic";
+    g.font = "600 64px serif";
+    g.fillText(root, 20, base);
+    const at = 20 + g.measureText(root).width;
+    g.font = "600 38px serif";
+    g.fillText("/" + bass, at, base);
+    const wide = at + g.measureText("/" + bass).width + 10;
+    // Through a lens, the way a photograph of a page comes out.
+    const sm = document.createElement("canvas");
+    sm.width = Math.max(1, Math.round(W * blur));
+    sm.height = Math.max(1, Math.round(H * blur));
+    sm.getContext("2d").drawImage(c, 0, 0, sm.width, sm.height);
+    g.drawImage(sm, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data;
+    return cr.readChord(d, W, H, 1, { x: 16, ty: 26, w: wide - 12, h: 64 }, shapes);
+  };
+  // The same lens over both: what differs is the bass. A plain E comes
+  // out well clear of everything else; a G# with its sharp run into it
+  // comes out of a near tie, and a near tie is not a reading.
+  const clean = draw("D", "E", 0.45);
+  const rough = draw("E", "G#", 0.45);
+  // The two reasons a symbol is let alone, which is what the mover asks.
+  const refused = (r) => !r || r.at.w > r.at.h * 1.05
+    || (r.slashed && !(r.bass && r.bass.sure >= 0.06));
+  return {
+    clean: clean && `${clean.letter}/${clean.bass?.text}`,
+    cleanSure: clean?.bass?.sure ?? null,
+    cleanRefused: refused(clean),
+    roughRefused: refused(rough),
+    roughWhy: !rough ? "unread"
+      : rough.at.w > rough.at.h * 1.05 ? "root has company"
+      : rough.slashed ? `read ${rough.bass?.text ?? "-"} on a margin of `
+        + `${(rough.bass?.sure ?? 0).toFixed(2)}`
+      : "no slash found",
+  };
+});
+check(slashed.clean === "D/E", `a slash bass is read along with its root: ${slashed.clean}`);
+check(slashed.cleanSure >= 0.06,
+  `clear enough to write over: ${slashed.cleanSure?.toFixed(2)}`);
+check(slashed.cleanRefused === false, "so that symbol is moved whole");
+check(slashed.roughRefused === true,
+  `and one too rough to read is let alone rather than half moved: ${slashed.roughWhy}`);
+
+/**
  * And a stave that read nothing does not outvote one that read something.
  *
  * This is the user's own page, as its seven staves actually read: three

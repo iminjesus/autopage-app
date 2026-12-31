@@ -31,7 +31,7 @@
  * further: finding a notehead in a photograph is a different trade.
  */
 import { cleanScan, findHeads, findWords, looksPhotographed, readSignature } from "./scan.js";
-import { chordShapes, repaintChords } from "./chord-read.js";
+import { chordShapes, keyOfChords, repaintChords } from "./chord-read.js";
 import { transposeChord } from "./transpose.js";
 
 // ============================================================
@@ -4047,6 +4047,21 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         paper: grey(all[Math.floor(all.length * 0.9)] ?? 255),
         ink: grey(all[Math.floor(all.length * 0.02)] ?? 0),
       };
+      /**
+       * What the page says it is in, before anything is moved.
+       *
+       * A key signature at four pixels to the space is three smudges
+       * against a clef that touches them, and on the hymn this was found
+       * on it read as no sharps at all — C, for a page in A. The chord
+       * symbols above the same staves read as letters. A player finding
+       * the key of a lead sheet reads its first chord, not its
+       * signature; so does this now, and the picker is left for a page
+       * that has neither.
+       */
+      const inkShapes = chordShapes(document.createElement("canvas"));
+      const inkKey = keyOfChords(pixels, w, h, scale, staves,
+        scanned.words ?? [], inkShapes);
+
       const perStaff = [];
       let moved = 0;
       let signs = 0;
@@ -4067,7 +4082,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
          * Nobody looking at the page is in any doubt about what key it is
          * in. This is how they say so.
          */
-        const fromKey = told ?? scanned.read[i]?.key ?? scanned.key;
+        const fromKey = told ?? inkKey ?? scanned.read[i]?.key ?? scanned.key;
         const chosen = fromKey ? plan(fromKey, semitones) : null;
         /**
          * The noteheads of this stave, and nothing that is lettering.
@@ -4131,14 +4146,13 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
        */
       let rooted = { done: [], left: 0 };
       if (semitones) {
-        const pageKey = told ?? scanned.key;
+        const pageKey = told ?? inkKey ?? scanned.key;
         const toKey = pageKey ? plan(pageKey, semitones)?.toKey : null;
         const flats = toKey ? toKey.includes("b") : semitones < 0;
         rooted = repaintChords(ctx, pixels, w, h, scale, staves, scanned.words ?? [],
-          chordShapes(document.createElement("canvas")),
-          (root) => transposeChord(root, semitones, flats), shade);
+          inkShapes, (root) => transposeChord(root, semitones, flats), shade);
       }
-      return { staves: staves.length, notes: moved, signs,
+      return { staves: staves.length, notes: moved, signs, inkKey,
         inked: rooted.done.length, left: rooted.left, rooted: rooted.done,
         scan: scanned, perStaff,
         why: !semitones ? undefined
