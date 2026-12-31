@@ -1019,6 +1019,29 @@ check(Math.min(...roots.like) > 0.55,
   `each read on its own merits, not by elimination: worst ${Math.min(...roots.like)}`);
 
 /**
+ * And then written back in the new key, which is the point of reading them.
+ *
+ * Every one of the twenty, and right together — a line whose chords moved
+ * above a line whose chords did not is a page in two keys, which is worse
+ * to play from than a page in the old one. That happened: the symbols were
+ * put in order across the page rather than down it and then across, so the
+ * first symbol of the second line counted as standing beside the last of
+ * the first, three hundred points to its left. There was no room between
+ * them, so every root on the page was set at half size to fit a gap that
+ * was not there, and then the second line was not reached at all.
+ */
+const after2 = await p.evaluate((by) => window.__staff.move(by)
+  .then((r) => ({ inked: r.inked, notes: r.notes, left: r.left,
+    rooted: (r.rooted ?? []).map((o) => `${o.was}>${o.now}`).join(" ") })), 2);
+// G D Em C G, two semitones up, is A E F#m D A.
+const MOVED = "G>A D>E E>F# C>D G>A G>A D>E E>F# C>D G>A "
+  + "C>D G>A D>E E>F# C>D G>A D>E C>D D>E G>A";
+check(after2.inked === 20, `every chord symbol on the page is written again: ${after2.inked} of 20`);
+check(after2.rooted === MOVED, `and every root goes where it should: ${after2.rooted}`);
+check(after2.notes > 40, `with the notes moved to match: ${after2.notes}`);
+check(after2.left === 0, `and none of them left standing in the old key: ${after2.left}`);
+
+/**
  * And a stave that read nothing does not outvote one that read something.
  *
  * This is the user's own page, as its seven staves actually read: three

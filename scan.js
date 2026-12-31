@@ -68,12 +68,34 @@ export const inkCut = (data) => Math.max(100, Math.round(paperLevel(data) * 0.78
  * staves". Without this the cleaning never ran on that page.
  */
 export function looksPhotographed(data) {
-  let mid = 0, n = 0;
+  let mid = 0, ink = 0, n = 0;
   for (let i = 0; i < data.length; i += 4) {
     n++;
-    if (data[i] >= 60 && data[i] < 200) mid++;
+    const v = data[i];
+    if (v < 200) ink++;
+    if (v >= 60 && v < 200) mid++;
   }
-  return mid > n * 0.03;
+  /**
+   * Against the ink as well as against the page.
+   *
+   * Counting the soft pixels against the whole page asks how dense the
+   * music is, not how it got there: a lead sheet is mostly white paper,
+   * so a photograph of one comes in under a measure set by a photograph
+   * of a page of Chopin, and is taken for an export. A worship team
+   * photographs lead sheets. The chords on one were never even looked
+   * for.
+   *
+   * Against the ink it is a question about the marks themselves, and the
+   * answer does not depend on how many of them there are: every mark on
+   * a photograph has a soft edge, and on an export almost none has.
+   * Across every fixture here no export reaches 46 per cent and no
+   * photograph falls below 55.
+   *
+   * Either answer is enough, and neither is the last word: a page whose
+   * notes came out of a font is an export whatever its ink measures, and
+   * that is settled where this is called.
+   */
+  return mid > n * 0.03 || mid > ink * 0.5;
 }
 
 /** Every ink pixel's position, once, so the skew search is cheap. */
