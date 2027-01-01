@@ -4313,6 +4313,231 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
 }
 
 /**
+ * Which pixels of a band are a stave line of this page's own.
+ *
+ * `data` is the band, `bw` by `bh`, lifted from the canvas at `top`.
+ * Anything darker than `cut` counts as ink. One byte a pixel comes back,
+ * set where the pixel belongs to a line.
+ *
+ * The comments inside are the whole reason this is a function and not a
+ * row per line: each was paid for.
+ */
+function linesInBand(data, bw, bh, top, scale, staff, cut, thick) {
+  const sp = staff.space * scale;
+  const onLine = new Uint8Array(bw * bh);
+  const bd = data;
+  // A line counts as ink at a gentler threshold than a notehead does.
+  // `cut` is halfway between the paper and the blackest thing on the
+  // page, which is a notehead; a photographed stave line is grey, and at
+  // that threshold it is dark in some columns and not in others, so the
+  // mask comes out dashed and the gaps are where the flood escapes. Here
+  // anything appreciably darker than the paper is a candidate, and what
+  // keeps noteheads out is the height of the run, not its shade.
+  const lit = [];
+  for (let k = 0; k < bw * bh; k += 7) if (bd[k * 4] >= 170) lit.push(bd[k * 4]);
+  lit.sort((a, b) => a - b);
+  const paper = lit.length ? lit[lit.length >> 1] : 255;
+  const grey = Math.max(cut, Math.round(paper * 0.87));
+  const dark = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && bd[(y * bw + x) * 4] < grey;
+  const look = Math.max(2, Math.round(sp * 0.33));
+
+  /**
+   * How thick this page's lines actually are, measured, not reckoned.
+   *
+   * `staff.weight` is what the reader thinks a line weighs, and on a
+   * photograph it is not close enough: on the page this was worked out on
+   * it came back at six pixels where the lines are three, and six pixels
+   * makes the test for "thin enough to be a line" nine, which is most of
+   * a notehead, and the protected band fifteen, which is a whole space.
+   * The mask that came out was a row of red bricks across the music and
+   * barely on the lines, so the carrying left every chord in slices.
+   *
+   * What the page says is simple enough to ask: run down each line, take
+   * the height of the ink run at every column that has one, and take the
+   * middling height. Noteheads and stems are in there too, which is why
+   * it is the median and not the mean.
+   */
+  const runAt = (x, ly, cap) => {
+    let hit = -1;
+    for (let r = 0; r <= look && hit < 0; r++) {
+      if (dark(x, ly - r)) hit = ly - r; else if (dark(x, ly + r)) hit = ly + r;
+    }
+    if (hit < 0) return null;
+    let a = hit; while (dark(x, a - 1)) a--;
+    let z = hit; while (dark(x, z + 1)) z++;
+    if (z - a + 1 > cap) return null;
+    return [a, z];
+  };
+  const cap = Math.max(3, Math.round(sp * 0.6));
+  const tall = [];
+  for (const l of staff.lines ?? []) {
+    const ly = Math.round((l.y ?? l) * scale) - top;
+    for (let x = 0; x < bw; x += 3) {
+      const r = runAt(x, ly, cap);
+      if (r) tall.push(r[1] - r[0] + 1);
+    }
+  }
+  tall.sort((a, b) => a - b);
+  const weigh = tall.length ? tall[tall.length >> 1] : Math.max(1, Math.round(thick));
+
+  // Half again as thick as the line itself is as much as a line ever
+  // swells; past that it is a stem, a notehead or a beam lying along it.
+  const thin = Math.min(Math.round(sp * 0.6), Math.max(3, Math.round(weigh * 1.6)));
+  // The line, and one pixel either side for the edge a camera softens.
+  const half = Math.ceil(weigh / 2) + 1;
+  for (const l of staff.lines ?? []) {
+    const ly = Math.round((l.y ?? l) * scale) - top;
+    const at = new Float32Array(bw).fill(-1);
+    for (let x = 0; x < bw; x++) {
+      const r = runAt(x, ly, thin);
+      if (r) at[x] = (r[0] + r[1]) / 2;
+    }
+    // Where a beam lies along the line, the run through it is a beam's
+    // thickness and the test above rightly refuses to call it a line — so
+    // the line goes unprotected exactly where something rests on it.
+    //
+    // Two ways of filling those columns in were tried and both are worse
+    // than leaving them empty: interpolating from the columns either side
+    // wanders off the line over a long gap, and falling back to the row
+    // the reader reported puts the protection a few pixels off the line on
+    // a bent page. Either way the flood is stepped over rows the line is
+    // not on, and it then runs *along* the line it was meant to be kept
+    // off, and a single notehead takes the stave with it. An unprotected
+    // column costs a gap; a wrongly protected one costs the stave.
+    for (let x = 0; x < bw; x++) {
+      if (at[x] < 0) continue;
+      const c = Math.round(at[x]);
+      for (let y = c - half; y <= c + half; y++) {
+        if (y >= 0 && y < bh) onLine[y * bw + x] = 1;
+      }
+    }
+  }
+  return onLine;
+}
+
+/**
+ * Rub a box at the head of a stave clean, and leave the stave standing.
+ *
+ * For a page whose marks are carried: an old key signature has to go, and
+ * nothing comes along afterwards to redraw the stave, so the lines that
+ * run through it have to be the ones the page already has — bent, soft
+ * and grey, and continuous with the rest of the stave either side. Paper
+ * everywhere the page's own lines are not does exactly that, and it is
+ * the same mask the carrying uses, which is where it was worked out.
+ */
+function rubBetweenLines(ctx, scale, staff, x0, wide, y0, bh) {
+  const x = Math.max(0, Math.round(x0));
+  const w = Math.min(Math.round(wide), ctx.canvas.width - x);
+  const y = Math.max(0, Math.round(y0));
+  const h = Math.min(Math.round(bh), ctx.canvas.height - y);
+  if (w <= 0 || h <= 0) return false;
+  let box;
+  try { box = ctx.getImageData(x, y, w, h); } catch { return false; }
+  const v = box.data;
+  let light = 0, n = 0;
+  for (let k = 0; k < w * h; k++) if (v[k * 4] >= 170) { light += v[k * 4]; n++; }
+  const paper = n ? Math.round(light / n) : 255;
+  const thick = Math.max(1, Math.round((staff.weight ?? 1) * scale));
+  const cut = Math.max(40, Math.round(paper * 0.72));
+  const onLine = linesInBand(v, w, h, y, scale, staff, cut, thick);
+  for (let k = 0; k < w * h; k++) {
+    if (onLine[k]) continue;
+    v[k * 4] = v[k * 4 + 1] = v[k * 4 + 2] = paper;
+    v[k * 4 + 3] = 255;
+  }
+  ctx.putImageData(box, x, y);
+  return true;
+}
+
+/**
+ * A column of this page's own empty stave, at `at`, or nothing.
+ *
+ * Five runs thin enough to be lines, one through each of the stave's own
+ * rows, and no other ink worth the name — a stem, a ledger line or a slur
+ * passing through would be repeated the whole width of a patch as a smear.
+ * `shade` comes back on it: how dark its lines are, so a caller offered
+ * several can take one that matches the stave it is mending.
+ */
+function plainColumn(ctx, scale, staff, y0, bh, at) {
+  if (at < 0 || at >= ctx.canvas.width) return null;
+  const sp = staff.space * scale;
+  const thick = Math.max(1, Math.round((staff.weight ?? 1) * scale));
+  const look = Math.max(2, Math.round(sp * 0.33));
+  // A line's own thickness and a little over for the soft edge a camera
+  // gives it. Three quarters of a space — the figure the stripping uses —
+  // lets a beam lying along a line through, and then the patch is filled
+  // with a column of beam.
+  const thin = Math.max(3, Math.round(thick * 2));
+  let col;
+  try { col = ctx.getImageData(at, y0, 1, bh); } catch { return null; }
+  const v = col.data;
+  const dark = (k) => k >= 0 && k < bh && v[k * 4] < 170;
+  let ink = 0;
+  for (let k = 0; k < bh; k++) if (dark(k)) ink++;
+  let lines = 0, sum = 0, n = 0;
+  for (const l of staff.lines ?? []) {
+    const ly = Math.round((l.y ?? l) * scale) - y0;
+    if (ly < 1 || ly >= bh - 1) continue;
+    lines++;
+    let hit = -1;
+    for (let r = 0; r <= look && hit < 0; r++) {
+      if (dark(ly - r)) hit = ly - r; else if (dark(ly + r)) hit = ly + r;
+    }
+    if (hit < 0) return null;
+    let a = hit; while (dark(a - 1)) a--;
+    let b = hit; while (dark(b + 1)) b++;
+    if (b - a + 1 > thin) return null;
+    ink -= b - a + 1;
+    for (let k = a; k <= b; k++) { sum += v[k * 4]; n++; }
+  }
+  // Anything at all beyond the five lines disqualifies the column. A
+  // ledger line is one run of four pixels and a column holding one was
+  // let through at twice a line's thickness — repeated the width of a
+  // patch it came out as a short black bar under the stave, which is
+  // exactly what a ledger line looks like and exactly where a reader
+  // would not expect one. Two pixels is grain.
+  if (!lines || ink > 2) return null;
+  col.shade = n ? sum / n : 255;
+  return col;
+}
+
+/**
+ * Mend a patch at the head of a stave with the page's own stave.
+ *
+ * For a page whose marks are carried rather than lifted: nothing redraws
+ * the stave afterwards, so the patch has to match the stave the page
+ * already has — which bends, and is soft and grey where a drawn line is
+ * hard and black. A column of plain stave has all five lines at the
+ * heights this page has them, in the shade this page drew them, on the
+ * paper this page is printed on, and repeating it across the patch
+ * answers all three at once.
+ *
+ * Plain is the hard part: either side of a key signature is a clef on one
+ * hand and a time signature or the first chord on the other, so the
+ * search runs outwards from both. The nearest column that is no paler
+ * than the middling one — nearest because a photographed stave changes
+ * along its length, no paler because the nearest is sometimes the pale
+ * tail of a line running out under a clef.
+ */
+function mendFromPage(ctx, scale, staff, x0, wide, y0, bh) {
+  const sp = staff.space * scale;
+  const found = [];
+  for (let k = 2; k <= Math.round(sp * 8); k++) {
+    for (const at of [x0 - k, x0 + wide + k]) {
+      const col = plainColumn(ctx, scale, staff, y0, bh, at);
+      if (col) found.push(col);
+    }
+  }
+  if (!found.length) return false;
+  const middling = [...found].sort((a, b) => a.shade - b.shade)[found.length >> 1].shade;
+  const donor = found.find((c) => c.shade <= middling) ?? found[0];
+  for (let x = Math.max(0, x0); x < x0 + wide && x < ctx.canvas.width; x++) {
+    ctx.putImageData(donor, x, y0);
+  }
+  return true;
+}
+
+/**
  * Open a gap in a stave, by pushing everything from `fromX` rightwards.
  *
  * A page in C has no key signature, and a page going to D flat needs room
@@ -4369,7 +4594,9 @@ export function makeRoom(ctx, scale, staff, fromX, by, opts = {}) {
   const thick = Math.max(1, Math.round((staff.weight ?? 1) * scale));
   const bh = y1 - y0;
   ctx.save();
-  fillWithStave(ctx, scale, staff, x0, d, y0, bh, paper, thick, x0 + d, opts.ink);
+  if (!(opts.mend === "page" && mendFromPage(ctx, scale, staff, x0, d, y0, bh))) {
+    fillWithStave(ctx, scale, staff, x0, d, y0, bh, paper, thick, x0 + d, opts.ink);
+  }
   ctx.restore();
   return { from: x0, by: d, top: y0, bot: y1 };
 }
@@ -4407,7 +4634,8 @@ function fillWithStave(ctx, scale, staff, x0, wide, y0, bh, paper, thick, toward
 }
 
 /** Rub out the old key signature and write the new one in its place. */
-export function replaceSignature(ctx, scale, staff, read, signature, weight, shade = null) {
+export function replaceSignature(ctx, scale, staff, read, signature, weight, shade = null,
+  opts = {}) {
   /**
    * What to rub out with, and what to draw in.
    *
@@ -4500,6 +4728,23 @@ export function replaceSignature(ctx, scale, staff, read, signature, weight, sha
     }
   })();
   ctx.save();
+  // A page whose marks are carried has nothing redrawing its stave after
+  // this, so the patch is mended with the page's own stave instead of a
+  // drawn one. A page whose band is lifted has `liftStave` coming along
+  // behind to draw every line straight across the stave, and a patch
+  // carrying the photograph's bend would sit six pixels under it.
+  if (opts.mend === "page" && rubBetweenLines(ctx, scale, staff, x0, wide, y0, high)) {
+    ctx.fillStyle = "#000";
+    const lift0 = read.kind === "bass" ? 2 : 0;
+    const degs = (signature.kind === "sharp" ? SHARP_DEGREES : FLAT_DEGREES)
+      .slice(0, signature.count);
+    degs.forEach((deg, i) => {
+      drawAccidental(ctx, signature.kind, from + size * 0.5 + i * pitch,
+        staff.bottom - (deg - lift0) * staff.half, size, scale, ink);
+    });
+    ctx.restore();
+    return degs.length;
+  }
   ctx.fillStyle = paper;
   ctx.fillRect(x0, y0, wide, high);
   // The lines go back across the whole head of the stave, not just the box.
@@ -5735,7 +5980,8 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         const paperAt = Number(shade.paper.match(/\d+/)?.[0] ?? 255);
         for (const [i, s] of seats.entries()) {
           const from = Math.round((s.keyX - s.st.space * 0.45) * scale);
-          if (!makeRoom(ctx, scale, s.st, from, by, { ...edges[i], ink: shade.ink })) continue;
+          if (!makeRoom(ctx, scale, s.st, from, by,
+            { ...edges[i], ink: shade.ink, mend: opts.carry ? "page" : "draw" })) continue;
           opened++;
           pushed[i] = by / scale;
           // The stave itself is longer now — its music ends further right
@@ -5821,12 +6067,16 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
          * way into the stave and only empty stave is behind it: a head
          * already moved into that reach would be rubbed out again.
          */
+        // Decided here rather than at the mover, because the signature's
+        // patch is put in before the music moves and has to be mended the
+        // way whatever moves it leaves the stave.
+        const carrying = !!opts.carry && mine.length >= 4;
         const startX = front?.musicStartX != null ? front.musicStartX + push
           : scanned.read[i]?.musicStartX != null
             ? scanned.read[i].musicStartX + push : null;
         if (front && chosen.signature) {
           replaceSignature(ctx, scale, st, { ...front, musicStartX: startX },
-            chosen.signature, thick, shade);
+            chosen.signature, thick, shade, { mend: carrying ? "page" : "draw" });
           signs++;
         }
         /**
@@ -5861,7 +6111,34 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
          * out whole, beams and all.
          */
         const perSpace = fine ? fine * st.space : null;
-        if (perSpace === null || perSpace >= CARRIABLE) {
+        /**
+         * Which mover: the band, or the marks one at a time.
+         *
+         * `liftStave` takes everything in the band that is not a stave
+         * line and moves it together. On a chart that is right and it is
+         * proven. On a photograph it is not: a notehead sitting on a line
+         * is two pieces, the piece on the line stays, and every note comes
+         * back with a grey shadow where it used to be; and a bar of
+         * beamed quavers, which has no paper between its marks, comes back
+         * as a smear. `carryStaff` follows each mark's own ink instead and
+         * moves that, which costs a reading — somebody has to say where
+         * the marks are — and gives a page whose notes are still the
+         * photograph's own noteheads.
+         *
+         * It is asked for rather than guessed at. The one signal here that
+         * would tell a photograph from a chart is `looksPhotographed`, and
+         * it answers true for an engraved PDF that pdf.js has drawn,
+         * because the antialiasing looks like a camera. The caller knows:
+         * the app asks the *file* whether the page is a picture, which is
+         * the same question `flattenPage` is turned on by.
+         */
+        if (carrying) {
+          const marks = mine.map((hd) => ({ x: (hd.x + push) * scale, y: hd.ty * scale }));
+          const did = carryStaff(ctx, scale, st, marks, chosen.steps,
+            { from: startX ?? st.x0 });
+          if (did?.found) moved += did.found;
+          perStaff[perStaff.length - 1].carried = did?.found ?? 0;
+        } else if (perSpace === null || perSpace >= CARRIABLE) {
           if (liftStave(ctx, scan?.plain ?? scan?.pixels ?? pixels, w, h, scale, st,
             chosen.steps, push
               ? letters.map((wd) => (wd.x > st.x0 + st.space * 3 ? { ...wd, x: wd.x + push } : wd))
@@ -6405,7 +6682,43 @@ export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
     if (v >= 170) { light += v; lit++; } else if (v < darkest) darkest = v;
   }
   const paper = lit ? Math.round(light / lit) : 255;
-  const cut = Math.max(40, Math.round((paper + Math.min(90, darkest)) / 2));
+  // Halfway between the paper and the blackest thing in the band is a
+  // notehead's threshold, and a stem is not a notehead: on a photograph a
+  // stem is a grey hair at 150 where the heads are at 30, so at that
+  // threshold the heads were carried and their stems stayed behind, and
+  // the page came back with every note hanging off a stump. Anything
+  // appreciably darker than the paper is ink; what keeps the stave out of
+  // it is the line mask, not the shade.
+  const cut = Math.max(40, Math.round(paper * 0.72));
+
+  /**
+   * And the paper's own shade, column by column.
+   *
+   * One figure for the whole band is a shade too light, because the band
+   * runs up into the margin above the stave where the page is brightest
+   * and the mean follows it. Rubbing a notehead out at that shade leaves
+   * a pale slab exactly the shape of the chord that used to be there —
+   * a ghost in reverse, and on the page this was worked out on every
+   * chord had one under it.
+   *
+   * A photographed page shades across its width, so each column answers
+   * for itself, and the middling light pixel rather than the mean so
+   * that a column standing in a beam is not dragged dark.
+   */
+  const col = new Uint8ClampedArray(bw);
+  {
+    const buf = new Uint8ClampedArray(bh);
+    for (let x = 0; x < bw; x++) {
+      let n = 0;
+      for (let y = 0; y < bh; y++) {
+        const v = band.data[(y * bw + x) * 4];
+        if (v >= 170) buf[n++] = v;
+      }
+      if (!n) { col[x] = paper; continue; }
+      const seen = buf.slice(0, n).sort();
+      col[x] = seen[n >> 1];
+    }
+  }
 
   // Where this page's stave lines actually are, column by column.
   //
@@ -6421,48 +6734,9 @@ export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
   // So each line is followed the way `liftStave` follows it: from its
   // reported row, the nearest dark pixel within a third of a space, and
   // the run through it kept only if it is thin enough to be a line.
-  const onLine = new Uint8Array(bw * bh);
+  const onLine = linesInBand(band.data, bw, bh, top, scale, staff, cut, thick);
   const bd = band.data;
   const dark = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && bd[(y * bw + x) * 4] < cut;
-  const thin = Math.min(Math.round(sp * 0.75), Math.max(3, Math.round(thick * 1.5)));
-  const look = Math.max(2, Math.round(sp * 0.33));
-  const pad = Math.max(1, Math.round(thick * 0.6));
-  for (const l of staff.lines ?? []) {
-    const ly = Math.round((l.y ?? l) * scale) - top;
-    const at = new Float32Array(bw).fill(-1);
-    for (let x = 0; x < bw; x++) {
-      let hit = -1;
-      for (let r = 0; r <= look && hit < 0; r++) {
-        if (dark(x, ly - r)) hit = ly - r;
-        else if (dark(x, ly + r)) hit = ly + r;
-      }
-      if (hit < 0) continue;
-      let a = hit; while (dark(x, a - 1)) a--;
-      let z = hit; while (dark(x, z + 1)) z++;
-      if (z - a + 1 > thin) continue;   // a stem or a notehead, not a line
-      at[x] = (a + z) / 2;
-    }
-    // Where a beam lies along the line, the run through it is a beam's
-    // thickness and the test above rightly refuses to call it a line — so
-    // the line goes unprotected exactly where something rests on it.
-    //
-    // Two ways of filling those columns in were tried and both are worse
-    // than leaving them empty: interpolating from the columns either side
-    // wanders off the line over a long gap, and falling back to the row
-    // the reader reported puts the protection a few pixels off the line on
-    // a bent page. Either way the flood is stepped over rows the line is
-    // not on, and it then runs *along* the line it was meant to be kept
-    // off, and a single notehead takes the stave with it. An unprotected
-    // column costs a gap; a wrongly protected one costs the stave.
-    const half = Math.max(1, Math.round(thick / 2)) + pad;
-    for (let x = 0; x < bw; x++) {
-      if (at[x] < 0) continue;
-      const c = Math.round(at[x]);
-      for (let y = c - half; y <= c + half; y++) {
-        if (y >= 0 && y < bh) onLine[y * bw + x] = 1;
-      }
-    }
-  }
 
   // A copy with those lines taken out, so that following a notehead's own
   // ink does not walk the whole stave — and so that what travels is the
@@ -6539,6 +6813,38 @@ export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
   }
   going.set(wider);
 
+  /**
+   * And the slices of line the flood had to step over.
+   *
+   * A notehead sitting on a stave line is in three parts: above the
+   * line, the line's own rows, and below. The flood steps over the
+   * middle, because a flood that may walk along a line takes the stave
+   * with it — so what arrives at the new pitch is a head with a slot
+   * through it the width of a line, and the first page done this way
+   * came back with every chord notched.
+   *
+   * Those rows are a line and a notehead at once and there is no telling
+   * them apart, so they are copied and not rubbed: the head arrives
+   * whole, and the line is left standing where it always was. A gap
+   * between two pixels of one mark, no taller than a line, is inside the
+   * mark; a taller one is the paper between a notehead and the beam over
+   * it, and welding that shut would make one mark of two.
+   */
+  const take = new Uint8Array(going);
+  {
+    const shut = Math.max(3, Math.round(sp * 0.45));
+    for (let x = 0; x < bw; x++) {
+      let from = -1;
+      for (let y = 0; y < bh; y++) {
+        if (!going[y * bw + x]) continue;
+        if (from >= 0 && y - from > 1 && y - from - 1 <= shut) {
+          for (let g = from + 1; g < y; g++) take[g * bw + x] = 1;
+        }
+        from = y;
+      }
+    }
+  }
+
   // Off, then down. Two passes and a copy, because a mark moved half a space
   // lands on the place another mark is still standing in.
   const was = new Uint8ClampedArray(od);
@@ -6546,11 +6852,12 @@ export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
   for (let k = 0; k < going.length; k++) {
     if (!going[k]) continue;
     const i = k * 4;
-    band.data[i] = band.data[i + 1] = band.data[i + 2] = paper;
+    const v = col[k % bw];
+    band.data[i] = band.data[i + 1] = band.data[i + 2] = v;
     lifted++;
   }
-  for (let k = 0; k < going.length; k++) {
-    if (!going[k]) continue;
+  for (let k = 0; k < take.length; k++) {
+    if (!take[k]) continue;
     const y = (k / bw) | 0, x = k % bw;
     const ny = y + dy;
     if (ny < 0 || ny >= bh) continue;
@@ -6561,6 +6868,7 @@ export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
       laid++;
     }
   }
+
   ctx.putImageData(band, x0, top);
   return { marks: marks.length, found, lifted, laid, dy, paper, cut };
 }
