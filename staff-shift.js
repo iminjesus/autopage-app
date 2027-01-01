@@ -1938,12 +1938,20 @@ export function findStems(data, w, h, scale, staff) {
       return most;
     };
     const line = staff.weight * scale + 1.5;
-    const up = spreadAt(y, 1), down = spreadAt(z, -1);
-    const beamed = Math.max(up, down) > line;
-    const side = !beamed ? null : up >= down ? "up" : "down";
+    const atTop = spreadAt(y, 1) > line, atFoot = spreadAt(z, -1) > line;
+    const beamed = atTop || atFoot;
+    // Which end, when both answer, is not decided here. On a piano
+    // score it is close to a coin toss — a down-stem's upper end stands
+    // among the chords of the part above and reads as thick as any beam
+    // — and deciding it wrongly made ninety-six neighbouring stems
+    // disagree about which end their shared beam was on. The beam
+    // finder is given both ends and lets the beam itself say.
+    const side = !beamed ? null : atTop && !atFoot ? "up" : !atTop ? "down"
+      : spreadAt(y, 1) >= spreadAt(z, -1) ? "up" : "down";
     out.push({
-      col: [], side, beamed, stemX, tipY: side === "down" ? z : y,
-      y, z, length: z - y + 1,
+      col: [], side, beamed, up: atTop, down: atFoot,
+      tipY: side === "down" ? z : y,
+      stemX, y, z, length: z - y + 1,
     });
   }
   return out;
@@ -1978,25 +1986,47 @@ export function findBeams(data, w, h, scale, staff, stems) {
   const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h
     && data[((y | 0) * w + (x | 0)) * 4] < 128;
   const sp = staff.space * scale;
-  const mine = stems
-    .filter((t) => t.side && t.beamed && Number.isFinite(t.stemX) && Number.isFinite(t.tipY))
-    .sort((a, b) => a.stemX - b.stemX);
+  /**
+   * Every end of every stem that has a beam's worth of ink beside it.
+   *
+   * A stem found without its notehead cannot say which of its ends the
+   * note is on, and guessing is worse than not guessing: a down-stem's
+   * upper end stands among the chords of the part above and measures as
+   * thick as any beam. So both ends are offered, each as its own
+   * candidate, and a beam is whichever set of them lines up. A stem
+   * can only be in one beam, so the longer run wins the stem.
+   */
+  const ends = [];
+  for (const t of stems) {
+    if (!t.beamed || !Number.isFinite(t.stemX)) continue;
+    if (t.up === undefined) {
+      if (t.side && Number.isFinite(t.tipY)) {
+        ends.push({ t, tip: t.tipY, into: t.side === "up" ? 1 : -1, side: t.side });
+      }
+      continue;
+    }
+    if (t.up) ends.push({ t, tip: t.y, into: 1, side: "up" });
+    if (t.down) ends.push({ t, tip: t.z, into: -1, side: "down" });
+  }
 
   /** Does the beam run from one tip to the next? */
   const slack = Math.max(3, Math.round(sp * 0.35));
-  const joined = (a, b) => {
+  const joined = (p, q) => {
+    const a = { stemX: p.t.stemX, tipY: p.tip }, b = { stemX: q.t.stemX, tipY: q.tip };
     const span = b.stemX - a.stemX;
     if (span < sp * 0.4 || span > sp * 6) return false;
     // A beam leans, but not much: an engraver holds it to about a space
-    // in two. Two stems whose ends are four spaces apart over a span of
-    // two are not sharing a beam — they are a stem read upside down and
-    // its neighbour, and joining them drew a beam diagonally across the
-    // stave.
-    if (Math.abs(b.tipY - a.tipY) > span * 0.6) return false;
+    // in three. Two stems whose ends are four spaces apart over a span
+    // of two are not sharing a beam — they are a stem read from the
+    // wrong end and its neighbour, and joining them drew a beam
+    // diagonally across the stave. A space in two was tried and let
+    // those back in; at a space in three the page loses three stems out
+    // of a hundred and forty and no beams at all.
+    if (Math.abs(b.tipY - a.tipY) > span * 0.35) return false;
     // Inward from the tip, because the tip is the beam's outer edge: a
     // stem that ends on a beam ends at the top of it going up, and at
     // the bottom of it going down.
-    let hit = 0, tried = 0;
+    let hit = 0, tried = 0, thick = 0;
     for (let x = Math.round(a.stemX + 1); x < Math.round(b.stemX); x++) {
       const at = a.tipY + ((b.tipY - a.tipY) * (x - a.stemX)) / span;
       tried++;
@@ -2012,15 +2042,29 @@ export function findBeams(data, w, h, scale, staff, stems) {
       // hold is above — a beam is a straight bar of limited slope — so
       // the line is asked only to be there.
       for (let k = -slack; k <= slack; k++) {
-        if (ink(x, Math.round(at + k))) { hit++; break; }
+        const y = Math.round(at + k);
+        if (!ink(x, y)) continue;
+        hit++;
+        let a2 = y, b2 = y;
+        while (ink(x, a2 - 1)) a2--;
+        while (ink(x, b2 + 1)) b2++;
+        if (b2 - a2 + 1 >= sp * 0.28) thick++;
+        break;
       }
     }
-    return tried > 0 && hit > tried * 0.85;
+    // Ink all the way, and beam-thick for at least half of it. The
+    // first half alone passes any join whose line happens to run along
+    // a stave line, which is how a beam came to be drawn slanting
+    // across a bar of the bass. Asking every column to be beam-thick
+    // does not work — where a beam touches the notehead under it the
+    // run is the whole stack, and where it is faint there is nothing —
+    // but half of them is enough to tell a beam from a stave line.
+    return tried > 0 && hit > tried * 0.85 && thick > tried * 0.5;
   };
 
   /** One run of ink for a quaver, two for a semiquaver, paper between. */
-  const countAt = (t, x, at) => {
-    const into = t.side === "up" ? 1 : -1;
+  const countAt = (e, x, at) => {
+    const into = e.into;
     let bars = 0, run = 0;
     for (let k = -2; k <= sp * 2.6; k++) {
       if (ink(x, Math.round(at + k * into))) { run++; continue; }
@@ -2031,26 +2075,39 @@ export function findBeams(data, w, h, scale, staff, stems) {
     return bars;
   };
 
+  const runs = [];
+  for (const side of ["up", "down"]) {
+    const mine = ends.filter((e) => e.side === side).sort((a, b) => a.t.stemX - b.t.stemX);
+    for (let i = 0; i < mine.length;) {
+      const group = [mine[i]];
+      let j = i;
+      while (j + 1 < mine.length && joined(mine[j], mine[j + 1])) group.push(mine[++j]);
+      i = j + 1;
+      if (group.length >= 2) runs.push(group);
+    }
+  }
+  // The longer run first, so a stem that could belong to two beams goes
+  // to the one with more to say for it.
+  runs.sort((a, b) => b.length - a.length);
+
   const out = [];
-  for (let i = 0; i < mine.length;) {
-    const group = [mine[i]];
-    let j = i;
-    while (j + 1 < mine.length && mine[j + 1].side === mine[j].side
-      && joined(mine[j], mine[j + 1])) { group.push(mine[++j]); }
-    i = j + 1;
-    if (group.length < 2) continue;
+  const taken = new Set();
+  for (const group of runs) {
+    if (group.some((e) => taken.has(e.t))) continue;
+    for (const e of group) taken.add(e.t);
     const a = group[0], z = group[group.length - 1];
     // Counted between the first two stems rather than at either of them,
     // where the stem's own ink joins the beam's and no paper is left to
     // tell one bar from the next.
-    const half = Math.round((group[0].stemX + group[1].stemX) / 2);
-    const at = a.tipY + ((z.tipY - a.tipY) * (half - a.stemX)) / (z.stemX - a.stemX || 1);
+    const half = Math.round((group[0].t.stemX + group[1].t.stemX) / 2);
+    const run = z.t.stemX - a.t.stemX || 1;
+    const at = a.tip + ((z.tip - a.tip) * (half - a.t.stemX)) / run;
     out.push({
       side: a.side,
-      x0: a.stemX / scale, y0: a.tipY / scale,
-      x1: z.stemX / scale, y1: z.tipY / scale,
+      x0: a.t.stemX / scale, y0: a.tip / scale,
+      x1: z.t.stemX / scale, y1: z.tip / scale,
       count: Math.max(1, countAt(a, half, at)),
-      stems: group,
+      stems: group.map((e) => e.t),
     });
   }
   return out;
