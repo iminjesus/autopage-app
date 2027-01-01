@@ -420,13 +420,20 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
 // that did not happen, and the first thing a person needs in order to do
 // something about it is to be told.
 //
-// This browser has no way to github.com, so the reading fails here for
-// the same reason it would fail in a hall with a locked-down network.
+// The reading used to fail here on its own, because the runtime came from
+// a CDN this browser cannot reach. It no longer does: both the runtime and
+// the weights are served by the app. So the failure has to be arranged —
+// the weights are pointed somewhere that is not there, which is what a
+// half-finished download or a hall with a locked-down network amounts to.
 {
   await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
   await p.evaluate(() => localStorage.clear());
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+  await p.evaluate(async () => {
+    const sr = await import("./score-read.js");
+    sr.FROM.weights = new URL("./model/not-here.onnx", location.href).href;
+  });
   // Said yes once, for good, the way somebody would have on a better
   // connection.
   await p.evaluate(() => localStorage.setItem("autopage-model", "yes"));
