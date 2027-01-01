@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01r the card finds a score already moved";
+const BUILD = "2027-01-01s the page says whether it was read";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -105,7 +105,8 @@ for (const id of [
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "toast",
-  "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyRead", "keyBand",
+  "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyRead", "keyReadNote",
+  "keyBand",
   "keyPrintedField", "keyPrinted",
   "thumbsField", "thumbsOn",
   "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
@@ -5829,9 +5830,31 @@ function showKey() {
     // And the way back to the reading, for a photograph that has not had
     // one. Shown only where it would do something: a page the file says is
     // a picture, and a player who has not already said yes for good.
+    const shot = photographed.get(state.page);
     if (el.keyRead) {
-      el.keyRead.hidden = !(photographed.get(state.page)
-        && remembered(MODEL_SAID) !== "yes");
+      el.keyRead.hidden = !(shot && remembered(MODEL_SAID) !== "yes");
+    }
+    /**
+     * And what actually happened to this page, where it stays on screen.
+     *
+     * The band after a move says the same thing and is gone in four
+     * seconds. That is right for news — somebody has just thumbed the
+     * key and is looking at the page — and no use at all to somebody who
+     * wants to know, a minute later, whether the reading ran. The
+     * difference it reports is a third of the notes moving against
+     * nearly all of them, which is not something to be told once in
+     * passing.
+     */
+    if (el.keyReadNote) {
+      const moved = transposeBy && lastMove.notes;
+      el.keyReadNote.hidden = !(shot && moved);
+      el.keyReadNote.textContent = !(shot && moved) ? ""
+        : lastMove.read
+          ? `Read by the model — ${lastMove.read} mark${lastMove.read === 1 ? "" : "s"}`
+            + ` found${lastMove.readOn
+              ? ` on the ${lastMove.readOn === "webgpu" ? "graphics card" : "processor"}`
+              : ""}.`
+          : "Moved without a reading — Volti found the notes itself.";
     }
     // The picker, for a page that has no chord symbols to be asked. A page
     // with chords answers from them and there is nothing to choose.
