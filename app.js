@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01x the page is read as music and set again";
+const BUILD = "2027-01-01y a button sets the page from its reading";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -106,7 +106,7 @@ for (const id of [
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "toast",
   "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyRead", "keyReadRow",
-  "keyReadNote", "keyBand",
+  "keyReadNote", "keySet", "keySetRow", "keySetNote", "keyBand",
   "keyPrintedField", "keyPrinted",
   "thumbsField", "thumbsOn",
   "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
@@ -4569,6 +4569,154 @@ const MODEL_NOT = (id) => `autopage-model-not:${id}`;
 const modelRead = new Map();
 /** Which pages the file itself says are a picture of a page. */
 const photographed = new Map();
+
+/**
+ * And the other way of reading one: as music rather than as marks.
+ *
+ * `score-read.js` says where the notes are and `staff-shift.js` slides
+ * them, which gives back the player's own photograph with its notes in
+ * another key — and every week a new way for that to go wrong, because
+ * what is being moved is pixels. This reads the page instead: what it
+ * holds is a score, and a score set again by an engraver has nothing
+ * left to smudge.
+ *
+ * Kept per page and not per key. The reading is of the page as printed;
+ * which key it comes out in is the engraver's business, and changing
+ * key once a page has been read costs a third of a second rather than
+ * the minute the reading took.
+ */
+const musicRead = new Map();
+/** Whether the player is looking at the reading or at their photograph. */
+let asMusic = false;
+/** Why the page could not be read, if it could not. */
+let musicWhy = null;
+/** How long the last reading took, so that somebody can be told. */
+let musicMs = 0;
+
+let engraveMod = null;
+const loadEngrave = () => (engraveMod ??= import("./score-engrave.js"));
+
+/** A key's name, as a count of sharps — or of flats, counted backwards. */
+const fifthsOf = (name, keyOfSignature) => {
+  if (!name) return null;
+  for (let i = 0; i <= 7; i++) {
+    if (keyOfSignature({ kind: "sharp", count: i }) === name) return i;
+    if (i && keyOfSignature({ kind: "flat", count: i }) === name) return -i;
+  }
+  return null;
+};
+
+/**
+ * The page, read as music.
+ *
+ * Read from the page as printed, at the size the reader reads at — the
+ * same size a move renders at, and for the same reason: a phone shows a
+ * page at five pixels to the stave space and nothing can be found in
+ * that.
+ */
+async function readAsMusic(n, say) {
+  const had = musicRead.get(n);
+  if (had) return had;
+  const page = await state.doc.getPage(n);
+  const { scale } = fitScale(page.getViewport({ scale: 1 }));
+  const big = Math.max(scale, READ_SCALE);
+  const wide = page.getViewport({ scale: big });
+  const work = document.createElement("canvas");
+  work.width = Math.max(1, Math.floor(wide.width));
+  work.height = Math.max(1, Math.floor(wide.height));
+  const wctx = work.getContext("2d", { alpha: false, willReadFrequently: true });
+  wctx.fillStyle = "#fff";
+  wctx.fillRect(0, 0, work.width, work.height);
+  await page.render({ canvasContext: wctx, viewport: wide }).promise;
+  try {
+    const { flattenPage, cleanScanFor, keyOfSignature } = await loadStaffShift();
+    flattenPage(wctx, big);
+    const im = wctx.getImageData(0, 0, work.width, work.height);
+    const scan = cleanScanFor(im.data, work.width, work.height, big);
+    if (!scan?.staves?.length) throw new Error("no staves could be found on the page");
+    const se = await loadEngrave();
+    const { said, systems } = await se.readPage(work, scan.staves, big, say,
+      (done, all) => say?.(`reading ${done} of ${all}`, done / all));
+    // The key is Volti's to say. The reader takes each system on its own
+    // and can disagree with itself across a page — first system in C,
+    // second in G, which nobody ever wrote. Volti reads the key once,
+    // for the page, and shows it in a box a player can correct.
+    const named = printedKey ?? staffKeyByPage.get(n) ?? staffKey ?? null;
+    const fifths = fifthsOf(named, keyOfSignature);
+    const xml = await se.toMusicXML(said, plainName(state.name ?? ""), say,
+      Number.isInteger(fifths) ? { fifths } : {});
+    const got = { said, xml, systems, on: se.ranOn(), key: named };
+    musicRead.set(n, got);
+    return got;
+  } finally {
+    work.width = work.height = 0;
+  }
+}
+
+/**
+ * And drawn, in whatever key the player has asked for.
+ *
+ * Set to the shape of the file's own page, and shrunk until it fits one,
+ * so that a page of the file stays a page on the screen. A reading that
+ * spilled onto a second page would put the rest of the music somewhere
+ * no page turn goes.
+ */
+async function drawAsMusic(n, ctx, canvas) {
+  const se = await loadEngrave();
+  const { xml } = musicRead.get(n);
+
+  /**
+   * How big a page to set it on, which is how big the staves come out.
+   *
+   * Not the engraver's `scale`: that is how large the drawing is rendered
+   * and says nothing about how much of the paper the music covers — a
+   * page asked for at forty and at a hundred and ten comes back looking
+   * exactly the same once it is fitted to a screen. What decides the size
+   * of a stave is the size of the page it is set on. A small page with
+   * the same music on it has big staves.
+   *
+   * So the page is shrunk, at the shape of the screen, until the music
+   * stops fitting on one; the smallest page it still fits is the one with
+   * the largest notes, and that is the one drawn. Found by halving rather
+   * than by trying every size, because this runs again on every key
+   * change and an engraving is a third of a second.
+   */
+  const want = canvas.height / canvas.width;
+  const sizeOf = (svg) => {
+    const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
+    return box ? { w: +box[1], h: +box[2] } : null;
+  };
+  const setOn = async (wide) => se.engrave(xml, {
+    by: transposeBy, width: Math.round(wide), height: Math.round(wide * want), adjust: false,
+  });
+  let lo = 420;            // smaller than any page of music will fit on
+  let hi = 5200;           // and bigger than any page needs
+  let svg = (await setOn(hi))[0];
+  for (let step = 0; step < 7 && hi - lo > 40; step++) {
+    const mid = (lo + hi) / 2;
+    const pages = await setOn(mid);
+    if (pages.length === 1) { hi = mid; svg = pages[0]; } else lo = mid;
+  }
+
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no; img.src = url; });
+    const box = sizeOf(svg) ?? { w: img.width || 1, h: img.height || 1 };
+    // Fitted whole and centred, never stretched: a stave squashed the
+    // wrong way is a stave whose note heads are the wrong shape, and the
+    // first thing a reader would say is that the reading is bad.
+    const by = Math.min(canvas.width / box.w, canvas.height / box.h);
+    const w = box.w * by;
+    const h = box.h * by;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
 /** The question on screen, if it is on screen. */
 let modelAsk = null;
 
@@ -4610,6 +4758,45 @@ on("keyRead", "click", async () => {
   if (!await mayRead()) { showKey(); return; }
   pageCache.clear();
   modelRead.clear();
+  await showPage(state.page);
+  showKey();
+});
+
+/**
+ * And the other reading, which gives back a new page instead of this one.
+ *
+ * Both ways out of the same trouble, and which is wanted is not Volti's
+ * to decide. One keeps the player's photograph and moves what is on it.
+ * The other throws the photograph's ink away and prints the music it
+ * found, which comes out clean and cannot carry a word of the lyrics.
+ * So it is a button, and pressing it again goes back.
+ *
+ * The reading is kept once it is made. Pressing this after a key change
+ * costs nothing: the page is set again from the same reading, in the new
+ * key, in a third of a second.
+ */
+on("keySet", "click", async () => {
+  if (asMusic) {
+    asMusic = false;
+    pageCache.clear();
+    await showPage(state.page);
+    showKey();
+    return;
+  }
+  musicWhy = null;
+  const at = performance.now();
+  try {
+    showRead("Reading this page as music", "this takes a minute, once", { at: 0 });
+    await readAsMusic(state.page,
+      (what, part) => showRead("Reading this page as music", what, { at: part ?? 0 }));
+    asMusic = true;
+  } catch (err) {
+    musicWhy = String(err?.message ?? err);
+  } finally {
+    hideRead();
+  }
+  musicMs = Math.round(performance.now() - at);
+  pageCache.clear();
   await showPage(state.page);
   showKey();
 });
@@ -4847,6 +5034,16 @@ async function rasterize(n) {
   const ctx = canvas.getContext("2d", { alpha: false });
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // The page set from its reading, where there is one and the player asked
+  // for it. Before either branch below, because this page is not being
+  // moved at all: what was read is the page as printed, and the key it
+  // comes out in is decided by the engraver a line further down.
+  if (asMusic && musicRead.has(n)) {
+    await drawAsMusic(n, ctx, canvas);
+    page.cleanup();
+    return { canvas, cssW: canvas.width / dpr, cssH: canvas.height / dpr };
+  }
 
   // Onto the page that was just drawn, before it is cached — so a turn into a
   // transposed page is the same blit as any other and costs nothing extra.
@@ -5094,7 +5291,7 @@ async function rasterize(n) {
 function rasterizeCached(n) {
   // The key the player told it, too: every page drawn in the old answer
   // was drawn with the wrong signature at the front.
-  const key = `${n}@${layoutKey()}@${transposeBy}@${printedKey ?? ""}`;
+  const key = `${n}@${layoutKey()}@${transposeBy}@${printedKey ?? ""}@${asMusic ? "set" : "shot"}`;
   const hit = pageCache.get(key);
   if (hit) return Promise.resolve(hit);
   if (pending.has(key)) return pending.get(key);
@@ -5875,6 +6072,33 @@ function showKey() {
     if (el.keyReadRow) {
       el.keyReadRow.hidden = !(shot && remembered(MODEL_SAID) !== "yes");
     }
+    // And the other way: read the page and print it again. Offered on any
+    // photograph, whatever key it is in, because it is not a way of moving
+    // this page — it is a different page.
+    if (el.keySetRow) {
+      el.keySetRow.hidden = !shot;
+      if (el.keySet) {
+        el.keySet.textContent = asMusic
+          ? "Show the photograph again"
+          : musicRead.has(state.page)
+            ? "Set this page as music"
+            : "Read this page as music";
+      }
+    }
+    if (el.keySetNote) {
+      const got = musicRead.get(state.page);
+      const said = musicWhy
+        ? `It could not be read as music — ${musicWhy}.`
+        : asMusic && got
+          ? `Set from the reading of ${got.systems} system${got.systems === 1 ? "" : "s"}`
+            + `${got.key ? `, in ${got.key}` : ""} — none of the page's own writing`
+            + ` is in it, lyrics and chord symbols included.`
+        : got
+          ? `Read in ${(musicMs / 1000).toFixed(0)} s. Your photograph is on screen.`
+          : "";
+      el.keySetNote.hidden = !(shot && said);
+      el.keySetNote.textContent = said;
+    }
     /**
      * And what actually happened to this page, where it stays on screen.
      *
@@ -6005,6 +6229,11 @@ async function openScore(bytes, name, startPage = 1, id = null) {
    */
   staffKeyByPage.clear();
   staffInkByPage.clear();
+  // A reading belongs to the page it was read from, and so does the choice
+  // to look at it rather than at the photograph.
+  musicRead.clear();
+  asMusic = false;
+  musicWhy = null;
   staffKeyFor = null;
   staffKey = null;
   printedKey = id ? remembered(PRINTED_OF(id)) : null;
@@ -14330,6 +14559,12 @@ window.__autopage = {
   // them: the question about reading a score properly turns on the first.
   get picturePages() { return [...photographed.entries()]; },
   get modelRead() { return [...modelRead.entries()].map(([n, r]) => [n, r?.heads ?? null]); },
+  // And the other reading: which pages have been read as music, whether
+  // what is on screen is that reading or the photograph it came from, and
+  // what went wrong if anything did.
+  get musicPages() { return [...musicRead.keys()]; },
+  get setAsMusic() { return asMusic; },
+  get musicWhy() { return musicWhy; },
   leaveFor,
   openNote, closeNote,
   get noteOpen() { return !!(el.noteCard && !el.noteCard.hidden); },

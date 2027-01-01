@@ -364,7 +364,11 @@ export async function engrave(xml, opts = {}) {
     pageWidth: opts.width ?? 2100,
     pageHeight: opts.height ?? 2970,
     scale: opts.scale ?? 40,
-    adjustPageHeight: true,
+    // Normally the page is as tall as the music needs. Drawn in place of a
+    // photograph it is the other way round: the page is the shape the file's
+    // page is, and the music is set to fit it, so that one page of the file
+    // stays one page on the screen and turning still means turning.
+    adjustPageHeight: opts.adjust ?? true,
     footer: "none",
     header: "auto",
     ...how,
