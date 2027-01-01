@@ -4526,7 +4526,14 @@ function plainColumn(ctx, scale, staff, y0, bh, at) {
   // gives it. Three quarters of a space — the figure the stripping uses —
   // lets a beam lying along a line through, and then the patch is filled
   // with a column of beam.
-  const thin = Math.max(3, Math.round(thick * 2));
+  // Thin against the stave's own spacing, not against the weight the
+  // reader reported for it. On a photograph that weight is the blur: it
+  // came back as five and six pixels where the lines are two, which let
+  // a column of beams through as a column of stave — and a beam repeated
+  // the width of a patch is a black bar across the key signature. A
+  // stave line is about a tenth of a space; a fifth is generous.
+  const thin = Math.min(Math.max(3, Math.round(thick * 2)),
+    Math.max(3, Math.round(sp * 0.22)));
   let col;
   try { col = ctx.getImageData(at, y0, 1, bh); } catch { return null; }
   const v = col.data;
@@ -4534,6 +4541,11 @@ function plainColumn(ctx, scale, staff, y0, bh, at) {
   let ink = 0;
   for (let k = 0; k < bh; k++) if (dark(k)) ink++;
   let lines = 0, sum = 0, n = 0;
+  // Which rows its lines are actually on, for a caller that has to put
+  // them back: knowing is better than measuring, and measuring is what
+  // goes wrong — a photographed stave line is grey, not black, and any
+  // rule that tells paper from ink by shade will call some of them paper.
+  const rows = [];
   for (const l of staff.lines ?? []) {
     const ly = Math.round((l.y ?? l) * scale) - y0;
     if (ly < 1 || ly >= bh - 1) continue;
@@ -4548,6 +4560,7 @@ function plainColumn(ctx, scale, staff, y0, bh, at) {
     if (b - a + 1 > thin) return null;
     ink -= b - a + 1;
     for (let k = a; k <= b; k++) { sum += v[k * 4]; n++; }
+    rows.push([a, b]);
   }
   // Anything at all beyond the five lines disqualifies the column. A
   // ledger line is one run of four pixels and a column holding one was
@@ -4557,6 +4570,7 @@ function plainColumn(ctx, scale, staff, y0, bh, at) {
   // would not expect one. Two pixels is grain.
   if (!lines || ink > 2) return null;
   col.shade = n ? sum / n : 255;
+  col.rows = rows;
   return col;
 }
 
@@ -4597,16 +4611,23 @@ function mendFromPage(ctx, scale, staff, x0, wide, y0, bh) {
   // a smooth pale slab with a vertical weave, and on a photographed page
   // that reads as a patch from across the room however well its shade is
   // matched. This page has grain; the gap gets the page's own.
-  let light = 0, n = 0;
-  for (let y = 0; y < bh; y++) if (donor.data[y * 4] >= 170) { light += donor.data[y * 4]; n++; }
-  const plain = n ? Math.max(170, Math.round(light / n) - 18) : 170;
+  // Its lines are the rows it reported, and nothing else is. Deciding
+  // that here by shade is what emptied the gap: a photographed stave line
+  // is grey — two hundred and ten against paper at two hundred and
+  // thirty — so on a page read at a phone's size every line in the patch
+  // came out as paper, and the key signature was left standing in a white
+  // band with no stave under it.
+  const onLine = new Uint8Array(bh);
+  for (const [a, b] of donor.rows ?? []) {
+    for (let y = Math.max(0, a); y <= Math.min(bh - 1, b); y++) onLine[y] = 1;
+  }
   const made = new ImageData(1, bh);
   for (let x = Math.max(0, x0); x < x0 + wide && x < ctx.canvas.width; x++) {
     for (let y = 0; y < bh; y++) {
       const i = y * 4;
-      const v = donor.data[i] >= plain
-        ? found[(x + y) % found.length].data[i]
-        : donor.data[i];
+      const v = onLine[y]
+        ? donor.data[i]
+        : found[(x + y) % found.length].data[i];
       made.data[i] = made.data[i + 1] = made.data[i + 2] = v;
       made.data[i + 3] = 255;
     }

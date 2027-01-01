@@ -579,6 +579,92 @@ for (const SP of [11, 26]) {
     + ` spread ${r.back.sd.toFixed(1)} against ${r.own.sd.toFixed(1)}`);
 }
 
+// The gap mended from a photograph, not from a drawing.
+//
+// Two ways this went wrong on a phone, both of them invisible on the
+// clean page above, because both come of a photograph's stave being
+// grey and soft rather than black and exact.
+//
+// The lines vanished. The mending keeps the donor column's lines and
+// replaces everything else with paper, and it decided which was which by
+// shade — so a line at two hundred and ten against paper at two hundred
+// and thirty was paper, and the key signature was left standing in a
+// white band with no stave under it.
+//
+// And a beam came through as a stave line. How thin a line may be was
+// taken from the weight the reader reports, which on a photograph is the
+// blur: five and six pixels where the lines are two. At that latitude a
+// column of beams passes as a column of stave, and repeated the width of
+// the gap it is a black bar across the signature.
+{
+  const r = await p.evaluate(async () => {
+    const sh = await import("./staff-shift.js");
+    const SP = 16, TOP = SP * 6, W = Math.round(SP * 40), H = Math.round(SP * 16);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#e9e9e9"; g.fillRect(0, 0, W, H);
+    const weight = 2;
+    const lines = [];
+    for (let k = 0; k < 5; k++) {
+      const y = TOP + k * SP;
+      // Grey, the way a camera gives them, not black.
+      g.fillStyle = "#b4b4b4";
+      g.fillRect(SP * 2, y - 1, W - SP * 4, weight);
+      lines.push({ y, x0: SP * 2, x1: W - SP * 2, weight });
+    }
+    // And the weight the reader would report for them: the blur, not the
+    // line. This is the number that let a beam through.
+    const staff = { top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+      x0: SP * 2, x1: W - SP * 2, lines, weight: 5 };
+
+    // A beamed group, close to the stave the way a bass run is: four
+    // beams stacked, each about as thick as the line-finder's old idea of
+    // a line, and wide enough to be the nearest column to the gap.
+    g.fillStyle = "#101010";
+    for (let k = 0; k < 4; k++) {
+      g.fillRect(SP * 5, TOP + SP * 3 + k * 5, SP * 14, 4);
+    }
+    for (let k = 0; k < 6; k++) g.fillRect(SP * (6 + k * 2), TOP + SP, 2, SP * 2.4);
+
+    const at = Math.round(SP * 4);
+    const by = Math.round(SP * 3);
+    const did = sh.makeRoom(g, 1, staff, at, by,
+      { top: TOP - SP * 3, bot: TOP + SP * 7, mend: "page" });
+
+    // Down every column of the gap: the run of ink at each line's row.
+    // A line has to be there, and nothing in that column may be thick.
+    const runs = [];
+    let worst = 0, missing = 0;
+    for (let x = at + 2; x < at + by - 2; x++) {
+      const col = g.getImageData(x, 0, 1, H).data;
+      const dark = (y) => y >= 0 && y < H && col[y * 4] < 210;
+      for (const l of lines) {
+        const ly = Math.round(l.y);
+        let hit = -1;
+        for (let d = 0; d <= 3 && hit < 0; d++) {
+          if (dark(ly - d)) hit = ly - d; else if (dark(ly + d)) hit = ly + d;
+        }
+        if (hit < 0) { missing++; continue; }
+        let a = hit; while (dark(a - 1)) a--;
+        let b2 = hit; while (dark(b2 + 1)) b2++;
+        worst = Math.max(worst, b2 - a + 1);
+        runs.push(b2 - a + 1);
+      }
+    }
+    return { SP, did: !!did, missing, worst, cols: by - 4, runs: runs.length };
+  });
+
+  console.log(`\n-- the gap mended from a photograph keeps its stave --`);
+  check(r.did, `the room is opened: ${r.did}`);
+  check(r.missing === 0,
+    `every line is there in every column of the gap: ${r.missing} missing of`
+    + ` ${r.cols * 5}`);
+  check(r.worst <= Math.round(r.SP * 0.3),
+    `and none of it is a black bar: thickest run ${r.worst} px,`
+    + ` a line is ${Math.round(r.SP * 0.3)} at most`);
+}
+
 await b.close();
 serving?.close?.();
 console.log(bad ? `\n${bad} failed` : "\nVolti reads back the music it wrote");
