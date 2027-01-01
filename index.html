@@ -975,6 +975,20 @@
     <p class="field-hint" id="scanHint"></p>
   </div>
 
+  <!-- Asked once, and then the same card says how the reading is going.
+       Fetching seventy-odd megabytes is not something to do quietly behind
+       somebody on a train, and a page that takes a minute to read with no
+       sign of it is a page that has hung. -->
+  <div class="read-card" id="readCard" hidden>
+    <p class="read-what" id="readWhat"></p>
+    <p class="field-hint" id="readHint"></p>
+    <div class="read-bar" id="readBar" hidden><span id="readBarFill"></span></div>
+    <div class="read-row" id="readAsk">
+      <button type="button" id="readNo" class="btn">Not now</button>
+      <button type="button" id="readYes" class="btn btn-primary">Read the page</button>
+    </div>
+  </div>
+
   <!-- The code to hold up, and the same card as a picture to send. -->
   <dialog class="tell-card" id="tellCard" aria-label="Tell someone about Volti">
     <div class="tell-body" tabindex="-1" autofocus>

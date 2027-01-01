@@ -32,6 +32,14 @@ const move = async (file, semitones) => {
   await p.waitForFunction(() => window.__autopage.lastMove !== null, { timeout: 20000 });
   await p.waitForTimeout(400);
   await p.evaluate((s) => { window.__autopage.setKeyShift(s); }, semitones);
+  // A photographed score is offered a better reading before it is redrawn,
+  // and these cases are about what happens without one. Answering "Not now"
+  // is what a player does when they are on a train, and it is the path this
+  // file has always tested.
+  // Waited for rather than looked for: the card goes up a moment after the
+  // thumb, once the module behind it has loaded, and a glance taken in that
+  // moment sees nothing and leaves the card holding the move for ever.
+  await p.click("#readNo", { timeout: 5000 }).catch(() => {});
   await p.waitForFunction(() => window.__autopage.lastMove.notes > 0, { timeout: 20000 });
   // The page the reader is on, not the last one drawn: the next page is
   // made ready behind it, so "the last move" is the move nobody can see.
@@ -154,9 +162,18 @@ const told = await p.evaluate(async () => {
 });
 check(told === "Eb", `what they say is what the page says at rest: ${told}`);
 
-await p.evaluate(() => window.__autopage.setKeyShift(2));
+// A block body, so the promise is not waited on here: the move does not
+// finish until the card over it has been answered, and this line used to
+// wait for both and hold the answer up itself.
+await p.evaluate(() => { window.__autopage.setKeyShift(2); });
+await p.click("#readNo", { timeout: 5000 }).catch(() => {});
 await p.waitForFunction(
   () => (document.getElementById("keyNow")?.textContent ?? "").includes("+2"), { timeout: 20000 });
+// The readout changes the moment the thumb lands and the page is drawn
+// after it, so what the move made of the page is not there yet. Waited for
+// the way every other case here waits for it.
+await p.waitForFunction(() => window.__autopage.movedOn(window.__autopage.state.page).by,
+  { timeout: 30000 });
 const toward = await p.evaluate(() => ({
   shown: document.getElementById("keyNow")?.textContent ?? null,
   key: window.__autopage.lastMove?.key ?? null,

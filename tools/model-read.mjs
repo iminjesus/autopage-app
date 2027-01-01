@@ -178,6 +178,63 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(r.signs >= 1, `and the new key is written in: ${r.signs}`);
 }
 
+// ------------------------------------------ asked once, and over something --
+//
+// Seventy megabytes is not fetched without asking, the asking happens over a
+// page that is still on screen rather than in the middle of a render, and a
+// "not now" is not a question asked again on the next thumb.
+{
+  const q = await b.newPage();
+  q.on("pageerror", (e) => console.log("ERR", e.message));
+  await q.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await q.evaluate(() => localStorage.clear());
+  await q.reload({ waitUntil: "networkidle" });
+  await q.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+
+  const open = async (file) => {
+    await q.setInputFiles("#fileInput", `${process.cwd()}/fixtures/${file}`);
+    await q.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+    // Until the first page has been through the renderer nothing knows
+    // whether this score is a photograph, and the question about reading
+    // it turns on exactly that. `lastMove` is an object from the start,
+    // so waiting on it waits for nothing.
+    await q.waitForFunction(() => window.__autopage.picturePages.length > 0,
+      { timeout: 30000 });
+    await q.waitForTimeout(800);
+  };
+  const card = q.locator("#readCard");
+
+  await open("scanned-nocturne.pdf");
+  const beforeAsking = await card.isVisible();
+  await q.evaluate(() => { window.__autopage.setKeyShift(2); });
+  await q.waitForTimeout(600);
+  const asked = await card.isVisible();
+  const drawn = await q.evaluate(() =>
+    !!document.getElementById("scoreCanvas")?.width);
+  await q.click("#readNo");
+  await q.waitForFunction(() => window.__autopage.lastMove.notes > 0, { timeout: 30000 });
+  await q.evaluate(() => { window.__autopage.setKeyShift(4); });
+  await q.waitForTimeout(600);
+  const again = await card.isVisible();
+  const kept = await q.evaluate(() =>
+    Object.keys(localStorage).filter((k) => k.startsWith("autopage-model")));
+
+  await open("lead-sheet-in-g.pdf");
+  await q.evaluate(() => { window.__autopage.setKeyShift(2); });
+  await q.waitForTimeout(600);
+  const engraved = await card.isVisible();
+  await q.close();
+
+  console.log("\n-- asked once, over a page that is still there --");
+  check(!beforeAsking, `nothing is asked of a photograph nobody has moved: ${beforeAsking}`);
+  check(asked, `and asked of one somebody has: ${asked}`);
+  check(drawn, `with the old key still on screen behind it: ${drawn}`);
+  check(!again, `"not now" is not asked again on the next thumb: ${again}`);
+  check(kept.length === 1 && kept[0].startsWith("autopage-model-not:"),
+    `and it is remembered for this score, not for every score: ${JSON.stringify(kept)}`);
+  check(!engraved, `an engraved chart is never asked at all: ${engraved}`);
+}
+
 console.log(failed ? `\n${failed} failed` : "\nthe page moves by the reading it is given");
 await b.close();
 serving?.close?.();
