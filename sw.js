@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v336";
+const CACHE = "autopage-v337";
 
 /**
  * Which release this is, in the words the player reads in Setup.
@@ -10,7 +10,7 @@ const CACHE = "autopage-v336";
  * agrees for ever. This is the thing that can be compared against what the
  * page is actually running.
  */
-const BUILD = "2027-01-01u the way back fits on a phone";
+const BUILD = "2027-01-01v the reader is served by the app";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -33,7 +33,12 @@ const SHARED_IN = "./shared-in/";
 // A link shared in rather than a file: the same parcel shelf, a different
 // shelf mark, so the page can tell them apart by the path alone.
 const SHARED_LINK = "./shared-link/";
-const MODEL = /\/vendor\/mediapipe\//;
+// Files that are big, never change within a release, and are fetched once.
+// The hand tracker's vendored files, and the score reader's weights, which
+// are fifty-seven megabytes and live at a path with this release's name in
+// it. Once either is here there is nothing to ask the network about, and
+// asking costs a revalidation of something that cannot have changed.
+const MODEL = /\/vendor\/mediapipe\/|\/model\//;
 
 const ASSETS = [
   "./",

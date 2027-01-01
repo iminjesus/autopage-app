@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01u the way back fits on a phone";
+const BUILD = "2027-01-01v the reader is served by the app";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4694,6 +4694,26 @@ async function mayRead() {
  * point is on it. What comes back is in points, so the same reading
  * serves every key this page is ever moved to.
  */
+/**
+ * This page is a picture — and the panel has to hear about it.
+ *
+ * Opening a score draws the panel first and the page after it, so at the
+ * moment the key row is written nothing yet knows what the file is. The
+ * way back to the reading was therefore hidden on exactly the score it
+ * exists for, and stayed hidden until something else happened to redraw
+ * the row. Changing the key does that, which is why the tests never saw
+ * it: they all changed the key.
+ *
+ * So the row is written again when the answer arrives, and only for the
+ * page being looked at — the pages made ready behind it are not what the
+ * panel is describing.
+ */
+function notePicture(n, shot) {
+  const knew = photographed.get(n);
+  photographed.set(n, !!shot);
+  if (n === state.page && knew !== !!shot) showKey();
+}
+
 /** Why the reading did not happen, page by page, to be said on screen. */
 const readTrouble = new Map();
 
@@ -4861,7 +4881,7 @@ async function rasterize(n) {
     // asked before any key change and so before any of this runs again:
     // `lastMove` only learns about the picture while a page is being
     // moved, and by then it is too late to ask.
-    photographed.set(n, !!shot);
+    notePicture(n, shot);
     if (!shot) {
       await page.render({ canvasContext: ctx, viewport }).promise;
     } else {
@@ -4944,7 +4964,7 @@ async function rasterize(n) {
       // Recorded here as well as on a plain draw. A score Volti opens
       // already in another key never takes the plain path at all, so
       // without this nothing ever learns the file is a photograph.
-      photographed.set(n, !!shot);
+      notePicture(n, shot);
       /**
        * And a better reading of it, where the page is a photograph.
        *
