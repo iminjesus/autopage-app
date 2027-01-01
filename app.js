@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01q the reading cuts out the mark";
+const BUILD = "2027-01-01r the card finds a score already moved";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -105,7 +105,7 @@ for (const id of [
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "toast",
-  "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyBand",
+  "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyRead", "keyBand",
   "keyPrintedField", "keyPrinted",
   "thumbsField", "thumbsOn",
   "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
@@ -4590,6 +4590,30 @@ on("readYes", "click", () => { modelAsk?.("yes"); });
 on("readNo", "click", () => { modelAsk?.("no"); });
 
 /**
+ * And the way back, for somebody who said "not now" and has changed
+ * their mind.
+ *
+ * "Not now" is remembered for this score, which is right — it is a
+ * decision about this piece on this morning on whatever connection this
+ * is — but it was remembered with no way out of it but to open another
+ * score and come back. Forgetting it here and asking again is the whole
+ * of the button.
+ *
+ * The drawn pages have to go: they are the pages as moved without a
+ * reading, and a page already drawn in this key comes out of the cache
+ * rather than being drawn again. Clearing them is what makes the answer
+ * show up on the page the player is looking at.
+ */
+on("keyRead", "click", async () => {
+  if (state.scoreId) remember(MODEL_NOT(state.scoreId), null);
+  if (!await mayRead()) { showKey(); return; }
+  pageCache.clear();
+  modelRead.clear();
+  await showPage(state.page);
+  showKey();
+});
+
+/**
  * Asked once, before anything is fetched.
  *
  * Not a setting buried in Setup, because the moment it matters is the
@@ -4597,6 +4621,41 @@ on("readNo", "click", () => { modelAsk?.("no"); });
  * waiting — and not asked again after that, because a question that
  * comes back every time is a question nobody reads.
  */
+/**
+ * Whether this score is a photograph, asked of the file if need be.
+ *
+ * What the renders so far found is the cheap answer and usually the right
+ * one: a score opened in its printed key draws page one before anybody
+ * touches the key, and that draw looks in the file.
+ *
+ * A score left in another key does not. Volti remembers the key a score
+ * was last in, so it opens already moved, every draw goes down the
+ * transposing path, and nothing ever records what the file is. The
+ * question then never got asked and the page moved the old way without
+ * saying so — which is how a morning's work can look from a phone like no
+ * work at all.
+ *
+ * So when nothing is known, the file is asked directly. It costs one
+ * operator list of the page the reader is on, and the answer is not a
+ * guess: a photograph is one picture covering the page and nothing else
+ * drawn.
+ */
+async function anyPhotograph() {
+  if ([...photographed.values()].some(Boolean)) return true;
+  if (photographed.has(state.page)) return false;
+  try {
+    const { pictureOf } = await loadStaffShift();
+    const page = await state.doc.getPage(state.page);
+    const vp = page.getViewport({ scale: 1 });
+    const ops = await page.getOperatorList();
+    const shot = pictureOf(ops, pdfjsLib.OPS, vp.width, vp.height);
+    photographed.set(state.page, !!shot);
+    return !!shot;
+  } catch {
+    return false;
+  }
+}
+
 async function mayRead() {
   if (remembered(MODEL_SAID) === "yes") return true;
   // "Not now" is remembered for this score and not for good. Yes is
@@ -4863,6 +4922,10 @@ async function rasterize(n) {
       const ops = await page.getOperatorList();
       const shapes = shapesOf(ops, pdfjsLib.OPS, wide.height / big);
       shot = pictureOf(ops, pdfjsLib.OPS, wide.width / big, wide.height / big);
+      // Recorded here as well as on a plain draw. A score Volti opens
+      // already in another key never takes the plain path at all, so
+      // without this nothing ever learns the file is a photograph.
+      photographed.set(n, !!shot);
       /**
        * And a better reading of it, where the page is a photograph.
        *
@@ -5634,7 +5697,7 @@ async function setKeyShift(next) {
      * `photographed` is what the renders so far found in the file
      * itself: one picture covering the page and nothing else drawn.
      */
-    if (transposeBy && [...photographed.values()].some(Boolean)) await mayRead();
+    if (transposeBy && await anyPhotograph()) await mayRead();
     showKey();
     sayCapo();
     await showPage(state.page);
@@ -5763,6 +5826,13 @@ function showKey() {
     el.keyNow.textContent = !transposeBy
       ? (keyName(keyChord, 0) ?? printedKey ?? staffKey ?? "—")
       : name ? `${name} (${by})` : by;
+    // And the way back to the reading, for a photograph that has not had
+    // one. Shown only where it would do something: a page the file says is
+    // a picture, and a player who has not already said yes for good.
+    if (el.keyRead) {
+      el.keyRead.hidden = !(photographed.get(state.page)
+        && remembered(MODEL_SAID) !== "yes");
+    }
     // The picker, for a page that has no chord symbols to be asked. A page
     // with chords answers from them and there is nothing to choose.
     if (el.keyPrintedField) {
@@ -5805,8 +5875,21 @@ function showKey() {
    */
   const left = lastMove.left ?? 0;
   const but = left ? `  ·  ${left} chord${left > 1 ? "s" : ""} left as printed` : "";
+  /**
+   * And whether a model read the page, because on a photograph that is the
+   * difference between most of the notes moving and a third of them.
+   *
+   * Silence here is what made a whole morning's work look like no work at
+   * all: the page moved the old way, the card had never been offered, and
+   * nothing on screen said which of the two had happened. A player cannot
+   * be asked to tell 84 moved marks from 282 by eye.
+   */
+  const shotHere = photographed.get(state.page);
+  const read = shotHere
+    ? (lastMove.read ? `  ·  read by the model` : `  ·  moved without a reading`)
+    : "";
   el.keyBand.textContent = what
-    ? `${what}${where ? ` in ${where}` : ""}${but}  ·  tap to undo`
+    ? `${what}${where ? ` in ${where}` : ""}${read}${but}  ·  tap to undo`
     : "Nothing on this page could be moved  ·  tap to undo";
   // A refresh leaves the clock where it is: the band belongs to the move that
   // put it there, and rewording it is not a new one.
