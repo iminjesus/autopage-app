@@ -1406,7 +1406,7 @@ check(curve.flatBend === null,
  */
 const beams = await p.evaluate(async () => {
   const sh = await import("./staff-shift.js");
-  const SP = 18, TOP = 120, W = 700, H = 360;
+  const SP = 18, TOP = 120, W = 880, H = 360;
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d", { willReadFrequently: true });
@@ -1441,6 +1441,21 @@ const beams = await p.evaluate(async () => {
   // not a beam.
   for (const k of [0, 1, 2]) put(550, TOP + SP * (1 + k));
 
+  // And a pair beamed the other way, with something thick standing
+  // beside the far end of each stem — the part above, on a piano score.
+  // Whichever end is guessed from thickness alone, the beam is at the
+  // other one.
+  const FOOT = TOP + 4 * SP + 24;
+  for (const cx of [660, 730]) {
+    const cy = TOP + SP * 0.5;
+    head(cx, cy);
+    g.fillRect(cx - SP * 0.5, cy, 3, FOOT - cy);
+    notes.push({ x: cx - SP * 0.62, ty: cy, w: SP * 1.25 });
+    g.fillRect(Math.round(cx + SP * 1.2), Math.round(cy - 6), Math.round(SP * 0.8), 13);
+  }
+  g.fillRect(660 - Math.round(SP * 0.5), FOOT - Math.round(SP * 0.5),
+    74, Math.round(SP * 0.5));
+
   const staff = {
     top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
     x0: 0, x1: W - 1, lines, weight: 2,
@@ -1460,20 +1475,23 @@ const beams = await p.evaluate(async () => {
     aloneBeamed: alone.filter((t) => t.beamed).length,
     aloneBeams: aloneBeams.length,
     aloneCounts: aloneBeams.map((f) => f.count).sort(),
+    aloneSides: aloneBeams.map((f) => f.side),
   };
 });
-check(beams.beams === 2, `two beams on a page with two: ${JSON.stringify(beams)}`);
-check(beams.counts.includes(1) && beams.counts.includes(2),
-  `one bar over the quavers and two over the semiquavers: ${beams.counts}`);
+check(beams.beams === 3, `three beams on a page with three: ${JSON.stringify(beams)}`);
+check(beams.counts.filter((n) => n === 1).length === 2 && beams.counts.includes(2),
+  `one bar over each pair of quavers and two over the semiquavers: ${beams.counts}`);
 check(beams.at.every(([a, z]) => z - a > 40 && z - a < 80),
   `each reaching from its first stem to its last: ${JSON.stringify(beams.at)}`);
 check(beams.chordBeamed === 0, "and a stack of three noteheads is not a beam");
-check(beams.aloneStems >= 5,
+check(beams.aloneStems >= 7,
   `the stems can be found without the noteheads: ${beams.aloneStems}`);
-check(beams.aloneBeamed === 4,
-  `four of them carry a beam, and the chord's does not: ${beams.aloneBeamed}`);
-check(beams.aloneBeams === 2 && beams.aloneCounts.join() === "1,2",
-  `and the same two beams come back: ${beams.aloneBeams} ${beams.aloneCounts}`);
+check(beams.aloneBeams === 3 && beams.aloneCounts.join() === "1,1,2",
+  `and three beams come back, one of them two bars: `
+  + `${beams.aloneBeams} ${beams.aloneCounts}`);
+check(beams.aloneSides.includes("down"),
+  `including the one hung under its stems, whose far ends have something`
+  + ` thick standing beside them: ${beams.aloneSides}`);
 
 
 /**
