@@ -2177,7 +2177,7 @@ export function findBeams(data, w, h, scale, staff, stems, front = null) {
  * Only stems no beam has taken are asked. A beamed note has no flag.
  */
 export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [],
-  front = null, heads = []) {
+  front = null) {
   const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h
     && data[((y | 0) * w + (x | 0)) * 4] < 128;
   const sp = staff.space * scale;
@@ -2344,9 +2344,6 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     x > (t.x - staff.space * 0.3) * scale && x < (t.x + t.w + staff.space * 0.3) * scale
     && y > (t.ty - staff.space * 0.3) * scale && y < (t.ty + t.h + staff.space * 0.3) * scale);
 
-  // Found here when the caller did not bring them.
-  const notes = heads.length ? heads : findHeadsOn(data, w, h, scale, staff);
-
   const out = [];
   for (const t of stems) {
     if (!Number.isFinite(t.stemX)) continue;
@@ -2394,22 +2391,6 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     // wrong way. Where the stem points is not something to be inferred
     // from ink beside it when the page has already been asked where its
     // noteheads are.
-    const mine = notes.filter((hd) =>
-      Math.abs(hd.x * scale - t.stemX) < sp * 1.6
-      && hd.ty * scale > t.y - sp && hd.ty * scale < t.z + sp);
-    if (mine.length) {
-      let nearTop = 0, nearFoot = 0;
-      for (const hd of mine) {
-        if (Math.abs(hd.ty * scale - t.y) < Math.abs(hd.ty * scale - t.z)) nearTop++;
-        else nearFoot++;
-      }
-      // The head at the foot means the stem goes up, so the hook is at
-      // the top, and the other way about.
-      const want = nearFoot > nearTop ? "up" : "down";
-      const only = ends.filter((e) => e.side === want);
-      if (only.length) { ends.length = 0; ends.push(...only); }
-    }
-
     // Failing that, the end with a *thick* mark past it is the
     // notehead's.
     //
