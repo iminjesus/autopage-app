@@ -1599,6 +1599,82 @@ check(flags.blind >= flags.found.length,
   `and asking about the lettering never costs a real one:`
   + ` ${flags.blind} without it, ${flags.found.length} with it`);
 
+
+
+/**
+ * The slurs and the ties: a curve over two notes.
+ *
+ * A slur is as thin as a stave line, and the page is full of thin ink
+ * that is not a slur — the five lines, the ledger lines, the rules
+ * under the words, the two strokes of a hairpin. What none of them
+ * does is bend. So a chain of thin runs is followed across the page
+ * and then asked how far it departs from the straight line between its
+ * ends: straight enough and it was never a slur.
+ */
+const slurs = await p.evaluate(async () => {
+  const sh = await import("./staff-shift.js");
+  const SP = 18, TOP = 150, W = 900, H = 420;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#000";
+  const lines = [];
+  for (let k = 0; k < 5; k++) {
+    const y = TOP + k * SP;
+    g.fillRect(40, y, W - 80, 2);
+    lines.push({ y, x0: 40, x1: W - 40, weight: 2 });
+  }
+  const head = (cx, cy) => {
+    g.beginPath();
+    g.ellipse(cx, cy, SP * 0.62, SP * 0.42, -0.25, 0, Math.PI * 2);
+    g.fill();
+  };
+  const arc = (ax, ay, bx, by, lift) => {
+    g.save();
+    g.strokeStyle = "#000"; g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(ax, ay);
+    g.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + lift, bx, by);
+    g.stroke();
+    g.restore();
+  };
+  // A slur over two notes, and a tie under two more.
+  head(120, TOP + SP * 3); head(240, TOP + SP * 2);
+  arc(120, TOP + SP * 3 - SP * 0.9, 240, TOP + SP * 2 - SP * 0.9, -SP * 1.6);
+  head(380, TOP + SP); head(500, TOP + SP);
+  arc(380, TOP + SP + SP * 0.9, 500, TOP + SP + SP * 0.9, SP * 1.6);
+  // A hairpin, which is two straight strokes and no curve at all.
+  g.save();
+  g.strokeStyle = "#000"; g.lineWidth = 2.5;
+  g.beginPath();
+  g.moveTo(600, TOP + SP * 6); g.lineTo(760, TOP + SP * 5.4);
+  g.moveTo(600, TOP + SP * 6); g.lineTo(760, TOP + SP * 6.6);
+  g.stroke();
+  g.restore();
+  // And a ledger line, which is thin and straight and short.
+  g.fillRect(820 - SP, TOP - SP * 2, SP * 2, 2);
+  head(820, TOP - SP * 2);
+
+  const staff = {
+    top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+    x0: 0, x1: W - 1, lines, weight: 2,
+  };
+  const found = sh.findSlurs(g.getImageData(0, 0, W, H).data, W, H, 1, staff, []);
+  return found.map((f) => ({
+    x0: Math.round(f.x0), x1: Math.round(f.x1), over: f.over,
+    sag: Math.round(f.sag),
+  })).sort((a, b) => a.x0 - b.x0);
+});
+check(slurs.length === 2,
+  `one slur and one tie, and nothing else on the page: ${JSON.stringify(slurs)}`);
+check(slurs[0]?.over === true && slurs[1]?.over === false,
+  `one arches over its notes and one under them: ${JSON.stringify(slurs)}`);
+check(slurs.every((f) => f.x1 - f.x0 > 80 && f.x1 - f.x0 < 140),
+  `each spans the two notes it joins: ${JSON.stringify(slurs)}`);
+check(slurs.every((f) => f.x0 > 100 && f.x1 < 520),
+  `the hairpin and the ledger line are not curves:`
+  + ` ${JSON.stringify(slurs)}`);
 /**
  * A chord with a bass under a slash: read it or leave the whole symbol.
  *
