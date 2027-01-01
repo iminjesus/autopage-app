@@ -107,8 +107,8 @@ async function big(url, say, what, mb) {
 }
 
 /** The two halves of the transformer, ready to run. */
-async function reader(say) {
-  if (enc && dec) return;
+async function reader(say, only) {
+  if (enc && dec && (!only || ran === only)) return;
   const o = await runtime(say);
   const [a, b, v] = await Promise.all([
     big(FROM.encoder, say, "the reader's eye", 50),
@@ -121,7 +121,7 @@ async function reader(say) {
   // processor takes a minute, and somebody about to wait should be told
   // which. The decoder is asked for a word at a time, hundreds of times,
   // so if either of the two is going to run on the card it is this one.
-  for (const on of hasGpu() ? ["webgpu", "wasm"] : ["wasm"]) {
+  for (const on of only ? [only] : hasGpu() ? ["webgpu", "wasm"] : ["wasm"]) {
     try {
       const how = { executionProviders: [on], graphOptimizationLevel: "all" };
       enc = await o.InferenceSession.create(a, how);
@@ -207,10 +207,13 @@ function best(t) {
  * step. After the first step it is given one column of the encoder's
  * answer instead of all of it — the model was exported that way.
  */
-async function readStrip(o, px) {
+async function readStrip(o, px, onStep) {
   const x = new Float32Array(WIDE * TALL);
   // what homr normalizes by, and the numbers are its own
   for (let i = 0; i < x.length; i++) x[i] = (px.data[i * 4] / 255 - 0.7931) / 0.1738;
+  onStep?.(0, 0, "looking");
+  await breathe();
+  const began = performance.now();
   const ctx = (await enc.run({
     input: new o.Tensor("float32", x, [1, 1, TALL, WIDE]),
   })).output;
@@ -241,8 +244,58 @@ async function readStrip(o, px) {
     if (rhythm === EOS) break;
     said.push([vocab.rhythm[rhythm], vocab.pitch[pitch], vocab.lift[lift],
       vocab.articulation[art], vocab.slur[slur], vocab.position[where]].join(" "));
+    // Said out loud every so often, and the screen given a moment to draw
+    // it. A system is two or three hundred of these, and `await` on its
+    // own does not let a browser paint: a card that only moves when a
+    // whole system is done does not move at all for minutes, which is
+    // exactly what a stuck one looks like. "이 상태에서 안 움직여."
+    if ((step & 7) === 7) {
+      onStep?.(step + 1, said.length, "reading");
+      await breathe();
+      // Is this going to finish today?
+      //
+      // The card is asked for a word at a time, hundreds of times over,
+      // and each ask is a handful of small tensors in and the same back
+      // out. That shape is the one a graphics card is worst at: the work
+      // is nothing and the crossing is everything. On a processor it is a
+      // tenth of a second a symbol, measured; on a phone's card it can be
+      // very much worse, and there is no way to know which from here
+      // except to start and watch the clock.
+      //
+      // So the clock is watched. If the first stretch is crawling, the
+      // reading says so and is begun again on the processor, which is
+      // slow but known. Nobody should sit in front of a bar that is not
+      // moving while a faster road is right there.
+      if (step === clock.check && !moved && (ran === "webgpu" || clock.pretendCard)
+        && (performance.now() - began) / (step + 1) > clock.crawl) {
+        throw new Slow((performance.now() - began) / (step + 1));
+      }
+    }
   }
   return said;
+}
+
+/** A moment for the screen, which `await` alone does not give it. */
+const breathe = () => new Promise((ok) => setTimeout(ok, 0));
+
+/**
+ * How far in to look at the clock, and how slow is too slow, a symbol.
+ *
+ * Open so that a test can make the reader impatient and prove the road
+ * back works. A container has no graphics card, so the only way to see
+ * that branch run is to say there is one.
+ */
+export const clock = { check: 23, crawl: 700, pretendCard: false };
+
+/** Set once the card has been given up on, so it is asked about once. */
+let moved = false;
+
+/** Thrown when the card is slower than the processor would be. */
+class Slow extends Error {
+  constructor(ms) {
+    super(`${Math.round(ms)} ms a symbol`);
+    this.ms = ms;
+  }
 }
 
 /** Every system of the page, read, in the order a reader would. */
@@ -253,12 +306,23 @@ export async function readPage(source, staves, scale, say, onSystem) {
   const said = [];
   const counts = [];
   for (let i = 0; i < pairs.length; i++) {
-    say?.(`reading ${i + 1} of ${pairs.length}`);
-    const mine = await readStrip(o, stripOf(source, staves, pairs[i], scale));
+    const strip = stripOf(source, staves, pairs[i], scale);
+    const tell = (step, got, what) => onSystem?.(i + 1, pairs.length, step, got, what);
+    let mine;
+    try {
+      mine = await readStrip(o, strip, tell);
+    } catch (err) {
+      if (!(err instanceof Slow)) throw err;
+      say?.(`the graphics card is slow here (${err.message}) — `
+        + `beginning again on the processor`);
+      enc = dec = null;
+      moved = true;
+      await reader(say, "wasm");
+      mine = await readStrip(o, strip, tell);
+    }
     counts.push(mine.length);
     for (const one of mine) said.push(one);
     said.push("newline . . . . .");      // how homr separates systems
-    onSystem?.(i + 1, pairs.length);
   }
   return { said, counts, systems: pairs.length };
 }
