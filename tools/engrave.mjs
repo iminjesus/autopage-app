@@ -123,6 +123,98 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `A major is drawn, sharps and all: ${was} sharps become ${now}`);
 }
 
+// --------------------------------------------- and the button in the app --
+//
+// The chain above is the chain; this is whether a person can reach it. A
+// photograph is opened, the button is pressed, and what comes back has to
+// be the reading — not the photograph, and not a blank page. Then the key
+// is changed, which must not read anything again, and then the way back.
+{
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await p.evaluate(() => localStorage.clear());
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/photo-of-menuet.pdf`);
+  await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 60000 });
+  await p.waitForTimeout(1200);
+  await p.click("#scoreTab");
+
+  const offered = await p.evaluate(() => ({
+    row: !document.getElementById("keySetRow")?.hidden,
+    says: document.getElementById("keySet")?.textContent ?? "",
+  }));
+
+  console.log(`\n-- and the button in the app --`);
+  check(offered.row, `a photograph is offered the reading without being asked: ${offered.row}`);
+  check(/read this page as music/i.test(offered.says),
+    `and the button says what it will do: ${JSON.stringify(offered.says.trim())}`);
+
+  // What is on the glass, summed: how much ink, and a number that changes
+  // if any of it moves. Asking whether the page changed by looking at it
+  // is the only way to catch a reading that was made and never drawn.
+  const glass = () => p.evaluate(() => {
+    const c = document.getElementById("scoreCanvas");
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let dark = 0;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] < 140) { dark++; sum = (sum * 31 + i) % 1000000007; }
+    }
+    return { dark, sum, w: c.width, h: c.height };
+  });
+  const was = await glass();
+
+  await p.click("#keySet");
+  await p.waitForFunction(
+    () => window.__autopage.setAsMusic || window.__autopage.musicWhy,
+    { timeout: 300000 });
+  // The reading is set before the page is drawn and the panel written, so
+  // waiting on the reading alone reads the panel a moment too early.
+  await p.waitForFunction(
+    () => (document.getElementById("keySetNote")?.textContent ?? "").length > 0,
+    { timeout: 30000 });
+  await p.waitForTimeout(400);
+  const set = await glass();
+  const after = await p.evaluate(() => ({
+    note: document.getElementById("keySetNote")?.textContent ?? "",
+    card: !document.getElementById("readCard")?.hidden,
+    why: window.__autopage.musicWhy,
+  }));
+
+  check(!after.why, `it is read without trouble: ${after.why ?? "none"}`);
+  check(set.dark > 2000, `the page that comes back has music on it: ${set.dark} dark pixels`);
+  check(set.sum !== was.sum,
+    `and it is not the photograph still sitting there: ${set.dark} dark against ${was.dark}`);
+  check(!after.card, `the card does not stay over it: ${after.card}`);
+  check(/lyrics and chord symbols/.test(after.note),
+    `and the page says what is not in it: ${JSON.stringify(after.note.trim().slice(0, 90))}`);
+
+  // A key change must not read anything again: the reading is of the page
+  // as printed, and the engraver does the rest.
+  const at = Date.now();
+  await p.evaluate(() => { window.__autopage.setKeyShift(2); });
+  await p.waitForTimeout(2500);
+  const moved = await p.evaluate(() => ({
+    shift: window.__autopage.keyShift,
+    still: window.__autopage.setAsMusic,
+  }));
+  const took = Date.now() - at;
+  check(moved.shift === 2 && moved.still,
+    `the key changes and the page stays set: ${moved.shift}, ${moved.still}`);
+  check(took < 20000, `without reading it again: ${(took / 1000).toFixed(1)} s`);
+
+  await p.click("#keySet");
+  await p.waitForTimeout(1500);
+  const back = await p.evaluate(() => ({
+    set: window.__autopage.setAsMusic,
+    kept: window.__autopage.musicPages,
+    says: document.getElementById("keySet")?.textContent ?? "",
+  }));
+  check(!back.set && back.kept.length === 1,
+    `there is a way back, and the reading is not thrown away:`
+    + ` ${JSON.stringify(back.says.trim())}, kept ${JSON.stringify(back.kept)}`);
+}
+
 console.log(failed ? `\n${failed} FAILED` : `\na photograph can be read and set again`);
 await b.close();
 serving?.close?.();
