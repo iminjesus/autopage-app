@@ -300,6 +300,162 @@ for (const SP of [11, 26]) {
     + ` move when the key changes: ${r.restSame}`);
 }
 
+// Carrying the marks instead of redrawing them.
+//
+// `engraveStaff` above rubs a note out and draws a new one. On a page this
+// has read in full that is right. On a photograph it is not: a drawn note is
+// a different hand from the one beside it, and everything the reading missed
+// stays at the old pitch. `carryStaff` moves the page's own ink instead —
+// the same pixels, somewhere else — and leaves the stave's lines alone.
+//
+// So what is checked here is not that the note is drawn well. It is that
+// the note that comes back is the one that went in, that it is where it
+// should be, and that the stave it crossed is still whole.
+{
+  const r = await p.evaluate(async () => {
+    const d = await import("./staff-draw.js");
+    const sh = await import("./staff-shift.js");
+    const SP = 22, TOP = SP * 8, W = Math.round(SP * 40), H = Math.round(SP * 22);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    const weight = Math.max(1, Math.round(SP * 0.11));
+    const lines = [];
+    for (let k = 0; k < 5; k++) {
+      const y = TOP + k * SP;
+      g.fillStyle = "#000";
+      g.fillRect(Math.round(SP * 2), y - Math.floor(weight / 2),
+        W - Math.round(SP * 4), weight);
+      lines.push({ y, x0: SP * 2, x1: W - SP * 2, weight });
+    }
+    const staff = { top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+      x0: 0, x1: W - 1, lines, weight };
+
+    // Five notes on stems, two of them sitting on a line so that the carry
+    // has to deal with ink the stave runs through.
+    const notes = [];
+    for (let k = 0; k < 5; k++) {
+      const cx = SP * (7 + k * 5), cy = TOP + SP * (k % 2 ? 2 : 1.5);
+      d.drawHead(g, cx, cy, SP);
+      const foot = d.stemFoot(cx, cy, SP, true);
+      d.drawStem(g, foot.x, foot.y, cy - SP * 3.4, SP);
+      notes.push({ x: cx, y: cy });
+    }
+    // A mark nobody points at: it must not move.
+    const restX = W - SP * 5, restY = TOP + SP * 2;
+    g.fillStyle = "#000";
+    g.fillRect(restX, restY, Math.round(SP * 0.7), Math.round(SP * 0.7));
+    const restWas = g.getImageData(restX - 2, restY - 2,
+      Math.round(SP * 0.7) + 4, Math.round(SP * 0.7) + 4).data.join();
+
+    // The rows the stave's lines are on, clear of every note, before and
+    // after: a line the carry has eaten shows up here and nowhere else.
+    const clear = Math.round(SP * 4);
+    const lineWas = lines.map((l) =>
+      g.getImageData(clear, Math.round(l.y) - 1, Math.round(SP * 2), 3).data.join());
+
+    const wasHeads = sh.findHeadsOn(g.getImageData(0, 0, W, H).data, W, H, 1, staff)
+      .map((k) => [k.x, k.ty]);
+    const did = sh.carryStaff(g, 1, staff, notes, 1);
+    const after = g.getImageData(0, 0, W, H).data;
+    const nowHeads = sh.findHeadsOn(after, W, H, 1, staff).map((k) => [k.x, k.ty]);
+    const lineNow = lines.map((l) =>
+      g.getImageData(clear, Math.round(l.y) - 1, Math.round(SP * 2), 3).data.join());
+    const restNow = g.getImageData(restX - 2, restY - 2,
+      Math.round(SP * 0.7) + 4, Math.round(SP * 0.7) + 4).data.join();
+    return { SP, did, wasHeads, nowHeads,
+      linesKept: lineWas.filter((v, i) => v === lineNow[i]).length,
+      restSame: restWas === restNow };
+  });
+
+  console.log(`\n-- carried up a step, in the page's own ink --`);
+  check(r.did && r.did.found === 5,
+    `every mark pointed at is followed: ${JSON.stringify(r.did)}`);
+  check(r.nowHeads.length === r.wasHeads.length,
+    `every note is still there afterwards: ${r.nowHeads.length} of ${r.wasHeads.length}`);
+  const moved = r.wasHeads.map(([x, y]) => {
+    const mine = r.nowHeads.find((q) => Math.abs(q[0] - x) < r.SP * 0.8);
+    return mine ? Math.round(mine[1] - y) : null;
+  });
+  check(moved.every((m) => m !== null && Math.abs(m + r.SP / 2) <= 2),
+    `and each one a step higher, ${r.SP / 2} pixels: ${JSON.stringify(moved)}`);
+  check(r.linesKept === 5,
+    `the stave keeps all five of its own lines: ${r.linesKept} of 5`);
+  check(r.restSame,
+    `and a mark nobody pointed at does not move: ${r.restSame}`);
+}
+
+// Room made at the head of a stave.
+//
+// A page in C has no key signature and no gap where one would go, so a
+// signature in D flat has to be pushed into. What must survive that is the
+// stave: its lines in one piece across the gap, everything left of the gap
+// where it was, and everything right of it moved by exactly as much.
+{
+  const r = await p.evaluate(async () => {
+    const d = await import("./staff-draw.js");
+    const sh = await import("./staff-shift.js");
+    const SP = 20, TOP = SP * 6, W = Math.round(SP * 50), H = Math.round(SP * 16);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    const weight = Math.max(1, Math.round(SP * 0.11));
+    const lines = [];
+    for (let k = 0; k < 5; k++) {
+      const y = TOP + k * SP;
+      g.fillStyle = "#000";
+      g.fillRect(Math.round(SP * 2), y - Math.floor(weight / 2),
+        W - Math.round(SP * 4), weight);
+      lines.push({ y, x0: SP * 2, x1: W - SP * 2, weight });
+    }
+    const staff = { top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+      x0: SP * 2, x1: W - SP * 2, lines, weight };
+    // A mark standing in for a clef, left of where the room opens, and
+    // three notes right of it.
+    g.fillStyle = "#000";
+    g.fillRect(Math.round(SP * 2.5), TOP, Math.round(SP * 0.5), SP * 4);
+    for (let k = 0; k < 3; k++) d.drawHead(g, SP * (8 + k * 6), TOP + SP * 2, SP);
+
+    const headsAt = () => sh.findHeadsOn(g.getImageData(0, 0, W, H).data, W, H, 1, staff)
+      .map((k) => Math.round(k.x));
+    // Whole runs along each line, the way the app's own check counts them.
+    const runsOn = () => lines.map((l) => {
+      const row = g.getImageData(0, Math.round(l.y), W, 1).data;
+      let runs = 0, on = false;
+      for (let x = 0; x < W; x++) {
+        const dark = row[x * 4] < 128;
+        if (dark && !on) runs++;
+        on = dark;
+      }
+      return runs;
+    });
+    const was = headsAt(), wasRuns = runsOn();
+    const clef = g.getImageData(Math.round(SP * 2.5) - 2, TOP, Math.round(SP * 0.5) + 4, SP * 4)
+      .data.join();
+    const by = Math.round(SP * 3);
+    const did = sh.makeRoom(g, 1, staff, Math.round(SP * 4), by,
+      { top: TOP - SP * 3, bot: TOP + SP * 7 });
+    const now = headsAt(), nowRuns = runsOn();
+    const clefNow = g.getImageData(Math.round(SP * 2.5) - 2, TOP, Math.round(SP * 0.5) + 4, SP * 4)
+      .data.join();
+    return { SP, by, did, was, now, wasRuns, nowRuns, clefSame: clef === clefNow };
+  });
+
+  console.log(`\n-- room made at the head of the stave --`);
+  check(r.did && r.did.by === r.by, `the room is the room asked for: ${JSON.stringify(r.did)}`);
+  check(r.now.length === r.was.length,
+    `every note is still there: ${r.now.length} of ${r.was.length}`);
+  const moved = r.was.map((x, i) => r.now[i] - x);
+  check(moved.every((m) => Math.abs(m - r.by) <= 2),
+    `and each one pushed right by ${r.by}: ${JSON.stringify(moved)}`);
+  check(r.nowRuns.every((n, i) => n === r.wasRuns[i]),
+    `the stave's lines cross the gap in one piece:`
+    + ` ${JSON.stringify(r.wasRuns)} -> ${JSON.stringify(r.nowRuns)}`);
+  check(r.clefSame, `and what stood left of the gap has not moved: ${r.clefSame}`);
+}
+
 await b.close();
 serving?.close?.();
 console.log(bad ? `\n${bad} failed` : "\nVolti reads back the music it wrote");
