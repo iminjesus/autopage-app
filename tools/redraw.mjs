@@ -480,6 +480,105 @@ for (const SP of [11, 26]) {
   check(r.clefSame, `and what stood left of the gap has not moved: ${r.clefSame}`);
 }
 
+// The paper put back where something was rubbed out.
+//
+// Moving a mark leaves a hole, and the hole has to be filled with
+// something. A single shade is the obvious choice and it fails twice: the
+// light pixels of a column holding a notehead are mostly the grey halo
+// around it, so the shade comes out too dark; and a patch with no grain
+// in it reads as a patch among grain however well its shade is matched.
+// On a photograph both show, and what they look like is a pale slab the
+// shape of the chord that used to be there.
+//
+// So this page has grain, and the test is whether what is given back is
+// the same paper as what is around it — in shade and in spread.
+{
+  const r = await p.evaluate(async () => {
+    const d = await import("./staff-draw.js");
+    const sh = await import("./staff-shift.js");
+    const SP = 20, TOP = SP * 6, W = Math.round(SP * 40), H = Math.round(SP * 16);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+
+    // Paper: not white, and not even. A photograph of a page is about
+    // nine tenths of white with a few levels of grain on it, and it
+    // shades across the sheet.
+    const grain = g.createImageData(W, H);
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const lean = 238 - (x / W) * 12;
+        const v = Math.max(0, Math.min(255, Math.round(lean + (rnd() - 0.5) * 22)));
+        grain.data[i] = grain.data[i + 1] = grain.data[i + 2] = v;
+        grain.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(grain, 0, 0);
+
+    const weight = Math.max(1, Math.round(SP * 0.11));
+    const lines = [];
+    for (let k = 0; k < 5; k++) {
+      const y = TOP + k * SP;
+      g.fillStyle = "#222";
+      g.fillRect(Math.round(SP * 2), y - Math.floor(weight / 2),
+        W - Math.round(SP * 4), weight);
+      lines.push({ y, x0: SP * 2, x1: W - SP * 2, weight });
+    }
+    const staff = { top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+      x0: SP * 2, x1: W - SP * 2, lines, weight };
+
+    const notes = [];
+    for (let k = 0; k < 4; k++) {
+      const cx = SP * (9 + k * 6), cy = TOP + SP * (k % 2 ? 2 : 1.5);
+      d.drawHead(g, cx, cy, SP);
+      const foot = d.stemFoot(cx, cy, SP, true);
+      d.drawStem(g, foot.x, foot.y, cy - SP * 3.4, SP);
+      notes.push({ x: cx, y: cy });
+    }
+
+    // The page's own paper, read where nothing is drawn and nothing will
+    // be: a strip below the stave, across the same columns the notes are
+    // in, so the shading across the sheet is the same as theirs.
+    const shade = (box) => {
+      const v = [];
+      for (let k = 0; k < box.length; k += 4) if (box[k] >= 200) v.push(box[k]);
+      if (!v.length) return null;
+      const mean = v.reduce((a, b) => a + b, 0) / v.length;
+      const sd = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / v.length);
+      return { mean, sd, n: v.length };
+    };
+    const own = shade(g.getImageData(SP * 6, TOP + SP * 5.5, SP * 22, SP * 2).data);
+
+    const before = new Uint8ClampedArray(g.getImageData(0, 0, W, H).data);
+    const did = sh.carryStaff(g, 1, staff, notes, 1);
+    const after = g.getImageData(0, 0, W, H).data;
+
+    // Every pixel that was ink and is now paper: the hole each mark left.
+    const back = [];
+    for (let k = 0; k < after.length; k += 4) {
+      if (before[k] < 150 && after[k] >= 200) back.push(after[k]);
+    }
+    const mean = back.reduce((a, b) => a + b, 0) / (back.length || 1);
+    const sd = Math.sqrt(back.reduce((a, b) => a + (b - mean) ** 2, 0) / (back.length || 1));
+    return { did, own, back: { mean, sd, n: back.length } };
+  });
+
+  console.log(`\n-- the paper put back is the page's own --`);
+  check(r.did && r.did.found === 4,
+    `all four marks are carried: ${JSON.stringify(r.did?.found)}`);
+  check(r.back.n > 400,
+    `and each leaves a hole to fill: ${r.back.n} pixels`);
+  check(Math.abs(r.back.mean - r.own.mean) <= 4,
+    `the paper given back is the shade of the paper around it:`
+    + ` ${r.back.mean.toFixed(1)} against ${r.own.mean.toFixed(1)}`);
+  check(r.back.sd >= r.own.sd * 0.5,
+    `and has the page's grain, not a flat fill:`
+    + ` spread ${r.back.sd.toFixed(1)} against ${r.own.sd.toFixed(1)}`);
+}
+
 await b.close();
 serving?.close?.();
 console.log(bad ? `\n${bad} failed` : "\nVolti reads back the music it wrote");
