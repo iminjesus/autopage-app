@@ -27,7 +27,7 @@ await p.goto("http://localhost:8123/staff.html", { waitUntil: "networkidle" });
 const roundTrip = async (SP) => await p.evaluate(async (SP) => {
   const d = await import("./staff-draw.js");
   const sh = await import("./staff-shift.js");
-  const TOP = Math.round(SP * 8), W = Math.round(SP * 52), H = Math.round(SP * 22);
+  const TOP = Math.round(SP * 8), W = Math.round(SP * 64), H = Math.round(SP * 22);
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d", { willReadFrequently: true });
@@ -94,6 +94,25 @@ const roundTrip = async (SP) => await p.evaluate(async (SP) => {
     d.drawSlur(g, a.x, a.y, z.x, z.y, -SP * 1.1, SP);
   }
 
+  // Four semiquavers under two beams, which asks the other half of the
+  // beam question: not where the bar runs but how many bars it has, since
+  // that is how short the notes are.
+  const doubled = [0, 1, 2, 3].map((k) => ({
+    cx: SP * (54 + k * 2.6), cy: TOP + 2 * SP + k * SP * 0.5,
+  }));
+  {
+    const tip = TOP - SP * 1.2;
+    for (const n of doubled) {
+      want.push({ what: "doubled", x: Math.round(n.cx) });
+      d.drawHead(g, n.cx, n.cy, SP);
+      const foot = d.stemFoot(n.cx, n.cy, SP, true);
+      d.drawStem(g, foot.x, foot.y, tip, SP);
+    }
+    const a = d.stemFoot(doubled[0].cx, doubled[0].cy, SP, true);
+    const z = d.stemFoot(doubled[3].cx, doubled[3].cy, SP, true);
+    d.drawBeam(g, a.x, tip, z.x, tip, SP, { beams: 2 });
+  }
+
   // A head two ledger lines below the stave, with the ledgers it needs.
   {
     const cx = SP * 46, cy = staff.bottom + SP * 2;
@@ -112,6 +131,8 @@ const roundTrip = async (SP) => await p.evaluate(async (SP) => {
     SP, W, H, TOP,
     stems: stems.map((t) => ({ x: Math.round(t.stemX), y: Math.round(t.y), z: Math.round(t.z) })),
     beams: beams.length,
+    bars: beams.map((m) => ({ x0: Math.round(m.x0), x1: Math.round(m.x1),
+      n: m.stems.length, count: m.count })).sort((a, z) => a.x0 - z.x0),
     flags: flags.map((f) => ({ x: Math.round(f.x), side: f.side, reach: +f.reach.toFixed(2) })),
     slurs: slurs.map((s) => ({ x0: Math.round(s.x0), x1: Math.round(s.x1), over: s.over })),
     heads: heads.map((n) => ({ x: Math.round(n.x), ty: Math.round(n.ty) })),
@@ -136,7 +157,15 @@ for (const SP of [11, 26]) {
   check(r.want.beamed.every((x) => at(stemX, x + SP * 0.5, slack)),
     `the four beamed stems are read back: ${JSON.stringify(stemX)}`
     + ` against ${JSON.stringify(r.want.beamed.map((x) => Math.round(x + SP * 0.5)))}`);
-  check(r.beams >= 1, `and the beam across them: ${r.beams}`);
+  check(r.beams === 2, `and the beams across them, one bar and the other: ${r.beams}`);
+  {
+    const [one, two] = r.bars;
+    check(one && one.n === 4 && one.count === 1,
+      `the quavers' beam runs the whole group, one bar thick:`
+      + ` ${JSON.stringify(one)}`);
+    check(two && two.n === 4 && two.count === 2,
+      `and the semiquavers' is two: ${JSON.stringify(two)}`);
+  }
 
   check(r.flags.length === 2,
     `both hooks are read back and nothing else is: ${JSON.stringify(r.flags)}`);
