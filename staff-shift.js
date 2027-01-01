@@ -6079,3 +6079,210 @@ export function engraveStaff(ctx, scale, staff, parts, steps, opts = {}) {
   return { heads: heads.length, stems: stems.length, beams: beams.length,
     flags: flags.length, slurs: slurs.length, rubbed, dy, paper };
 }
+
+/**
+ * Carry the marks on a photographed stave to a new pitch — their own ink,
+ * not a drawing of it.
+ *
+ * `engraveStaff` rubs a mark out and draws it again. That is right for a
+ * page this has read in full, and wrong for a photograph: the drawn note is
+ * a different hand from the one beside it, and everything the reading missed
+ * is left at the old pitch. The page Transpio returns for the same
+ * photograph keeps every mark the camera caught — the paper, the tempo, the
+ * fingering pencilled under bar two, the publisher's line at the foot — and
+ * moves the notes themselves. Its noteheads are still photographs.
+ *
+ * So: follow each mark's own ink, lift those pixels, and put them down
+ * `steps` stave steps away. The stave's lines never move and are never
+ * rubbed, because the line a page has is better than any line this can draw.
+ *
+ * `marks` are seeds in canvas pixels — a point anywhere on each mark that
+ * should travel. A reading gives one per notehead; the flood takes the stem,
+ * the beam and the accidental with it, which is what should happen, since
+ * every note on the stave moves by the same amount.
+ *
+ * `steps` is in stave steps, half a space each, and counts the way
+ * `liftStave` and `plan` count: a positive number carries the marks *up*
+ * the page, as a transposition up does. (`engraveStaff` next door counts
+ * the other way; it is the drawing side and says so in its own comment.)
+ */
+export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  const sp = staff.space * scale;
+  if (!(sp > 3) || !marks?.length || !steps) return null;
+  const dy = -Math.round(steps * staff.half * scale);
+  const thick = Math.max(1, Math.round((staff.weight ?? 1) * scale));
+
+  const top = Math.max(0, Math.round(staff.top * scale - sp * (opts.above ?? 5)));
+  const bot = Math.min(h, Math.round(staff.bottom * scale + sp * (opts.below ?? 5)));
+  const x0 = Math.max(0, Math.round((opts.from ?? staff.x0) * scale));
+  const x1 = Math.min(w, Math.round(staff.x1 * scale));
+  const bw = x1 - x0, bh = bot - top;
+  if (bw < sp * 4 || bh < sp * 4) return null;
+
+  const band = ctx.getImageData(x0, top, bw, bh);
+  let light = 0, lit = 0, darkest = 255;
+  for (let i = 0; i < band.data.length; i += 4) {
+    const v = band.data[i];
+    if (v >= 170) { light += v; lit++; } else if (v < darkest) darkest = v;
+  }
+  const paper = lit ? Math.round(light / lit) : 255;
+  const cut = Math.max(40, Math.round((paper + Math.min(90, darkest)) / 2));
+
+  // Where this page's stave lines actually are, column by column.
+  //
+  // A row mask is what `engraveStaff` uses, and it is enough for a page
+  // that has been straightened into one. A photograph of a book held open
+  // is not that page: its lines still wander a third of a space across the
+  // width, so the rows the reader reports are right in the middle of the
+  // stave and wrong at both ends. Where they are wrong the lines survive
+  // the stripping, the flood walks along one, and a single notehead takes
+  // the whole stave with it — forty marks came back as fourteen blobs and
+  // forty-five thousand pixels on the stave this was first seen on.
+  //
+  // So each line is followed the way `liftStave` follows it: from its
+  // reported row, the nearest dark pixel within a third of a space, and
+  // the run through it kept only if it is thin enough to be a line.
+  const onLine = new Uint8Array(bw * bh);
+  const bd = band.data;
+  const dark = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && bd[(y * bw + x) * 4] < cut;
+  const thin = Math.min(Math.round(sp * 0.75), Math.max(3, Math.round(thick * 1.5)));
+  const look = Math.max(2, Math.round(sp * 0.33));
+  const pad = Math.max(1, Math.round(thick * 0.6));
+  for (const l of staff.lines ?? []) {
+    const ly = Math.round((l.y ?? l) * scale) - top;
+    const at = new Float32Array(bw).fill(-1);
+    for (let x = 0; x < bw; x++) {
+      let hit = -1;
+      for (let r = 0; r <= look && hit < 0; r++) {
+        if (dark(x, ly - r)) hit = ly - r;
+        else if (dark(x, ly + r)) hit = ly + r;
+      }
+      if (hit < 0) continue;
+      let a = hit; while (dark(x, a - 1)) a--;
+      let z = hit; while (dark(x, z + 1)) z++;
+      if (z - a + 1 > thin) continue;   // a stem or a notehead, not a line
+      at[x] = (a + z) / 2;
+    }
+    // Where a beam lies along the line, the run through it is a beam's
+    // thickness and the test above rightly refuses to call it a line — so
+    // the line goes unprotected exactly where something rests on it.
+    //
+    // Two ways of filling those columns in were tried and both are worse
+    // than leaving them empty: interpolating from the columns either side
+    // wanders off the line over a long gap, and falling back to the row
+    // the reader reported puts the protection a few pixels off the line on
+    // a bent page. Either way the flood is stepped over rows the line is
+    // not on, and it then runs *along* the line it was meant to be kept
+    // off, and a single notehead takes the stave with it. An unprotected
+    // column costs a gap; a wrongly protected one costs the stave.
+    const half = Math.max(1, Math.round(thick / 2)) + pad;
+    for (let x = 0; x < bw; x++) {
+      if (at[x] < 0) continue;
+      const c = Math.round(at[x]);
+      for (let y = c - half; y <= c + half; y++) {
+        if (y >= 0 && y < bh) onLine[y * bw + x] = 1;
+      }
+    }
+  }
+
+  // A copy with those lines taken out, so that following a notehead's own
+  // ink does not walk the whole stave — and so that what travels is the
+  // mark, without the sliver of line it was sitting on.
+  const off = new ImageData(new Uint8ClampedArray(band.data), bw, bh);
+  for (let k = 0; k < onLine.length; k++) {
+    if (!onLine[k]) continue;
+    const i = k * 4;
+    off.data[i] = off.data[i + 1] = off.data[i + 2] = paper;
+  }
+
+  const od = off.data;
+  const isInk = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && od[(y * bw + x) * 4] < cut;
+  const going = new Uint8Array(bw * bh);
+  const seen = new Uint8Array(bw * bh);
+  const limit = Math.round(sp * sp * 400);
+  let found = 0;
+  const follow = (sx, sy) => {
+    // The seed is a reading's idea of where the note is, which is within a
+    // pixel or two of the ink and not always on it.
+    let at = null;
+    const reach = Math.round(sp * 0.6);
+    for (let r = 0; r <= reach && !at; r++) {
+      for (let k = -r; k <= r && !at; k++) {
+        for (const [px, py] of [[sx + k, sy - r], [sx + k, sy + r],
+          [sx - r, sy + k], [sx + r, sy + k]]) {
+          if (isInk(px, py)) { at = [px, py]; break; }
+        }
+      }
+    }
+    if (!at || seen[at[1] * bw + at[0]]) return false;
+    const stack = [at[0], at[1]];
+    seen[at[1] * bw + at[0]] = 1;
+    let n = 0;
+    while (stack.length && n < limit) {
+      const y = stack.pop(), x = stack.pop();
+      if (!onLine[y * bw + x]) { going[y * bw + x] = 1; n++; }
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        if (nx < 0 || nx >= bw) continue;
+        for (let dk = -1; dk <= 1; dk++) {
+          if (!dx && !dk) continue;
+          let ny = y + dk;
+          while (dk && ny >= 0 && ny < bh && onLine[ny * bw + nx]) ny += dk;
+          if (!isInk(nx, ny) || seen[ny * bw + nx]) continue;
+          seen[ny * bw + nx] = 1;
+          stack.push(nx, ny);
+        }
+      }
+    }
+    found++;
+    return true;
+  };
+  for (const m of marks) follow(Math.round(m.x) - x0, Math.round(m.y) - top);
+  if (!found) return null;
+
+  // Take the soft edge with the mark, or a grey ring of it is left behind.
+  const near = Math.min(250, paper - 12);
+  const grow = Math.max(1, Math.round(sp * 0.09));
+  const wider = new Uint8Array(going);
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      if (!going[y * bw + x]) continue;
+      for (let dk = -grow; dk <= grow; dk++) {
+        const ny = y + dk;
+        if (ny < 0 || ny >= bh) continue;
+        for (let dx = -grow; dx <= grow; dx++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= bw || onLine[ny * bw + nx]) continue;
+          if (band.data[(ny * bw + nx) * 4] < near) wider[ny * bw + nx] = 1;
+        }
+      }
+    }
+  }
+  going.set(wider);
+
+  // Off, then down. Two passes and a copy, because a mark moved half a space
+  // lands on the place another mark is still standing in.
+  const was = new Uint8ClampedArray(od);
+  let lifted = 0, laid = 0;
+  for (let k = 0; k < going.length; k++) {
+    if (!going[k]) continue;
+    const i = k * 4;
+    band.data[i] = band.data[i + 1] = band.data[i + 2] = paper;
+    lifted++;
+  }
+  for (let k = 0; k < going.length; k++) {
+    if (!going[k]) continue;
+    const y = (k / bw) | 0, x = k % bw;
+    const ny = y + dy;
+    if (ny < 0 || ny >= bh) continue;
+    const j = (ny * bw + x) * 4;
+    const v = was[k * 4];
+    if (v < band.data[j]) {
+      band.data[j] = band.data[j + 1] = band.data[j + 2] = v;
+      laid++;
+    }
+  }
+  ctx.putImageData(band, x0, top);
+  return { marks: marks.length, found, lifted, laid, dy, paper, cut };
+}
