@@ -2344,9 +2344,12 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     x > (t.x - staff.space * 0.3) * scale && x < (t.x + t.w + staff.space * 0.3) * scale
     && y > (t.ty - staff.space * 0.3) * scale && y < (t.ty + t.h + staff.space * 0.3) * scale);
 
+  // Found here when the caller did not bring them.
+  const notes = heads.length ? heads : findHeadsOn(data, w, h, scale, staff);
+
   const out = [];
   for (const t of stems) {
-    if (held.has(t) || !Number.isFinite(t.stemX)) continue;
+    if (!Number.isFinite(t.stemX)) continue;
     // Nothing in front of the music. A treble clef is a tall narrow
     // piece with its curl on the right, and a sharp is a short one; on
     // a page with no quaver anywhere on it those two were the flags.
@@ -2360,6 +2363,7 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     // A note whose stem carries a hook needs the room to draw it: its
     // stem runs three spaces and more, where no accidental does.
     if (t.length < sp * 2.8) continue;
+
     // And a sharp is two uprights side by side, close enough together
     // that no two notes ever are. Its right-hand one is three spaces of
     // ink with the bars of the glyph hanging off it, which passes the
@@ -2368,15 +2372,18 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     // strokes of a sharp are two thirds of one apart.
     if (stems.some((o) => o !== t && Math.abs(o.stemX - t.stemX) < sp * 1.1
       && Math.min(o.z, t.z) - Math.max(o.y, t.y) > t.length * 0.5)) continue;
-    const ends = [];
-    if (t.up === undefined) {
-      if (t.side && Number.isFinite(t.tipY)) {
-        ends.push({ tip: t.tipY, into: t.side === "up" ? 1 : -1, side: t.side });
-      }
-    } else {
-      ends.push({ tip: t.y, into: 1, side: "up" });
-      ends.push({ tip: t.z, into: -1, side: "down" });
-    }
+    // Both ends, always — not only the ones the stem reader called
+    // thick. It decides that by measuring a space and a quarter to a
+    // space and seven tenths out from the stem, which is past anything
+    // a chord of three could reach and also past anything a hook does:
+    // a hook is a space wide. So a flagged quaver reads as thick at its
+    // notehead end and bare at its hook end, and asking only about the
+    // thick ends meant the hook end was never looked at. Two thirds of
+    // this page's hooks were invisible for that reason alone.
+    const ends = [
+      { tip: t.y, into: 1, side: "up" },
+      { tip: t.z, into: -1, side: "down" },
+    ];
     // Which end is the hook's: the one the notehead is not at.
     //
     // Measuring both ends and keeping whichever reads deeper is wrong,
@@ -2387,7 +2394,7 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     // wrong way. Where the stem points is not something to be inferred
     // from ink beside it when the page has already been asked where its
     // noteheads are.
-    const mine = heads.filter((hd) =>
+    const mine = notes.filter((hd) =>
       Math.abs(hd.x * scale - t.stemX) < sp * 1.6
       && hd.ty * scale > t.y - sp && hd.ty * scale < t.z + sp);
     if (mine.length) {
@@ -2403,7 +2410,8 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
       if (only.length) { ends.length = 0; ends.push(...only); }
     }
 
-    // Failing that, the end with ink *past* it is the notehead's.
+    // Failing that, the end with a *thick* mark past it is the
+    // notehead's.
     //
     // A stem is found as a vertical run, and that run stops where the
     // notehead starts rather than going through it — so the head sits
@@ -2416,21 +2424,38 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     // notehead sits among the rest of the bar's ink, and on a
     // photograph that end measures deeper than the hook does, so the
     // hook was reported at the notehead, pointing the wrong way.
-    if (ends.length > 1) {
-      const beyond = (tip, into) => {
-        for (let dx = -Math.round(sp * 0.9); dx <= sp * 0.9; dx++) {
-          for (let k = Math.max(2, Math.round(sp * 0.25)); k <= sp * 0.9; k++) {
+    {
+      /**
+       * How thick the ink just past this end is.
+       *
+       * A notehead is a blob a space and a quarter across and four
+       * fifths of one down, and the run a stem is found as stops where
+       * it starts — so the head sits just outside one end of the stem.
+       * What sits outside the other end is a beam, which is a quarter
+       * of a space thick, or nothing at all. Thickness tells them
+       * apart where presence does not: asked only whether there is
+       * *something* past the end, both ends of a beamed quaver answer
+       * yes and the test decides nothing.
+       */
+      const pastEnd = (tip, into) => {
+        let most = 0;
+        for (let dx = -Math.round(sp * 1.2); dx <= sp * 1.2; dx++) {
+          const x = Math.round(t.stemX + dx);
+          for (let k = Math.max(2, Math.round(sp * 0.2)); k <= sp * 1.1; k++) {
             const y = Math.round(tip - k * into);
-            // The stave lines are not a notehead. A stem ending on one
-            // has ink past it for that reason alone, and with both ends
-            // disqualified the test decides nothing.
-            if (onLine(y)) continue;
-            if (ink(Math.round(t.stemX + dx), y)) return true;
+            if (!ink(x, y)) continue;
+            let a2 = y; while (ink(x, a2 - 1)) a2--;
+            let b2 = y; while (ink(x, b2 + 1)) b2++;
+            if (b2 - a2 + 1 > most) most = b2 - a2 + 1;
+            break;
           }
         }
-        return false;
+        return most;
       };
-      const free = ends.filter((e) => !beyond(e.tip, e.into));
+      const headed = Math.round(sp * 0.55);
+      const thick = ends.map((e) => pastEnd(e.tip, e.into));
+
+      const free = ends.filter((e, i) => thick[i] < headed);
       if (free.length) { ends.length = 0; ends.push(...free); }
     }
 
@@ -2448,6 +2473,11 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
       if (q.far < sp * 0.9) continue;
       if (q.far < q.wide * 1.1) continue;
       if (q.touch > q.far * 0.7) continue;
+      // And enough ink to be a hook at all. A hook is a solid sweep,
+      // something like a quarter of a square space of it; a ledger line
+      // with the shoulder of a notehead on its end measures tall and
+      // narrow and leaves a box drawn over bare paper.
+      if (q.ink < sp * sp * 0.15) continue;
       if (!best || q.far > best.q.far) best = { e, q };
     }
     if (!best) continue;
