@@ -3330,6 +3330,84 @@ for (const score of ["words-and-music-in-g", "lead-sheet-in-g", "viola-and-piano
     + ` engraver's own ink: ${JSON.stringify(got.engraved)}`);
 }
 
+/**
+ * The beams on the photograph are the beams the engraved page has.
+ *
+ * Like the noteheads before them, these can mark their own work: the
+ * scanned fixture is a photograph of fixtures/menuet-in-g.pdf, so reading
+ * the beams off the engraving says where they really are and how many bars
+ * each has, and the photograph has to agree.
+ *
+ * What this is guarding is a measurement made between two stem ends. The
+ * question asked there is whether a beam runs from one to the other, and
+ * the answer used to be taken from the first ink the search met inside a
+ * window a third of a space deep. A stave line is often inside that window
+ * and a stave line is thin, so column after column reported ink too thin
+ * to be a beam while the beam sat two pixels further down. Half the joins
+ * in a bar of beamed quavers failed that way — every one of them with the
+ * ink there from end to end — and a group of four came back as two groups
+ * of two. The deepest ink in the window is the measurement that holds.
+ */
+{
+  const got = await p.evaluate(async () => {
+    const sh = await import("./staff-shift.js");
+    const read = async (file, tall, photo) => {
+      const bytes = await (await fetch(file)).arrayBuffer();
+      const doc = await pdfjsLib.getDocument({ data: bytes }).promise;
+      const page = await doc.getPage(1);
+      const scale = tall / page.getViewport({ scale: 1 }).height;
+      const vp = page.getViewport({ scale });
+      const c = document.createElement("canvas");
+      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+      const g = c.getContext("2d", { alpha: false, willReadFrequently: true });
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: g, viewport: vp }).promise;
+      let pixels, staves;
+      if (photo) {
+        sh.flattenPage(g, scale);
+        const scan = sh.cleanScanFor(g.getImageData(0, 0, c.width, c.height).data,
+          c.width, c.height, scale);
+        pixels = scan.pixels; staves = scan.staves;
+      } else {
+        pixels = g.getImageData(0, 0, c.width, c.height).data;
+        staves = sh.findStaves(pixels, c.width, c.height, scale);
+      }
+      const out = [];
+      for (const st of staves) {
+        const stems = sh.findStems(pixels, c.width, c.height, scale, st);
+        for (const m of sh.findBeams(pixels, c.width, c.height, scale, st, stems))
+          out.push({ x0: m.x0, y0: m.y0, count: m.count, n: m.stems.length,
+            sp: st.space });
+      }
+      return out;
+    };
+    const truth = await read("fixtures/menuet-in-g.pdf", 2700, false);
+    const shot = await read("fixtures/photo-of-menuet.pdf", 2200, true);
+    let found = 0, counted = 0;
+    const taken = new Set();
+    for (const t of truth) {
+      const i = shot.findIndex((m, k) => !taken.has(k)
+        && Math.abs(m.x0 - t.x0) < t.sp * 1.5 && Math.abs(m.y0 - t.y0) < t.sp * 1.5);
+      if (i < 0) continue;
+      taken.add(i); found++;
+      if (shot[i].count === t.count) counted++;
+    }
+    return { truth: truth.length, shot: shot.length, found, counted,
+      spans: shot.map((m) => m.n) };
+  });
+
+  check(got.truth >= 4, `the engraved menuet has beams to compare against: ${got.truth}`);
+  check(got.found === got.truth,
+    `every beam the engraving has is found on the photograph of it:`
+    + ` ${got.found} of ${got.truth}`);
+  check(got.counted === got.found,
+    `each with the right number of bars: ${got.counted} of ${got.found}`);
+  check(got.shot === got.found,
+    `and no beam that is not there: ${got.shot - got.found} extra`);
+  check(got.spans.every((n) => n >= 2),
+    `no beam of one stem: [${got.spans}]`);
+}
+
 await b.close();
 console.log(bad ? `\n${bad} failed` : "\nthe notes move, and the lines stay");
 process.exit(bad ? 1 : 0);

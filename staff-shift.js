@@ -2041,7 +2041,15 @@ export function findBeams(data, w, h, scale, staff, stems, front = null) {
     if (!t.beamed || !Number.isFinite(t.stemX)) continue;
     // Nothing in front of the music: a clef and a key signature are
     // neither stems nor beams, whatever they measure like.
-    if (front !== null && t.stemX < front * scale) continue;
+    //
+    // And when nobody says where the music starts, the same ruler the
+    // notehead finder uses: no stave anywhere starts its music within
+    // three and a half spaces of its own left edge, because the clef
+    // and whatever follows it are in the way. Without it a treble clef
+    // on the photographed menuet came back as two beams three bars
+    // thick — its bowl and its tail read as stems and joined.
+    const bar = front !== null ? front * scale : staff.x0 * scale + sp * 3.5;
+    if (t.stemX < bar) continue;
     if (t.up === undefined) {
       if (t.side && Number.isFinite(t.tipY)) {
         ends.push({ t, tip: t.tipY, into: t.side === "up" ? 1 : -1, side: t.side });
@@ -2084,16 +2092,30 @@ export function findBeams(data, w, h, scale, staff, stems, front = null) {
       // measurement tells a beam from what it is resting on. What does
       // hold is above — a beam is a straight bar of limited slope — so
       // the line is asked only to be there.
+      // The deepest ink in the window, not the first.
+      //
+      // Taking the first was wrong in a way that only a dense page
+      // shows: the window is a third of a space either side of the
+      // line, a stave line is often inside it, and a stave line is
+      // thin. So column after column reported thin ink with the beam
+      // sitting two pixels further down, and a bar of four quavers came
+      // back as two beams of two — the pairs whose line happened to
+      // miss the stave line joined, and the pair whose line crossed one
+      // did not. Four of the eight joins in one bar of the photographed
+      // boogie failed that way, every one of them with the ink there
+      // from end to end.
+      let deepest = 0;
       for (let k = -slack; k <= slack; k++) {
         const y = Math.round(at + k);
         if (!ink(x, y)) continue;
-        hit++;
         let a2 = y, b2 = y;
         while (ink(x, a2 - 1)) a2--;
         while (ink(x, b2 + 1)) b2++;
-        if (b2 - a2 + 1 >= sp * 0.28) thick++;
-        break;
+        if (b2 - a2 + 1 > deepest) deepest = b2 - a2 + 1;
+        k = b2 - Math.round(at);   // on past this run, not through it
       }
+      if (deepest) hit++;
+      if (deepest >= sp * 0.28) thick++;
     }
     // Ink all the way, and beam-thick for at least half of it. The
     // first half alone passes any join whose line happens to run along
