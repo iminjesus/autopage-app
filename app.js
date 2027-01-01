@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01s the page says whether it was read";
+const BUILD = "2027-01-01t and says why it was not";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4694,8 +4694,12 @@ async function mayRead() {
  * point is on it. What comes back is in points, so the same reading
  * serves every key this page is ever moved to.
  */
+/** Why the reading did not happen, page by page, to be said on screen. */
+const readTrouble = new Map();
+
 async function readPageWithModel(n, wctx, big) {
   if (modelRead.has(n)) return modelRead.get(n);
+  readTrouble.delete(n);
   let got = null;
   try {
     const { cleanScanFor } = await loadStaffShift();
@@ -4723,9 +4727,23 @@ async function readPageWithModel(n, wctx, big) {
       heads: read.heads.length, on: read.on, ms: read.ms,
     };
   } catch (err) {
-    // A page the model cannot be run on is a page that moves the old way.
-    // It is not an error anybody can do anything about, so it goes in the
-    // report rather than on the screen.
+    /**
+     * A page the model cannot be run on is a page that moves the old way.
+     *
+     * This used to go in the report and nowhere else, on the grounds that
+     * it is not an error anybody can do anything about. That was wrong in
+     * both halves. Most of what can go wrong here is a download that did
+     * not happen — no signal, a network that blocks the host the weights
+     * are on, a tab that ran out of room for fifty-seven megabytes — and
+     * every one of those is something a person can do something about,
+     * starting with knowing about it.
+     *
+     * And silence here cost a morning: the page moved the old way, looked
+     * exactly as it had before, and nothing on screen distinguished "the
+     * model was not asked for" from "the model was asked for and could
+     * not be fetched".
+     */
+    readTrouble.set(n, String(err?.message ?? err));
     staffTrouble = `page ${n}: the reader — ${err?.message ?? err}`;
     got = null;
   }
@@ -4946,7 +4964,9 @@ async function rasterize(n) {
         told
           ? { carry: true, marks: told.marks, fronts: told.fronts, mask: told.mask }
           : {});
-      if (told) staves = { ...staves, read: told.heads, readOn: told.on, readMs: told.ms };
+      staves = told
+        ? { ...staves, read: told.heads, readOn: told.on, readMs: told.ms }
+        : { ...staves, readWhy: readTrouble.get(n) ?? null };
     } catch (err) {
       // A page the stave reader cannot cope with is a page whose chords
       // still move. It was a chord chart a moment ago and it is one now.
@@ -5016,6 +5036,7 @@ async function rasterize(n) {
       // the notes were found at all.
       read: staves?.read ?? null,
       readOn: staves?.readOn ?? null,
+      readWhy: staves?.readWhy ?? null,
       readMs: staves?.readMs ?? null,
       key: staves?.perStaff?.[0]?.toKey ?? null,
       ...movedByPage.get(n),
@@ -5849,6 +5870,8 @@ function showKey() {
       const moved = transposeBy && lastMove.notes;
       el.keyReadNote.hidden = !(shot && moved);
       el.keyReadNote.textContent = !(shot && moved) ? ""
+        : lastMove.readWhy
+          ? `The reading could not run — ${lastMove.readWhy}.`
         : lastMove.read
           ? `Read by the model — ${lastMove.read} mark${lastMove.read === 1 ? "" : "s"}`
             + ` found${lastMove.readOn
