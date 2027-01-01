@@ -1133,8 +1133,8 @@ export function cleanScanFor(data, w, h, scale) {
   return cleanScan(data, w, h, scale, findStaves);
 }
 
-export function findHeadsOn(data, w, h, scale, staff) {
-  return findHeads(data, w, h, scale, staff);
+export function findHeadsOn(data, w, h, scale, staff, opts = {}) {
+  return findHeads(data, w, h, scale, staff, opts);
 }
 
 export function readSignatureOn(data, w, h, scale, staff, heads) {

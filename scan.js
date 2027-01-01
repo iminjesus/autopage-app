@@ -500,7 +500,7 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
   // A beam fills the same box and goes on filling it for half a bar, so the
   // run of full boxes either side is what tells the two apart. A notehead is
   // a space and a bit wide; nothing a notehead is part of is wider than two.
-  const widest = Math.round(sp * 1.9);
+  const widest = Math.round(sp * (opts.widest ?? 1.9));
   // And a head is as deep as a head. The shorter box is what a small stave
   // needs, and it is shallow enough that a quaver's hook comes up solid in
   // it: a drawn bar came back with a notehead in mid-air at the top of a
@@ -519,13 +519,87 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
     for (let y = hh; y < bh - hh; y++) {
       for (let x = Math.max(hw, afterClef); x < bw - hw; x++) {
         if (!full(x, y) || !tall(x, y)) continue;
-        let l = 0; while (l < widest && full(x - l - 1, y)) l++;
-        let r = 0; while (r < widest && full(x + r + 1, y)) r++;
+        // How far the ink that this candidate is part of carries on, east
+        // and west, measured by its own depth rather than by whether a
+        // head-shaped box keeps coming up full.
+        //
+        // The box way has two faults and this has neither. A beam on a
+        // photographed page rises a space in a bar, so a box slid along
+        // one falls off it within a space and the beam measures narrower
+        // than the notehead it lies on. And a note with an accidental
+        // against it measures as wide as both together, so the sharp
+        // before a note took the note with it.
+        //
+        // Depth tells all three apart where width cannot: a notehead is
+        // about a space deep, a beam half of one, a pair of beams with
+        // the gap closed about a space and a third, an accidental two and
+        // a half, a stave line and a ledger line almost nothing. So the
+        // walk carries on while the ink stays as deep as a notehead and
+        // no deeper, and stops dead at the sharp.
+        const deepEnough = Math.max(2, Math.round(sp * (opts.shallow ?? 0.6)));
+        const deepest = Math.max(deepEnough + 1, Math.round(sp * (opts.deepest ?? 1.6)));
+        const through = (cx) => {
+          if (cx < 0 || cx >= bw || !ink[y * bw + cx]) return 0;
+          let a = y; while (a > 0 && ink[(a - 1) * bw + cx]) a--;
+          let z = y; while (z < bh - 1 && ink[(z + 1) * bw + cx]) z++;
+          return z - a + 1;
+        };
+        // Deep ink stops the walk, but a stem does not: it is a spike a
+        // sixth of a space across, and every beam is nailed to one. A
+        // walk that stopped at the first stem measured a beam as narrow
+        // as a notehead, and the junction where the two meet came back as
+        // a note — four of them in one bar of the photographed boogie.
+        // So a deep patch narrower than a third of a space is stepped
+        // over, and a wider one — an accidental — ends the walk.
+        const spike = Math.max(1, Math.round(sp * (opts.spike ?? 0.33)));
+        const walk = (dir) => {
+          let n = 0;
+          while (n < widest) {
+            const d = through(x + dir * (n + 1));
+            if (d < deepEnough) break;
+            if (d > deepest) {
+              let over = 1;
+              while (over <= spike) {
+                const e = through(x + dir * (n + 1 + over));
+                if (e <= deepest) break;
+                over++;
+              }
+              if (over > spike) break;
+              n += over;
+              continue;
+            }
+            n++;
+          }
+          return n;
+        };
+        const l = walk(-1), r = walk(1);
         if (l + r + 1 >= widest) continue;
         hits.push({ x: x + (r - l) / 2, y, run: l + r + 1 });
       }
     }
   }
+
+  // Asked a different way, and dropped: where a notehead *can* be.
+  //
+  // The box above asks a yes-or-no question — is this rectangle solid ink
+  // — and the thought was that a gentler question, asked only at the
+  // heights a notehead can sit at, would find the heads it says no to: is
+  // the ink here *gathered*, full in the middle and thinning out around
+  // the edge. With a guard against clefs (four spaces deep, not one) and
+  // against beams (a notehead is a space and a bit across), it read
+  // twenty-six more noteheads off a photographed piano score and cost
+  // nothing on the photographed menuet or the lead sheet.
+  //
+  // Then the twenty-nine marks it alone had found were printed out, and
+  // they are not noteheads. Every one sits in a thicket — two beams a
+  // space apart with a stem through them, a stave line crossing a stem,
+  // the corner where a beam meets a bar line — and inside a thicket ink
+  // is gathered everywhere. A page of music is mostly thicket, so a
+  // question that says yes inside one says yes too often.
+  //
+  // It is left out rather than tuned, because the count it added was the
+  // wrong measurement: now that stage four draws what it reads, a note
+  // that is not there is worse than a note that is missed.
 
   // One per notehead. The box comes up full over most of a notehead, so a
   // single note gives a cluster of hits; the narrowest is the one nearest
@@ -542,7 +616,7 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
   //
   // What separates one head from the next is that noteheads never overlap:
   // a space apart is as close as two of them get, stacked in a chord.
-  const across = sp * 0.9, apart = sp * 0.85;
+  const across = sp * (opts.across ?? 0.9), apart = sp * (opts.apart ?? 0.85);
   const clusters = [];
   for (const hit of hits) {
     const near = clusters.find((c) =>
@@ -592,13 +666,13 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
    * drawn wider than the note it carries and sticks out both sides. A
    * letter sticks out of nothing.
    */
-  const ledgered = (px, deg) => {
-    const y = Math.round((staff.bottom - deg * staff.half) * scale);
+  const ledgered = (px, py) => {
+    const y = Math.round(py);
     // Thin ink, because a letter is wider than a notehead and the ink
     // beside a false head at this height is the letter's own body. A
     // ledger line is a line: as thick as the stave's own lines and no
     // thicker, wherever you cut it.
-    const thin = Math.max(3, Math.round(sp * 0.35));
+    const thin = Math.max(3, Math.round(sp * (opts.thin ?? 0.35)));
     const inked = (from, to) => {
       for (let x = Math.round(from); x <= Math.round(to); x++) {
         if (x < 0 || x >= w) continue;
@@ -612,7 +686,10 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
       }
       return false;
     };
-    return inked(px - sp * 1.05, px - sp * 0.6) && inked(px + sp * 0.6, px + sp * 1.05);
+    const from = opts.ledgerFrom ?? 0.6, to = opts.ledgerTo ?? 1.05;
+    const left = inked(px - sp * to, px - sp * from);
+    const right = inked(px + sp * from, px + sp * to);
+    return opts.bothSides === false ? (left || right) : (left && right);
   };
 
   // A notehead sits on the grid: on a line or in a space, never between.
@@ -623,8 +700,27 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
     const exact = (staff.bottom - ty) / staff.half;
     const degree = Math.round(exact);
     if (Math.abs(exact - degree) > snap * 2) continue;
-    const needs = degree >= 10 ? 10 : degree <= -2 ? -2 : null;
-    if (needs !== null && opts.ledgers !== false && !ledgered(k.x + x0, needs)) continue;
+    // Which ledger line this note would be carried by, and where it is —
+    // measured from the note itself, not from the stave.
+    //
+    // Asking at the height the stave's own geometry puts degree -2 was
+    // the first way and on a photograph it asks in the wrong place: the
+    // five lines the reader reports are straight, the stave on the paper
+    // bows, and three or four pixels out is enough to land the question
+    // inside the notehead, where the ink is a head thick and nothing
+    // reads as a line. The note's own middle is known to the pixel, and
+    // its ledger is either through it or half a space away.
+    const needs = degree >= 10 || degree <= -2;
+    if (needs && opts.ledgers !== false) {
+      // Which degree carries it: its own when it sits on a ledger, the
+      // next one in towards the stave when it sits in the space beyond.
+      const carries = degree % 2 === 0 ? degree
+        : degree <= -2 ? degree + 1 : degree - 1;
+      // And where that is, counting from the note: a degree up the page
+      // is half a space *less* y.
+      const at = k.y + top - (carries - degree) * staff.half * scale;
+      if (!ledgered(k.x + x0, at)) continue;
+    }
     out.push({ x: (k.x + x0) / scale, ty, degree, space: staff.space });
   }
   return out;
