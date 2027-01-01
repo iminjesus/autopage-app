@@ -204,7 +204,11 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   await p.evaluate(() => localStorage.clear());
   await p.reload({ waitUntil: "networkidle" });
   await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
-  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/photo-of-menuet.pdf`);
+  // The same photographed page twice. The second one is never read: it
+  // is there so that turning to a page that has not had its minute can
+  // be checked, which a one-page file cannot show.
+  await p.setInputFiles("#fileInput",
+    `${process.cwd()}/fixtures/photo-of-menuet-twice.pdf`);
   await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 60000 });
   await p.waitForTimeout(1200);
   await p.click("#scoreTab");
@@ -272,6 +276,29 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(moved.shift === 2 && moved.still,
     `the key changes and the page stays set: ${moved.shift}, ${moved.still}`);
   check(took < 20000, `without reading it again: ${(took / 1000).toFixed(1)} s`);
+
+  // A second page is a second reading. Turning to one that has not had
+  // its minute shows the photograph, and says which page it is.
+  {
+    check(await p.evaluate(() => window.__autopage.state.pageCount) === 2,
+      `the file has a second page to turn to`);
+    await p.evaluate(() => document.getElementById("nextBtn")?.click());
+    await p.waitForTimeout(1500);
+    const over = await p.evaluate(() => ({
+      page: window.__autopage.state.page,
+      note: document.getElementById("keySetNote")?.textContent ?? "",
+      says: document.getElementById("keySet")?.textContent ?? "",
+      kept: window.__autopage.musicPages,
+    }));
+    check(over.page === 2 && /has not been read yet/.test(over.note),
+      `an unread page says so rather than going blank: `
+      + `${JSON.stringify(over.note.trim().slice(0, 70))}`);
+    check(/read this page as music/i.test(over.says) && over.kept.length === 1,
+      `and offers to read that one too: ${JSON.stringify(over.says.trim())}`);
+    await p.evaluate(() => document.getElementById("prevBtn")?.click());
+    await p.waitForTimeout(1200);
+  }
+
 
   await p.click("#keySet");
   await p.waitForTimeout(1500);

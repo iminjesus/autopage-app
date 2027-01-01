@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02a the writer gets all of its files";
+const BUILD = "2027-01-02b the set page is drawn at its own size";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4695,17 +4695,30 @@ async function drawAsMusic(n, ctx, canvas) {
     const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
     return box ? { w: +box[1], h: +box[2] } : null;
   };
-  const setOn = async (wide) => se.engrave(xml, {
-    by: transposeBy, width: Math.round(wide), height: Math.round(wide * want), adjust: false,
+  const setOn = async (wide, scale) => se.engrave(xml, {
+    by: transposeBy, width: Math.round(wide), height: Math.round(wide * want),
+    adjust: false, ...(scale ? { scale } : {}),
   });
   let lo = 420;            // smaller than any page of music will fit on
   let hi = 5200;           // and bigger than any page needs
-  let svg = (await setOn(hi))[0];
   for (let step = 0; step < 7 && hi - lo > 40; step++) {
     const mid = (lo + hi) / 2;
-    const pages = await setOn(mid);
-    if (pages.length === 1) { hi = mid; svg = pages[0]; } else lo = mid;
+    if ((await setOn(mid)).length === 1) hi = mid; else lo = mid;
   }
+
+  /**
+   * And once more, at the size it is actually going to be drawn.
+   *
+   * The engraver's `scale` does not change the setting — the same music
+   * on the same page comes out laid out the same — it changes how many
+   * pixels across the picture says it is. Left alone it says 480, and a
+   * 480-pixel picture stretched to fill a phone is a blurred one: "왜
+   * 이렇게 흐려?". Asked for at the width of the canvas it lands on, it
+   * is drawn once, at its own size, and every line is where the engraver
+   * put it.
+   */
+  const shown = Math.max(10, Math.min(1000, Math.round(100 * canvas.width / hi)));
+  const svg = (await setOn(hi, shown))[0];
 
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
@@ -4785,7 +4798,10 @@ on("keyRead", "click", async () => {
  * key, in a third of a second.
  */
 on("keySet", "click", async () => {
-  if (asMusic) {
+  // Off only where there is something to turn off. The setting is a mode
+  // and the reading is per page, so on a page that has not been read the
+  // button is not a way back — it is the offer to read this one too.
+  if (asMusic && musicRead.has(state.page)) {
     asMusic = false;
     pageCache.clear();
     await showPage(state.page);
@@ -6087,7 +6103,7 @@ function showKey() {
     if (el.keySetRow) {
       el.keySetRow.hidden = !shot;
       if (el.keySet) {
-        el.keySet.textContent = asMusic
+        el.keySet.textContent = asMusic && musicRead.has(state.page)
           ? "Show the photograph again"
           : musicRead.has(state.page)
             ? "Set this page as music"
@@ -6096,16 +6112,24 @@ function showKey() {
     }
     if (el.keySetNote) {
       const got = musicRead.get(state.page);
+      // A reading is of one page, because that is what was photographed
+      // and what the minute was spent on. Turn to a page that has not
+      // been read and the photograph is what there is — which is fine,
+      // and baffling if nobody says so.
       const said = musicWhy
         ? `It could not be read as music — ${musicWhy}.`
         : asMusic && got
           ? `Set from the reading of ${got.systems} system${got.systems === 1 ? "" : "s"}`
             + `${got.key ? `, in ${got.key}` : ""} — none of the page's own writing`
             + ` is in it, lyrics and chord symbols included.`
+        : asMusic
+          ? `Page ${state.page} has not been read yet, so your photograph is`
+            + ` what is on screen. Each page is read on its own.`
         : got
           ? `Read in ${(musicMs / 1000).toFixed(0)} s. Your photograph is on screen.`
           : "";
       el.keySetNote.hidden = !(shot && said);
+      el.keySetNote.classList.toggle("warn", Boolean(musicWhy));
       el.keySetNote.textContent = said;
     }
     /**
