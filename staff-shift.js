@@ -1886,7 +1886,11 @@ export function findStems(data, w, h, scale, staff) {
           let r = x; while (r < x1 && ink(r + 1, at)) r++;
           if (r - l + 1 <= narrow) thin++;
         }
-        if (thin >= 4) runs.push({ x, y, z });
+        // Three of the seven, not four. A stem with two hooks on it is
+        // only bare for the part below them, and a semiquaver drawn
+        // with its flags reaching two spaces down a four-space stem was
+        // not being found at all.
+        if (thin >= 3) runs.push({ x, y, z });
       }
       y = z + 1;
     }
@@ -1982,7 +1986,7 @@ export function findStems(data, w, h, scale, staff) {
  * off the page: a vertical cut between two stems crosses one run of
  * ink for a quaver and two for a semiquaver, with paper in between.
  */
-export function findBeams(data, w, h, scale, staff, stems) {
+export function findBeams(data, w, h, scale, staff, stems, front = null) {
   const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h
     && data[((y | 0) * w + (x | 0)) * 4] < 128;
   const sp = staff.space * scale;
@@ -1999,6 +2003,9 @@ export function findBeams(data, w, h, scale, staff, stems) {
   const ends = [];
   for (const t of stems) {
     if (!t.beamed || !Number.isFinite(t.stemX)) continue;
+    // Nothing in front of the music: a clef and a key signature are
+    // neither stems nor beams, whatever they measure like.
+    if (front !== null && t.stemX < front * scale) continue;
     if (t.up === undefined) {
       if (t.side && Number.isFinite(t.tipY)) {
         ends.push({ t, tip: t.tipY, into: t.side === "up" ? 1 : -1, side: t.side });
@@ -2108,6 +2115,172 @@ export function findBeams(data, w, h, scale, staff, stems) {
       x1: z.t.stemX / scale, y1: z.tip / scale,
       count: Math.max(1, countAt(a, half, at)),
       stems: group.map((e) => e.t),
+    });
+  }
+  return out;
+}
+
+/**
+ * The flags: a hook on one stem, where a beam is a bar across two.
+ *
+ * What a flag and a beam have in common is that both are ink standing
+ * beside the end of a stem, which is why the stem reader calls a
+ * flagged quaver beamed. What separates them is shape and company. A
+ * beam is wide and thin and goes on to the next stem; a flag is narrow
+ * and tall and goes nowhere — a space or so across, a space and a half
+ * down for a quaver, and half as much again for each further hook.
+ *
+ * And it is always on the right of the stem, whichever way the stem
+ * points. That settles the end, which is the thing a stem found without
+ * its notehead cannot say for itself: going up, the note is at the
+ * bottom and on the left, so the right-hand side of the top is the only
+ * place a flag can be; going down the note is at the top and on the
+ * right, which is the one case where both ends have something on the
+ * right of them — and there the note is wide and short where the flag
+ * is narrow and tall.
+ *
+ * Only stems no beam has taken are asked. A beamed note has no flag.
+ */
+export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [],
+  front = null) {
+  const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h
+    && data[((y | 0) * w + (x | 0)) * 4] < 128;
+  const sp = staff.space * scale;
+  const held = new Set();
+  for (const bm of beams) for (const t of bm.stems ?? []) held.add(t);
+
+  const lineAt = (staff.lines ?? []).map((l) => Math.round((l.y ?? l) * scale));
+  const lineThick = Math.max(2, Math.round(staff.weight * scale)) + 2;
+  const onLine = (y) => lineAt.some((ly) => Math.abs(y - ly) <= lineThick);
+
+  /**
+   * What stands on the right of this end of the stem — the one mark
+   * that hangs there, not every mark the neighbourhood contains.
+   *
+   * Measured as one joined piece, grown from the ink touching the stem
+   * at the tip. Asked as a box instead, a column a space out gets the
+   * next note's ink three spaces down the page and calls it part of the
+   * hook, which made every quaver on a piano score read as a
+   * demisemiquaver.
+   */
+  const hookAt = (stemX, end, into) => {
+    // Clear of the stem itself. Started on it, the piece grown here is
+    // the stem: it runs the whole depth of the box and every quaver
+    // reads as a demisemiquaver.
+    const x0 = Math.round(stemX + Math.max(3, sp * 0.32));
+    const x1 = Math.round(stemX + sp * 1.5);
+    const deep = Math.round(sp * 3);
+    const bw = x1 - x0 + 1;
+    const seen = new Uint8Array(bw * (deep + 1));
+    const at = (x, k) => (k * bw) + (x - x0);
+    const stack = [];
+    for (let x = x0; x <= Math.min(x1, x0 + 2); x++) {
+      for (let k = 0; k <= Math.round(sp * 0.4); k++) {
+        if (ink(x, Math.round(end + k * into))) { stack.push([x, k]); seen[at(x, k)] = 1; }
+      }
+    }
+    let far = 0, wide = 0, filled = 0;
+    while (stack.length) {
+      const [x, k] = stack.pop();
+      filled++;
+      if (k > far) far = k;
+      if (x - stemX > wide) wide = x - stemX;
+      // Across a stave line, never along it. A hook that reaches past a
+      // line touches ink that runs the width of the page, and a piece
+      // grown through it spreads sideways to the edge of the box and is
+      // thrown out for being as wide as it is tall — which is how a
+      // semiquaver drawn with two hooks went unread while the quaver
+      // beside it, whose hook stopped short of the line, did not.
+      const along = onLine(Math.round(end + k * into));
+      for (const [dx, dk] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (along && dk === 0) continue;
+        const nx = x + dx, nk = k + dk;
+        if (nx < x0 || nx > x1 || nk < 0 || nk > deep) continue;
+        if (seen[at(nx, nk)]) continue;
+        seen[at(nx, nk)] = 1;
+        if (ink(nx, Math.round(end + nk * into))) stack.push([nx, nk]);
+      }
+    }
+    // And how many hooks, counted where they are separate: a space out
+    // from the stem, a semiquaver's two curls have paper between them.
+    let bars = 0, run = 0;
+    const cut = Math.round(stemX + sp * 0.95);
+    for (let k = 0; k <= deep; k++) {
+      const on = cut >= x0 && cut <= x1 && seen[at(cut, k)]
+        && ink(cut, Math.round(end + k * into));
+      if (on) { run++; continue; }
+      if (run > Math.max(2, staff.weight * scale)) bars++;
+      run = 0;
+    }
+    if (run > Math.max(2, staff.weight * scale)) bars++;
+    // And how much of it is pressed against the stem. A flag leaves the
+    // stem as soon as it starts and comes back once; two noteheads
+    // stacked beside a stem are against it the whole way. Without this
+    // every chord in the bass of a piano score reads as a flag, because
+    // a stack of two is narrow and tall in exactly the way a hook is.
+    let touch = 0;
+    const side = Math.round(stemX + Math.max(2, sp * 0.22));
+    for (let k = 0; k <= deep; k++) {
+      if (k > far) break;
+      if (ink(side, Math.round(end + k * into))) touch++;
+    }
+    return { far, wide, ink: filled, bars, touch };
+  };
+
+  /**
+   * And a letter is not a flag.
+   *
+   * A D has a straight stroke with a bowl hanging on its right, which
+   * is a flag in every measurement taken here: narrow, tall, and on the
+   * correct side. On a lead sheet with no quaver anywhere on it, the
+   * four flags found were the four D chord symbols. So the lettering
+   * the page has already been asked about is kept out, as it is for the
+   * noteheads.
+   */
+  const lettered = (x, y) => words.some((t) =>
+    x > (t.x - staff.space * 0.3) * scale && x < (t.x + t.w + staff.space * 0.3) * scale
+    && y > (t.ty - staff.space * 0.3) * scale && y < (t.ty + t.h + staff.space * 0.3) * scale);
+
+  const out = [];
+  for (const t of stems) {
+    if (held.has(t) || !Number.isFinite(t.stemX)) continue;
+    // Nothing in front of the music. A treble clef is a tall narrow
+    // piece with its curl on the right, and a sharp is a short one; on
+    // a page with no quaver anywhere on it those two were the flags.
+    if (front !== null && t.stemX < front * scale) continue;
+    if (lettered(t.stemX, (t.y + t.z) / 2)) continue;
+    const ends = [];
+    if (t.up === undefined) {
+      if (t.side && Number.isFinite(t.tipY)) {
+        ends.push({ tip: t.tipY, into: t.side === "up" ? 1 : -1, side: t.side });
+      }
+    } else {
+      ends.push({ tip: t.y, into: 1, side: "up" });
+      ends.push({ tip: t.z, into: -1, side: "down" });
+    }
+    let best = null;
+    for (const e of ends) {
+      const q = hookAt(t.stemX, e.tip, e.into);
+      // Tall, and not as wide as it is tall. A notehead is a space and
+      // a quarter across and four fifths of one down; a flag is the
+      // other way round.
+      if (q.far < sp * 1.05 || q.wide > sp * 1.45) continue;
+      if (q.far < q.wide * 0.9) continue;
+      if (q.touch > q.far * 0.55) continue;
+      if (!best || q.far > best.q.far) best = { e, q };
+    }
+    if (!best) continue;
+    // Counted where the curls are separate if they can be, and from how
+    // far the piece reaches if they have run together: a quaver's hook
+    // reaches about a space and a half, and each one after it adds
+    // about three quarters of that again.
+    const hooks = best.q.bars > 1
+      ? Math.min(4, best.q.bars)
+      : Math.min(4, Math.max(1, Math.round((best.q.far - sp * 0.45) / (sp * 0.78))));
+    out.push({
+      side: best.e.side, hooks,
+      x: t.stemX / scale, y: best.e.tip / scale,
+      reach: best.q.far / scale, stem: t,
     });
   }
   return out;

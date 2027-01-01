@@ -1494,6 +1494,111 @@ check(beams.aloneSides.includes("down"),
   + ` thick standing beside them: ${beams.aloneSides}`);
 
 
+
+/**
+ * The flags: a hook on one stem, where a beam is a bar across two.
+ *
+ * Both are ink standing beside the end of a stem, which is why the stem
+ * reader calls a flagged quaver beamed. What separates them is shape
+ * and company: a beam is wide and thin and goes on to the next stem; a
+ * flag is narrow and tall and goes nowhere.
+ *
+ * And it is always on the right of the stem, whichever way the stem
+ * points — which settles the end, the one thing a stem found without
+ * its notehead cannot say for itself.
+ */
+const flags = await p.evaluate(async () => {
+  const sh = await import("./staff-shift.js");
+  const SP = 18, TOP = 150, W = 900, H = 420;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#000";
+  const lines = [];
+  for (let k = 0; k < 5; k++) {
+    const y = TOP + k * SP;
+    g.fillRect(40, y, W - 80, 2);
+    lines.push({ y, x0: 40, x1: W - 40, weight: 2 });
+  }
+  const head = (cx, cy) => {
+    g.beginPath();
+    g.ellipse(cx, cy, SP * 0.62, SP * 0.42, -0.25, 0, Math.PI * 2);
+    g.fill();
+  };
+  /** A hook: out to the right of the stem and back, curling inward. */
+  const hook = (x, tip, into, n) => {
+    for (let k = 0; k < n; k++) {
+      const at = tip + into * SP * 0.85 * k;
+      g.beginPath();
+      g.moveTo(x, at);
+      g.quadraticCurveTo(x + SP * 1.25, at + into * SP * 0.3,
+        x + SP * 0.45, at + into * SP * 1.45);
+      g.quadraticCurveTo(x + SP * 0.85, at + into * SP * 0.45,
+        x, at + into * SP * 0.5);
+      g.fill();
+    }
+  };
+  const up = (cx, cy, n) => {
+    head(cx, cy);
+    const x = cx + SP * 0.5, tip = TOP - 26;
+    g.fillRect(x, tip, 3, cy - tip);
+    if (n) hook(x + 2, tip, 1, n);
+  };
+  const down = (cx, cy, n) => {
+    head(cx, cy);
+    const x = cx - SP * 0.5, tip = TOP + 4 * SP + 26;
+    g.fillRect(x, cy, 3, tip - cy);
+    if (n) hook(x + 2, tip, -1, n);
+  };
+  up(140, TOP + SP * 3, 1);          // a quaver
+  up(280, TOP + SP * 2.5, 2);        // a semiquaver
+  down(420, TOP + SP * 0.5, 1);      // and one hung the other way
+  up(560, TOP + SP * 2, 0);          // a crotchet, which has no hook
+  // And a D, which is a straight stroke with a bowl on its right.
+  g.font = "bold 34px serif";
+  g.fillText("D", 700, TOP - 14);
+  const word = { x: 698, ty: TOP - 40, w: 26, h: 30 };
+  // And a chord of two on the right of its stem, which is narrow and
+  // tall in exactly the way a hook is.
+  {
+    const cx = 820, x = cx - SP * 0.5, foot = TOP + 4 * SP + 26;
+    head(cx, TOP + SP); head(cx, TOP + SP * 2);
+    g.fillRect(x, TOP + SP, 3, foot - TOP - SP);
+  }
+
+  const staff = {
+    top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+    x0: 0, x1: W - 1, lines, weight: 2,
+  };
+  const data = g.getImageData(0, 0, W, H).data;
+  const stems = sh.findStems(data, W, H, 1, staff);
+  const beams = sh.findBeams(data, W, H, 1, staff, stems);
+  const told = sh.findFlags(data, W, H, 1, staff, stems, beams, [word]);
+  const blind = sh.findFlags(data, W, H, 1, staff, stems, beams, []);
+  return {
+    beams: beams.length,
+    found: told.map((f) => ({ x: Math.round(f.x), n: f.hooks, side: f.side }))
+      .sort((a, b) => a.x - b.x),
+    blind: blind.length,
+    stemsAt: stems.map((t) => `${t.stemX}:${t.y}-${t.z}${t.beamed ? "*" : ""}`),
+  };
+});
+check(flags.beams === 0, `nothing here is beamed: ${flags.beams}`);
+check(flags.found.length === 3,
+  `three hooks on a page with three: ${JSON.stringify(flags.found)}`
+  + ` stems ${JSON.stringify(flags.stemsAt)}`);
+check(flags.found.map((f) => f.n).join() === "1,2,1",
+  `one, then two, then one: ${flags.found.map((f) => f.n)}`);
+check(flags.found[2]?.side === "down",
+  `and the third hangs under its stem: ${JSON.stringify(flags.found[2])}`);
+check(flags.found.every((f) => f.x < 600),
+  `the crotchet, the D and the chord are not flags:`
+  + ` ${JSON.stringify(flags.found)}`);
+check(flags.blind >= flags.found.length,
+  `and asking about the lettering never costs a real one:`
+  + ` ${flags.blind} without it, ${flags.found.length} with it`);
+
 /**
  * A chord with a bass under a slash: read it or leave the whole symbol.
  *
