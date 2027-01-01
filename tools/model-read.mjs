@@ -292,7 +292,7 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     said: (document.getElementById("keyBand")?.textContent ?? ""),
     note: (document.getElementById("keyReadNote")?.textContent ?? ""),
     noteUp: !document.getElementById("keyReadNote")?.hidden,
-    back: !document.getElementById("keyRead")?.hidden,
+    back: !document.getElementById("keyReadRow")?.hidden,
   }));
   check(after.said.includes("without a reading"),
     `and the page says which way it moved: ${JSON.stringify(after.said.trim())}`);
@@ -300,6 +300,22 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `where it stays on screen, not only in the band that fades:`
     + ` ${JSON.stringify(after.note.trim())}`);
   check(after.back, `with a way back to the reading: ${after.back}`);
+  // On a phone that row used to run off the side of the panel and the
+  // button came out as "rea  prop", which is not a thing anybody can find.
+  await p.setViewportSize({ width: 412, height: 915 });
+  await p.click("#scoreTab").catch(() => {});
+  await p.waitForTimeout(500);
+  const fits = await p.evaluate(() => {
+    const el = document.getElementById("keyRead");
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    const panel = el.closest(".panel-body") ?? document.body;
+    const q = panel.getBoundingClientRect();
+    return { inside: b.right <= q.right + 1 && b.left >= q.left - 1,
+      cut: el.scrollWidth > el.clientWidth + 1, text: el.textContent.trim() };
+  });
+  check(fits && fits.inside && !fits.cut,
+    `and the whole of it is on the screen of a phone: ${JSON.stringify(fits)}`);
   // The band goes, by design. The line does not.
   await p.waitForTimeout(5000);
   const later = await p.evaluate(() => ({

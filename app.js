@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01t and says why it was not";
+const BUILD = "2027-01-01u the way back fits on a phone";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -105,8 +105,8 @@ for (const id of [
   "installSteps", "installArrow", "panelInstallBtn", "panelInstallHow",
   "offlineState", "offlineBtn", "screenState", "reloadBtn", "copyDiagBtn",
   "toast",
-  "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyRead", "keyReadNote",
-  "keyBand",
+  "keyRow", "keyNow", "keyUp", "keyDown", "keyReset", "keyRead", "keyReadRow",
+  "keyReadNote", "keyBand",
   "keyPrintedField", "keyPrinted",
   "thumbsField", "thumbsOn",
   "marksRow", "marksNote", "marksTheirsRow", "sendMarksBtn",
@@ -5852,8 +5852,8 @@ function showKey() {
     // one. Shown only where it would do something: a page the file says is
     // a picture, and a player who has not already said yes for good.
     const shot = photographed.get(state.page);
-    if (el.keyRead) {
-      el.keyRead.hidden = !(shot && remembered(MODEL_SAID) !== "yes");
+    if (el.keyReadRow) {
+      el.keyReadRow.hidden = !(shot && remembered(MODEL_SAID) !== "yes");
     }
     /**
      * And what actually happened to this page, where it stays on screen.
