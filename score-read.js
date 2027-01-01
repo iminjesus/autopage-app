@@ -48,7 +48,7 @@
  * `privacy.html`, which is what that licence asks.
  */
 export const FROM = {
-  ort: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/",
+  ort: new URL("./model/ort/", import.meta.url).href,
   weights: new URL("./model/segnet.onnx", import.meta.url).href,
 };
 
@@ -79,7 +79,7 @@ let session = null;
  * GitHub Pages cannot send the two headers that would let the processor
  * build use more than one thread.
  */
-async function runtime(say) {
+export async function runtime(say) {
   if (ort) return ort;
   const gpu = typeof navigator !== "undefined" && !!navigator.gpu;
   say?.(gpu ? "loading the reader (graphics card)" : "loading the reader");
@@ -151,6 +151,9 @@ export async function reader(say) {
 
 /** Which of the two the model last ran on: "webgpu" or "wasm". */
 export const ranOn = () => where;
+
+/** Whether this machine has a graphics card the runtime can use. */
+export const hasGpu = () => onGpu;
 
 /** Whether a page has been read here before, so nothing need be fetched. */
 export async function ready() {

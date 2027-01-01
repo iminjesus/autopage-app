@@ -190,17 +190,24 @@
     on its own finds about a third of them. If you ask it to read such a page
     properly, it fetches a reader — about 70&nbsp;MB, once — and runs it
     <em>on your device</em>. The page is not uploaded and is not sent
-    anywhere. What is fetched is a program and a file of numbers. The file
-    of numbers — the weights, 57&nbsp;MB — is served by Volti itself, from
-    the same place the rest of Volti comes from, so fetching it tells
-    nobody anything they did not already know. The program that runs it
-    comes from
-    <a href="https://cdn.jsdelivr.net/npm/onnxruntime-web/">jsDelivr</a>,
-    which sees a request for a file, as any site you fetch anything from
-    does, and nothing about your music. Both are then kept in the browser's
-    cache, so it happens once and works offline after that. Volti asks before
-    the first fetch and remembers the answer; saying no leaves everything as
-    it was.
+    anywhere. Every part of the reader — the programs that run it and the
+    files of numbers they run — is served by Volti itself, from the same
+    place the rest of Volti comes from. Nothing is fetched from anybody
+    else, so reading a page tells no third party that you did. It is all
+    kept in the browser's cache, so it is fetched once and works offline
+    after that. Volti asks before the first fetch and remembers the answer;
+    saying no leaves everything as it was.
+  </p>
+  <p>
+    There are two ways to read a photograph and they are not the same
+    thing. The first finds where the notes are and slides the page's own
+    marks up or down, so what you get back is your photograph, moved. The
+    second reads the page as <em>music</em> — notes, bars, beams — and
+    prints a clean new page of it. That second one cannot keep what it did
+    not read: <strong>lyrics, chord symbols and anything else written on
+    the page are not in it</strong>, and a note read wrongly will look
+    perfectly correct. Your photograph is never replaced; the new page is
+    offered beside it, and you choose.
   </p>
   <p>
     The reader is
@@ -211,7 +218,17 @@
     4.0</a> and are redistributed here unchanged, which is what that
     licence allows and asks to be said. It is run by
     <a href="https://github.com/microsoft/onnxruntime">ONNX Runtime Web</a>,
-    which is licensed MIT.
+    which is licensed MIT. Reading the page as music uses homr's
+    transformer and, to lay what it reads out into a score, homr's own
+    Python, run unchanged by
+    <a href="https://pyodide.org">Pyodide</a> (MPL-2.0); the new page is
+    set by <a href="https://www.verovio.org">Verovio</a> (LGPL-3.0).
+  </p>
+  <p>
+    Uses homr (<a href="https://github.com/liebharc/homr">https://github.com/liebharc/homr</a>),
+    licensed under AGPL-3.0. Its files are shipped with Volti exactly as
+    homr wrote them, and Volti serves them: they are at
+    <code>model/py/</code>, which is their source as that licence asks.
   </p>
 
   <h2>Changes</h2>
