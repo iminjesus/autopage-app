@@ -1509,7 +1509,7 @@ check(beams.aloneSides.includes("down"),
  */
 const flags = await p.evaluate(async () => {
   const sh = await import("./staff-shift.js");
-  const SP = 18, TOP = 150, W = 900, H = 420;
+  const SP = 18, TOP = 150, W = 1000, H = 420;
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d", { willReadFrequently: true });
@@ -1559,6 +1559,22 @@ const flags = await p.evaluate(async () => {
   g.font = "bold 34px serif";
   g.fillText("D", 700, TOP - 14);
   const word = { x: 698, ty: TOP - 40, w: 26, h: 30 };
+  // A quaver with a beam passing over the end its hook is on.
+  //
+  // This is the case the reading used to get backwards. Both ends of
+  // such a stem have ink against them — a notehead at one, a beam
+  // crossing at the other — so choosing the end by which measures
+  // deeper picks whichever end the rest of the bar happens to be
+  // busier at, and on the score that found this it picked the notehead
+  // every time. What tells them apart is thickness: a notehead is four
+  // fifths of a space deep and a beam is a quarter of one.
+  {
+    const cx = 900, x = cx + SP * 0.5, tip = TOP - 26;
+    head(cx, TOP + SP * 3);
+    g.fillRect(x, tip, 3, TOP + SP * 3 - tip);
+    hook(x + 2, tip, 1, 1);
+    g.fillRect(cx - SP * 2, tip - 14, SP * 4, Math.round(SP * 0.25));
+  }
   // And a chord of two on the right of its stem, which is narrow and
   // tall in exactly the way a hook is.
   {
@@ -1586,7 +1602,7 @@ const flags = await p.evaluate(async () => {
   };
 });
 check(flags.beams === 0, `nothing here is beamed: ${flags.beams}`);
-check(flags.found.length === 3,
+check(flags.found.length === 4,
   `three hooks on a page with three: ${JSON.stringify(flags.found)}`
   + ` stems ${JSON.stringify(flags.stemsAt)}`);
 // How many curls a hook has is not claimed. In a real engraving the
@@ -1601,9 +1617,12 @@ check(flags.found[1]?.reach > flags.found[0]?.reach,
   + ` ${JSON.stringify(flags.found)}`);
 check(flags.found[2]?.side === "down",
   `and the third hangs under its stem: ${JSON.stringify(flags.found[2])}`);
-check(flags.found.every((f) => f.x < 600),
+check(flags.found.filter((f) => f.x > 600).length === 1,
   `the crotchet, the D and the chord are not flags:`
   + ` ${JSON.stringify(flags.found)}`);
+check(flags.found[3]?.side === "up",
+  `and a beam crossing over the hook's end does not move the hook to the`
+  + ` other one: ${JSON.stringify(flags.found[3])}`);
 check(flags.blind >= flags.found.length,
   `and asking about the lettering never costs a real one:`
   + ` ${flags.blind} without it, ${flags.found.length} with it`);
