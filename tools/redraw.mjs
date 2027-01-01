@@ -386,6 +386,76 @@ for (const SP of [11, 26]) {
     `and a mark nobody pointed at does not move: ${r.restSame}`);
 }
 
+// Room made at the head of a stave.
+//
+// A page in C has no key signature and no gap where one would go, so a
+// signature in D flat has to be pushed into. What must survive that is the
+// stave: its lines in one piece across the gap, everything left of the gap
+// where it was, and everything right of it moved by exactly as much.
+{
+  const r = await p.evaluate(async () => {
+    const d = await import("./staff-draw.js");
+    const sh = await import("./staff-shift.js");
+    const SP = 20, TOP = SP * 6, W = Math.round(SP * 50), H = Math.round(SP * 16);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    const weight = Math.max(1, Math.round(SP * 0.11));
+    const lines = [];
+    for (let k = 0; k < 5; k++) {
+      const y = TOP + k * SP;
+      g.fillStyle = "#000";
+      g.fillRect(Math.round(SP * 2), y - Math.floor(weight / 2),
+        W - Math.round(SP * 4), weight);
+      lines.push({ y, x0: SP * 2, x1: W - SP * 2, weight });
+    }
+    const staff = { top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+      x0: SP * 2, x1: W - SP * 2, lines, weight };
+    // A mark standing in for a clef, left of where the room opens, and
+    // three notes right of it.
+    g.fillStyle = "#000";
+    g.fillRect(Math.round(SP * 2.5), TOP, Math.round(SP * 0.5), SP * 4);
+    for (let k = 0; k < 3; k++) d.drawHead(g, SP * (8 + k * 6), TOP + SP * 2, SP);
+
+    const headsAt = () => sh.findHeadsOn(g.getImageData(0, 0, W, H).data, W, H, 1, staff)
+      .map((k) => Math.round(k.x));
+    // Whole runs along each line, the way the app's own check counts them.
+    const runsOn = () => lines.map((l) => {
+      const row = g.getImageData(0, Math.round(l.y), W, 1).data;
+      let runs = 0, on = false;
+      for (let x = 0; x < W; x++) {
+        const dark = row[x * 4] < 128;
+        if (dark && !on) runs++;
+        on = dark;
+      }
+      return runs;
+    });
+    const was = headsAt(), wasRuns = runsOn();
+    const clef = g.getImageData(Math.round(SP * 2.5) - 2, TOP, Math.round(SP * 0.5) + 4, SP * 4)
+      .data.join();
+    const by = Math.round(SP * 3);
+    const did = sh.makeRoom(g, 1, staff, Math.round(SP * 4), by,
+      { top: TOP - SP * 3, bot: TOP + SP * 7 });
+    const now = headsAt(), nowRuns = runsOn();
+    const clefNow = g.getImageData(Math.round(SP * 2.5) - 2, TOP, Math.round(SP * 0.5) + 4, SP * 4)
+      .data.join();
+    return { SP, by, did, was, now, wasRuns, nowRuns, clefSame: clef === clefNow };
+  });
+
+  console.log(`\n-- room made at the head of the stave --`);
+  check(r.did && r.did.by === r.by, `the room is the room asked for: ${JSON.stringify(r.did)}`);
+  check(r.now.length === r.was.length,
+    `every note is still there: ${r.now.length} of ${r.was.length}`);
+  const moved = r.was.map((x, i) => r.now[i] - x);
+  check(moved.every((m) => Math.abs(m - r.by) <= 2),
+    `and each one pushed right by ${r.by}: ${JSON.stringify(moved)}`);
+  check(r.nowRuns.every((n, i) => n === r.wasRuns[i]),
+    `the stave's lines cross the gap in one piece:`
+    + ` ${JSON.stringify(r.wasRuns)} -> ${JSON.stringify(r.nowRuns)}`);
+  check(r.clefSame, `and what stood left of the gap has not moved: ${r.clefSame}`);
+}
+
 await b.close();
 serving?.close?.();
 console.log(bad ? `\n${bad} failed` : "\nVolti reads back the music it wrote");

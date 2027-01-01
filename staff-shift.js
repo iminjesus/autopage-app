@@ -4312,6 +4312,100 @@ export function shiftStaff(ctx, scale, staff, read, notes, steps, others, opts =
     stemsTurned: flipped.length, accidentals: (opts.accidentals ?? []).length, accidentalsWritten: written };
 }
 
+/**
+ * Open a gap in a stave, by pushing everything from `fromX` rightwards.
+ *
+ * A page in C has no key signature, and a page going to D flat needs room
+ * for five flats. On the first system of a chart there is sometimes room
+ * between the clef and the time signature to squeeze them into. On the
+ * systems after it there is none at all: the clef is followed by the first
+ * note about a space later, and `replaceSignature` shrinking five flats
+ * into one space draws a smudge where a key should be.
+ *
+ * So the room is made. Everything from `fromX` to the right edge of the
+ * canvas moves right by `by` pixels, the gap it leaves is filled with the
+ * page's own paper, and the stave's lines are drawn back across it in the
+ * shade they are drawn in just past the gap.
+ *
+ * Two things this relies on, and the caller has to keep both:
+ *
+ *   - the same `by` for every stave on the page, or the bar lines of a
+ *     brace stop meeting;
+ *   - bands that tile rather than overlap, or the strip between two staves
+ *     is pushed right twice and the bar line through it comes out in two
+ *     pieces.
+ *
+ * The music ends up further into the right margin than the page printed
+ * it. That is where the room comes from, and a photograph has margin.
+ */
+export function makeRoom(ctx, scale, staff, fromX, by, opts = {}) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  const d = Math.round(by);
+  const x0 = Math.round(fromX);
+  if (!(d > 0) || x0 < 0 || x0 + d >= w) return null;
+  const sp = staff.space * scale;
+  const y0 = Math.max(0, Math.round(opts.top ?? (staff.top * scale - sp * 5)));
+  const y1 = Math.min(h, Math.round(opts.bot ?? (staff.bottom * scale + sp * 5)));
+  if (y1 - y0 < 4 || w - x0 - d < 1) return null;
+
+  const strip = ctx.getImageData(x0, y0, w - x0 - d, y1 - y0);
+  ctx.putImageData(strip, x0 + d, y0);
+  // The paper of this band, not of the page.
+  //
+  // A photograph is not one shade of white: the Boogie runs from 233 at
+  // the top of the page to 225 at the foot, and a gap opened at the foot
+  // and filled with the page's own average reads as a pale card stuck on
+  // it. So the fill is measured from the strip that was just moved, which
+  // is the paper this gap is standing in.
+  let light = 0, lit = 0;
+  for (let i = 0; i < strip.data.length; i += 4) {
+    const v = strip.data[i];
+    if (v >= 170) { light += v; lit++; }
+  }
+  const paper = opts.paper ?? (lit > 64 ? (() => {
+    const n = Math.round(light / lit);
+    return `rgb(${n},${n},${n})`;
+  })() : "#fff");
+  const thick = Math.max(1, Math.round((staff.weight ?? 1) * scale));
+  const bh = y1 - y0;
+  ctx.save();
+  fillWithStave(ctx, scale, staff, x0, d, y0, bh, paper, thick, x0 + d, opts.ink);
+  ctx.restore();
+  return { from: x0, by: d, top: y0, bot: y1 };
+}
+
+/**
+ * Fill a patch at the head of a stave: the page's own paper, and the
+ * stave's lines across it.
+ *
+ * The lines are drawn the way `liftStave` draws them — straight, at the
+ * rows the reader reports, in the page's own ink at the page's own
+ * thickness — and not copied off the page, because `liftStave` redraws
+ * every line of every stave it moves, right across the stave, a moment
+ * after this runs. A patch carrying the photograph's own bent line reads
+ * as a second stave six pixels below the first: that was tried, and on
+ * the Boogie every new key signature came out written across two staves.
+ *
+ * Matching the mover is what matters; whether a photographed stave is
+ * better than a drawn one is the mover's question, not this one's.
+ */
+function fillWithStave(ctx, scale, staff, x0, wide, y0, bh, paper, thick, toward, ink) {
+  const sp = staff.space * scale;
+  ctx.fillStyle = paper;
+  ctx.fillRect(x0, y0, wide, bh);
+  // A stave line is about a tenth of a space thick, and the measured
+  // weight on a blurred page is the blur — the same guard `liftStave` has.
+  const weight = Math.min(Math.max(1, Math.round(sp * 0.14)),
+    Math.max(1, Math.round(thick || 1)));
+  ctx.fillStyle = ink ?? "#000";
+  const across = Math.max(wide, (toward ?? x0) - x0);
+  for (const l of staff.lines ?? []) {
+    const y = Math.round((l.y ?? l) * scale) - Math.floor(weight / 2);
+    if (y + weight < y0 || y > y0 + bh) continue;
+    ctx.fillRect(x0, y, across, weight);
+  }
+}
+
 /** Rub out the old key signature and write the new one in its place. */
 export function replaceSignature(ctx, scale, staff, read, signature, weight, shade = null) {
   /**
@@ -5268,7 +5362,7 @@ export function flattenPage(ctx, scale) {
 }
 
 export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null,
-  told = null, fine = null) {
+  told = null, fine = null, opts = {}) {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   const pixels = ctx.getImageData(0, 0, w, h).data;
   let staves = findStaves(pixels, w, h, scale);
@@ -5492,6 +5586,181 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       const inkKey = keyOfChords(pixels, w, h, scale, staves,
         scanned.words ?? [], inkShapes, fine);
 
+      /**
+       * Room for a key signature the page has no room for.
+       *
+       * A page in C has no signature at all, and one going to D flat wants
+       * five flats. On the first system of a chart there is sometimes a
+       * gap between the clef and the time signature to squeeze them into.
+       * On the systems after it there is none: the clef is followed by the
+       * first note about a space later, and `replaceSignature` shrinking
+       * five flats into one space draws a smudge where a key should be.
+       * The Boogie the worship team sent has eight staves and the widest
+       * gap on any of them is two and a half spaces, for something that
+       * wants five and a quarter.
+       *
+       * So the music is pushed right far enough for the widest of them,
+       * and the same distance on every stave, because a brace whose two
+       * staves move by different amounts has bar lines that no longer
+       * meet. What it is pushed into is the right margin, which a
+       * photograph has and which is why this is possible at all; if it is
+       * not there, nothing moves and the signatures are squeezed as
+       * before, which is what used to happen to all of them.
+       */
+      /**
+       * The front of each stave: its clef, where its key signature goes,
+       * and where its music begins.
+       *
+       * Read off the page by default. A caller that knows better may say
+       * so in `opts.fronts`, one entry per stave, any of `clef`, `keyX`,
+       * `keyW` and `musicStartX`, in points.
+       *
+       * It is worth the seam because the front is what this page cannot
+       * read. On the Boogie the worship team sent, three of eight staves
+       * come back with no clef at all, one treble stave reads as another
+       * treble where a bass is, and two more put the key an inch into the
+       * first bar — so the signature, which has to go between the clef
+       * and the music, is drawn over the music instead. Everything below
+       * works once somebody says where the front is; nothing below can
+       * find out.
+       */
+      const frontOf = (i) => {
+        const sig = scanned.read[i];
+        const said = opts.fronts?.[i] ?? null;
+        const clef = said?.clef ?? sig?.clef ?? null;
+        if (!clef) return null;
+        const keyX = said?.keyX ?? sig?.keyX ?? null;
+        if (keyX == null) return null;
+        return { kind: clef, keyX, keyW: said?.keyW ?? sig?.keyW ?? 0,
+          musicStartX: said?.musicStartX ?? sig?.musicStartX ?? null };
+      };
+      const seatOf = (i, st) => {
+        const sig = frontOf(i);
+        const fromKey = told ?? inkKey ?? sig?.key ?? scanned.key;
+        const chosen = fromKey ? plan(fromKey, semitones) : null;
+        const count = chosen?.steps && chosen.signature && sig
+          ? chosen.signature.count : 0;
+        const keyX = sig?.keyX ?? (st.x0 + st.space * 3.5);
+        const next = sig?.musicStartX ?? null;
+        // Only a stave that was read asks for room.
+        //
+        // A stave the reader found no clef on has no idea where its music
+        // begins, and `room` of nothing asks for the whole signature's
+        // width. Three of the Boogie's eight are like that, so the page
+        // asked for five and a quarter spaces, which is more margin than
+        // it has, and the answer was to open nothing at all — five staves
+        // that could have had a proper signature went without one for the
+        // sake of three that were going to go without one anyway.
+        //
+        // A reading that puts the music *before* the key is no reading
+        // either, and one stave here does.
+        const heard = sig && next != null && next > keyX;
+        return { st, keyX, count, heard,
+          room: heard ? next - keyX + st.space * 0.45 : 0,
+          want: count && heard ? count * st.space * 0.95 + st.space * 0.5 : 0 };
+      };
+      const seats = staves.map((st, i) => seatOf(i, st));
+      // What each stave's music was pushed right by, in points. The reading
+      // is not touched: `scan.heads` and `scan.read` say where the marks
+      // were on the page that came in, which is what they are for and what
+      // the tests mark their work against. Where something is drawn on the
+      // page going out, this is added there and nowhere else.
+      const pushed = staves.map(() => 0);
+      let opened = 0;
+      /**
+       * And only where there is no room to speak of.
+       *
+       * Squeezing a signature into the room the old one had is what this
+       * has always done, and on a chart it works: six flats where one
+       * sharp stood come out cramped and all there. Pushing the music
+       * right is for the other case — a page with no signature at all,
+       * whose first note stands a space after the clef — and it is not
+       * free: the music ends up further into the margin than the page
+       * printed it, and every long line on the page is cut and mended
+       * where the gap opens. On the five engraved charts under test that
+       * mending is visible and the squeeze is not, so the wide answer is
+       * kept for the staves that have nothing to squeeze into: less than
+       * about a space and a half, which is not room for two accidentals.
+       */
+      const widest = Math.max(0, ...seats.map((s) =>
+        s.room < s.st.space * 1.6 ? (s.want - s.room) * scale : 0));
+      const rightmost = Math.max(...staves.map((st) => st.x1 * scale));
+      // As much as is wanted, or as much as the margin has — not all or
+      // nothing. A signature given four fifths of the room it wanted is
+      // four fifths of the way to being read at arm's length, and
+      // `replaceSignature` squeezes whatever is left over as it always did.
+      const by = Math.min(Math.ceil(widest), Math.floor(w - 2 - rightmost));
+      if (widest >= 1 && by >= 1) {
+        // Bands that tile. Overlapping ones push the strip between two
+        // staves right twice, and the bar line through it comes out in two
+        // pieces — so each band reaches halfway to its neighbour and no
+        // further, and the title above and the small print below, which
+        // belong to no stave, do not move at all.
+        //
+        // Above the first stave and below the last there is no neighbour to
+        // stop at, and five spaces of reach is enough to take the tempo
+        // mark and the composer's name with the music: on the Boogie the
+        // heading sits four and a half spaces over the first line, so half
+        // of "Glenn R. Hunter" travelled right and the other half stayed,
+        // and the page came out signed twice. What separates a stave from
+        // whatever is printed above it is blank paper, so the outer edges
+        // stop at the first clear row instead of at a fixed distance.
+        const src = scan?.pixels ?? pixels;
+        const cut = scanned.cut ?? 128;
+        const clear = (y, from) => {
+          if (y < 0 || y >= h) return false;
+          let dark = 0;
+          for (let x = from; x < w; x += 2) {
+            if (src[(y * w + x) * 4] < cut && ++dark > 2) return false;
+          }
+          return true;
+        };
+        const edgeOf = (st, dir) => {
+          const sp = st.space * scale;
+          const from = Math.max(0, Math.round(st.x0 * scale));
+          const edge = dir < 0 ? st.top * scale : st.bottom * scale;
+          const far = Math.round(edge + dir * sp * 5);
+          for (let y = Math.round(edge + dir * sp * 1.2);
+            dir < 0 ? y >= far : y <= far; y += dir) {
+            if (clear(y, from)) return y;
+          }
+          return far;
+        };
+        const edges = staves.map((st, i) => {
+          const up = i > 0 ? (staves[i - 1].bottom + st.top) / 2 * scale : edgeOf(st, -1);
+          const down = i < staves.length - 1
+            ? (st.bottom + staves[i + 1].top) / 2 * scale : edgeOf(st, 1);
+          return { top: Math.max(0, Math.round(up)), bot: Math.min(h, Math.round(down)) };
+        });
+        const paperAt = Number(shade.paper.match(/\d+/)?.[0] ?? 255);
+        for (const [i, s] of seats.entries()) {
+          const from = Math.round((s.keyX - s.st.space * 0.45) * scale);
+          if (!makeRoom(ctx, scale, s.st, from, by, { ...edges[i], ink: shade.ink })) continue;
+          opened++;
+          pushed[i] = by / scale;
+          // The stave itself is longer now — its music ends further right
+          // than it did — and the mover works from that, so this one does
+          // change. The working pixels change with it, because `liftStave`
+          // decides what is ink from them and not from the canvas.
+          s.st.x1 += by / scale;
+          for (const arr of [scan?.plain, scan?.pixels]) {
+            if (!arr) continue;
+            for (let y = edges[i].top; y < edges[i].bot; y++) {
+              const row = y * w * 4;
+              for (let x = w - 1; x >= from + by; x--) {
+                const to = row + x * 4, at = row + (x - by) * 4;
+                arr[to] = arr[at]; arr[to + 1] = arr[at + 1];
+                arr[to + 2] = arr[at + 2]; arr[to + 3] = arr[at + 3];
+              }
+              for (let x = from; x < from + by && x < w; x++) {
+                const to = row + x * 4;
+                arr[to] = arr[to + 1] = arr[to + 2] = paperAt; arr[to + 3] = 255;
+              }
+            }
+          }
+        }
+      }
+
       const perStaff = [];
       let moved = 0;
       let signs = 0;
@@ -5513,7 +5782,14 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
          * in. This is how they say so.
          */
         const fromKey = told ?? inkKey ?? scanned.read[i]?.key ?? scanned.key;
+        const front = frontOf(i);
         const chosen = fromKey ? plan(fromKey, semitones) : null;
+        // What this stave's music was pushed right by to make room for the
+        // signature, in points. Reported, because the reading above
+        // describes the page that came in and the canvas now holds a page
+        // whose music stands this much further right: anyone matching one
+        // against the other — the tests here do — needs the difference.
+        const push = pushed[i];
         /**
          * The noteheads of this stave, and nothing that is lettering.
          *
@@ -5533,9 +5809,9 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
             && hd.ty > wd.ty - st.space * 0.15
             && hd.ty < wd.ty + wd.h + st.space * 0.15));
         perStaff.push({
-          clef: scanned.read[i]?.clef ?? "?", fromKey, toKey: chosen?.toKey ?? null,
+          clef: front?.kind ?? scanned.read[i]?.clef ?? "?", fromKey, toKey: chosen?.toKey ?? null,
           steps: chosen?.steps ?? 0, notes: mine.length, was: [],
-          toSignature: chosen?.signature ?? null,
+          toSignature: chosen?.signature ?? null, push,
           geometry: { lines: st.lines, weight: st.weight ?? 1 }, signs: [], dropped: [] });
         if (!chosen?.steps) continue;
         /**
@@ -5545,12 +5821,12 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
          * way into the stave and only empty stave is behind it: a head
          * already moved into that reach would be rubbed out again.
          */
-        const sig = scanned.read[i];
-        if (sig?.clef && sig.keyX != null && chosen.signature) {
-          replaceSignature(ctx, scale, st, {
-            kind: sig.clef, keyX: sig.keyX, keyW: sig.keyW,
-            musicStartX: sig.musicStartX,
-          }, chosen.signature, thick, shade);
+        const startX = front?.musicStartX != null ? front.musicStartX + push
+          : scanned.read[i]?.musicStartX != null
+            ? scanned.read[i].musicStartX + push : null;
+        if (front && chosen.signature) {
+          replaceSignature(ctx, scale, st, { ...front, musicStartX: startX },
+            chosen.signature, thick, shade);
           signs++;
         }
         /**
@@ -5587,7 +5863,9 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         const perSpace = fine ? fine * st.space : null;
         if (perSpace === null || perSpace >= CARRIABLE) {
           if (liftStave(ctx, scan?.plain ?? scan?.pixels ?? pixels, w, h, scale, st,
-            chosen.steps, letters, sig?.musicStartX ?? null, thick, shade)) {
+            chosen.steps, push
+              ? letters.map((wd) => (wd.x > st.x0 + st.space * 3 ? { ...wd, x: wd.x + push } : wd))
+              : letters, startX, thick, shade)) {
             moved += mine.length;
           }
         } else for (const hd of mine) {
@@ -5595,7 +5873,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
           // edge and a width, as a glyph gives them, and a photograph
           // gives a centre and nothing else.
           const wide = st.space * 1.25;
-          if (nudgeHead(ctx, scale, st, { x: hd.x - wide / 2, ty: hd.ty, w: wide },
+          if (nudgeHead(ctx, scale, st, { x: hd.x + push - wide / 2, ty: hd.ty, w: wide },
             null, chosen.steps, 0, thick)) moved++;
         }
       }
@@ -5631,7 +5909,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       const spaces = staves.map((st) => st.space).sort((a, b) => a - b);
       const perSpace = fine && spaces.length
         ? fine * spaces[spaces.length >> 1] : null;
-      return { staves: staves.length, notes: moved, signs, inkKey, fine, perSpace,
+      return { staves: staves.length, notes: moved, signs, opened, inkKey, fine, perSpace,
         unbent: scan?.unbent ?? null,
         inked: rooted.done.length, left: rooted.left, rooted: rooted.done,
         scan: scanned, perStaff,

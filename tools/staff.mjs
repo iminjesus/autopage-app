@@ -883,10 +883,15 @@ const after = await p.evaluate(async () => {
     return sig?.signature?.count !== undefined && sig.kind
       ? { clef: sig.kind, ...sig.signature } : null;
   });
-  return { out, keys, signs: r.signs ?? 0 };
+  return { out, keys, signs: r.signs ?? 0,
+    // How far right each stave's music was pushed to make room for the new
+    // signature. The reading describes the page that went in; the page that
+    // came out has its music this much further along.
+    push: (r.perStaff ?? []).map((st) => st.push ?? 0) };
 });
 const stepped = after.out.filter((a) => scanned.scan.heads.some((b) =>
-  b.staff === a.staff && Math.abs(b.x - a.x) < b.space * 0.4 && b.degree - a.degree === 2));
+  b.staff === a.staff && Math.abs(b.x + (after.push[a.staff] ?? 0) - a.x) < b.space * 0.4
+  && b.degree - a.degree === 2));
 /**
  * And the sign at the front says the new key, read off the page the same way.
  *
