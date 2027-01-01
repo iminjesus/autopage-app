@@ -341,14 +341,43 @@ async function python(say) {
   say?.("loading the score writer");
   const { loadPyodide } = await import(/* @vite-ignore */ FROM.pyodide + "pyodide.mjs");
   const at = await loadPyodide({ indexURL: FROM.pyodide });
-  const list = await (await fetch(FROM.python + "files.json")).json();
+  /**
+   * The writer's own files, fetched and laid out where Python expects.
+   *
+   * Each one is looked at before it is written. A file server that has
+   * not got a file does not say nothing — it says "not found" and hands
+   * over a page of HTML saying so, and a page of HTML written to disk
+   * under a .py name is a Python file until Python reads it. Which it
+   * did, two minutes into a reading, and complained about a decimal
+   * literal in a stylesheet:
+   *
+   *     File "/homr/homr/__init__.py", line 14
+   *       .container { margin: 50px auto 40px auto; ... }
+   *     SyntaxError: invalid decimal literal
+   *
+   * That was GitHub Pages, which runs Jekyll, which leaves out every
+   * file whose name begins with an underscore — so all four of homr's
+   * `__init__.py` were missing and nothing said so until the end. The
+   * missing files are put back by `.nojekyll` at the root. This is the
+   * other half: a reading that cannot be done is a reading that stops at
+   * once, naming the file.
+   */
+  const told = await fetch(FROM.python + "files.json");
+  if (!told.ok) throw new Error(`the writer is missing files.json (${told.status})`);
+  const list = await told.json();
   at.FS.mkdir("/homr");
   for (const f of list) {
+    const got = await fetch(FROM.python + f);
+    if (!got.ok) throw new Error(`the writer is missing ${f} (${got.status})`);
+    const text = await got.text();
+    if (/^\s*<(!doctype|html)/i.test(text)) {
+      throw new Error(`the writer's ${f} came back as a web page, not a file`);
+    }
     const parts = f.split("/");
     parts.pop();
     let dir = "/homr";
     for (const d of parts) { dir += "/" + d; try { at.FS.mkdir(dir); } catch { /* there */ } }
-    at.FS.writeFile("/homr/" + f, await (await fetch(FROM.python + f)).text());
+    at.FS.writeFile("/homr/" + f, text);
   }
   at.runPython(`
 import sys

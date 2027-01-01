@@ -47,6 +47,34 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `and staves that stand alone are left alone: ${JSON.stringify(r.alone)}`);
 }
 
+// ---------------------------------- a file that did not arrive is not a file --
+//
+// The writer's files are fetched one by one and written to disk under
+// their own names. A server that has not got one does not say nothing: it
+// says "not found" and hands over a page of HTML, and HTML written under
+// a .py name is a Python file until Python reads it — which on the phone
+// was two minutes later, complaining about a decimal literal in a
+// stylesheet. So each one is looked at, and a reading that cannot be done
+// stops at once and names the file.
+{
+  console.log(`\n-- a file that did not arrive is not a file --`);
+  const said = await p.evaluate(async () => {
+    const se = await import("/score-engrave.js");
+    const was = se.FROM.python;
+    se.FROM.python = new URL("./model/py-not-here/", location.href).href;
+    try {
+      await se.toMusicXML(["clef-G2 . . . . ."], "nothing");
+      return "it went ahead without them";
+    } catch (err) {
+      return String(err?.message ?? err);
+    } finally {
+      se.FROM.python = was;
+    }
+  });
+  check(/missing|web page/.test(said) && /files\.json|\.py/.test(said),
+    `it stops and names what is missing: ${JSON.stringify(said.slice(0, 80))}`);
+}
+
 // ---------------------------------------------- the photograph, read back --
 {
   await p.evaluate(() => window.__staff.open("fixtures/photo-of-menuet.pdf"));

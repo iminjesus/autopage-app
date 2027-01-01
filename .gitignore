@@ -5,3 +5,4 @@ preview.png
 *.log
 .DS_Store
 fixtures/*.wav
+__pycache__/

@@ -8,7 +8,7 @@
 //
 // So this compares the working tree against the branch it will be pushed to.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const base = process.argv[2] ?? "origin/main";
@@ -87,6 +87,30 @@ if (changed.length) {
     `and so does the build (${buildThere} -> ${buildHere})`);
 } else {
   check(true, "no shell change, so nothing to bump");
+}
+
+// ------------------------------------------ the server keeps every file --
+//
+// GitHub Pages runs Jekyll, and Jekyll leaves out every file whose name
+// begins with an underscore. Four of the writer's files are called
+// `__init__.py`, so four files the app asks for came back as the "page
+// not found" page, were written to disk under their .py names, and broke
+// two minutes later inside Python with a complaint about a decimal
+// literal in a stylesheet. Nothing in the tests could see it: the test
+// server serves what is on disk, and what is on disk was right.
+//
+// `.nojekyll` at the root turns all of that off. It is one empty file and
+// nothing else depends on it, which is exactly the kind of file that gets
+// deleted by somebody tidying up, so it is checked here instead of hoped
+// for.
+const hidden = git("ls-files").split("\n")
+  .filter((f) => f && f.split("/").some((part) => part.startsWith("_")));
+if (hidden.length) {
+  check(existsSync(join(root, ".nojekyll")),
+    `.nojekyll is there, or Jekyll drops ${hidden.length} file`
+    + `${hidden.length === 1 ? "" : "s"} (${hidden[0]}${hidden.length > 1 ? ", …" : ""})`);
+} else {
+  check(true, "no file the server would hide");
 }
 
 console.log(bad ? `${bad} FAILED` : "this is a release a device can actually receive");
