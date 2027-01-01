@@ -1864,7 +1864,14 @@ export function findStems(data, w, h, scale, staff) {
   const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h
     && data[((y | 0) * w + (x | 0)) * 4] < 128;
   const sp = staff.space * scale;
-  const narrow = Math.max(3, Math.round(sp * 0.35));
+  // As wide as a third of a space, or as the page's own ink if that is
+  // fatter: a photograph whose lines are half a space thick has notes
+  // to match, and nothing on it is as thin as a third of a space.
+  const narrow = Math.max(3,
+    Math.round(Math.max(sp * 0.35, (staff.weight ?? 1) * scale * 0.95)));
+  const lineAt = (staff.lines ?? []).map((l) => Math.round((l.y ?? l) * scale));
+  const onLine = (y) => lineAt.some((ly) =>
+    Math.abs(y - ly) <= Math.max(2, (staff.weight ?? 1) * scale * 0.75));
   const top = Math.max(0, Math.round((staff.top - staff.space * 5) * scale));
   const foot = Math.min(h - 1, Math.round((staff.bottom + staff.space * 5) * scale));
   const x0 = Math.max(0, Math.round(staff.x0 * scale));
@@ -1879,9 +1886,16 @@ export function findStems(data, w, h, scale, staff) {
       while (z + 1 <= foot && ink(x, z + 1)) z++;
       const tall = z - y + 1;
       if (tall >= sp * 1.8 && tall <= sp * 7) {
-        let thin = 0;
+        let thin = 0, asked = 0;
         for (let k = 1; k <= 7; k++) {
           const at = Math.round(y + (tall * k) / 8);
+          // Not where a stave line crosses. On a bold photograph the
+          // lines are half a space thick, and a sounding taken on one
+          // measures the width of the page: of twelve hundred tall runs
+          // on such a page, thirty-five were called narrow and the rest
+          // were thrown out for being as wide as the paper.
+          if (onLine(at)) continue;
+          asked++;
           let l = x; while (l > x0 && ink(l - 1, at)) l--;
           let r = x; while (r < x1 && ink(r + 1, at)) r++;
           if (r - l + 1 <= narrow) thin++;
@@ -1889,20 +1903,38 @@ export function findStems(data, w, h, scale, staff) {
         // Three of the seven, not four. A stem with two hooks on it is
         // only bare for the part below them, and a semiquaver drawn
         // with its flags reaching two spaces down a four-space stem was
-        // not being found at all.
-        if (thin >= 3) runs.push({ x, y, z });
+        // not being found at all. Where the lines have eaten some of
+        // the soundings, three of what is left.
+        if (thin >= Math.min(3, Math.max(1, Math.round(asked * 0.45)))
+          && thin >= asked * 0.4) runs.push({ x, y, z });
       }
       y = z + 1;
     }
   }
 
   // One stem is several neighbouring columns saying the same thing.
+  // Joined to whichever group it continues, not to whichever was made
+  // last. A column of a dense page holds several tall runs at once, and
+  // comparing only against the newest group broke every thick stem into
+  // a row of one-pixel stems: on a bold photograph a stem half a space
+  // wide came out as fifteen separate stems, each too thin to have
+  // anything beside it.
   const groups = [];
+  let open = [];
+  let atX = -2;
   for (const r of runs) {
-    const last = groups[groups.length - 1];
-    if (last && r.x - last.x1 <= 1 && r.y < last.z + sp && r.z > last.y - sp) {
-      last.x1 = r.x; last.cols.push(r);
-    } else groups.push({ x0: r.x, x1: r.x, y: r.y, z: r.z, cols: [r] });
+    if (r.x !== atX) {
+      open = open.filter((g) => r.x - g.x1 <= 1);
+      atX = r.x;
+    }
+    const fits = open.find((g) => r.x - g.x1 <= 1 && r.y < g.z + sp && r.z > g.y - sp);
+    if (fits) {
+      fits.x1 = r.x; fits.cols.push(r);
+      fits.y = Math.min(fits.y, r.y); fits.z = Math.max(fits.z, r.z);
+    } else {
+      const made = { x0: r.x, x1: r.x, y: r.y, z: r.z, cols: [r] };
+      groups.push(made); open.push(made);
+    }
   }
 
   const out = [];
@@ -1955,7 +1987,10 @@ export function findStems(data, w, h, scale, staff) {
     out.push({
       col: [], side, beamed, up: atTop, down: atFoot,
       tipY: side === "down" ? z : y,
-      stemX, y, z, length: z - y + 1,
+      // How wide the stem itself came out. On a bold photograph it is
+      // half a space, and anything looking for what stands beside the
+      // stem has to start beyond that and not guess.
+      stemX, wide: q.x1 - q.x0 + 1, y, z, length: z - y + 1,
     });
   }
   return out;
@@ -2163,12 +2198,15 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
    * hook, which made every quaver on a piano score read as a
    * demisemiquaver.
    */
-  const hookAt = (stemX, end, into) => {
+  const hookAt = (stemX, end, into, stemWide = 0) => {
     // Clear of the stem itself. Started on it, the piece grown here is
     // the stem: it runs the whole depth of the box and every quaver
-    // reads as a demisemiquaver.
-    const x0 = Math.round(stemX + Math.max(3, sp * 0.32));
-    const x1 = Math.round(stemX + sp * 1.5);
+    // reads as a demisemiquaver. How far clear is the stem's own
+    // measured width where there is one — a third of a space is not
+    // clear of a stem half a space thick, and on such a page no quaver
+    // on it was read at all.
+    const x0 = Math.round(stemX + Math.max(3, stemWide / 2 + 2, sp * 0.32));
+    const x1 = Math.round(x0 + sp * 1.4);
     const deep = Math.round(sp * 3);
     const bw = x1 - x0 + 1;
     const seen = new Uint8Array(bw * (deep + 1));
@@ -2219,7 +2257,7 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     // every chord in the bass of a piano score reads as a flag, because
     // a stack of two is narrow and tall in exactly the way a hook is.
     let touch = 0;
-    const side = Math.round(stemX + Math.max(2, sp * 0.22));
+    const side = Math.round(stemX + Math.max(2, stemWide / 2 + 1, sp * 0.22));
     for (let k = 0; k <= deep; k++) {
       if (k > far) break;
       if (ink(side, Math.round(end + k * into))) touch++;
@@ -2260,7 +2298,7 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
     }
     let best = null;
     for (const e of ends) {
-      const q = hookAt(t.stemX, e.tip, e.into);
+      const q = hookAt(t.stemX, e.tip, e.into, t.wide ?? 0);
       // Tall, and not as wide as it is tall. A notehead is a space and
       // a quarter across and four fifths of one down; a flag is the
       // other way round.
@@ -2282,6 +2320,162 @@ export function findFlags(data, w, h, scale, staff, stems, beams = [], words = [
       x: t.stemX / scale, y: best.e.tip / scale,
       reach: best.q.far / scale, stem: t,
     });
+  }
+  return out;
+}
+
+/**
+ * The slurs and the ties: a curve over two notes.
+ *
+ * The third of the things a photograph is not read for, and the one
+ * least like the other two. A beam is thick and a flag is a blob; a
+ * slur is a hair. It is as thin as a stave line and that is the whole
+ * difficulty — the page is full of thin ink that is not a slur: the
+ * five lines themselves, the ledger lines, the rules under the words,
+ * the two strokes of a hairpin.
+ *
+ * What no other thin mark on the page does is bend. A stave line is
+ * straight for the width of the page, a ledger line is straight for a
+ * space and a half, and a hairpin is two straight strokes. A slur
+ * leaves its first note, rises (or falls, under the notes), and comes
+ * back down to the second. So it is followed as a chain of thin runs,
+ * one to a column, and then asked how far it departs from the straight
+ * line between its ends. Straight enough and it was never a slur.
+ *
+ * Told this way a tie and a slur are the same mark, which for moving a
+ * page they are: both are a curve from one note to another, and both
+ * have to travel with them.
+ */
+export function findSlurs(data, w, h, scale, staff, words = [], front = null) {
+  const ink = (x, y) => x >= 0 && y >= 0 && x < w && y < h
+    && data[((y | 0) * w + (x | 0)) * 4] < 128;
+  const sp = staff.space * scale;
+  const thin = Math.max(2, Math.round((staff.weight ?? 1) * scale * 2));
+  const x0 = Math.max(0, Math.round((front ?? staff.x0) * scale));
+  const x1 = Math.min(w - 1, Math.round(staff.x1 * scale));
+  // A slur sits over or under its notes, never far from them.
+  const top = Math.max(0, Math.round(staff.top * scale - sp * 5));
+  const bot = Math.min(h - 1, Math.round(staff.bottom * scale + sp * 5));
+
+  const lineAt = (staff.lines ?? []).map((l) => Math.round((l.y ?? l) * scale));
+  const onLine = (y) => lineAt.some((ly) =>
+    Math.abs(y - ly) <= Math.max(2, (staff.weight ?? 1) * scale * 1.5));
+
+  const lettered = (x, y) => words.some((t) =>
+    x > t.x * scale && x < (t.x + t.w) * scale
+    && y > t.ty * scale && y < (t.ty + t.h) * scale);
+
+  /** The thin run a column holds at this height, if it holds one. */
+  const runAt = (x, want, slack) => {
+    for (let k = 0; k <= slack; k++) {
+      for (const y of k ? [want - k, want + k] : [want]) {
+        const at = Math.round(y);
+        if (!ink(x, at)) continue;
+        let a = at; while (a > top && ink(x, a - 1)) a--;
+        let z = at; while (z < bot && ink(x, z + 1)) z++;
+        if (z - a + 1 > thin) continue;
+        // Never a stave line. They are as thin as a slur and they are
+        // everywhere, so a curve that touches one is offered the line
+        // as its next step, takes it, flattens out and follows it to
+        // the end of the page: on a page with one slur and one tie,
+        // every chain found was a line. A slur crossing a line covers
+        // only a few columns of it, which the misses below bridge.
+        if (onLine((a + z) / 2)) continue;
+        return (a + z) / 2;
+      }
+    }
+    return null;
+  };
+
+  const seen = new Set();
+  const key = (x, y) => `${x},${Math.round(y)}`;
+  const out = [];
+  const slack = Math.max(2, Math.round(sp * 0.3));
+
+  for (let x = x0; x < x1 - sp; x++) {
+    for (let y = top; y <= bot; y++) {
+      if (!ink(x, y) || ink(x, y - 1)) continue;
+      let z = y; while (z < bot && ink(x, z + 1)) z++;
+      const cy = (y + z) / 2;
+      if (z - y + 1 > thin) { y = z; continue; }
+      y = z;
+      if (onLine(cy)) continue;
+      if (seen.has(key(x, cy))) continue;
+
+      // Follow it to the right, one column at a time, guessing where it
+      // goes next from where it has been going.
+      const path = [{ x, y: cy }];
+      let at = cy, slope = 0, miss = 0;
+      for (let nx = x + 1; nx <= x1 && miss < Math.max(4, sp * 2.5); nx++) {
+        // Where the curve is inside a stave line it cannot be seen, so
+        // it is coasted: the prediction carries on and the column is
+        // not counted as a miss. Near its top a slur runs almost
+        // level, and a shallow crossing hides it for twenty columns
+        // and more — the slur over the notes came back in two pieces
+        // with the part that grazed the line missing from both.
+        const got = runAt(nx, at + slope, slack);
+        // A column that shows nothing is coasted rather than given up
+        // on: the prediction carries forward and the curve is picked up
+        // where it reappears. Near its top a slur runs almost level,
+        // and where it does that alongside a stave line it is inside
+        // the line and cannot be seen for forty columns together — the
+        // slur over the notes came back as two short pieces with the
+        // middle of it missing from both.
+        if (got === null) { miss++; at += slope; continue; }
+        miss = 0;
+        const back = path[Math.max(0, path.length - 5)];
+        slope = path.length > 2 ? (got - back.y) / (nx - back.x) : 0;
+
+        at = got;
+        path.push({ x: nx, y: got });
+      }
+      for (const q of path) seen.add(key(q.x, q.y));
+      if (path.length < sp * 1.2) continue;
+
+      // And it is not one of the five lines. They are thin, they are
+      // long, and on a photograph they bend: every one of them was
+      // being read as a slur across four bars.
+      let onLines = 0;
+      for (const q of path) if (onLine(q.y)) onLines++;
+
+      const a = path[0], b = path[path.length - 1];
+      if (onLines > path.length * 0.6) continue;
+      const span = b.x - a.x;
+      if (span < sp * 1.2 || span > sp * 24) continue;
+      // How far it departs from the straight line between its ends.
+      let sag = 0;
+      let over = 0, under = 0;
+      for (const q of path) {
+        const on = a.y + ((b.y - a.y) * (q.x - a.x)) / span;
+        const d = q.y - on;
+        if (d < -0.5) over++; else if (d > 0.5) under++;
+        if (Math.abs(d) > Math.abs(sag)) sag = d;
+      }
+      // Arched, and arched one way. A stave line is straight, a ledger
+      // line is straight and short, a hairpin is two straight strokes,
+      // and a letter's stroke wanders both ways at once.
+      if (Math.abs(sag) < Math.max(2, sp * 0.22)) continue;
+      if (Math.abs(sag) > sp * 4) continue;
+      // And arched for its length. A photographed page is never quite
+      // flat, so its stave lines do depart from straight — by a space
+      // and a quarter over a whole system, which passes a test that
+      // only asks for a fixed amount of bend. A slur rises a good
+      // fraction of its own width; a line that wanders does not.
+      if (Math.abs(sag) < span * 0.07) continue;
+      const one = sag < 0 ? over : under;
+      if (one < (over + under) * 0.85) continue;
+      // Most of its length seen, not all of it: the part of a curve
+      // that lies inside a stave line is not there to be read.
+      if (path.length < span * 0.55) continue;
+      if (lettered(a.x, a.y) && lettered(b.x, b.y)) continue;
+
+      out.push({
+        x0: a.x / scale, y0: a.y / scale,
+        x1: b.x / scale, y1: b.y / scale,
+        sag: sag / scale, over: sag < 0,
+        ty: (sag < 0 ? Math.min(a.y, b.y) + sag : Math.max(a.y, b.y) + sag) / scale,
+      });
+    }
   }
   return out;
 }
