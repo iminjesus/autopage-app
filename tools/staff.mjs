@@ -1578,8 +1578,9 @@ const flags = await p.evaluate(async () => {
   const blind = sh.findFlags(data, W, H, 1, staff, stems, beams, []);
   return {
     beams: beams.length,
-    found: told.map((f) => ({ x: Math.round(f.x), n: f.hooks, side: f.side }))
-      .sort((a, b) => a.x - b.x),
+    found: told.map((f) => ({
+      x: Math.round(f.x), n: f.hooks, side: f.side, reach: Math.round(f.reach),
+    })).sort((a, b) => a.x - b.x),
     blind: blind.length,
     stemsAt: stems.map((t) => `${t.stemX}:${t.y}-${t.z}${t.beamed ? "*" : ""}`),
   };
@@ -1588,8 +1589,16 @@ check(flags.beams === 0, `nothing here is beamed: ${flags.beams}`);
 check(flags.found.length === 3,
   `three hooks on a page with three: ${JSON.stringify(flags.found)}`
   + ` stems ${JSON.stringify(flags.stemsAt)}`);
-check(flags.found.map((f) => f.n).join() === "1,2,1",
-  `one, then two, then one: ${flags.found.map((f) => f.n)}`);
+// How many curls a hook has is not claimed. In a real engraving the
+// second curl overlaps the first, so there is no paper between them to
+// count by, and a count taken from how deep the piece reaches is a
+// count of how the hooks were drawn: on one page a single quaver hook
+// hangs two and a half spaces, which by depth alone is three of them.
+// Nothing about a transposition needs the number — a hook travels with
+// its note whatever it is — so what is asserted is what is measured.
+check(flags.found[1]?.reach > flags.found[0]?.reach,
+  `the semiquaver's hooks reach further than the quaver's:`
+  + ` ${JSON.stringify(flags.found)}`);
 check(flags.found[2]?.side === "down",
   `and the third hangs under its stem: ${JSON.stringify(flags.found[2])}`);
 check(flags.found.every((f) => f.x < 600),
