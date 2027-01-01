@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01y a button sets the page from its reading";
+const BUILD = "2027-01-01z the reading counts itself out loud";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4635,8 +4635,17 @@ async function readAsMusic(n, say) {
     const scan = cleanScanFor(im.data, work.width, work.height, big);
     if (!scan?.staves?.length) throw new Error("no staves could be found on the page");
     const se = await loadEngrave();
+    // What the card says while it runs. A system is two or three hundred
+    // symbols read one after another, so it counts them out loud: a bar
+    // that only moves four times in four minutes is a bar nobody can tell
+    // from a stuck one, and the first thing it got told was "안 움직여".
+    // Two hundred and sixty is a long system, used for the bar alone.
     const { said, systems } = await se.readPage(work, scan.staves, big, say,
-      (done, all) => say?.(`reading ${done} of ${all}`, done / all));
+      (which, all, step, got, what) => say?.(
+        what === "looking"
+          ? `system ${which} of ${all} — looking at it`
+          : `system ${which} of ${all} — ${got} symbol${got === 1 ? "" : "s"}`,
+        (which - 1 + Math.min(0.99, step / 260)) / all));
     // The key is Volti's to say. The reader takes each system on its own
     // and can disagree with itself across a page — first system in C,
     // second in G, which nobody ever wrote. Volti reads the key once,

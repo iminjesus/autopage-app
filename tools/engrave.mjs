@@ -123,6 +123,48 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `A major is drawn, sharps and all: ${was} sharps become ${now}`);
 }
 
+// ------------------------------------ the slow road is left for a faster --
+//
+// A phone's graphics card is very good at the encoder, which is one big
+// sum, and can be very bad at the decoder, which is hundreds of tiny
+// ones. There is no telling which from here, so the reader starts, looks
+// at the clock, and begins again on the processor if it is crawling.
+// This container has no card at all, so the reader is told there is one
+// and that anything slower than instant is crawling.
+{
+  console.log(`\n-- the slow road is left for a faster --`);
+  const out = await p.evaluate(async () => {
+    const sh = await import("/staff-shift.js");
+    const se = await import("/score-engrave.js");
+    const c = document.querySelector("canvas");
+    const g = c.getContext("2d", { willReadFrequently: true });
+    const scale = window.__staff.scale;
+    const scan = sh.cleanScanFor(g.getImageData(0, 0, c.width, c.height).data,
+      c.width, c.height, scale);
+    const said = [];
+    se.clock.pretendCard = true;
+    se.clock.crawl = 0;          // everything is too slow
+    se.clock.check = 7;          // and look early
+    try {
+      const at = performance.now();
+      const got = await se.readPage(c, scan.staves, scale, (line) => said.push(line));
+      return { said, on: se.ranOn(), counts: got.counts,
+        secs: Math.round((performance.now() - at) / 1000) };
+    } finally {
+      se.clock.pretendCard = false;
+      se.clock.crawl = 700;
+      se.clock.check = 23;
+    }
+  });
+
+  check(out.said.some((l) => /beginning again on the processor/.test(l)),
+    `it says it is taking the other road: `
+    + JSON.stringify(out.said.find((l) => /processor/.test(l)) ?? out.said.at(-1)));
+  check(out.on === "wasm", `and it ends up on the processor: ${out.on}`);
+  check(out.counts.length === 2 && out.counts.every((c) => c > 10),
+    `and the reading is whole, not half of one: ${JSON.stringify(out.counts)}`);
+}
+
 // --------------------------------------------- and the button in the app --
 //
 // The chain above is the chain; this is whether a person can reach it. A
