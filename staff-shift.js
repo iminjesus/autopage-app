@@ -5189,6 +5189,61 @@ export function liftStave(ctx, plain, w, h, scale, staff, steps, words = [], fro
   return 1;
 }
 
+/**
+ * The page as Volti reads it, on the page the person is looking at.
+ *
+ * A photograph is turned and flattened before anything is read off it: a
+ * page shot at half a degree has its staves found by straightening it
+ * first, and a book held open lifts away from the spine, so its lines are
+ * arcs that no straight row cuts along and the picture is resampled column
+ * by column until they lie flat. Both of those already happened — inside
+ * the move, on a copy, and thrown away if the page was not being moved.
+ *
+ * So until now the page only came out straight once it had been put in
+ * another key, which is the wrong way round: the cleaning is not part of
+ * transposing, it is what reading a photograph *is*. "지금은 트랜스포즈
+ * 해야 악보가 반듯하게 되고 그런게보여서."
+ *
+ * Only a photograph. A PDF that was engraved is already flat and already
+ * straight, and Volti's promise there is the engraver's own ink, untouched.
+ * And only when it pays: both steps are kept only if they find more staves
+ * than the page did as it stands, and the page goes back exactly as it was
+ * when they do not.
+ *
+ * Returns what it did, or null if it did nothing.
+ */
+export function flattenPage(ctx, scale) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  if (w < 8 || h < 8) return null;
+  const pixels = ctx.getImageData(0, 0, w, h).data;
+  if (!looksPhotographed(pixels)) return null;
+  const scan = cleanScan(pixels, w, h, scale, findStaves);
+  if (!scan || !scan.staves.length) return null;
+
+  let turned = 0;
+  if (scan.straightened && scan.level) {
+    const img = ctx.getImageData(0, 0, w, h);
+    img.data.set(scan.level);
+    ctx.putImageData(img, 0, 0);
+    turned = scan.slope ?? 0;
+  }
+
+  let unbent = 0, staves = scan.staves.length;
+  const bend = bendOf(scan.pixels, w, h, scale);
+  if (bend) {
+    const before = ctx.getImageData(0, 0, w, h);
+    unbend(ctx, w, h, bend);
+    const flat = cleanScan(ctx.getImageData(0, 0, w, h).data, w, h, scale, findStaves);
+    if (flat && flat.staves.length > scan.staves.length) {
+      unbent = bend.worst;
+      staves = flat.staves.length;
+    } else ctx.putImageData(before, 0, 0);
+  }
+
+  if (!turned && !unbent) return { staves, turned: 0, unbent: 0, changed: false };
+  return { staves, turned, unbent, changed: true };
+}
+
 export function transposePage(ctx, scale, textContent, pageHeight, semitones, shapes = null,
   told = null, fine = null) {
   const w = ctx.canvas.width, h = ctx.canvas.height;

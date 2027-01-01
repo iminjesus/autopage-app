@@ -176,6 +176,40 @@ const forgotten = await p.evaluate(async () => {
 });
 check(forgotten === "A", `and taking it back hands the page back to itself: ${forgotten}`);
 
+// --- And the page is cleaned when it is opened, not when it is moved --------
+//
+// The turning and flattening a photograph needs happens before anything is
+// read off it, and it used to happen only inside a move, on a copy that was
+// thrown away when nothing was being moved. So the page came out straight
+// only after it had been put into another key, which made the cleaning look
+// like part of changing key when it is what reading a photograph is.
+const opened = async (file) => {
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+  // Opened in no key but its own. This suite has already put these same
+  // scores into other keys, and Volti remembers the key a score was left
+  // in — so without this the page comes back transposed, down the path that
+  // has always cleaned it, and the one being tested never runs.
+  await p.evaluate(() => localStorage.clear());
+  await p.setInputFiles("#fileInput", `/workspace/autopage-app/fixtures/${file}`);
+  await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+  await p.waitForFunction(() => window.__autopage.lastMove !== null, { timeout: 20000 });
+  // The straightening happens inside the page's own render, which on a
+  // photograph takes a moment longer than the first move does.
+  await p.waitForTimeout(4000);
+  return p.evaluate(() => window.__autopage.flattenedOn(window.__autopage.state.page));
+};
+
+const shot = await opened("photo-of-menuet.pdf");
+check(shot.staves > 0,
+  `a photograph is read for staves the moment it is opened, no key change asked`
+  + ` for: ${JSON.stringify(shot)}`);
+
+const drawn = await opened("menuet-in-g.pdf");
+check(!Object.keys(drawn).length,
+  `and an engraved page is left alone — Volti's promise there is the`
+  + ` engraver's own ink: ${JSON.stringify(drawn)}`);
+
 // --- Nothing threw ----------------------------------------------------------
 check(!errs.length, `and the page raised nothing: ${errs.slice(0, 2).join(" | ") || "clean"}`);
 

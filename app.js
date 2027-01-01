@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01k seeing more of the noteheads";
+const BUILD = "2027-01-01l the page comes out straight when it is opened";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4549,6 +4549,8 @@ let staffTrouble = null;
 let lastMove = { notes: 0, chords: 0, left: 0, key: null };
 /** What became of the accidentals, page by page, for the diagnostics. */
 const signsByPage = new Map();
+/** What straightening the photograph did, page by page, for the diagnostics. */
+const flattenedPages = new Map();
 const loadStaffShift = async () => (staffShift ??= await import("./staff-shift.js"));
 
 let vectorShift = null;
@@ -4625,7 +4627,68 @@ async function rasterize(n) {
   // Onto the page that was just drawn, before it is cached — so a turn into a
   // transposed page is the same blit as any other and costs nothing extra.
   if (!transposeBy) {
-    await page.render({ canvasContext: ctx, viewport }).promise;
+    // And a photograph is turned and flattened here, where it can be seen.
+    //
+    // Both of those already happened inside a move, on a copy of the page,
+    // and were thrown away when the page was not being moved — so a
+    // photographed score only came out straight once it had been put into
+    // another key. That is the wrong way round: the cleaning is not part of
+    // transposing, it is what reading a photograph is. "지금은 트랜스포즈
+    // 해야 악보가 반듯하게 되고 그런게보여서."
+    //
+    // An engraved PDF is not touched: it is already flat and already
+    // straight, and what Volti promises there is the engraver's own ink.
+    //
+    // Asked of the file and not of the pixels. Whether a page *looks*
+    // photographed is decided by how soft the edges of its marks are, and
+    // an engraved PDF drawn onto a canvas at screen size has soft edges
+    // too — pdf.js antialiases it, so the menuet comes back saying it is a
+    // photograph. What cannot be mistaken is what is in the file: a
+    // photograph is one picture covering the page and nothing else drawn.
+    let shot = null;
+    try {
+      const { pictureOf } = await loadStaffShift();
+      const ops = await page.getOperatorList();
+      shot = pictureOf(ops, pdfjsLib.OPS, viewport.width / scale, viewport.height / scale);
+    } catch (err) {
+      flattenedPages.set(n, { threw: String(err?.message ?? err) });
+    }
+    if (!shot) {
+      await page.render({ canvasContext: ctx, viewport }).promise;
+    } else {
+      // At the size the reader reads at, not the size the screen shows.
+      //
+      // A phone fits a page of music into eight hundred pixels, which is
+      // five or six to the stave space, and at five the stave finder finds
+      // nothing at all — so straightening the picture the screen is about
+      // to show would be straightening a page with no staves on it. The
+      // move already renders big and draws the result down for exactly this
+      // reason; this does the same.
+      const big = Math.max(scale, READ_SCALE);
+      const work = big === scale ? canvas : document.createElement("canvas");
+      const wide = page.getViewport({ scale: big });
+      if (work !== canvas) {
+        work.width = Math.max(1, Math.floor(wide.width));
+        work.height = Math.max(1, Math.floor(wide.height));
+      }
+      const wctx = work.getContext("2d", { alpha: false, willReadFrequently: true });
+      wctx.fillStyle = "#fff";
+      wctx.fillRect(0, 0, work.width, work.height);
+      await page.render({ canvasContext: wctx, viewport: wide }).promise;
+      try {
+        const { flattenPage } = await loadStaffShift();
+        const at = performance.now();
+        const flat = flattenPage(wctx, big);
+        flattenedPages.set(n, { ...(flat ?? { staves: 0, changed: false }),
+          ms: Math.round(performance.now() - at) });
+      } catch (err) {
+        flattenedPages.set(n, { threw: String(err?.message ?? err) });
+      }
+      if (work !== canvas) {
+        ctx.drawImage(work, 0, 0, canvas.width, canvas.height);
+        work.width = work.height = 0;
+      }
+    }
   } else {
     const big = Math.max(scale, READ_SCALE);
     const work = big === scale ? canvas : document.createElement("canvas");
@@ -5609,6 +5672,11 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   for (const m of moved.values()) m?.doc?.destroy?.();
   moved.clear();
   movedByPage.clear();
+  // What straightening did belongs to the score it was done to. Volti
+  // reopens the score it was last left on, so a map kept across scores
+  // answers for the wrong one: the photograph's four staves were still
+  // being reported after an engraved page had been opened over it.
+  flattenedPages.clear();
   /**
    * And what the last score said is not what this one says.
    *
@@ -9854,6 +9922,13 @@ function renderDiag() {
         + (el.keyPrintedField && !el.keyPrintedField.hidden
           ? "  |  the printed-key picker is being offered" : "");
     })(),
+    ...[...flattenedPages.entries()].sort((a, b) => a[0] - b[0]).map(([page, f]) =>
+      `shown on page ${page}: ` + (f.threw ? `threw ${f.threw}`
+        : f.changed
+          ? `${f.staves} staves, straightened`
+          + (f.turned ? ` (turned ${(Math.atan(f.turned) * 180 / Math.PI).toFixed(2)}°)` : "")
+          + (f.unbent ? ` and flattened (the paper lifted ${Math.round(f.unbent)}px)` : "")
+          : `${f.staves} staves, already straight`)),
     ...[...signsByPage.entries()].sort((a, b) => a[0] - b[0]).map(([page, g]) =>
       `signs on page ${page}: ${g.found} found, ${g.rewritten} rewritten`
       + (g.list.length ? `  ${g.list.join(" ")}` : "")
@@ -13926,6 +14001,8 @@ window.addEventListener("resize", () => {
 window.__autopage = {
   // Which engine moved the last page, and the reason the other one did not.
   get lastMove() { return { ...lastMove }; },
+  // What straightening a photograph did, page by page, so a test can ask.
+  flattenedOn: (n) => ({ ...(flattenedPages.get(n) ?? {}) }),
   movedOn: (n) => ({ ...(movedByPage.get(n) ?? {}) }),
   leaveFor,
   openNote, closeNote,
