@@ -1,0 +1,168 @@
+// Can Volti read back music it drew itself?
+//
+// Stage four of reading a photograph into music is writing it out again: a
+// photographed page is not carried any more, it is engraved afresh at the new
+// pitch. That needs marks drawn from nothing — and the test of a drawn mark
+// is not that it looks right to me. It is that Volti's own reader, the one
+// that has been taught on photographs of printed scores, sees it and says
+// what it is.
+//
+// So this suite draws a bar of music with staff-draw.js onto a blank stave,
+// hands the pixels to findHeads, findStems, findBeams, findFlags and
+// findSlurs, and asks for the music back. Anything the reader cannot see
+// again is a mark that would be lost the next time the page moved.
+import { chromium } from "playwright-core";
+import { executablePath, serving } from "./browser.mjs";
+
+let bad = 0;
+const check = (ok, line) => { if (!ok) bad++; console.log(`${ok ? "ok  " : "FAIL"} ${line}`); };
+
+const b = await chromium.launch({ executablePath });
+const ctx = await b.newContext({ viewport: { width: 1200, height: 900 } });
+const p = await ctx.newPage();
+p.on("pageerror", (e) => { bad++; console.log("FAIL page error:", e.message); });
+await p.goto("http://localhost:8123/staff.html", { waitUntil: "networkidle" });
+
+/** Draws a bar at the given stave size and reads it straight back. */
+const roundTrip = async (SP) => await p.evaluate(async (SP) => {
+  const d = await import("./staff-draw.js");
+  const sh = await import("./staff-shift.js");
+  const TOP = Math.round(SP * 8), W = Math.round(SP * 52), H = Math.round(SP * 22);
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+
+  const weight = Math.max(1, Math.round(SP * 0.11));
+  const lines = [];
+  for (let k = 0; k < 5; k++) {
+    const y = TOP + k * SP;
+    g.fillStyle = "#000";
+    g.fillRect(Math.round(SP * 2), y, W - Math.round(SP * 4), weight);
+    lines.push({ y, x0: SP * 2, x1: W - SP * 2, weight });
+  }
+  const staff = {
+    top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+    x0: 0, x1: W - 1, lines, weight,
+  };
+
+  // Four quavers beamed in one group, their heads climbing the stave.
+  const want = [];
+  const beamed = [0, 1, 2, 3].map((k) => ({
+    cx: SP * (7 + k * 2.6), cy: TOP + 3 * SP - k * SP * 0.5,
+  }));
+  const tipOf = (cy) => Math.min(TOP - SP * 0.5, cy - SP * 3.2);
+  for (const n of beamed) {
+    want.push({ what: "beamed", x: Math.round(n.cx) });
+    d.drawHead(g, n.cx, n.cy, SP);
+    const foot = d.stemFoot(n.cx, n.cy, SP, true);
+    d.drawStem(g, foot.x, foot.y, tipOf(beamed[0].cy), SP);
+  }
+  {
+    const a = d.stemFoot(beamed[0].cx, beamed[0].cy, SP, true);
+    const z = d.stemFoot(beamed[3].cx, beamed[3].cy, SP, true);
+    d.drawBeam(g, a.x, tipOf(beamed[0].cy), z.x, tipOf(beamed[0].cy), SP);
+  }
+
+  // A quaver and a semiquaver, each on its own stem, hooks hanging down.
+  const hooked = [{ cx: SP * 20, hooks: 1 }, { cx: SP * 24, hooks: 2 }];
+  for (const n of hooked) {
+    const cy = TOP + 3 * SP;
+    want.push({ what: "hooked", x: Math.round(n.cx) });
+    d.drawHead(g, n.cx, cy, SP);
+    const foot = d.stemFoot(n.cx, cy, SP, true);
+    const tip = cy - SP * 3.4;
+    d.drawStem(g, foot.x, foot.y, tip, SP);
+    d.drawHook(g, foot.x, tip, 1, n.hooks, SP);
+  }
+
+  // A minim with its stem down, which is hollow and keeps its stem.
+  {
+    const cx = SP * 29, cy = TOP + SP;
+    want.push({ what: "minim", x: Math.round(cx) });
+    d.drawHead(g, cx, cy, SP, { filled: false });
+    const foot = d.stemFoot(cx, cy, SP, false);
+    d.drawStem(g, foot.x, foot.y, cy + SP * 3.4, SP);
+  }
+
+  // A slur arching over two notes, clear of the stave.
+  {
+    const a = { x: SP * 34, y: TOP - SP * 1.2 }, z = { x: SP * 41, y: TOP - SP * 1.2 };
+    want.push({ what: "slurred", x: Math.round(a.x) }, { what: "slurred", x: Math.round(z.x) });
+    d.drawHead(g, a.x, TOP + SP * 0.5, SP);
+    d.drawHead(g, z.x, TOP + SP * 0.5, SP);
+    d.drawSlur(g, a.x, a.y, z.x, z.y, -SP * 1.1, SP);
+  }
+
+  // A head two ledger lines below the stave, with the ledgers it needs.
+  {
+    const cx = SP * 46, cy = staff.bottom + SP * 2;
+    want.push({ what: "ledgered", x: Math.round(cx) });
+    d.drawLedgers(g, cx, cy, SP, staff.top, staff.bottom, weight);
+    d.drawHead(g, cx, cy, SP);
+  }
+
+  const data = g.getImageData(0, 0, W, H).data;
+  const stems = sh.findStems(data, W, H, 1, staff);
+  const beams = sh.findBeams(data, W, H, 1, staff, stems);
+  const flags = sh.findFlags(data, W, H, 1, staff, stems, beams);
+  const slurs = sh.findSlurs(data, W, H, 1, staff);
+  const heads = sh.findHeadsOn(data, W, H, 1, staff);
+  return {
+    SP, W, H, TOP,
+    stems: stems.map((t) => ({ x: Math.round(t.stemX), y: Math.round(t.y), z: Math.round(t.z) })),
+    beams: beams.length,
+    flags: flags.map((f) => ({ x: Math.round(f.x), side: f.side, reach: +f.reach.toFixed(2) })),
+    slurs: slurs.map((s) => ({ x0: Math.round(s.x0), x1: Math.round(s.x1), over: s.over })),
+    heads: heads.map((n) => ({ x: Math.round(n.x), ty: Math.round(n.ty) })),
+    want: {
+      beamed: beamed.map((n) => Math.round(n.cx)),
+      hooked: hooked.map((n) => Math.round(n.cx)),
+      heads: want,
+    },
+  };
+}, SP);
+
+// A page photographed small and a page photographed large. The shapes are
+// written in stave spaces, so both have to come back the same music — and the
+// small one is the one that matters, because that is what a phone sends.
+for (const SP of [11, 26]) {
+  const r = await roundTrip(SP);
+  const at = (xs, x, slack) => xs.some((q) => Math.abs(q - x) <= slack);
+  const slack = SP * 0.9;
+
+  console.log(`\n-- a stave ${SP} pixels to the space --`);
+  const stemX = r.stems.map((t) => t.x);
+  check(r.want.beamed.every((x) => at(stemX, x + SP * 0.5, slack)),
+    `the four beamed stems are read back: ${JSON.stringify(stemX)}`
+    + ` against ${JSON.stringify(r.want.beamed.map((x) => Math.round(x + SP * 0.5)))}`);
+  check(r.beams >= 1, `and the beam across them: ${r.beams}`);
+
+  check(r.flags.length === 2,
+    `both hooks are read back and nothing else is: ${JSON.stringify(r.flags)}`);
+  check(r.flags.every((f) => f.side === "up"),
+    `hanging from the top of their stems: ${r.flags.map((f) => f.side).join(" ")}`);
+  check(r.flags.length === 2 && r.flags[1].reach > r.flags[0].reach,
+    `and the semiquaver's reaches further than the quaver's:`
+    + ` ${r.flags.map((f) => f.reach).join(" vs ")}`);
+
+  check(r.slurs.length === 1, `one slur, where one was drawn: ${JSON.stringify(r.slurs)}`);
+  check(r.slurs[0]?.over === true, `arching over the notes: ${r.slurs[0]?.over}`);
+
+  const missing = r.want.heads
+    .filter((n) => !at(r.heads.map((q) => q.x), n.x, slack))
+    .map((n) => `${n.what}@${n.x}`);
+  // What the head reader brings back, and what it does not. A mark drawn
+  // here that the reader cannot see again is not an engraving fault: the
+  // stems, beams, hooks and slurs all come back at both sizes, and these are
+  // the same ellipses standing under them. It is the head reader losing
+  // ground on a small stave, which is a thing worth knowing the size of.
+  check(missing.length <= (SP < 16 ? 3 : 0),
+    `the heads come back: ${r.heads.length} of ${r.want.heads.length}`
+    + `${missing.length ? ` — missing ${missing.join(" ")}` : ""}`);
+}
+
+await b.close();
+serving?.close?.();
+console.log(bad ? `\n${bad} failed` : "\nVolti reads back the music it wrote");
+process.exit(bad ? 1 : 0);

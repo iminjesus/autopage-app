@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v324";
+const CACHE = "autopage-v325";
 
 /**
  * Which release this is, in the words the player reads in Setup.
@@ -10,7 +10,7 @@ const CACHE = "autopage-v324";
  * agrees for ever. This is the thing that can be compared against what the
  * page is actually running.
  */
-const BUILD = "2027-01-01i which end the hook hangs from";
+const BUILD = "2027-01-01j writing the music out again";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -54,6 +54,7 @@ const ASSETS = [
   // 있음" — while the file sat on the server answering 200 to anything
   // without a worker in front of it.
   "./staff.html",
+  "./staff-draw.js",
   "./staff-shift.js",
   "./pdf-edit.js",
   "./vector-shift.js",
