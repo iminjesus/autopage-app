@@ -292,7 +292,7 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     said: (document.getElementById("keyBand")?.textContent ?? ""),
     note: (document.getElementById("keyReadNote")?.textContent ?? ""),
     noteUp: !document.getElementById("keyReadNote")?.hidden,
-    back: !document.getElementById("keyRead")?.hidden,
+    back: !document.getElementById("keyReadRow")?.hidden,
   }));
   check(after.said.includes("without a reading"),
     `and the page says which way it moved: ${JSON.stringify(after.said.trim())}`);
@@ -300,6 +300,22 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `where it stays on screen, not only in the band that fades:`
     + ` ${JSON.stringify(after.note.trim())}`);
   check(after.back, `with a way back to the reading: ${after.back}`);
+  // On a phone that row used to run off the side of the panel and the
+  // button came out as "rea  prop", which is not a thing anybody can find.
+  await p.setViewportSize({ width: 412, height: 915 });
+  await p.click("#scoreTab").catch(() => {});
+  await p.waitForTimeout(500);
+  const fits = await p.evaluate(() => {
+    const el = document.getElementById("keyRead");
+    if (!el) return null;
+    const b = el.getBoundingClientRect();
+    const panel = el.closest(".panel-body") ?? document.body;
+    const q = panel.getBoundingClientRect();
+    return { inside: b.right <= q.right + 1 && b.left >= q.left - 1,
+      cut: el.scrollWidth > el.clientWidth + 1, text: el.textContent.trim() };
+  });
+  check(fits && fits.inside && !fits.cut,
+    `and the whole of it is on the screen of a phone: ${JSON.stringify(fits)}`);
   // The band goes, by design. The line does not.
   await p.waitForTimeout(5000);
   const later = await p.evaluate(() => ({
@@ -308,6 +324,45 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   }));
   check(!later.band && later.note,
     `and it is still there when the band has gone: band ${later.band}, line ${later.note}`);
+}
+
+// ------------------------------ and says so when the reading cannot run --
+//
+// Fifty-seven megabytes have to be fetched the first time. On a church
+// hall's guest network, on a phone with no signal, in a tab with no room
+// left, that fetch does not happen — and this used to go into the
+// diagnostics report and nowhere else, on the grounds that nobody could
+// do anything about it. Everything that goes wrong here is a download
+// that did not happen, and the first thing a person needs in order to do
+// something about it is to be told.
+//
+// This browser has no way to github.com, so the reading fails here for
+// the same reason it would fail in a hall with a locked-down network.
+{
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await p.evaluate(() => localStorage.clear());
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+  // Said yes once, for good, the way somebody would have on a better
+  // connection.
+  await p.evaluate(() => localStorage.setItem("autopage-model", "yes"));
+  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/scanned-nocturne.pdf`);
+  await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 30000 });
+  await p.waitForTimeout(800);
+  await p.evaluate(() => { window.__autopage.setKeyShift(2); });
+  await p.waitForFunction(() => window.__autopage.lastMove.notes > 0, { timeout: 120000 });
+  const r = await p.evaluate(() => ({
+    up: !document.getElementById("keyReadNote")?.hidden,
+    said: document.getElementById("keyReadNote")?.textContent ?? "",
+    card: !document.getElementById("readCard")?.hidden,
+    moved: window.__autopage.lastMove.notes,
+  }));
+
+  console.log(`\n-- and says so when the reading cannot run --`);
+  check(!r.card, `the card is not left standing over the page: ${r.card}`);
+  check(r.moved > 0, `the page is moved the old way rather than not at all: ${r.moved}`);
+  check(r.up && /could not run/.test(r.said),
+    `and is told why it was not read: ${JSON.stringify(r.said.trim())}`);
 }
 
 // --------------------------------- the mark is cut out, not hunted down --
