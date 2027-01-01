@@ -31,6 +31,7 @@
  * further: finding a notehead in a photograph is a different trade.
  */
 import { cleanScan, findHeads, findWords, looksPhotographed, readCleaned, readSignature } from "./scan.js";
+import { drawBeam, drawHead, drawHook, drawLedgers, drawSlur, drawStem } from "./staff-draw.js";
 import { chordShapes, keyOfChords, repaintChords } from "./chord-read.js";
 import { transposeChord } from "./transpose.js";
 
@@ -5841,4 +5842,218 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
   return { staves: staves.length, notes: moved, drawn, scan: scanned,
     musicFont: music.musicFont ?? "none — the notes are drawn", perStaff: done,
     why: moved ? undefined : "the staves were found, but no notes were read off them" };
+}
+
+/**
+ * Take the read music off a photographed stave and engrave it again, in
+ * another key.
+ *
+ * This is the other way of moving a page, and it is for photographs only.
+ * Volti's first way carries the page's own ink: it lifts the band the music
+ * stands in, drops it half a space a step, and puts it back, so the
+ * engraver's hand survives the move. On a printed PDF that is the right
+ * answer. On a photograph there is no band to lift — the ink is grey, the
+ * lines bow, and what comes back is the same page slightly spoiled. The
+ * user, looking at a rival that reads a photograph into music and engraves
+ * it afresh: "volti가 내 잉크를 지킨다는 전제는 필요없어. 사진에 한해서는."
+ *
+ * What is moved is everything that was read: noteheads, the stems under
+ * them, the beams across them, the hooks on them, the slurs over them. What
+ * is not read is not touched and does not move, which is right for nearly
+ * all of it — a rest, a dot, a dynamic, a word and a bar line all stand
+ * where they stood whatever key the music is in.
+ *
+ * And what is taken off is exactly what is drawn again. Each mark's own
+ * piece of ink is followed out from the mark and rubbed, with the stave's
+ * lines put back through the hole; nothing is rubbed that nothing replaces.
+ * A piece can hold more than the reader saw — a notehead it missed, an
+ * accidental touching a stem — and that is the cost of this way of moving a
+ * page, and the reason it is offered for photographs and not for engraving.
+ *
+ * `steps` is in stave steps, half a space each, as everywhere else here.
+ */
+export function engraveStaff(ctx, scale, staff, parts, steps, opts = {}) {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  const sp = staff.space * scale;
+  if (!(sp > 3)) return null;
+  const dy = Math.round(steps * staff.half * scale);
+  const thick = Math.max(1, Math.round(staff.weight * scale));
+
+  const heads = parts.heads ?? [];
+  const stems = parts.stems ?? [];
+  const beams = parts.beams ?? [];
+  const flags = parts.flags ?? [];
+  const slurs = parts.slurs ?? [];
+  if (!heads.length && !stems.length) return null;
+
+  // The band this works in: the stave and what hangs off it, and no further
+  // than halfway to the staves either side.
+  const top = Math.max(0, Math.round(staff.top * scale - sp * (opts.above ?? 5)));
+  const bot = Math.min(h, Math.round(staff.bottom * scale + sp * (opts.below ?? 5)));
+  const x0 = Math.max(0, Math.round((opts.from ?? staff.x0) * scale));
+  const x1 = Math.min(w, Math.round(staff.x1 * scale));
+  const bw = x1 - x0, bh = bot - top;
+  if (bw < sp * 4 || bh < sp * 4) return null;
+
+  const band = ctx.getImageData(x0, top, bw, bh);
+
+  // The paper and the ink, as this photograph has them. A hole filled with
+  // white on a grey page is snow; ink drawn black on a grey page is another
+  // hand; and a rubbing that takes only what is darker than half grey takes
+  // half of a photographed notehead and leaves the rest.
+  let light = 0, lit = 0, darkest = 255;
+  for (let i = 0; i < band.data.length; i += 4) {
+    const v = band.data[i];
+    if (v >= 170) { light += v; lit++; } else if (v < darkest) darkest = v;
+  }
+  const paper = lit ? Math.round(light / lit) : 255;
+  // The darkest the page gets, not the average of what is dark: every mark
+  // on a photograph has a soft edge, and averaging the edges in makes an
+  // ink that is paler than any ink on the page.
+  const tone = Math.min(90, darkest);
+  const ink = `rgb(${tone},${tone},${tone})`;
+  const cut = Math.max(40, Math.round((paper + tone) / 2));
+  // A copy with the stave lines taken out, so that following a notehead's
+  // own ink does not walk the whole stave. The lines go back afterwards.
+  const marks = new ImageData(new Uint8ClampedArray(band.data), bw, bh);
+  const coreOf = (y) => {
+    const t = Math.round(y * scale - thick / 2) - top;
+    return { top: t, bot: t + thick - 1 };
+  };
+  const pad = Math.max(1, Math.round(thick * 0.6));
+  const cores = staff.lines.map((l) => coreOf(l.y));
+  stripLines({ data: marks.data }, bw, bh, cores, pad, 0, bw, cut);
+  // Which rows the stave's own lines were taken out of. A stem crossing a
+  // line is two pieces once the line is gone, and following the lower one
+  // leaves a stub of the upper standing above the stave — so ink is
+  // followed *over* these rows, and they are rubbed on the way across and
+  // given their line back at the end.
+  const onLine = new Uint8Array(bh);
+  for (const c of cores) {
+    for (let y = c.top - pad; y <= c.bot + pad; y++) {
+      if (y >= 0 && y < bh) onLine[y] = 1;
+    }
+  }
+
+  // The paper and the ink, as this photograph has them. A hole filled with
+  // white on a grey page is snow, and a mark drawn in black on grey ink is
+  // a different hand.
+
+  // --- off ------------------------------------------------------------------
+  const md = marks.data;
+  const isInk = (x, y) => x >= 0 && y >= 0 && x < bw && y < bh && md[(y * bw + x) * 4] < cut;
+  const doomed = new Uint8Array(bw * bh);
+  const seen = new Uint8Array(bw * bh);
+  const limit = Math.round(sp * sp * 400);
+  let rubbed = 0;
+  const follow = (sx, sy) => {
+    if (!isInk(sx, sy) || seen[sy * bw + sx]) return;
+    const stack = [sx, sy];
+    seen[sy * bw + sx] = 1;
+    let n = 0;
+    while (stack.length && n < limit) {
+      const y = stack.pop(), x = stack.pop();
+      if (!onLine[y]) { doomed[y * bw + x] = 1; n++; }
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx;
+        if (nx < 0 || nx >= bw) continue;
+        for (let dk = -1; dk <= 1; dk++) {
+          if (!dx && !dk) continue;
+          let ny = y + dk;
+          // Step over the line's own rows without rubbing them.
+          //
+          // Rubbing them and drawing the line back was the first try, and
+          // on a photograph it came out as a dashed stave: the reader's
+          // five lines are straight and a photographed stave is not, so
+          // the rubbing took the real line and the mending put a straight
+          // one somewhere near it. The line the page has is better than
+          // any line this could draw, so it stays. What is lost is the
+          // ink of a stem where it crosses a line, which is a pixel or two
+          // hidden inside the line itself.
+          while (dk && ny >= 0 && ny < bh && onLine[ny]) ny += dk;
+          if (!isInk(nx, ny) || seen[ny * bw + nx]) continue;
+          seen[ny * bw + nx] = 1;
+          stack.push(nx, ny);
+        }
+      }
+    }
+    rubbed += n;
+  };
+  // From each mark that will be drawn again, and from nowhere else.
+  for (const n of heads) follow(Math.round(n.x * scale) - x0, Math.round(n.ty * scale) - top);
+  for (const t of stems) {
+    follow(Math.round(t.stemX) - x0, Math.round((t.y + t.z) / 2) - top);
+  }
+  for (const m of beams) {
+    follow(Math.round(m.x0 * scale) - x0, Math.round(m.y0 * scale) - top);
+    follow(Math.round(m.x1 * scale) - x0, Math.round(m.y1 * scale) - top);
+  }
+  for (const f of flags) {
+    follow(Math.round(f.x * scale + sp * 0.6) - x0,
+      Math.round(f.y * scale + (f.side === "up" ? sp * 0.8 : -sp * 0.8)) - top);
+  }
+  for (const s of slurs) {
+    follow(Math.round((s.x0 + s.x1) / 2 * scale) - x0,
+      Math.round(((s.y0 + s.y1) / 2 + (s.sag ?? 0)) * scale) - top);
+  }
+
+  // A pixel wider than the ink itself. Every mark on a photographed page
+  // has a soft edge — the rubbing follows ink and stops at the halfway
+  // grey, and what is left behind is a ring of that grey in the shape of
+  // the notehead that used to be there. Growing the rubbing by a pixel or
+  // two takes the ghost with it.
+  const grow = Math.max(1, Math.round(sp * 0.09));
+  const wider = new Uint8Array(doomed);
+  const near = Math.min(250, paper - 12);
+  for (let y = 0; y < bh; y++) {
+    for (let x = 0; x < bw; x++) {
+      if (!doomed[y * bw + x]) continue;
+      for (let dk = -grow; dk <= grow; dk++) {
+        const ny = y + dk;
+        if (ny < 0 || ny >= bh) continue;
+        for (let dx = -grow; dx <= grow; dx++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= bw) continue;
+          // Only what is not already paper: growing into clean paper
+          // would do nothing, and growing into a neighbouring mark that
+          // nobody read would rub out a rest.
+          if (!onLine[ny] && band.data[(ny * bw + nx) * 4] < near) wider[ny * bw + nx] = 1;
+        }
+      }
+    }
+  }
+  doomed.set(wider);
+
+  for (let i = 0, k = 0; i < band.data.length; i += 4, k++) {
+    if (!doomed[k]) continue;
+    band.data[i] = band.data[i + 1] = band.data[i + 2] = paper;
+  }
+
+  ctx.putImageData(band, x0, top);
+
+  // --- and on again ---------------------------------------------------------
+  const at = (v) => v * scale;
+  for (const m of beams) {
+    drawBeam(ctx, at(m.x0), at(m.y0) + dy, at(m.x1), at(m.y1) + dy, sp,
+      { beams: m.count ?? 1, ink, below: m.side !== "down" });
+  }
+  for (const t of stems) {
+    drawStem(ctx, t.stemX, t.y + dy, t.z + dy, sp, { ink });
+  }
+  for (const f of flags) {
+    drawHook(ctx, at(f.x), at(f.y) + dy, f.side === "up" ? 1 : -1,
+      f.hooks ?? 1, sp, { ink });
+  }
+  for (const s of slurs) {
+    drawSlur(ctx, at(s.x0), at(s.y0) + dy, at(s.x1), at(s.y1) + dy,
+      at(s.sag ?? 0), sp, { ink });
+  }
+  for (const n of heads) {
+    const cy = at(n.ty) + dy;
+    drawLedgers(ctx, at(n.x), cy, sp, at(staff.top), at(staff.bottom), thick, { ink });
+    drawHead(ctx, at(n.x), cy, sp, { filled: n.filled !== false, ink });
+  }
+
+  return { heads: heads.length, stems: stems.length, beams: beams.length,
+    flags: flags.length, slurs: slurs.length, rubbed, dy, paper };
 }

@@ -169,6 +169,108 @@ for (const SP of [11, 26]) {
       ? ` — found ${JSON.stringify(r.heads.map((n) => `${n.x},${n.ty}`))}` : ""}`);
 }
 
+// --- and engraved again, in another key -------------------------------------
+//
+// Stage four: the marks come off the page and go back on at the new pitch.
+// The test is the same round trip as above with a move in the middle — draw
+// a bar, read it, rub out what was read and engrave it a space lower, read
+// it again. Every note has to be there, one space down, and everything that
+// was not read — the rests and the words a real page carries — has to be
+// exactly where it was.
+{
+  const r = await p.evaluate(async () => {
+    const d = await import("./staff-draw.js");
+    const sh = await import("./staff-shift.js");
+    const SP = 22, TOP = SP * 8, W = Math.round(SP * 40), H = Math.round(SP * 22);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    const weight = Math.max(1, Math.round(SP * 0.11));
+    const lines = [];
+    for (let k = 0; k < 5; k++) {
+      const y = TOP + k * SP;
+      g.fillStyle = "#000";
+      // Centred on y, as findStaves reports a line: the reader's staff.lines
+      // carry the middle of the line, not its first row.
+      g.fillRect(Math.round(SP * 2), y - Math.floor(weight / 2),
+        W - Math.round(SP * 4), weight);
+      lines.push({ y, x0: SP * 2, x1: W - SP * 2, weight });
+    }
+    const staff = { top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+      x0: 0, x1: W - 1, lines, weight };
+
+    // Six notes on their own stems, hooks on two of them.
+    const notes = [];
+    for (let k = 0; k < 6; k++) {
+      const cx = SP * (7 + k * 4), cy = TOP + 3 * SP - k * SP * 0.5;
+      d.drawHead(g, cx, cy, SP);
+      const foot = d.stemFoot(cx, cy, SP, true);
+      const tip = cy - SP * 3.4;
+      d.drawStem(g, foot.x, foot.y, tip, SP);
+      if (k >= 4) d.drawHook(g, foot.x, tip, 1, 1, SP);
+      notes.push({ cx, cy });
+    }
+    // And a mark nobody reads, which must not move: a blob standing in for
+    // a rest, in the middle of the stave between two notes.
+    const restX = Math.round(SP * 17), restY = Math.round(TOP + SP * 1.6);
+    g.fillStyle = "#000";
+    g.fillRect(restX, restY, Math.round(SP * 0.5), Math.round(SP * 1.2));
+    const restWas = g.getImageData(restX - 2, restY - 2,
+      Math.round(SP * 0.5) + 4, Math.round(SP * 1.2) + 4).data.slice();
+
+    const read = () => {
+      const data = g.getImageData(0, 0, W, H).data;
+      const stems = sh.findStems(data, W, H, 1, staff);
+      const beams = sh.findBeams(data, W, H, 1, staff, stems);
+      return {
+        stems, beams,
+        flags: sh.findFlags(data, W, H, 1, staff, stems, beams),
+        slurs: sh.findSlurs(data, W, H, 1, staff),
+        heads: sh.findHeadsOn(data, W, H, 1, staff),
+      };
+    };
+    const was = read();
+    const did = sh.engraveStaff(g, 1, staff, was, 2);
+    const now = read();
+    const restNow = g.getImageData(restX - 2, restY - 2,
+      Math.round(SP * 0.5) + 4, Math.round(SP * 1.2) + 4).data;
+    let restSame = true;
+    for (let i = 0; i < restWas.length; i += 4) {
+      if (Math.abs(restWas[i] - restNow[i]) > 8) { restSame = false; break; }
+    }
+    return {
+      SP, did,
+      wasHeads: was.heads.map((n) => [Math.round(n.x), Math.round(n.ty)]),
+      nowHeads: now.heads.map((n) => [Math.round(n.x), Math.round(n.ty)]),
+      wasFlags: was.flags.length, nowFlags: now.flags.length,
+      wasStems: was.stems.length, nowStems: now.stems.length,
+      restSame,
+    };
+  });
+
+  console.log(`\n-- rubbed out and engraved a space lower --`);
+  check(r.did && r.did.rubbed > 0,
+    `the read marks come off the page: ${JSON.stringify(r.did)}`);
+  check(r.nowHeads.length === r.wasHeads.length,
+    `every note is still there afterwards: ${r.nowHeads.length}`
+    + ` of ${r.wasHeads.length}`);
+  const moved = r.wasHeads.map(([x, y], i) => {
+    const mine = r.nowHeads.find((q) => Math.abs(q[0] - x) < r.SP * 0.8);
+    return mine ? mine[1] - y : null;
+  });
+  const want = r.SP;
+  check(moved.every((m) => m !== null && Math.abs(m - want) <= 2),
+    `and each one a space lower, ${want} pixels: ${JSON.stringify(moved)}`);
+  check(r.nowFlags === r.wasFlags,
+    `the hooks come with them: ${r.nowFlags} of ${r.wasFlags}`);
+  check(r.nowStems >= r.wasStems - 1,
+    `and the stems: ${r.nowStems} of ${r.wasStems}`);
+  check(r.restSame,
+    `what was never read is left exactly where it was — a rest does not`
+    + ` move when the key changes: ${r.restSame}`);
+}
+
 await b.close();
 serving?.close?.();
 console.log(bad ? `\n${bad} failed` : "\nVolti reads back the music it wrote");
