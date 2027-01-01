@@ -6070,7 +6070,29 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         // Decided here rather than at the mover, because the signature's
         // patch is put in before the music moves and has to be mended the
         // way whatever moves it leaves the stave.
-        const carrying = !!opts.carry && mine.length >= 4;
+        /**
+         * And what to point the carrying at.
+         *
+         * `opts.marks` is a reading somebody else did — the model, on a
+         * photograph — in the page's own points. Volti's own reading of
+         * a photograph finds about a third of the notes, which is not
+         * enough to transpose a page with, so where a better reading is
+         * offered it is the one used. The rest of the page is still
+         * Volti's reading: the staves, the key, the words.
+         *
+         * Taken by the band, not by `staff`, because the reading that
+         * found them need not have numbered its staves the way this one
+         * does.
+         */
+        const over = i > 0 ? (staves[i - 1].bottom + st.top) / 2 : st.top - st.space * 5;
+        const under = i < staves.length - 1
+          ? (st.bottom + staves[i + 1].top) / 2 : st.bottom + st.space * 5;
+        const given = opts.marks?.length
+          ? opts.marks.filter((m) => m.y > over && m.y <= under
+            && m.x >= st.x0 - st.space && m.x <= st.x1 + st.space)
+          : null;
+        const seeds = given ?? mine;
+        const carrying = !!opts.carry && seeds.length >= 4;
         const startX = front?.musicStartX != null ? front.musicStartX + push
           : scanned.read[i]?.musicStartX != null
             ? scanned.read[i].musicStartX + push : null;
@@ -6133,7 +6155,8 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
          * the same question `flattenPage` is turned on by.
          */
         if (carrying) {
-          const marks = mine.map((hd) => ({ x: (hd.x + push) * scale, y: hd.ty * scale }));
+          const marks = seeds.map((hd) =>
+            ({ x: (hd.x + push) * scale, y: (hd.y ?? hd.ty) * scale }));
           const did = carryStaff(ctx, scale, st, marks, chosen.steps,
             { from: startX ?? st.x0 });
           if (did?.found) moved += did.found;

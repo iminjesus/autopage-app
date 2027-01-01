@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v330";
+const CACHE = "autopage-v331";
 
 /**
  * Which release this is, in the words the player reads in Setup.
@@ -10,7 +10,7 @@ const CACHE = "autopage-v330";
  * agrees for ever. This is the thing that can be compared against what the
  * page is actually running.
  */
-const BUILD = "2027-01-01o the beam runs the whole group";
+const BUILD = "2027-01-01p a model reads the photograph";
 
 // The face model lives in its own cache, and that name never changes.
 //
@@ -55,6 +55,7 @@ const ASSETS = [
   // without a worker in front of it.
   "./staff.html",
   "./staff-draw.js",
+  "./score-read.js",
   "./staff-shift.js",
   "./pdf-edit.js",
   "./vector-shift.js",
