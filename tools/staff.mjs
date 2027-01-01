@@ -1197,6 +1197,77 @@ const ledgers = await p.evaluate(async () => {
 });
 check(ledgers.some((x) => Math.abs(x - 120) <= 4),
   `a note above the stave on its ledger line is a note: [${ledgers}]`);
+/**
+ * A notehead with an accidental standing against it.
+ *
+ * How the finder tells a notehead from a beam is by how far the ink
+ * carries on either side of it: a head is a space and a bit across and a
+ * beam goes on for half a bar. Measuring that with a head-shaped box slid
+ * sideways has a fault — a sharp against a note is ink carrying on too,
+ * so the pair measured as wide as a beam and the note was thrown out with
+ * it. Two notes in one bar of the photographed boogie went that way, both
+ * of them the note its accidental belonged to.
+ *
+ * Depth tells them apart where width cannot. A notehead is about a space
+ * deep, a beam half of one, an accidental two and a half — so the walk
+ * carries on while the ink stays a notehead's depth, and stops dead at
+ * the sharp. A stem is deep too and every beam is nailed to one, so a
+ * deep patch narrower than a third of a space is stepped over rather than
+ * stopped at, or a beam would measure as narrow as the note on it.
+ */
+const beside = await p.evaluate(async () => {
+  const sn = await import("./scan.js");
+  const SP = 16, TOP = 70, W = 460, H = 260;
+  const c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#000";
+  for (let k = 0; k < 5; k++) g.fillRect(20, TOP + k * SP, W - 40, 1);
+  const staff = {
+    top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+    x0: 0, x1: W, lines: [0, 1, 2, 3, 4].map((k) => TOP + k * SP),
+  };
+  const cy = staff.bottom - 4 * staff.half;
+  const head = (cx) => {
+    g.save(); g.translate(cx, cy); g.rotate(-0.25);
+    g.beginPath(); g.ellipse(0, 0, SP * 0.62, SP * 0.42, 0, 0, Math.PI * 2);
+    g.fill(); g.restore();
+  };
+  // A note with a sharp right against it: two uprights two and a half
+  // spaces tall and two bars across them, close enough to touch.
+  head(150);
+  const sx = Math.round(150 - SP * 1.05);
+  for (const dx of [0, Math.round(SP * 0.45)]) {
+    g.fillRect(sx + dx, Math.round(cy - SP * 1.25), 2, Math.round(SP * 2.5));
+  }
+  for (const dy of [-0.45, 0.25]) {
+    g.fillRect(sx - 2, Math.round(cy + SP * dy), Math.round(SP * 0.7), 3);
+  }
+  // And a beam with a stem nailed to it, which is the junction that came
+  // back as a note once the walk started stopping at deep ink.
+  const bx = 300, by = Math.round(cy - SP * 1.6);
+  g.save();
+  g.beginPath();
+  g.moveTo(bx - SP * 2, by + SP * 0.5); g.lineTo(bx + SP * 2, by - SP * 0.5);
+  g.lineTo(bx + SP * 2, by); g.lineTo(bx - SP * 2, by + SP);
+  g.closePath(); g.fill();
+  g.restore();
+  g.fillRect(bx, by, 2, Math.round(SP * 3));
+  const data = g.getImageData(0, 0, W, H).data;
+  const at = (opts) => sn.findHeads(data, W, H, 1, staff, opts)
+    .map((hd) => Math.round(hd.x));
+  // deepest: 99 is the walk as it was, which nothing deep ever stops.
+  return { now: at({}), was: at({ deepest: 99 }) };
+});
+check(beside.now.some((x) => Math.abs(x - 150) <= 5),
+  `a note with a sharp against it is still a note: [${beside.now}]`);
+check(!beside.was.some((x) => Math.abs(x - 150) <= 5),
+  `and a walk that runs through the sharp loses it, or reads it where the`
+  + ` sharp is: [${beside.was}]`);
+check(!beside.now.some((x) => x > 250),
+  `where a beam meets its stem is not a note: [${beside.now}]`);
+
 check(!ledgers.some((x) => Math.abs(x - 240) <= 4),
   `the same note with no line under it is not: [${ledgers}]`);
 check(!ledgers.some((x) => Math.abs(x - 360) <= 4),
