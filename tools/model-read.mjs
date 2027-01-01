@@ -326,6 +326,90 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `and it is still there when the band has gone: band ${later.band}, line ${later.note}`);
 }
 
+// ------------------- the way back is there before anybody touches the key --
+//
+// Opening a score draws the panel first and the page after it, so when
+// the key row is written nothing yet knows whether the file is a
+// photograph. The button was therefore hidden on exactly the score it
+// exists for, and stayed hidden until something else redrew the row.
+// Changing the key does that — which is why every test here had seen it
+// and the person it was built for never had. This one opens a
+// photograph and touches nothing.
+{
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await p.evaluate(() => localStorage.clear());
+  await p.reload({ waitUntil: "networkidle" });
+  await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/scanned-nocturne.pdf`);
+  await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 60000 });
+  await p.waitForTimeout(600);
+  await p.setViewportSize({ width: 412, height: 915 });
+  await p.click("#scoreTab").catch(() => {});
+  await p.waitForTimeout(600);
+  const seen = await p.evaluate(() => {
+    const el = document.getElementById("keyRead");
+    const b = el?.getBoundingClientRect();
+    return {
+      // The readout names the key the page is printed in when nothing
+      // has been moved, so it is the shift that says so, not the name.
+      shift: window.__autopage.keyShift ?? 0,
+      key: document.getElementById("keyNow")?.textContent ?? null,
+      up: !document.getElementById("keyReadRow")?.hidden,
+      onScreen: !!b && b.width > 0 && b.bottom > 0 && b.top < window.innerHeight,
+      text: el?.textContent?.trim() ?? null,
+    };
+  });
+
+  console.log(`\n-- the way back is there before anybody touches the key --`);
+  check(!seen.shift,
+    `nothing has been moved yet: the page is still in ${JSON.stringify(seen.key)}`);
+  check(seen.up, `and the way to a proper reading is already offered: ${seen.up}`);
+  check(seen.onScreen && seen.text === "Read this page properly",
+    `where it can be read and reached: ${JSON.stringify(seen)}`);
+}
+
+// ------------------------------------ the weights are actually reachable --
+//
+// This is the check that was missing, and its absence cost a morning.
+// Every test and every probe was pointed at a copy of the weights on
+// disk, so the one fetch the app actually makes was never made by
+// anything but a phone — and it failed, because a GitHub release asset
+// is served without an `Access-Control-Allow-Origin` header and a
+// browser cannot read it. The error a browser gives for that is "Failed
+// to fetch", four words with no subject in them.
+//
+// So: the address the app will ask for, asked for the way the app asks.
+// Not the bytes — fifty-seven megabytes through a test is a minute of
+// nothing — but the head of it, from the page, through whatever the
+// service worker does to it.
+{
+  await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  const r = await p.evaluate(async () => {
+    const sr = await import("./score-read.js");
+    const url = sr.FROM.weights;
+    const out = { url, sameOrigin: new URL(url).origin === location.origin };
+    try {
+      const got = await fetch(url, { mode: "same-origin", headers: { Range: "bytes=0-15" } });
+      out.status = got.status;
+      const buf = new Uint8Array(await got.arrayBuffer());
+      out.bytes = buf.length;
+      // An ONNX file is a protobuf whose first field is the ir_version,
+      // so it starts with field 1, varint: 0x08.
+      out.onnx = buf[0] === 0x08;
+    } catch (err) {
+      out.threw = String(err?.message ?? err);
+    }
+    return out;
+  });
+
+  console.log(`\n-- the weights are where the app will look for them --`);
+  check(r.sameOrigin,
+    `asked of this app and not of somebody else's release page: ${r.url}`);
+  check(!r.threw && (r.status === 200 || r.status === 206),
+    `and the fetch the app makes succeeds: ${r.threw ?? r.status}`);
+  check(r.onnx, `on something that is a model: first byte ${r.bytes ? "0x08" : "none"}`);
+}
+
 // ------------------------------ and says so when the reading cannot run --
 //
 // Fifty-seven megabytes have to be fetched the first time. On a church

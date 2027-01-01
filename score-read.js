@@ -26,11 +26,30 @@
  *   browser's cache after that.
  */
 
-/** Where the runtime and the weights come from. Overridable for tests. */
+/**
+ * Where the runtime and the weights come from. Overridable for tests.
+ *
+ * The weights are served by this app, from this app's own origin, and the
+ * reason is not preference. They were fetched from homr's releases, which
+ * is where homr's own installer gets them — and a browser cannot. A
+ * release asset is served without an `Access-Control-Allow-Origin` header,
+ * so the fetch fails before it starts, with the four words `Failed to
+ * fetch` and nothing else to go on. It was also the wrong name: the asset
+ * is a zip, and homr unpacks it.
+ *
+ * None of that showed up here until a phone tried it, because every test
+ * and every probe had been pointed at a copy on disk. The only fetch that
+ * proves anything is the one the app actually makes.
+ *
+ * Same origin also means it works the second time with no network at all,
+ * which is the condition this whole app is built for.
+ *
+ * The weights are homr's, CC BY-SA 4.0, shipped unchanged and credited in
+ * `privacy.html`, which is what that licence asks.
+ */
 export const FROM = {
   ort: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/",
-  weights: "https://github.com/liebharc/homr/releases/download/onnx_checkpoints/"
-    + "segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f_argmax.onnx",
+  weights: new URL("./model/segnet.onnx", import.meta.url).href,
 };
 
 /** What the model calls each of its six classes. */
@@ -87,7 +106,15 @@ async function weights(say) {
   const had = box && await box.match(url);
   if (had) { say?.("the reader is ready"); return await had.arrayBuffer(); }
   say?.("fetching the reader, 57 MB, once");
-  const got = await fetch(url, { mode: "cors" });
+  // Named, because `fetch` rejects with four words and no subject. "Failed
+  // to fetch" on a phone, with a runtime and weights coming from two
+  // different places, leaves nothing to act on and nothing to look at.
+  let got;
+  try {
+    got = await fetch(url, { mode: "same-origin" });
+  } catch (err) {
+    throw new Error(`the reader could not be fetched from ${url} — ${err?.message ?? err}`);
+  }
   if (!got.ok) throw new Error(`the reader could not be fetched: ${got.status}`);
   const buf = await got.arrayBuffer();
   try {
