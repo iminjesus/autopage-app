@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01p a model reads the photograph";
+const BUILD = "2027-01-01q the reading cuts out the mark";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4654,8 +4654,14 @@ async function readPageWithModel(n, wctx, big) {
       bands,
       say: (line, at) => showRead(`Reading page ${n}`, line, { at: at ?? null }),
     });
-    got = { marks: sr.marksOf(read, big), fronts: sr.frontsOf(read, staves, big),
-      heads: read.heads.length, on: read.on, ms: read.ms };
+    got = {
+      marks: sr.marksOf(read, big), fronts: sr.frontsOf(read, staves, big),
+      // The reading itself, not only the places it found things. The
+      // mover cuts each mark out of this rather than hunting for its ink
+      // with a threshold, which is where every ragged page came from.
+      mask: { what: read.what, w: read.width, h: read.height, by: read.by },
+      heads: read.heads.length, on: read.on, ms: read.ms,
+    };
   } catch (err) {
     // A page the model cannot be run on is a page that moves the old way.
     // It is not an error anybody can do anything about, so it goes in the
@@ -4873,7 +4879,9 @@ async function rasterize(n) {
       }
       staves = transposePage(wctx, big, text, wide.height / big, transposeBy, shapes,
         printedKey, shot?.fine ?? null,
-        told ? { carry: true, marks: told.marks, fronts: told.fronts } : {});
+        told
+          ? { carry: true, marks: told.marks, fronts: told.fronts, mask: told.mask }
+          : {});
       if (told) staves = { ...staves, read: told.heads, readOn: told.on, readMs: told.ms };
     } catch (err) {
       // A page the stave reader cannot cope with is a page whose chords

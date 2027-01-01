@@ -235,6 +235,114 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(!engraved, `an engraved chart is never asked at all: ${engraved}`);
 }
 
+// --------------------------------- the mark is cut out, not hunted down --
+//
+// A photographed stem is a grey hair where the head it holds is black.
+// Finding a mark by its ink means choosing a shade that counts as ink,
+// and there is no shade that takes the stem without taking the paper.
+// Set it at the head and every note comes away from its stem; set it at
+// the stem and the flood walks off across the page.
+//
+// A model does not have a shade. It says what each pixel is, so the
+// stem comes with the head because it is part of the same mark, however
+// pale it was photographed. This is that difference, on one page, with
+// and without a reading — the same notes, the same mover, and the only
+// thing changed is whether the mover is told what it is looking at.
+{
+  const r = await p.evaluate(async () => {
+    const sh = await import("/staff-shift.js");
+    const SP = 20, TOP = SP * 6, W = Math.round(SP * 30), H = Math.round(SP * 16);
+    const make = () => {
+      const c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.fillStyle = "#e9e9e9"; g.fillRect(0, 0, W, H);
+      const weight = 2;
+      const lines = [];
+      for (let k = 0; k < 5; k++) {
+        const y = TOP + k * SP;
+        g.fillStyle = "#333";
+        g.fillRect(SP * 2, y - 1, W - SP * 4, weight);
+        lines.push({ y, x0: SP * 2, x1: W - SP * 2, weight });
+      }
+      return { c, g, lines, weight };
+    };
+    const notes = [];
+    for (let k = 0; k < 4; k++) notes.push({ x: SP * (7 + k * 5), y: TOP + SP * 2 });
+    const stemTop = TOP - SP * 1.5;
+    const draw = (g) => {
+      for (const n of notes) {
+        // A black head...
+        g.fillStyle = "#111";
+        g.beginPath();
+        g.ellipse(n.x, n.y, SP * 0.62, SP * 0.45, -0.3, 0, Math.PI * 2);
+        g.fill();
+        // ...on a stem the camera barely caught.
+        g.fillStyle = "#c0c0c0";
+        g.fillRect(n.x + SP * 0.5, stemTop, 2, n.y - stemTop);
+      }
+    };
+    // What a model would say about it: head and stem are one mark, and
+    // the stave is the stave.
+    const by = 1;
+    const what = new Uint8Array(W * H);
+    for (const n of notes) {
+      for (let y = Math.round(n.y - SP * 0.5); y <= Math.round(n.y + SP * 0.5); y++) {
+        for (let x = Math.round(n.x - SP * 0.7); x <= Math.round(n.x + SP * 0.7); x++) {
+          if (y >= 0 && y < H && x >= 0 && x < W) what[y * W + x] = 2;
+        }
+      }
+      for (let y = Math.round(stemTop); y < n.y; y++) {
+        for (let x = Math.round(n.x + SP * 0.5); x < Math.round(n.x + SP * 0.5) + 2; x++) {
+          if (y >= 0 && y < H && x >= 0 && x < W) what[y * W + x] = 1;
+        }
+      }
+    }
+    const lines5 = [];
+    for (let k = 0; k < 5; k++) {
+      const y = TOP + k * SP;
+      for (let x = SP * 2; x < W - SP * 2; x++) {
+        for (let d = -1; d <= 1; d++) if (!what[(y + d) * W + x]) what[(y + d) * W + x] = 4;
+      }
+      lines5.push(y);
+    }
+
+    // How much ink stands in the stem's own column, above the stave,
+    // after the move. The stem has to arrive with its head; if it is
+    // left behind this is the old page's ink and not the new page's.
+    const stemInk = (g, n, shift) => {
+      const x = Math.round(n.x + SP * 0.5) - 1;
+      const y0 = Math.round(stemTop + shift);
+      const d = g.getImageData(x, y0, 4, Math.round(SP * 1.2)).data;
+      let ink = 0;
+      for (let k = 0; k < d.length; k += 4) if (d[k] < 215) ink++;
+      return ink;
+    };
+    const run = (mask) => {
+      const { c, g, lines, weight } = make();
+      draw(g);
+      const staff = { top: TOP, bottom: TOP + 4 * SP, half: SP / 2, space: SP,
+        x0: SP * 2, x1: W - SP * 2, lines, weight };
+      const was = notes.map((n) => stemInk(g, n, 0));
+      const did = sh.carryStaff(g, 1, staff, notes.map((n) => ({ x: n.x, y: n.y })), 1,
+        mask ? { mask: { what, w: W, h: H, by } } : {});
+      const now = notes.map((n) => stemInk(g, n, -SP / 2));
+      return { found: did?.found ?? 0, was, now };
+    };
+    return { blind: run(false), told: run(true) };
+  });
+
+  console.log(`\n-- the mark is cut out by the reading, not hunted for --`);
+  const share = (q) => q.now.map((v, i) => Math.round((v / q.was[i]) * 100));
+  const blind = share(r.blind), told = share(r.told);
+  check(r.told.found === 4, `every note the reading names is carried: ${r.told.found} of 4`);
+  check(told.every((k) => k >= 85),
+    `and each arrives with the stem it was photographed with: `
+    + `${JSON.stringify(told.map((k) => `${k}%`))}`);
+  check(blind.some((k) => k < told[0] * 0.8),
+    `where hunting by shade leaves it behind: ${JSON.stringify(blind.map((k) => `${k}%`))}`);
+}
+
 console.log(failed ? `\n${failed} failed` : "\nthe page moves by the reading it is given");
 await b.close();
 serving?.close?.();

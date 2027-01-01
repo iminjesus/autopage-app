@@ -4425,6 +4425,60 @@ function linesInBand(data, bw, bh, top, scale, staff, cut, thick) {
  * everywhere the page's own lines are not does exactly that, and it is
  * the same mask the carrying uses, which is where it was worked out.
  */
+/**
+ * This page's own paper, to put back where something has been rubbed out.
+ *
+ * A single shade is the obvious fill and it is wrong twice over. It is
+ * the wrong shade, because the light pixels of a column that holds a
+ * notehead are mostly the grey halo around it and their average sits
+ * well below paper — eighteen levels below, on the page this was worked
+ * out on. And it is the wrong surface: a photographed page has grain,
+ * and a patch with none reads as a patch however well its shade is
+ * matched, which is what a rubbed-out chord left behind.
+ *
+ * So nothing is reckoned. Every row of every column that is plainly
+ * paper is kept, and a rubbed pixel is handed one of them from its own
+ * column, at the same height every time so a rubbed area keeps the
+ * grain's own run down the page instead of flickering through it. A
+ * column with no paper of its own — one standing in a beam the whole
+ * way down — borrows from the whole band, and a band with none at all
+ * falls back to the shade.
+ */
+function paperLike(data, bw, bh, paper) {
+  // Plainly paper: above the halo around a mark, and reckoned from this
+  // band's own paper rather than a fixed number, because a photograph
+  // runs darker at one end of a page than the other.
+  const plain = Math.max(170, paper - 18);
+  const down = [];
+  const across = [];
+  for (let y = 0; y < bh; y++) across.push([]);
+  for (let x = 0; x < bw; x++) {
+    const col = [];
+    for (let y = 0; y < bh; y++) {
+      if (data[(y * bw + x) * 4] >= plain) { col.push(y); across[y].push(x); }
+    }
+    down.push(col);
+  }
+  // The nearest few, not any. A band runs from the margin above a stave
+  // to the margin below it, and the margin is the brightest paper on the
+  // page: a rubbed-out signature given rows from anywhere in its own
+  // column comes back as a white slab with the margin's shade. A few
+  // rows either side of where the mark was is the paper that was around
+  // it, and cycling through them keeps the grain.
+  const spread = 5;
+  const pick = (sorted, want, seed) => {
+    let lo = 0, hi = sorted.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (sorted[mid] < want) lo = mid + 1; else hi = mid; }
+    const from = Math.max(0, Math.min(sorted.length - spread, lo - (spread >> 1)));
+    return sorted[from + (seed % Math.min(spread, sorted.length))];
+  };
+  return (x, y) => {
+    if (down[x].length) return data[(pick(down[x], y, y) * bw + x) * 4];
+    if (across[y].length) return data[(y * bw + pick(across[y], x, x)) * 4];
+    return paper;
+  };
+}
+
 function rubBetweenLines(ctx, scale, staff, x0, wide, y0, bh) {
   const x = Math.max(0, Math.round(x0));
   const w = Math.min(Math.round(wide), ctx.canvas.width - x);
@@ -4440,9 +4494,14 @@ function rubBetweenLines(ctx, scale, staff, x0, wide, y0, bh) {
   const thick = Math.max(1, Math.round((staff.weight ?? 1) * scale));
   const cut = Math.max(40, Math.round(paper * 0.72));
   const onLine = linesInBand(v, w, h, y, scale, staff, cut, thick);
+  const like = paperLike(v, w, h, paper);
+  // Read before any of it is written: once the first column has been
+  // filled the page is no longer its own donor.
+  const fill = new Uint8ClampedArray(w * h);
+  for (let k = 0; k < w * h; k++) if (!onLine[k]) fill[k] = like(k % w, (k / w) | 0);
   for (let k = 0; k < w * h; k++) {
     if (onLine[k]) continue;
-    v[k * 4] = v[k * 4 + 1] = v[k * 4 + 2] = paper;
+    v[k * 4] = v[k * 4 + 1] = v[k * 4 + 2] = fill[k];
     v[k * 4 + 3] = 255;
   }
   ctx.putImageData(box, x, y);
@@ -4531,8 +4590,27 @@ function mendFromPage(ctx, scale, staff, x0, wide, y0, bh) {
   if (!found.length) return false;
   const middling = [...found].sort((a, b) => a.shade - b.shade)[found.length >> 1].shade;
   const donor = found.find((c) => c.shade <= middling) ?? found[0];
+  // The stave's own lines come from one column, so that they meet the
+  // page's lines at both ends of the gap and do not wobble across it.
+  // The paper between them comes from whichever column is to hand,
+  // because one column repeated sixty times is sixty identical columns —
+  // a smooth pale slab with a vertical weave, and on a photographed page
+  // that reads as a patch from across the room however well its shade is
+  // matched. This page has grain; the gap gets the page's own.
+  let light = 0, n = 0;
+  for (let y = 0; y < bh; y++) if (donor.data[y * 4] >= 170) { light += donor.data[y * 4]; n++; }
+  const plain = n ? Math.max(170, Math.round(light / n) - 18) : 170;
+  const made = new ImageData(1, bh);
   for (let x = Math.max(0, x0); x < x0 + wide && x < ctx.canvas.width; x++) {
-    ctx.putImageData(donor, x, y0);
+    for (let y = 0; y < bh; y++) {
+      const i = y * 4;
+      const v = donor.data[i] >= plain
+        ? found[(x + y) % found.length].data[i]
+        : donor.data[i];
+      made.data[i] = made.data[i + 1] = made.data[i + 2] = v;
+      made.data[i + 3] = 255;
+    }
+    ctx.putImageData(made, x, y0);
   }
   return true;
 }
@@ -5911,6 +5989,7 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       // the tests mark their work against. Where something is drawn on the
       // page going out, this is added there and nowhere else.
       const pushed = staves.map(() => 0);
+      const pushFrom = new Array(staves.length).fill(0);
       let opened = 0;
       /**
        * And only where there is no room to speak of.
@@ -5984,6 +6063,10 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
             { ...edges[i], ink: shade.ink, mend: opts.carry ? "page" : "draw" })) continue;
           opened++;
           pushed[i] = by / scale;
+          // Where the page was cut, in canvas pixels. A model's reading is
+          // of the page as it was photographed; this stave's ink to the
+          // right of here is no longer where the model saw it.
+          pushFrom[i] = from;
           // The stave itself is longer now — its music ends further right
           // than it did — and the mover works from that, so this one does
           // change. The working pixels change with it, because `liftStave`
@@ -6157,8 +6240,15 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
         if (carrying) {
           const marks = seeds.map((hd) =>
             ({ x: (hd.x + push) * scale, y: (hd.y ?? hd.ty) * scale }));
-          const did = carryStaff(ctx, scale, st, marks, chosen.steps,
-            { from: startX ?? st.x0 });
+          const did = carryStaff(ctx, scale, st, marks, chosen.steps, {
+            from: startX ?? st.x0,
+            // The reading is of the photograph. If room was opened at the
+            // head of this stave, its music is no longer where the model
+            // saw it, so the reading is read back through the same cut.
+            mask: opts.mask
+              ? { ...opts.mask, push: push * scale, pushFrom: pushFrom[i] }
+              : null,
+          });
           if (did?.found) moved += did.found;
           perStaff[perStaff.length - 1].carried = did?.found ?? 0;
         } else if (perSpace === null || perSpace >= CARRIABLE) {
@@ -6659,6 +6749,99 @@ export function engraveStaff(ctx, scale, staff, parts, steps, opts = {}) {
 }
 
 /**
+ * The model's reading of one band, a class to each of its pixels.
+ *
+ * The reading is done at a width of its own — the model takes 320-pixel
+ * squares and the page is resized to suit — so it is sampled back up to
+ * the canvas rather than the canvas sampled down to it. Nearest pixel:
+ * a class is a name, and halfway between a stem and paper is not a thing.
+ */
+function maskOf(mask, x0, top, bw, bh) {
+  const { what, w: mw, h: mh, by } = mask ?? {};
+  if (!what || !(mw > 0) || !(mh > 0) || !(by > 0)) return null;
+  const push = Math.round(mask.push ?? 0);
+  const cut = Math.round(mask.pushFrom ?? 0);
+  const out = new Uint8Array(bw * bh);
+  for (let y = 0; y < bh; y++) {
+    const my = Math.min(mh - 1, Math.max(0, Math.round((top + y) * by)));
+    for (let x = 0; x < bw; x++) {
+      const here = x0 + x;
+      // Inside the gap the room opened there is nothing to read: it is
+      // paper the page never had, and the model never saw it.
+      if (push && here >= cut && here < cut + push) continue;
+      const was = push && here >= cut + push ? here - push : here;
+      const mx = Math.min(mw - 1, Math.max(0, Math.round(was * by)));
+      out[y * bw + x] = what[my * mw + mx];
+    }
+  }
+  return out;
+}
+
+/**
+ * The separate marks in a band the model has read.
+ *
+ * Anything the model did not call nothing or stave is a mark, and marks
+ * that touch are one mark: a notehead and its stem, a chord and the stem
+ * through it, a beamed group and everything hanging off it. That is the
+ * right grouping for carrying — what is joined on the page moves together
+ * or it comes apart — and it is the grouping a flood fill was reaching
+ * for without the means to tell a stave line from a beam.
+ */
+function partsOf(drawn, bw, bh) {
+  const label = new Int32Array(bw * bh);
+  const queue = new Int32Array(bw * bh);
+  let count = 0;
+  for (let k = 0; k < label.length; k++) {
+    if (label[k] || !isMark(drawn[k])) continue;
+    count++;
+    let head = 0, tail = 0;
+    queue[tail++] = k;
+    label[k] = count;
+    while (head < tail) {
+      const at = queue[head++];
+      const y = (at / bw) | 0, x = at % bw;
+      for (let dy = -1; dy <= 1; dy++) {
+        const ny = y + dy;
+        if (ny < 0 || ny >= bh) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          const nx = x + dx;
+          if (nx < 0 || nx >= bw) continue;
+          const nk = ny * bw + nx;
+          if (label[nk] || !isMark(drawn[nk])) continue;
+          label[nk] = count;
+          queue[tail++] = nk;
+        }
+      }
+    }
+  }
+  return { label, count };
+}
+
+const isMark = (c) => c !== 0 && c !== 4;
+
+/**
+ * The mark a seed is pointing at, or none.
+ *
+ * A reading says where a notehead's middle is, which is inside the head
+ * and therefore inside its mark — but the middle is reckoned from a box,
+ * and a box's middle can fall in the gap of a minim. So the seed is
+ * allowed to look about it, nearest first.
+ */
+function nearestPart(label, drawn, bw, bh, sx, sy, reach) {
+  for (let r = 0; r <= reach; r++) {
+    for (let k = -r; k <= r; k++) {
+      for (const [px, py] of [[sx + k, sy - r], [sx + k, sy + r],
+        [sx - r, sy + k], [sx + r, sy + k]]) {
+        if (px < 0 || py < 0 || px >= bw || py >= bh) continue;
+        const lab = label[py * bw + px];
+        if (lab) return lab;
+      }
+    }
+  }
+  return 0;
+}
+
+/**
  * Carry the marks on a photographed stave to a new pitch — their own ink,
  * not a drawing of it.
  *
@@ -6714,34 +6897,10 @@ export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
   // it is the line mask, not the shade.
   const cut = Math.max(40, Math.round(paper * 0.72));
 
-  /**
-   * And the paper's own shade, column by column.
-   *
-   * One figure for the whole band is a shade too light, because the band
-   * runs up into the margin above the stave where the page is brightest
-   * and the mean follows it. Rubbing a notehead out at that shade leaves
-   * a pale slab exactly the shape of the chord that used to be there —
-   * a ghost in reverse, and on the page this was worked out on every
-   * chord had one under it.
-   *
-   * A photographed page shades across its width, so each column answers
-   * for itself, and the middling light pixel rather than the mean so
-   * that a column standing in a beam is not dragged dark.
-   */
-  const col = new Uint8ClampedArray(bw);
-  {
-    const buf = new Uint8ClampedArray(bh);
-    for (let x = 0; x < bw; x++) {
-      let n = 0;
-      for (let y = 0; y < bh; y++) {
-        const v = band.data[(y * bw + x) * 4];
-        if (v >= 170) buf[n++] = v;
-      }
-      if (!n) { col[x] = paper; continue; }
-      const seen = buf.slice(0, n).sort();
-      col[x] = seen[n >> 1];
-    }
-  }
+  // The band as it stands, kept aside: the rubbing writes into the band
+  // as it goes, and a donor that has already been rubbed is not paper,
+  // it is the fill handing itself back.
+  const like = paperLike(new Uint8ClampedArray(band.data), bw, bh, paper);
 
   // Where this page's stave lines actually are, column by column.
   //
@@ -6813,7 +6972,59 @@ export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
     found++;
     return true;
   };
-  for (const m of marks) follow(Math.round(m.x) - x0, Math.round(m.y) - top);
+  /**
+   * The mark as the model drew it, where there is a model.
+   *
+   * Everything above this line is a flood fill with three numbers in it:
+   * what counts as ink, how far a seed may be from it, and which rows are
+   * stave. Every fault this page has ever come back with was one of those
+   * three being wrong somewhere — heads carried without their stems
+   * because a stem is grey where a head is black, a single note taking
+   * the whole stave because the flood walked along a line, a head arriving
+   * notched because the rows it sat on were held back. The numbers are
+   * now right for this page, and the next photograph will have its own.
+   *
+   * A model that has read the page does not need them. It says for each
+   * pixel which of six things it is, and a mark is a run of pixels it
+   * calls something other than nothing or stave. No threshold, no reach,
+   * no walking: the mark is given.
+   *
+   * What the model does not give is the stave. It calls somewhere between
+   * two fifths and nineteen twentieths of each line stave and leaves the
+   * rest unlabelled, so the lines are still measured from the page. That
+   * is the one place this page is read by its ink, and it is the one
+   * place reading by ink works: a stave line is a thin straight thing on
+   * paper, which is all `linesInBand` asks of it.
+   *
+   * A seed the model has no mark under falls back to the flood. The
+   * reading is not complete — on the page this was worked out on the
+   * model finds nine marks in ten — and a note it missed is better
+   * carried by a guess than left where it was.
+   */
+  const drawn = opts.mask ? maskOf(opts.mask, x0, top, bw, bh) : null;
+  let byModel = 0;
+  if (drawn) {
+    const { label, count } = partsOf(drawn, bw, bh);
+    const mine = new Uint8Array(count + 1);
+    for (const m of marks) {
+      const sx = Math.round(m.x) - x0, sy = Math.round(m.y) - top;
+      const lab = nearestPart(label, drawn, bw, bh, sx, sy, Math.round(sp * 0.6));
+      if (lab) { mine[lab] = 1; byModel++; }
+    }
+    if (byModel) {
+      for (let k = 0; k < label.length; k++) {
+        if (mine[label[k]] && !onLine[k]) { going[k] = 1; seen[k] = 1; }
+      }
+      found = byModel;
+    }
+    // Whatever the model did not place, the flood still can.
+    for (const m of marks) {
+      const sx = Math.round(m.x) - x0, sy = Math.round(m.y) - top;
+      if (!nearestPart(label, drawn, bw, bh, sx, sy, Math.round(sp * 0.6))) follow(sx, sy);
+    }
+  } else {
+    for (const m of marks) follow(Math.round(m.x) - x0, Math.round(m.y) - top);
+  }
   if (!found) return null;
 
   // Take the soft edge with the mark, or a grey ring of it is left behind.
@@ -6875,7 +7086,7 @@ export function carryStaff(ctx, scale, staff, marks, steps, opts = {}) {
   for (let k = 0; k < going.length; k++) {
     if (!going[k]) continue;
     const i = k * 4;
-    const v = col[k % bw];
+    const v = like(k % bw, (k / bw) | 0);
     band.data[i] = band.data[i + 1] = band.data[i + 2] = v;
     lifted++;
   }
