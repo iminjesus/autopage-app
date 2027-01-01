@@ -290,11 +290,24 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   await p.waitForFunction(() => window.__autopage.lastMove.notes > 0, { timeout: 60000 });
   const after = await p.evaluate(() => ({
     said: (document.getElementById("keyBand")?.textContent ?? ""),
+    note: (document.getElementById("keyReadNote")?.textContent ?? ""),
+    noteUp: !document.getElementById("keyReadNote")?.hidden,
     back: !document.getElementById("keyRead")?.hidden,
   }));
   check(after.said.includes("without a reading"),
     `and the page says which way it moved: ${JSON.stringify(after.said.trim())}`);
+  check(after.noteUp && after.note.includes("without a reading"),
+    `where it stays on screen, not only in the band that fades:`
+    + ` ${JSON.stringify(after.note.trim())}`);
   check(after.back, `with a way back to the reading: ${after.back}`);
+  // The band goes, by design. The line does not.
+  await p.waitForTimeout(5000);
+  const later = await p.evaluate(() => ({
+    band: !document.getElementById("keyBand")?.hidden,
+    note: !document.getElementById("keyReadNote")?.hidden,
+  }));
+  check(!later.band && later.note,
+    `and it is still there when the band has gone: band ${later.band}, line ${later.note}`);
 }
 
 // --------------------------------- the mark is cut out, not hunted down --
