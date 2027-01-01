@@ -157,9 +157,16 @@ for (const SP of [11, 26]) {
   // stems, beams, hooks and slurs all come back at both sizes, and these are
   // the same ellipses standing under them. It is the head reader losing
   // ground on a small stave, which is a thing worth knowing the size of.
-  check(missing.length <= (SP < 16 ? 3 : 0),
-    `the heads come back: ${r.heads.length} of ${r.want.heads.length}`
-    + `${missing.length ? ` — missing ${missing.join(" ")}` : ""}`);
+  // Every head, and nothing that is not one. The count matters as much as
+  // the names: a hook read as a notehead in mid-air is both a note that is
+  // not there and, because the flag reader asks where the heads are to know
+  // which end of the stem its hook is on, a hook lost as well.
+  check(!missing.length && r.heads.length === r.want.heads.length,
+    `the heads come back, and only the heads: ${r.heads.length}`
+    + ` of ${r.want.heads.length}`
+    + `${missing.length ? ` — missing ${missing.join(" ")}` : ""}`
+    + `${r.heads.length > r.want.heads.length
+      ? ` — found ${JSON.stringify(r.heads.map((n) => `${n.x},${n.ty}`))}` : ""}`);
 }
 
 await b.close();

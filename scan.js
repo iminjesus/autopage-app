@@ -470,24 +470,60 @@ export function findHeads(data, w, h, scale, staff, opts = {}) {
   // line in the first third of the page.
   const afterClef = Math.round(sp * (opts.skip ?? 3.5));
 
-  const hw = Math.max(2, Math.round(sp * (opts.hw ?? 0.42)));
-  const hh = Math.max(2, Math.round(sp * (opts.hh ?? 0.30)));
-  const need = (2 * hw + 1) * (2 * hh + 1) * (opts.solid ?? 0.92);
-  const full = (x, y) => x >= hw && y >= hh && x + hw < bw && y + hh < bh &&
-    box(x - hw, y - hh, x + hw + 1, y + hh + 1) >= need;
+  // A notehead is an ellipse, and what is asked of it here is that a
+  // rectangle inside it comes up solid. One rectangle is a poor stand-in
+  // for an ellipse, and at the size a phone sends — eleven pixels to the
+  // space — rounding decides the answer: half a pixel either way on the
+  // box's height is a twelfth of the head. On a drawn bar of ten heads the
+  // taller box found seven and the shorter found eight, and they were not
+  // the same eight.
+  //
+  // So both are asked, and a head found by either is a head. They disagree
+  // about which heads are hard, not about what a head is: every one of the
+  // ten came back from one box or the other, and the clustering below puts
+  // the two answers for one head together on its middle.
+  //
+  // Smaller boxes still were tried — four of them, and the boxes sized to
+  // the head measured on the page rather than the engraver's, since a
+  // photographed head is two thirds of a space through where an engraved
+  // one is eight tenths. Neither paid: on a photographed piano score the
+  // count did not move, and on the photographed menuet, where the engraved
+  // original says where every note really is, what was taken for a note and
+  // is not went from three to ten. They are left here as a measurement and
+  // not as a change.
+  const shapes = (opts.shapes ?? [[0.42, 0.30], [0.38, 0.23]]).map(([fw, fh]) => {
+    const hw = Math.max(2, Math.round(sp * (opts.hw ?? fw)));
+    const hh = Math.max(2, Math.round(sp * (opts.hh ?? fh)));
+    return { hw, hh, need: (2 * hw + 1) * (2 * hh + 1) * (opts.solid ?? 0.92) };
+  });
 
   // A beam fills the same box and goes on filling it for half a bar, so the
   // run of full boxes either side is what tells the two apart. A notehead is
   // a space and a bit wide; nothing a notehead is part of is wider than two.
   const widest = Math.round(sp * 1.9);
+  // And a head is as deep as a head. The shorter box is what a small stave
+  // needs, and it is shallow enough that a quaver's hook comes up solid in
+  // it: a drawn bar came back with a notehead in mid-air at the top of a
+  // stem, and the hook the flag reader had found there was then read as
+  // belonging to the other end of the stem and lost. A hook is about four
+  // tenths of a space through where it is thickest, a notehead eight, so
+  // the column through the middle has to be ink for two thirds of a space
+  // whichever box found it.
+  const deep = Math.max(2, Math.round(sp * 0.32));
+  const tall = (x, y) => y >= deep && y + deep < bh
+    && box(x, y - deep, x + 1, y + deep + 1) >= 2 * deep + 1;
   const hits = [];
-  for (let y = hh; y < bh - hh; y++) {
-    for (let x = Math.max(hw, afterClef); x < bw - hw; x++) {
-      if (!full(x, y)) continue;
-      let l = 0; while (l < widest && full(x - l - 1, y)) l++;
-      let r = 0; while (r < widest && full(x + r + 1, y)) r++;
-      if (l + r + 1 >= widest) continue;
-      hits.push({ x: x + (r - l) / 2, y, run: l + r + 1 });
+  for (const { hw, hh, need } of shapes) {
+    const full = (x, y) => x >= hw && y >= hh && x + hw < bw && y + hh < bh &&
+      box(x - hw, y - hh, x + hw + 1, y + hh + 1) >= need;
+    for (let y = hh; y < bh - hh; y++) {
+      for (let x = Math.max(hw, afterClef); x < bw - hw; x++) {
+        if (!full(x, y) || !tall(x, y)) continue;
+        let l = 0; while (l < widest && full(x - l - 1, y)) l++;
+        let r = 0; while (r < widest && full(x + r + 1, y)) r++;
+        if (l + r + 1 >= widest) continue;
+        hits.push({ x: x + (r - l) / 2, y, run: l + r + 1 });
+      }
     }
   }
 
