@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01f a curve over two notes";
+const BUILD = "2027-01-01g a page too small to move";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4994,7 +4994,7 @@ async function readStaffKey(n = state.page) {
       g.fillStyle = "#fff";
       g.fillRect(0, 0, work.width, work.height);
       await page.render({ canvasContext: g, viewport: vp }).promise;
-      const { transposePage, shapesOf, pictureOf } = await loadStaffShift();
+      const { transposePage, shapesOf, pictureOf, CARRIABLE } = await loadStaffShift();
       const tall = vp.height / READ_SCALE;
       const ops = await page.getOperatorList();
       const shapes = shapesOf(ops, pdfjsLib.OPS, tall);
@@ -5014,6 +5014,11 @@ async function readStaffKey(n = state.page) {
         fine: shot?.fine ?? null,
         dpi: shot?.dpi ?? null,
         perSpace: read?.perSpace ?? null,
+        // The one number that decides whether a photograph can be moved at
+        // all. Below it the stave's own ink is not carried and only the
+        // noteheads are nudged, which is a different thing from the page
+        // not being read — and from the outside the two look the same.
+        coarse: read?.perSpace != null && read.perSpace < CARRIABLE,
         staves: read?.staves ?? null,
         cleaned: read?.scan?.staves?.length ?? null,
         straightened: read?.scan?.straightened === true,
@@ -9831,6 +9836,8 @@ function renderDiag() {
               + `read at ${lastPicture.w}\u00d7${lastPicture.h}`
               + `${lastPicture.perSpace
                 ? `, ${Math.round(lastPicture.perSpace)} picture pixels to a stave space`
+                  + (lastPicture.coarse
+                    ? " (too coarse to carry the page's own ink: noteheads only)" : "")
                 : ""}: `
             : `read at ${lastPicture.w}\u00d7${lastPicture.h}: `}`
             + `${lastPicture.staves ?? "no"} staves`
@@ -12607,6 +12614,27 @@ const SCAN_WORK = 2600;
  *  either side costs almost nothing, so the quality is spent where it shows. */
 const SCAN_QUALITY = 0.88;
 
+/**
+ * The long edge under which a straightened page is too coarse to read the
+ * music off, as against merely turning it.
+ *
+ * A page of music is around a hundred stave spaces tall, and ten picture
+ * pixels to a stave space is where the reading stops: it is the same ten
+ * the transposer already uses to decide whether a photograph's own ink is
+ * worth carrying, and below it a stem is not wide enough to measure and a
+ * stave line is not thin enough to tell from one. A hundred spaces at ten
+ * pixels is a thousand, so a page whose long edge comes out under about
+ * that cannot be transposed however well it was photographed.
+ *
+ * This is worth saying out loud because the usual cause is not the camera.
+ * A photograph sent through a chat app arrives a few hundred pixels across,
+ * and a page made from it looks perfectly good on screen — the notes are
+ * clear to a person and far too coarse to a reader. The hymn that sent us
+ * looking came out 500 by 409: six pixels to a stave space, with its stave
+ * lines two of those six.
+ */
+const SCAN_COARSE = 1100;
+
 /** Rows straightened between one repaint and the next. */
 const SCAN_BAND = 64;
 
@@ -12705,9 +12733,17 @@ function sayScanReady() {
       ? `${scanKept.length} page${scanKept.length === 1 ? "" : "s"} ready`
       : "Photograph a paper score";
   }
-  setScanHint(scanKept.length
-    ? "Add another photograph, or make the PDF."
-    : "One photograph per page. Lay it flat and keep all four corners in frame.");
+  const small = scanKept.filter((k) => k.coarse);
+  setScanHint(small.length
+    ? `${small.length === scanKept.length && scanKept.length === 1
+      ? `That page came out ${small[0].width} by ${small[0].height}`
+      : `${small.length} of those pages came out under ${SCAN_COARSE} across`},`
+      + " which will turn and read but is too coarse to transpose."
+      + " Fill the frame with the page, and start from the photograph itself"
+      + " — one sent through a chat app arrives shrunk."
+    : scanKept.length
+      ? "Add another photograph, or make the PDF."
+      : "One photograph per page. Lay it flat and keep all four corners in frame.");
 }
 
 function sayScanFound(found) {
@@ -12981,6 +13017,7 @@ async function scanKeepPage() {
       bytes: new Uint8Array(await blob.arrayBuffer()),
       width: even.width,
       height: even.height,
+      coarse: Math.max(even.width, even.height) < SCAN_COARSE,
       thumb: scanThumb(page),
     });
     await scanNext();
@@ -13935,7 +13972,11 @@ window.__autopage = {
   get scanShot() { return scanShot ? { width: scanShot.width, height: scanShot.height } : null; },
   get scanCorners() { return scanCorners ? scanCorners.map((c) => ({ x: c.x, y: c.y })) : null; },
   set scanCorners(pts) { scanCorners = pts.map((c) => ({ x: c.x, y: c.y })); },
-  get scanKept() { return scanKept.map((p) => ({ width: p.width, height: p.height, bytes: p.bytes.length })); },
+  get scanKept() {
+    return scanKept.map((p) => ({
+      width: p.width, height: p.height, bytes: p.bytes.length, coarse: !!p.coarse,
+    }));
+  },
   get scanQueued() { return scanQueue.length; },
   get scanBusy() { return scanBusy; },
   get scanWhat() { return el.scanWhat?.textContent || ""; },

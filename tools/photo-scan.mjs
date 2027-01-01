@@ -238,6 +238,24 @@ await p.waitForFunction(() => window.__autopage.scanKept.length === 1 && !window
   check(page.height > page.width, `and portrait, as the paper was: ${page.width}x${page.height}`);
   check(page.height <= 2000, `at no more than the cap: ${page.height}`);
 }
+{
+  // A page can be perfectly straightened and still be no use for moving
+  // the music. The photograph this suite makes is 900 by 1200, so a page
+  // pulled out of the middle of it is around 700 across — about six
+  // picture pixels to a stave space, which is where a stem stops being
+  // wide enough to measure. The card says so while the person still has
+  // the paper in front of them, which is the only moment it helps.
+  const [page] = await A(() => window.__autopage.scanKept);
+  check(page.coarse === true,
+    `a page this small is marked as too coarse to transpose: ${page.width}x${page.height}`);
+  const hint = await A(() => window.__autopage.scanHint);
+  check(hint.includes("too coarse to transpose"),
+    `and the card says so rather than only offering the PDF: "${hint}"`);
+  check(hint.includes(`${page.width} by ${page.height}`),
+    `naming the size it came out at: "${hint}"`);
+  check(/chat app/.test(hint),
+    `and the usual cause, which is not the camera: "${hint}"`);
+}
 check(await p.isVisible("#scanPages"), "and it appears in the strip");
 check((await p.locator(".scan-chip").count()) === 1, "as one chip");
 check(!(await p.isVisible("#scanStage")), "the photograph is put away once it is a page");

@@ -4859,7 +4859,7 @@ export function agreeSignature(read) {
  */
 /** Pixels of photograph to a stave space before the page's own ink is
  * worth carrying rather than redrawing. */
-const CARRIABLE = 10;
+export const CARRIABLE = 10;
 
 export function liftStave(ctx, plain, w, h, scale, staff, steps, words = [], front = null,
   thick = 1, shade = null) {
