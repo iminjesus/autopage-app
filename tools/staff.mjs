@@ -3173,6 +3173,92 @@ for (const score of ["words-and-music-in-g", "lead-sheet-in-g", "viola-and-piano
     `${score}: every long line that stayed came back whole${broken.length ? `: ${broken.join(" ")}` : ` (${Object.keys(was).length} of them)`}`);
 }
 
+// ------------------------------- the page comes out straight before it moves --
+//
+// A photograph is turned and flattened before anything is read off it, and
+// until now that only showed once the page had been put into another key: the
+// cleaning happened inside the move, on a copy, and was thrown away when
+// nothing was being moved. So a person who opened a photograph saw it crooked
+// and was told nothing, and a person who transposed it watched it straighten
+// as if that were part of changing key. "지금은 트랜스포즈 해야 악보가
+// 반듯하게 되고 그런게보여서."
+{
+  const got = await p.evaluate(async () => {
+    const sh = await import("./staff-shift.js");
+    // A third of a degree, which is as far as the reader looks. The skew
+    // search reaches six thousandths either way: a page turned by two
+    // hundredths — a degree and a bit, which a hand-held photograph easily
+    // is — is past the end of it, comes back with the most it can see, and
+    // is still crooked enough that not one stave is found. That is worth
+    // knowing and is not fixed here.
+    const LEAN = 0.005;
+    // A real photograph of a real page, turned. Drawing a stave and calling
+    // it a photograph does not work and should not: what says a page was
+    // photographed is that its marks have soft edges, and a drawn one's do
+    // not. So the page that is turned here is fixtures/photo-of-menuet.pdf,
+    // which is a photograph of the engraved menuet.
+    const bytes = new Uint8Array(await (await fetch("fixtures/photo-of-menuet.pdf")).arrayBuffer());
+    const doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+    const page = await doc.getPage(1);
+    const vp = page.getViewport({ scale: 2 });
+    const flatC = document.createElement("canvas");
+    flatC.width = Math.round(vp.width); flatC.height = Math.round(vp.height);
+    const fg = flatC.getContext("2d", { willReadFrequently: true });
+    fg.fillStyle = "#fff"; fg.fillRect(0, 0, flatC.width, flatC.height);
+    await page.render({ canvasContext: fg, viewport: vp }).promise;
+
+    const W = flatC.width, H = flatC.height;
+    const lean = document.createElement("canvas");
+    lean.width = W; lean.height = H;
+    const lg = lean.getContext("2d", { willReadFrequently: true });
+    lg.fillStyle = "#fff"; lg.fillRect(0, 0, W, H);
+    lg.translate(W / 2, H / 2); lg.rotate(LEAN); lg.translate(-W / 2, -H / 2);
+    lg.drawImage(flatC, 0, 0);
+    lg.setTransform(1, 0, 0, 1, 0, 0);
+
+    // How far the staves lean, measured the way the reader does: the darkest
+    // row near the left of the page against the darkest row near the right.
+    const leanOf = (g) => {
+      const d = g.getImageData(0, 0, W, H).data;
+      const darkest = (x0, x1) => {
+        let at = 0, most = 0;
+        for (let y = Math.round(H * 0.1); y < Math.round(H * 0.45); y++) {
+          let n = 0;
+          for (let x = x0; x < x1; x++) if (d[((y * W) + x) * 4] < 128) n++;
+          if (n > most) { most = n; at = y; }
+        }
+        return at;
+      };
+      return darkest(Math.round(W * 0.12), Math.round(W * 0.3))
+        - darkest(Math.round(W * 0.7), Math.round(W * 0.88));
+    };
+
+    const was = leanOf(lg);
+    const flat = sh.flattenPage(lg, 2);
+    const now = leanOf(lg);
+
+    // And a page that is not a photograph is not touched at all.
+    const clean = document.createElement("canvas");
+    clean.width = 1000; clean.height = 420;
+    const clg = clean.getContext("2d", { willReadFrequently: true });
+    clg.fillStyle = "#fff"; clg.fillRect(0, 0, 1000, 420);
+    clg.fillStyle = "#000";
+    for (let k = 0; k < 5; k++) clg.fillRect(60, 150 + k * 20, 880, 2);
+    const engraved = sh.flattenPage(clg, 1);
+    return { was, now, flat, engraved, lean: LEAN };
+  });
+
+  check(got.flat && got.flat.changed === true,
+    `a photographed page is straightened when it is opened, not when it moves:`
+    + ` ${JSON.stringify(got.flat)}`);
+  check(Math.abs(got.now) < Math.abs(got.was) / 2,
+    `and its five lines come out level: ${got.was} pixels of lean across the page`
+    + ` became ${got.now}`);
+  check(got.engraved === null,
+    `an engraved page is not touched — what Volti promises there is the`
+    + ` engraver's own ink: ${JSON.stringify(got.engraved)}`);
+}
+
 await b.close();
 console.log(bad ? `\n${bad} failed` : "\nthe notes move, and the lines stay");
 process.exit(bad ? 1 : 0);
