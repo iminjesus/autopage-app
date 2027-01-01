@@ -184,6 +184,32 @@
     file</em>, which uploads nothing.
   </p>
 
+  <h2>Reading a photographed score</h2>
+  <p>
+    Moving the notes on a photograph needs the notes found first, and Volti
+    on its own finds about a third of them. If you ask it to read such a page
+    properly, it fetches a reader — about 70&nbsp;MB, once — and runs it
+    <em>on your device</em>. The page is not uploaded and is not sent
+    anywhere. What is fetched is a program and a file of numbers, from
+    <a href="https://cdn.jsdelivr.net/npm/onnxruntime-web/">jsDelivr</a> and
+    from <a href="https://github.com/liebharc/homr/releases">GitHub</a>; those
+    two sites see a request for a file, as any site you fetch anything from
+    does, and nothing about your music. Both are then kept in the browser's
+    cache, so it happens once and works offline after that. Volti asks before
+    the first fetch and remembers the answer; saying no leaves everything as
+    it was.
+  </p>
+  <p>
+    The reader is
+    <a href="https://github.com/liebharc/homr">homr</a>, which is licensed
+    under AGPL-3.0 and used under the permission its authors give for
+    combination with a separate program; its weights are licensed
+    <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC&nbsp;BY-SA
+    4.0</a> and are used unchanged. It is run by
+    <a href="https://github.com/microsoft/onnxruntime">ONNX Runtime Web</a>,
+    which is licensed MIT.
+  </p>
+
   <h2>Changes</h2>
   <p>
     If this ever changes — in particular if the app gains a server, an account

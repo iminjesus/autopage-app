@@ -355,16 +355,36 @@ for (const SP of [11, 26]) {
     const lineWas = lines.map((l) =>
       g.getImageData(clear, Math.round(l.y) - 1, Math.round(SP * 2), 3).data.join());
 
+    // How much ink each note is made of, before and after. A head the
+    // stave runs through arrives at the new pitch with a slot out of it
+    // unless the slices of line it was sitting on are carried too, and
+    // that shows up as ink and in no other way: the head is still found,
+    // still at the right pitch, and notched.
+    const inkAt = (src, cx, cy) => {
+      const box = Math.round(SP * 1.6);
+      const d2 = src.getImageData
+        ? src.getImageData(cx - box, cy - box, box * 2, box * 2).data : null;
+      let n = 0;
+      for (let k = 0; k < d2.length; k += 4) if (d2[k] < 128) n++;
+      return n;
+    };
+    // Less what the stave itself puts in the box at that height, which is
+    // not the same above and below a line.
+    const bare = Math.round(SP * 2.5);
+    const inkWas = notes.map((n) => inkAt(g, n.x, n.y) - inkAt(g, bare, n.y));
+
     const wasHeads = sh.findHeadsOn(g.getImageData(0, 0, W, H).data, W, H, 1, staff)
       .map((k) => [k.x, k.ty]);
     const did = sh.carryStaff(g, 1, staff, notes, 1);
+    const inkNow = notes.map((n) =>
+      inkAt(g, n.x, n.y - SP / 2) - inkAt(g, bare, n.y - SP / 2));
     const after = g.getImageData(0, 0, W, H).data;
     const nowHeads = sh.findHeadsOn(after, W, H, 1, staff).map((k) => [k.x, k.ty]);
     const lineNow = lines.map((l) =>
       g.getImageData(clear, Math.round(l.y) - 1, Math.round(SP * 2), 3).data.join());
     const restNow = g.getImageData(restX - 2, restY - 2,
       Math.round(SP * 0.7) + 4, Math.round(SP * 0.7) + 4).data.join();
-    return { SP, did, wasHeads, nowHeads,
+    return { SP, did, wasHeads, nowHeads, inkWas, inkNow,
       linesKept: lineWas.filter((v, i) => v === lineNow[i]).length,
       restSame: restWas === restNow };
   });
@@ -384,6 +404,10 @@ for (const SP of [11, 26]) {
     `the stave keeps all five of its own lines: ${r.linesKept} of 5`);
   check(r.restSame,
     `and a mark nobody pointed at does not move: ${r.restSame}`);
+  const kept = r.inkWas.map((v, i) => Math.round((r.inkNow[i] / v) * 100));
+  check(kept.every((k) => k >= 85),
+    `each note arrives whole, not notched by the line it sat on:`
+    + ` ${JSON.stringify(kept.map((k) => `${k}%`))}`);
 }
 
 // Room made at the head of a stave.

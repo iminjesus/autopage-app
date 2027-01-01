@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-01o the beam runs the whole group";
+const BUILD = "2027-01-01p a model reads the photograph";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -82,6 +82,7 @@ for (const id of [
   "aimLayer", "aimWhat", "aimDrop",
   "noteCard", "noteText", "noteDraw", "notePlay", "noteEdit", "noteClose",
   "noteWho", "noteEarlier", "noteLog",
+  "readCard", "readWhat", "readHint", "readBar", "readBarFill", "readAsk", "readNo", "readYes",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
   "scanSkip", "scanKeep", "scanMake", "scanHint",
@@ -4547,6 +4548,125 @@ let staffShift = null;
 let staffTrouble = null;
 /** What the last move managed, so the screen can say it rather than guess. */
 let lastMove = { notes: 0, chords: 0, left: 0, key: null };
+
+// ============================================================
+// Reading a photograph with a model
+//
+// Volti's own reading finds about a third of the notes on a photograph of
+// a piano score, and a third of the notes is not a transposition. The
+// model finds nearly all of them, and all of the clefs, which is the
+// other thing this cannot do. What it costs is seventy-odd megabytes the
+// first time and a wait while the page is read, so it is asked for once
+// and then never again, and the wait is shown.
+// ============================================================
+
+/** Whether the player has agreed to fetch the model, once and for good. */
+const MODEL_SAID = "autopage-model";
+/** And which scores they have said "not now" to. */
+const MODEL_NOT = (id) => `autopage-model-not:${id}`;
+/** What the model made of each page, in points, so a key change is free. */
+const modelRead = new Map();
+/** Which pages the file itself says are a picture of a page. */
+const photographed = new Map();
+/** The question on screen, if it is on screen. */
+let modelAsk = null;
+
+function showRead(what, hint, { ask = false, at = null } = {}) {
+  if (!el.readCard) return;
+  el.readCard.hidden = false;
+  el.readWhat.textContent = what;
+  el.readHint.textContent = hint ?? "";
+  el.readHint.hidden = !hint;
+  el.readAsk.hidden = !ask;
+  el.readBar.hidden = at === null;
+  if (at !== null) el.readBarFill.style.width = `${Math.round(at * 100)}%`;
+}
+
+function hideRead() {
+  if (el.readCard) el.readCard.hidden = true;
+}
+
+on("readYes", "click", () => { modelAsk?.("yes"); });
+on("readNo", "click", () => { modelAsk?.("no"); });
+
+/**
+ * Asked once, before anything is fetched.
+ *
+ * Not a setting buried in Setup, because the moment it matters is the
+ * moment somebody has just asked for a photograph in another key and is
+ * waiting — and not asked again after that, because a question that
+ * comes back every time is a question nobody reads.
+ */
+async function mayRead() {
+  if (remembered(MODEL_SAID) === "yes") return true;
+  // "Not now" is remembered for this score and not for good. Yes is
+  // forever, because after it the files are on the device and there is
+  // nothing left to agree to; no is about this piece, on this morning,
+  // on whatever connection this is, and a decision taken under those is
+  // not a decision about every score ever opened.
+  const no = state.scoreId ? MODEL_NOT(state.scoreId) : null;
+  if (no && remembered(no)) return false;
+  let here = false;
+  try { ({ ready: here } = { ready: await (await import("./score-read.js")).ready() }); }
+  catch { here = false; }
+  // Already on the device from another score: nothing to fetch, so
+  // nothing to ask about.
+  if (here) { remember(MODEL_SAID, "yes"); return true; }
+  const answer = await new Promise((done) => {
+    modelAsk = done;
+    showRead("Read this score properly?",
+      "It is a photograph, and on one of those Volti finds about a third of "
+      + "the notes on its own. A reader that finds nearly all of them is "
+      + "about 70 MB, fetched once and kept for next time — offline too.",
+      { ask: true });
+  });
+  modelAsk = null;
+  hideRead();
+  if (answer === "yes") remember(MODEL_SAID, "yes");
+  else if (no) remember(no, "1");
+  return answer === "yes";
+}
+
+/**
+ * The noteheads and the clefs of one page, read once and kept.
+ *
+ * `wctx` holds the page as it was rendered and `big` is how many pixels a
+ * point is on it. What comes back is in points, so the same reading
+ * serves every key this page is ever moved to.
+ */
+async function readPageWithModel(n, wctx, big) {
+  if (modelRead.has(n)) return modelRead.get(n);
+  let got = null;
+  try {
+    const { cleanScanFor } = await loadStaffShift();
+    const sr = await import("./score-read.js");
+    const im = wctx.getImageData(0, 0, wctx.canvas.width, wctx.canvas.height);
+    const scan = cleanScanFor(im.data, im.width, im.height, big);
+    const staves = scan?.staves ?? [];
+    if (!staves.length) throw new Error("no staves to read between");
+    // Only over the staves. The model does not need telling where they
+    // are and Volti already knows, and on a piano score that is two
+    // windows in three saved on blank paper between the systems.
+    const bands = staves.map((st) =>
+      [(st.top - st.space * 2.5) * big, (st.bottom + st.space * 2.5) * big]);
+    showRead(`Reading page ${n}`, "", { at: 0 });
+    const read = await sr.readPage(wctx.canvas, {
+      bands,
+      say: (line, at) => showRead(`Reading page ${n}`, line, { at: at ?? null }),
+    });
+    got = { marks: sr.marksOf(read, big), fronts: sr.frontsOf(read, staves, big),
+      heads: read.heads.length, on: read.on, ms: read.ms };
+  } catch (err) {
+    // A page the model cannot be run on is a page that moves the old way.
+    // It is not an error anybody can do anything about, so it goes in the
+    // report rather than on the screen.
+    staffTrouble = `page ${n}: the reader — ${err?.message ?? err}`;
+    got = null;
+  }
+  hideRead();
+  modelRead.set(n, got);
+  return got;
+}
 /** What became of the accidentals, page by page, for the diagnostics. */
 const signsByPage = new Map();
 /** What straightening the photograph did, page by page, for the diagnostics. */
@@ -4653,6 +4773,11 @@ async function rasterize(n) {
     } catch (err) {
       flattenedPages.set(n, { threw: String(err?.message ?? err) });
     }
+    // Kept, because the question about reading this score properly is
+    // asked before any key change and so before any of this runs again:
+    // `lastMove` only learns about the picture while a page is being
+    // moved, and by then it is too late to ask.
+    photographed.set(n, !!shot);
     if (!shot) {
       await page.render({ canvasContext: ctx, viewport }).promise;
     } else {
@@ -4732,8 +4857,24 @@ async function rasterize(n) {
       const ops = await page.getOperatorList();
       const shapes = shapesOf(ops, pdfjsLib.OPS, wide.height / big);
       shot = pictureOf(ops, pdfjsLib.OPS, wide.width / big, wide.height / big);
+      /**
+       * And a better reading of it, where the page is a photograph.
+       *
+       * `shot` is not a guess: it is non-null only when this page was
+       * drawn from a picture, which is the file saying so. On such a
+       * page Volti's own reading finds about a third of the notes, so
+       * the model is offered — once — and what it says is handed to the
+       * move as the marks to carry and the clefs to put a key signature
+       * after.
+       */
+      let told = null;
+      if (shot && transposeBy && remembered(MODEL_SAID) === "yes") {
+        told = await readPageWithModel(n, wctx, big);
+      }
       staves = transposePage(wctx, big, text, wide.height / big, transposeBy, shapes,
-        printedKey, shot?.fine ?? null);
+        printedKey, shot?.fine ?? null,
+        told ? { carry: true, marks: told.marks, fronts: told.fronts } : {});
+      if (told) staves = { ...staves, read: told.heads, readOn: told.on, readMs: told.ms };
     } catch (err) {
       // A page the stave reader cannot cope with is a page whose chords
       // still move. It was a chord chart a moment ago and it is one now.
@@ -4798,6 +4939,12 @@ async function rasterize(n) {
       left: staves?.left ?? 0,
       perSpace: staves?.perSpace ?? null,
       shotW: shot?.w ?? null,
+      // What the model made of this page, for the report: a page that
+      // came back wrong is a page where the first question is whether
+      // the notes were found at all.
+      read: staves?.read ?? null,
+      readOn: staves?.readOn ?? null,
+      readMs: staves?.readMs ?? null,
       key: staves?.perStaff?.[0]?.toKey ?? null,
       ...movedByPage.get(n),
     };
@@ -5467,6 +5614,19 @@ async function setKeyShift(next) {
   keyJustMoved = true;
   drawPending = true;
   try {
+    /**
+     * And the question about the model, before the redraw rather than
+     * inside it.
+     *
+     * A card that goes up in the middle of a render holds the render: the
+     * page is blank behind it and stays blank until somebody answers,
+     * which is a hang with a button on it. Asked here, the page on screen
+     * is the one in the old key and the card is over something.
+     *
+     * `photographed` is what the renders so far found in the file
+     * itself: one picture covering the page and nothing else drawn.
+     */
+    if (transposeBy && [...photographed.values()].some(Boolean)) await mayRead();
     showKey();
     sayCapo();
     await showPage(state.page);
@@ -9871,6 +10031,11 @@ function renderDiag() {
       : "turns: none yet",
     lastCheck ? `last update check: ${lastCheck}` : "",
     staffTrouble ? `the notes could not be moved on ${staffTrouble}` : "",
+    lastMove.read != null
+      ? `the model read ${lastMove.read} noteheads on the `
+        + `${lastMove.readOn === "webgpu" ? "graphics card" : "processor"}`
+        + ` in ${(lastMove.readMs / 1000).toFixed(1)}s`
+      : remembered(MODEL_SAID) === "no" ? "the model was declined" : "",
     /**
      * What key this page says it is in, where that came from, and what
      * the last move made of it.
@@ -14004,6 +14169,10 @@ window.__autopage = {
   // What straightening a photograph did, page by page, so a test can ask.
   flattenedOn: (n) => ({ ...(flattenedPages.get(n) ?? {}) }),
   movedOn: (n) => ({ ...(movedByPage.get(n) ?? {}) }),
+  // Which pages the file says are a picture, and what the model made of
+  // them: the question about reading a score properly turns on the first.
+  get picturePages() { return [...photographed.entries()]; },
+  get modelRead() { return [...modelRead.entries()].map(([n, r]) => [n, r?.heads ?? null]); },
   leaveFor,
   openNote, closeNote,
   get noteOpen() { return !!(el.noteCard && !el.noteCard.hidden); },

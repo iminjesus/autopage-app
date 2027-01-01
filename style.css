@@ -2446,3 +2446,54 @@ a.btn-block {
   max-height: 62dvh;
   border-radius: 10px;
 }
+
+/* Asked once before seventy megabytes are fetched, and then the same card
+   while the page is read. Narrow and centred rather than full-bleed like
+   the straightening card: there is nothing to look at in it, only a
+   sentence and two buttons, and a card the size of the screen for that
+   reads as an error. */
+.read-card {
+  position: fixed;
+  z-index: 78;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--shadow);
+}
+
+.read-what {
+  margin: 0;
+  font-weight: 600;
+}
+
+.read-row {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* How far through, because a minute with a percentage in front of it is a
+   wait and a minute without one is a fault. */
+.read-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.read-bar span {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 2px;
+  background: var(--accent, #6aa9ff);
+  transition: width 120ms linear;
+}

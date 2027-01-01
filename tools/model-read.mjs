@@ -1,0 +1,241 @@
+// What a reading from a model has to be, before it is trusted with a page.
+//
+// The model itself is fifty-seven megabytes and a minute of a processor's
+// time, which is not a test — it is fetched from homr's releases the first
+// time somebody transposes a photograph, and it is not in this repository.
+// What *is* tested is everything around it: the shapes it gives back turned
+// into the noteheads and the clefs `transposePage` asks for, and the page
+// it is given put through the mover with those, so that a change to either
+// side is caught here rather than on a Sunday morning.
+import { chromium } from "playwright-core";
+import { executablePath, serving } from "./browser.mjs";
+
+let failed = 0;
+const check = (ok, what) => {
+  console.log(`${ok ? "ok  " : "FAIL"} ${what}`);
+  if (!ok) failed++;
+};
+
+const b = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
+const p = await b.newPage({ viewport: { width: 900, height: 1200 } });
+p.on("pageerror", (e) => console.log("ERR", e.message));
+await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "networkidle" });
+
+// ------------------------------------------- the separate marks of a kind --
+{
+  const r = await p.evaluate(async () => {
+    const sr = await import("/score-read.js");
+    const W = 40, H = 30;
+    const what = new Uint8Array(W * H);
+    const box = (x0, y0, w, h, kind) => {
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) what[y * W + x] = kind;
+    };
+    box(3, 3, 6, 5, sr.HEAD);          // a notehead
+    box(20, 10, 6, 5, sr.HEAD);        // another, nowhere near it
+    box(34, 25, 1, 1, sr.HEAD);        // a speck: too small to be one
+    box(12, 20, 4, 8, sr.CLEF);
+    return {
+      heads: sr.blobs(what, W, H, sr.HEAD, 8),
+      specks: sr.blobs(what, W, H, sr.HEAD, 1).length,
+      clefs: sr.blobs(what, W, H, sr.CLEF, 8),
+    };
+  });
+  console.log("-- the marks of one kind, picked apart --");
+  check(r.heads.length === 2, `two noteheads, not one and not three: ${r.heads.length}`);
+  check(r.specks === 3, `and the speck is there to be had if asked for: ${r.specks}`);
+  check(Math.abs(r.heads[0].x - 5.5) < 0.01 && Math.abs(r.heads[0].y - 5) < 0.01,
+    `each one's middle is its middle: ${JSON.stringify(r.heads[0])}`);
+  check(r.clefs.length === 1 && r.clefs[0].h === 8,
+    `and a clef is as tall as it is: ${JSON.stringify(r.clefs[0])}`);
+}
+
+// --------------------------------------------- which clef, and where it ends --
+{
+  const r = await p.evaluate(async () => {
+    const sr = await import("/score-read.js");
+    const SP = 10, TOP = 100;
+    const staff = { top: TOP, bottom: TOP + 4 * SP, space: SP, half: SP / 2,
+      x0: 20, x1: 500 };
+    const clef = (x, y, w, h) => ({ x, y, w, h, px: w * h });
+    // A treble clef is drawn from over the stave to under it, and a
+    // photograph of one comes back in pieces.
+    const treble = { clefs: [clef(30, TOP - 5, 16, 30), clef(32, TOP + 35, 14, 20)] };
+    // A bass clef sits in the stave's top half.
+    const bass = { clefs: [clef(30, TOP + 10, 16, 22)] };
+    // Nothing at the front at all.
+    const none = { clefs: [clef(300, TOP + 20, 16, 22)] };
+    return {
+      treble: sr.frontsOf(treble, [staff], 1)[0],
+      bass: sr.frontsOf(bass, [staff], 1)[0],
+      none: sr.frontsOf(none, [staff], 1)[0],
+      SP, x0: staff.x0,
+    };
+  });
+  console.log("\n-- which clef stands at the front --");
+  check(r.treble?.clef === "treble", `a clef as tall as the stave is a treble: ${r.treble?.clef}`);
+  check(r.bass?.clef === "bass", `one in its top half is a bass: ${r.bass?.clef}`);
+  check(r.none === null, `and nothing at the front is nothing, not a guess: ${r.none}`);
+  check(r.treble && r.treble.keyX > 38 && r.treble.keyX < 48,
+    `the key goes just past the clef, not inside it: ${r.treble?.keyX}`);
+  check(r.treble && r.treble.musicStartX > r.treble.keyX,
+    `and the music after the key: ${r.treble?.musicStartX}`);
+}
+
+// ------------------------------- a reading from elsewhere moves the page --
+//
+// The marks `transposePage` is given stand in for the model's: they are in
+// the page's own points, they are not Volti's own reading, and what must
+// happen is that the notes under them move and nothing else does.
+{
+  const r = await p.evaluate(async () => {
+    const d = await import("/staff-draw.js");
+    const sh = await import("/staff-shift.js");
+    const SP = 16, TOP = SP * 7, W = Math.round(SP * 60), H = Math.round(SP * 20);
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    // Paper, not white. The reading that the model's marks are fed into
+    // is the one a photograph gets, and a page with no grain on it at
+    // all is read as an engraving and never reaches it.
+    const grain = g.getImageData(0, 0, W, H);
+    for (let k = 0; k < W * H; k++) {
+      const v = 228 + Math.round(Math.sin(k * 12.9898) * 6 + 6);
+      grain.data[k * 4] = grain.data[k * 4 + 1] = grain.data[k * 4 + 2] = v;
+    }
+    g.putImageData(grain, 0, 0);
+    const weight = Math.max(1, Math.round(SP * 0.1));
+    for (let k = 0; k < 5; k++) {
+      g.fillStyle = "#000";
+      g.fillRect(SP * 2, TOP + k * SP - (weight >> 1), W - SP * 4, weight);
+    }
+    const notes = [];
+    for (let k = 0; k < 6; k++) {
+      const cx = SP * (12 + k * 6), cy = TOP + SP * (1 + (k % 3) * 0.5);
+      d.drawHead(g, cx, cy, SP);
+      const foot = d.stemFoot(cx, cy, SP, true);
+      d.drawStem(g, foot.x, foot.y, cy - SP * 3.2, SP);
+      notes.push({ x: cx, y: cy });
+    }
+    // And softened, the way a lens softens a page. Every mark on a
+    // photograph has a grey edge and almost none on an export does, and
+    // that is the measure Volti uses to decide which reading a page
+    // gets. A page drawn here in hard black is an export however much
+    // grain is on its paper.
+    {
+      const src = g.getImageData(0, 0, W, H);
+      const out = g.createImageData(W, H);
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          let sum = 0, n = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = x + dx, ny = y + dy;
+              if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+              sum += src.data[(ny * W + nx) * 4]; n++;
+            }
+          }
+          const k = (y * W + x) * 4;
+          out.data[k] = out.data[k + 1] = out.data[k + 2] = Math.round(sum / n);
+          out.data[k + 3] = 255;
+        }
+      }
+      g.putImageData(out, 0, 0);
+    }
+
+    // Counted rather than read back. Volti's own reading of a soft page
+    // is the thing the model is here to replace, so a test that asks it
+    // whether the notes moved is asking the wrong witness: on this page
+    // it finds two of the six notes it drew itself.
+    const ink = (cx, cy) => {
+      const r = Math.round(SP * 0.55);
+      const d2 = g.getImageData(Math.round(cx - r), Math.round(cy - r), r * 2, r * 2).data;
+      let n = 0;
+      for (let k = 0; k < d2.length; k += 4) if (d2[k] < 140) n++;
+      return n;
+    };
+    const was = notes.map((q) => [ink(q.x, q.y), ink(q.x, q.y - SP / 2)]);
+    const r = sh.transposePage(g, 1, { items: [] }, H, 1, null, "C", null, {
+      carry: true, marks: notes,
+      fronts: [{ clef: "treble", keyX: SP * 7, keyW: 0, musicStartX: SP * 8 }],
+    });
+    const now = notes.map((q) =>
+      [ink(q.x + (r.perStaff?.[0]?.push ?? 0), q.y),
+        ink(q.x + (r.perStaff?.[0]?.push ?? 0), q.y - SP / 2)]);
+    return { SP, was, now, why: r.why ?? null, staves: r.staves, signs: r.signs, perStaff: r.perStaff,
+      carried: (r.perStaff ?? []).map((s) => s.carried ?? 0),
+      push: (r.perStaff ?? []).map((s) => Math.round(s.push ?? 0)) };
+  });
+  console.log("\n-- a page moved by somebody else's reading --");
+  check(r.staves === 1, `the stave is found: ${r.staves}${r.why ? ` (${r.why})` : ""}`);
+  check(r.carried[0] >= 5, `and the marks it was handed are followed: ${r.carried[0]}`);
+  const gone = r.was.map(([at], i) => r.now[i][0] < at * 0.6);
+  const come = r.was.map(([, up], i) => r.now[i][1] > up * 1.2);
+  check(gone.every(Boolean),
+    `each note has left the place it was: ${JSON.stringify(r.was.map(([a], i) => `${a}->${r.now[i][0]}`))}`);
+  check(come.every(Boolean),
+    `and arrived a step higher: ${JSON.stringify(r.was.map(([, a], i) => `${a}->${r.now[i][1]}`))}`);
+  check(r.signs >= 1, `and the new key is written in: ${r.signs}`);
+}
+
+// ------------------------------------------ asked once, and over something --
+//
+// Seventy megabytes is not fetched without asking, the asking happens over a
+// page that is still on screen rather than in the middle of a render, and a
+// "not now" is not a question asked again on the next thumb.
+{
+  const q = await b.newPage();
+  q.on("pageerror", (e) => console.log("ERR", e.message));
+  await q.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+  await q.evaluate(() => localStorage.clear());
+  await q.reload({ waitUntil: "networkidle" });
+  await q.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+
+  const open = async (file) => {
+    await q.setInputFiles("#fileInput", `${process.cwd()}/fixtures/${file}`);
+    await q.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 20000 });
+    // Until the first page has been through the renderer nothing knows
+    // whether this score is a photograph, and the question about reading
+    // it turns on exactly that. `lastMove` is an object from the start,
+    // so waiting on it waits for nothing.
+    await q.waitForFunction(() => window.__autopage.picturePages.length > 0,
+      { timeout: 30000 });
+    await q.waitForTimeout(800);
+  };
+  const card = q.locator("#readCard");
+
+  await open("scanned-nocturne.pdf");
+  const beforeAsking = await card.isVisible();
+  await q.evaluate(() => { window.__autopage.setKeyShift(2); });
+  await q.waitForTimeout(600);
+  const asked = await card.isVisible();
+  const drawn = await q.evaluate(() =>
+    !!document.getElementById("scoreCanvas")?.width);
+  await q.click("#readNo");
+  await q.waitForFunction(() => window.__autopage.lastMove.notes > 0, { timeout: 30000 });
+  await q.evaluate(() => { window.__autopage.setKeyShift(4); });
+  await q.waitForTimeout(600);
+  const again = await card.isVisible();
+  const kept = await q.evaluate(() =>
+    Object.keys(localStorage).filter((k) => k.startsWith("autopage-model")));
+
+  await open("lead-sheet-in-g.pdf");
+  await q.evaluate(() => { window.__autopage.setKeyShift(2); });
+  await q.waitForTimeout(600);
+  const engraved = await card.isVisible();
+  await q.close();
+
+  console.log("\n-- asked once, over a page that is still there --");
+  check(!beforeAsking, `nothing is asked of a photograph nobody has moved: ${beforeAsking}`);
+  check(asked, `and asked of one somebody has: ${asked}`);
+  check(drawn, `with the old key still on screen behind it: ${drawn}`);
+  check(!again, `"not now" is not asked again on the next thumb: ${again}`);
+  check(kept.length === 1 && kept[0].startsWith("autopage-model-not:"),
+    `and it is remembered for this score, not for every score: ${JSON.stringify(kept)}`);
+  check(!engraved, `an engraved chart is never asked at all: ${engraved}`);
+}
+
+console.log(failed ? `\n${failed} failed` : "\nthe page moves by the reading it is given");
+await b.close();
+serving?.close?.();
+process.exit(failed ? 1 : 0);
