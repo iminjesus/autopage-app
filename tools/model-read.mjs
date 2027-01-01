@@ -235,6 +235,68 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(!engraved, `an engraved chart is never asked at all: ${engraved}`);
 }
 
+// ------------------------- asked of a score that opens already in another key --
+//
+// Volti remembers the key a score was last left in, so a score somebody
+// has been working on opens already moved. Every draw then goes down the
+// transposing path, which is not the path that looks in the file — so
+// nothing ever recorded that the score is a photograph, the question was
+// never asked, and the page moved the old way in silence. From a phone
+// that looks exactly like a morning's work having changed nothing.
+{
+  const open = async (file, shift) => {
+    await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+    await p.evaluate(() => localStorage.clear());
+    await p.reload({ waitUntil: "networkidle" });
+    await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+    await p.setInputFiles("#fileInput", `${process.cwd()}/${file}`);
+    await p.waitForFunction(() => window.__autopage.picturePages.length > 0,
+      { timeout: 30000 });
+    await p.waitForTimeout(800);
+    // Left in another key, the way a player leaves a score they have been
+    // working on, and then opened again from nothing.
+    await p.evaluate((s) => { window.__autopage.setKeyShift(s); }, shift);
+    await p.click("#readNo", { timeout: 5000 }).catch(() => {});
+    await p.waitForFunction(() => window.__autopage.lastMove.notes > 0,
+      { timeout: 60000 });
+    const id = await p.evaluate(() => window.__autopage.state.scoreId);
+    await p.evaluate(() => localStorage.removeItem(Object.keys(localStorage)
+      .find((k) => k.startsWith("autopage-model-not:")) ?? "x"));
+    await p.reload({ waitUntil: "networkidle" });
+    await p.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+    await p.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 30000 });
+    await p.waitForTimeout(1200);
+    return id;
+  };
+
+  await open("fixtures/scanned-nocturne.pdf", 2);
+  const opened = await p.evaluate(() => ({
+    key: window.__autopage.keyShift ?? null,
+    pictures: window.__autopage.picturePages,
+  }));
+  console.log(`\n-- asked of a score that opens already in another key --`);
+  check(opened.key !== 0, `the score comes back in the key it was left in: ${opened.key}`);
+  // The point of the fix: this score has only ever been drawn transposed,
+  // so the path that used to be the only one looking in the file never
+  // ran. It is known to be a photograph all the same.
+  check(opened.pictures.some(([, shot]) => shot),
+    `and it is known to be a photograph without ever being drawn in its own`
+    + ` key: ${JSON.stringify(opened.pictures)}`);
+  await p.evaluate(() => { window.__autopage.setKeyShift(4); });
+  const asked = await p.waitForSelector("#readCard:visible", { timeout: 20000 })
+    .then(() => true, () => false);
+  check(asked, `the question is still asked, off the file rather than off a draw: ${asked}`);
+  if (asked) await p.click("#readNo");
+  await p.waitForFunction(() => window.__autopage.lastMove.notes > 0, { timeout: 60000 });
+  const after = await p.evaluate(() => ({
+    said: (document.getElementById("keyBand")?.textContent ?? ""),
+    back: !document.getElementById("keyRead")?.hidden,
+  }));
+  check(after.said.includes("without a reading"),
+    `and the page says which way it moved: ${JSON.stringify(after.said.trim())}`);
+  check(after.back, `with a way back to the reading: ${after.back}`);
+}
+
 // --------------------------------- the mark is cut out, not hunted down --
 //
 // A photographed stem is a grey hair where the head it holds is black.
