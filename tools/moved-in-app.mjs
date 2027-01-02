@@ -227,6 +227,64 @@ check(!Object.keys(drawn).length,
   `and an engraved page is left alone — Volti's promise there is the`
   + ` engraver's own ink: ${JSON.stringify(drawn)}`);
 
+// --- And a page that would come out in two keys stays in its own -----------
+//
+// On a photograph a chord symbol is ink, and some of it cannot be made out.
+// Each one that cannot used to be left exactly as printed while the rest
+// were rewritten, which is right for the symbol and ruinous for the page:
+// the hymn the worship team sent came back with seven symbols a semitone up
+// and ten still where they were, side by side along one line. A chart in
+// one key a player can read. A chart in two a player cannot, and has no way
+// of telling which half to trust.
+//
+// fixtures/photo-of-a-chart.pdf carries a Gsus4 and an Aadd9 that this
+// cannot rewrite, so it is the case in miniature.
+// On a phone-sized screen, which is where this happens: how much of a
+// symbol there is to read depends on how big the page is drawn, and a
+// desktop window draws it big enough that the two it cannot read come back
+// unread rather than half-read.
+const phone = await (await b.newContext({ viewport: { width: 412, height: 900 },
+  deviceScaleFactor: 3 })).newPage();
+await phone.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
+await phone.waitForFunction(() => window.__autopageReady, { timeout: 20000 });
+await phone.evaluate(() => { localStorage.clear(); });
+await phone.evaluate(() => { window.__autopage.setKeyShift(0); });
+await phone.setInputFiles("#fileInput",
+  `/workspace/autopage-app/fixtures/photo-of-a-chart.pdf`);
+await phone.waitForFunction(() => window.__autopage.state.pageCount > 0, { timeout: 30000 });
+await phone.waitForTimeout(3000);
+await phone.evaluate(() => { window.__autopage.setKeyShift(1); });
+for (let i = 0; i < 40; i++) {
+  await phone.click("#readNo", { timeout: 1000 }).catch(() => {});
+  if (await phone.evaluate(() => Boolean(window.__autopage.lastMove?.undone))) break;
+  await phone.waitForTimeout(1000);
+}
+const halves = await phone.evaluate(() => ({
+  undone: window.__autopage.lastMove?.undone ?? null,
+  left: window.__autopage.lastMove?.left ?? 0,
+  chords: window.__autopage.lastMove?.chords ?? 0,
+  notes: window.__autopage.lastMove?.notes ?? 0,
+  band: document.getElementById("keyBand")?.textContent ?? "",
+  shown: document.getElementById("keyNow")?.textContent ?? "",
+}));
+// And the control names the key it is asking for, off the staves.
+//
+// The key it knew was read from the chord symbols as text, which a
+// photograph has not got — so a photographed page named its printed key
+// perfectly well at rest and, the moment anybody pressed +, stopped naming
+// a key at all and showed a bare "+1". The staves had read it all along.
+check(halves.shown === "Ab (+1)",
+  `and the control names the key it is asking for, not the number of`
+  + ` semitones: ${JSON.stringify(halves.shown)}`);
+check(halves.left > 0 && halves.undone !== null,
+  `a symbol this cannot rewrite takes the whole page back, rather than`
+  + ` leaving it in two keys: ${halves.left} left, ${JSON.stringify(halves.undone)}`);
+check(halves.chords === 0 && halves.notes === 0,
+  `and nothing is claimed to have moved on it: ${halves.notes} notes,`
+  + ` ${halves.chords} chords`);
+check(/read it as music instead/.test(halves.band),
+  `and the band sends the player the way that does work: ${JSON.stringify(halves.band)}`);
+
 // --- Nothing threw ----------------------------------------------------------
 check(!errs.length, `and the page raised nothing: ${errs.slice(0, 2).join(" | ") || "clean"}`);
 
