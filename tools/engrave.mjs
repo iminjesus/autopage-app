@@ -451,6 +451,9 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
 
   await p.waitForTimeout(1200);
   const made = await glass();
+  const piano = (/<staves>(\d+)<\/staves>/.exec(
+    await p.evaluate(() => window.__autopage.musicXml(1))) ?? [0, "1"])[1];
+  check(piano === "2", `a piano page keeps both of its staves: ${piano}`);
   check(made.dark > 20000,
     `and what comes back is set music: ${made.dark} dark pixels, in`
     + ` ${((Date.now() - began) / 1000).toFixed(0)} s`);
@@ -461,6 +464,38 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     + ` stands above the first stave`);
   check(await p.evaluate(() => window.__autopage.picturePages.length >= 1),
     "and the pages are bound into a score all the same, to keep");
+
+  // --- and no stave the page has not got ---
+  //
+  // A piano page is two staves joined by a brace; a lead sheet is one
+  // line with chord names over it and no bass clef anywhere on it. The
+  // writer used to be told, flatly, that every page had a lower staff,
+  // so a lead sheet came back with an empty stave ruled under every line
+  // of it: "낮은음자리표도 없는데 굳이 남겨놔야돼?"
+  console.log(`\n-- and no stave the page has not got --`);
+  const shapeOf = (xml) => ({
+    staves: Number((/<staves>(\d+)<\/staves>/.exec(xml) ?? [0, "1"])[1]),
+    clefs: [...xml.matchAll(/<sign>(\w)<\/sign>/g)].map((m) => m[1]).join(""),
+    part: (/<part-name>([^<]*)<\/part-name>/.exec(xml) ?? [0, ""])[1],
+  });
+  await notNow();
+  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/photo-of-lead-sheet.pdf`);
+  await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 60000 });
+  await p.waitForTimeout(1000);
+  await notNow();
+  if (await p.evaluate(() => document.getElementById("keySet")?.offsetParent === null)) {
+    await p.click("#scoreTab");
+    await p.waitForTimeout(500);
+    await notNow();
+  }
+  await p.click("#keySet");
+  await p.waitForFunction(() => window.__autopage.setAsMusic || window.__autopage.musicWhy,
+    { timeout: 900000 });
+  const lead = shapeOf(await p.evaluate(() => window.__autopage.musicXml(1)));
+  check(lead.staves === 1 && !lead.clefs.includes("F"),
+    `a lead sheet is set on the one stave it was written on:`
+    + ` ${lead.staves} stave, clef ${lead.clefs}, as a ${lead.part} part`);
+
 
 }
 
