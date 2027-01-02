@@ -1271,6 +1271,7 @@ export function findWords(data, w, h, scale, staves, heads = []) {
   }
 
   const words = [];
+  const used = new Set();
   for (const [y, on] of mine) {
     if (on.length < 2) continue;
     // Marks that are all exactly alike are not letters.
@@ -1295,6 +1296,7 @@ export function findWords(data, w, h, scale, staves, heads = []) {
     let run = null;
     const close = () => { if (run && run.marks >= 1) words.push(run); run = null; };
     for (const m of on) {
+      used.add(m);
       if (run && m.x0 - run.x1 <= sp * 0.9) {
         run.x1 = Math.max(run.x1, m.x1);
         run.y0 = Math.min(run.y0, m.y0);
@@ -1308,9 +1310,119 @@ export function findWords(data, w, h, scale, staves, heads = []) {
     close();
   }
 
+  /**
+   * And a figure raised off the end of a word is part of it.
+   *
+   * Words are gathered by the line their letters stand on, which is what
+   * tells writing from music: notes stand where their pitch puts them,
+   * and only letters share a floor. But a chart raises the figure of a
+   * seventh clear of that floor — the 7 of a Bm7 is set small and lifted
+   * off the m — so it stands on no line anybody else stands on, joins no
+   * word, and is thrown away here, before a single symbol has been read.
+   * Every seventh on the hymn the worship team sent went that way.
+   *
+   * The gathering is not changed: a raised figure still begins no word,
+   * because it is not writing on its own. What is thrown away is offered
+   * once to the word it would have been raised off — one that is taller
+   * than it, standing at or just before it, with its own floor below the
+   * figure's. Nothing new appears on the page; a word that had such a
+   * figure beside it is simply the size it always was.
+   */
+  // The size a word is, before anything is added to the top of it: what
+  // tells a chord symbol from a title is how tall it is, and a symbol
+  // that has just been given its raised 7 is taller than its neighbours
+  // through no fault of its own. Measured from the line it stands on.
+  for (const r of words) r.body = r.y1 - r.y0 + 1;
+  /**
+   * And where the figures line up with each other, they make a row that
+   * looks like writing and is not.
+   *
+   * Chord symbols on a line share a floor, and so do the figures raised
+   * off them: four sevenths along one system stand at four heights that
+   * are the same height. That is the very test that says "these are
+   * letters", so the figures are gathered into a row of their own and
+   * come out as symbols — a page of sevenths standing over the chords
+   * they were lifted from.
+   *
+   * What gives them away is the same thing as before: every one of them
+   * is small, and every one of them stands hard against a bigger word
+   * on the line below, raised off its floor. A real symbol does not.
+   */
+  const gone = new Set();
+  for (const u of words) {
+    if (gone.has(u)) continue;
+    const small = u.y1 - u.y0 + 1;
+    let best = null;
+    let gap = Infinity;
+    for (const r of words) {
+      if (r === u || gone.has(r)) continue;
+      const tall = r.body ?? (r.y1 - r.y0 + 1);
+      if (small > tall * 0.8) continue;
+      if (u.y1 >= r.y1 - tall * 0.25 || u.y1 < r.y0) continue;
+      if (u.x0 < r.x0) continue;
+      const d = Math.max(0, u.x0 - r.x1);
+      if (u.x0 - r.x1 > sp * 0.5 || d >= gap) continue;
+      gap = d;
+      best = r;
+    }
+    if (!best) continue;
+    gone.add(u);
+    best.raised = best.raised
+      ? { x0: Math.min(best.raised.x0, u.x0), x1: Math.max(best.raised.x1, u.x1),
+          y0: Math.min(best.raised.y0, u.y0), y1: Math.max(best.raised.y1, u.y1) }
+      : { x0: u.x0, x1: u.x1, y0: u.y0, y1: u.y1 };
+    best.x1 = Math.max(best.x1, u.x1);
+    best.y0 = Math.min(best.y0, u.y0);
+    best.marks += u.marks;
+  }
+  if (gone.size) {
+    const keep = words.filter((r) => !gone.has(r));
+    words.length = 0;
+    words.push(...keep);
+  }
+
+  for (const m of marks) {
+    if (used.has(m)) continue;
+    let best = null;
+    let gap = Infinity;
+    for (const r of words) {
+      const tall = r.y1 - r.y0 + 1;
+      // Smaller than the word, raised off its floor, and not so high as
+      // to have cleared its head altogether.
+      if (m.h > tall * 0.8) continue;
+      if (m.y1 >= r.y1 - tall * 0.25 || m.y1 < r.y0) continue;
+      if (m.x0 < r.x0) continue;
+      const d = Math.max(0, m.x0 - r.x1);
+      if (m.x0 - r.x1 > sp * 0.5 || d >= gap) continue;
+      gap = d;
+      best = r;
+    }
+    if (!best) continue;
+    // Where it was is kept with it. Reading a raised figure as part of
+    // one shape with the quality under it means comparing against a
+    // drawing of both together, and how far along and how high a chart
+    // sets the figure is the chart's business. Handing on the box it
+    // came in lets the two be read one at a time, each against the
+    // letters and figures it could be.
+    globalThis.__lift = (globalThis.__lift ?? 0) + 1;
+    best.raised = best.raised
+      ? { x0: Math.min(best.raised.x0, m.x0), x1: Math.max(best.raised.x1, m.x1),
+          y0: Math.min(best.raised.y0, m.y0), y1: Math.max(best.raised.y1, m.y1) }
+      : { x0: m.x0, x1: m.x1, y0: m.y0, y1: m.y1 };
+    best.x1 = Math.max(best.x1, m.x1);
+    best.y0 = Math.min(best.y0, m.y0);
+    best.marks++;
+  }
+
   return words.map((r) => ({
     x: r.x0 / scale, ty: r.y0 / scale,
     w: (r.x1 - r.x0 + 1) / scale, h: (r.y1 - r.y0 + 1) / scale,
     marks: r.marks, baseline: r.baseline / scale,
+    body: (r.body ?? (r.y1 - r.y0 + 1)) / scale,
+    raised: r.raised ? {
+      x: r.raised.x0 / scale, ty: r.raised.y0 / scale,
+      w: (r.raised.x1 - r.raised.x0 + 1) / scale,
+      h: (r.raised.y1 - r.raised.y0 + 1) / scale,
+    } : null,
   })).sort((a, b) => a.ty - b.ty || a.x - b.x);
 }
