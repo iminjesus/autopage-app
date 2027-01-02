@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02o the figure comes back to the symbol";
+const BUILD = "2027-01-02p the words come with the music";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4818,7 +4818,10 @@ async function readCanvasAsMusic(work, big, say, named = null, n = 0) {
         ? { kind: "sharp", count: fifths }
         : { kind: "flat", count: -fifths })
       : null;
-    return { said, xml, systems, on: se.ranOn(), key: named, head,
+    // And the words under the staves, which are the page's own and are
+    // kept as they were printed rather than set again.
+    const lyrics = await lyricsOf(work, im, big, over.plan).catch(() => []);
+    return { said, xml, systems, on: se.ranOn(), key: named, head, lyrics,
       fifths, setKey, vote: vote?.counts ?? null,
       chords: over.chords.length, chordsLeft: over.left, placed: over.chords };
   } finally {
@@ -4887,9 +4890,13 @@ async function drawAsMusic(n, ctx, canvas) {
     const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
     return box ? { w: +box[1], h: +box[2] } : null;
   };
+  // And room under each system for the words, where there are words. The
+  // engraver sets systems as close together as the music allows, which
+  // is closer than a line of Korean under every one of them.
+  const apart = got.lyrics?.length ? { apart: 20 } : {};
   const setOn = async (wide, scale) => se.engrave(xml, {
     by: transposeBy, width: Math.round(wide), height: Math.round(wide * want),
-    adjust: false, ...(scale ? { scale } : {}),
+    adjust: false, ...apart, ...(scale ? { scale } : {}),
   });
   /**
    * And the width is remembered, because the halving is not free.
@@ -4956,11 +4963,118 @@ async function drawAsMusic(n, ctx, canvas) {
       ctx.drawImage(head.bitmap,
         Math.round((canvas.width - headW) / 2), pad, headW, headH - pad * 2);
     }
-    ctx.drawImage(img, (canvas.width - w) / 2, headH + (room - h) / 2, w, h);
+    const atX = (canvas.width - w) / 2;
+    const atY = headH + (room - h) / 2;
+    ctx.drawImage(img, atX, atY, w, h);
+    putLyrics(ctx, svg, got.lyrics, { atX, atY, by, box });
   } finally {
     URL.revokeObjectURL(url);
   }
 }
+/**
+ * And the words put back under the measures they were printed under.
+ *
+ * The engraver is asked where its measures ended up rather than told:
+ * the setting is re-spaced on every key change and the lines may break
+ * somewhere else entirely, so a strip of words that knows its measure
+ * number can always be put where that measure now is, and one that went
+ * by position could not.
+ *
+ * Drawn onto the page rather than into the drawing, because the drawing
+ * is the engraver's and a photograph is not something it would have
+ * made. The sums are the ones that put the drawing there.
+ */
+function putLyrics(ctx, svg, lyrics, { atX, atY, by, box }) {
+  if (!lyrics?.length || !box) return;
+  const hold = document.createElement("div");
+  hold.setAttribute("aria-hidden", "true");
+  hold.style.cssText = "position:absolute;left:-99999px;top:0;"
+    + "width:1px;height:1px;overflow:hidden";
+  hold.innerHTML = svg;
+  document.body.appendChild(hold);
+  try {
+    const bars = [...hold.querySelectorAll("g.measure")];
+    if (!bars.length) return;
+    const boxes = bars.map((g) => {
+      try { return g.getBBox(); } catch { return null; }
+    });
+    // How far down each system goes, and where the next one starts: the
+    // words go in the gap between, and no further.
+    const sysOf = bars.map((g) => g.closest("g.system") ?? null);
+    const foot = new Map();
+    for (const [i, sys] of sysOf.entries()) {
+      const bb = boxes[i];
+      if (!bb || !sys) continue;
+      foot.set(sys, Math.max(foot.get(sys) ?? -Infinity, bb.y + bb.height));
+    }
+    const order = [...foot.keys()].sort((a, b) => foot.get(a) - foot.get(b));
+    const below = new Map();
+    for (const [k, sys] of order.entries()) {
+      const after = order[k + 1];
+      below.set(sys, after ? foot.get(after) - foot.get(sys) : box.h - foot.get(sys));
+    }
+    /**
+     * One size of writing for the page.
+     *
+     * The room under each system is not the same — the engraver leaves
+     * what the music needs — and a line set to fill its own gap comes
+     * out half again as big as the line above it. A page of singing is
+     * written at one size, so the smallest gap sets it and every line
+     * on the page is that tall.
+     */
+    const gaps = [...below.values()].filter((g) => g > 0);
+    if (!gaps.length) return;
+    const line = Math.min(box.h * 0.042, Math.min(...gaps) * 0.62);
+    if (!(line > 0)) return;
+    for (const l of lyrics) {
+      // The measures this line of words was sung over, wherever the
+      // engraver has since put them. They can be on two systems of the
+      // setting where they were on one of the page; each takes its own
+      // slice, and the slice goes where its measure went.
+      for (let j = 0; j < l.count; j++) {
+        const i = l.first - 1 + j;
+        const bb = boxes[i];
+        const sys = sysOf[i];
+        if (!bb || !sys) continue;
+        const gap = below.get(sys) ?? 0;
+        if (gap <= 0 || !(bb.width > 0)) continue;
+        // Kept on the page: a system's first measure is drawn from the
+        // clef, which stands outside the margin, and its last can hang
+        // a tie past the end.
+        const from = Math.max(0, bb.x);
+        const upto = Math.min(box.w, bb.x + bb.width);
+        if (upto - from < 1) continue;
+        const cut = l.slices[j];
+        if (!cut) continue;
+        const sx = cut.x0;
+        const sw = Math.max(1, cut.x1 - cut.x0 + 1);
+        // Squared up, not stretched to the bar. The engraver's bars are
+        // not the widths the page had — a bar of four quavers is wide
+        // where the page wrote it narrow — and a slice pulled out to fill
+        // one comes out wider than the same writing in the bar beside it.
+        // The slice keeps its own shape, at the page's one size, and sits
+        // in the middle of the bar it was sung in.
+        const k = line / l.bitmap.height;
+        let dw = sw * k;
+        let dh = line;
+        if (dw > upto - from) {
+          dh *= (upto - from) / dw;
+          dw = upto - from;
+        }
+        try {
+          ctx.drawImage(l.bitmap, sx, 0, sw, l.bitmap.height,
+            atX + (from + (upto - from - dw) / 2) * by,
+            atY + (foot.get(sys) + (gap - dh) * 0.45) * by,
+            dw * by, dh * by);
+        } catch { /* a slice that will not draw is a slice left off */ }
+      }
+    }
+  } catch { /* a setting this cannot read its own measures out of keeps none */
+  } finally {
+    hold.remove();
+  }
+}
+
 /** The question on screen, if it is on screen. */
 let modelAsk = null;
 
@@ -5063,6 +5177,11 @@ async function chordsOverMeasures(n, said, se) {
     return out;
   };
   const edges = systems.map((_, i) => edgesOf(i));
+  // Where the measures of this page fall, kept for whatever else needs
+  // to find its way from a place on the photograph to a measure of the
+  // setting: the words under the staves go by the same reckoning as the
+  // names over them.
+  const plan = { systems, per, before, edges, staves: got.at };
   const out = [];
   let left = 0;
   for (const c of got.chords) {
@@ -5088,7 +5207,235 @@ async function chordsOverMeasures(n, said, se) {
       bass: c.bass,
     });
   }
-  return { chords: out, left };
+  return { chords: out, left, plan };
+}
+
+/**
+ * The words under the staves, cut out of the photograph.
+ *
+ * A chord symbol can be read because there are twenty-one things it
+ * might be. A line of Korean under a stave is not that, and no reader
+ * this could carry would make anything of it. But it does not have to be
+ * read to be kept: it is the page's own ink, it photographs perfectly
+ * well, and what it needs is to end up under the same measure it was
+ * printed under.
+ *
+ * So it is cut measure by measure and set down measure by measure. The
+ * engraver re-spaces the music and may break the lines elsewhere, which
+ * is exactly why the measure is the unit: a strip of words follows its
+ * measure wherever the measure goes.
+ */
+async function lyricsOf(canvas, im, scale, plan) {
+  if (!plan?.systems?.length) return [];
+  const { data } = im;
+  const w = canvas.width;
+  const h = canvas.height;
+  const out = [];
+  for (const [i, pair] of plan.systems.entries()) {
+    const low = plan.staves[pair[pair.length - 1]];
+    if (!low) continue;
+    const sp = (low.space || 10) * scale;
+    const from = Math.round(low.bottom * scale + sp * 0.5);
+    // As far as the next system's own staves, or a few spaces down at
+    // the foot of the page. Anything below that belongs to nothing.
+    // As far down as words could be and no further. The next system's
+    // own chord names stand a couple of spaces above its staves, so
+    // stopping at the staves takes them in; and under the last system of
+    // a page there is a copyright line that belongs to nobody's singing.
+    const next = plan.systems[i + 1];
+    const to = Math.min(h - 1, next
+      ? Math.round(plan.staves[next[0]].top * scale - sp * 2.4)
+      : Math.round(low.bottom * scale + sp * 7));
+    if (to - from < sp * 0.6) continue;
+    const x0 = Math.max(0, Math.round(low.x0 * scale));
+    const x1 = Math.min(w - 1, Math.round(low.x1 * scale));
+    if (x1 - x0 < sp * 4) continue;
+    // Against the paper's own brightness, as the title block is: a line
+    // of words on a photographed page is grey, not black.
+    let paper = 0;
+    for (let y = from; y <= to; y++) {
+      for (let x = x0; x <= x1; x += 8) {
+        const v = data[(y * w + x) * 4];
+        if (v > paper) paper = v;
+      }
+    }
+    const dim = Math.max(60, paper - 45);
+    /**
+     * And which band of ink down there is the singing.
+     *
+     * Not the first band, and not the widest. What is directly under a
+     * stave is the stems and tails of its own lowest notes, and they are
+     * spread across the width of the system as convincingly as any line
+     * of words; a copyright line at the foot of a page is wide too.
+     *
+     * What a line of writing is, and nothing else down there is, is
+     * dark. Twenty stems are twenty strokes a pixel or two wide. A line
+     * of Korean across the same width is ten times the ink. So the rows
+     * are counted, the darkest found, and the band is as far either side
+     * of it as the rows stay a quarter as dark — which is the line of
+     * words, whether or not a stem's tail is touching it.
+     */
+    const rows = new Int32Array(to - from + 1);
+    for (let y = from; y <= to; y++) {
+      let dark = 0;
+      for (let x = x0; x <= x1; x++) if (data[(y * w + x) * 4] < dim) dark++;
+      rows[y - from] = dark;
+    }
+    const a = Math.max(x0, Math.round(plan.edges[i][0] * scale));
+    const z = Math.min(x1, Math.round(plan.edges[i][plan.per[i]] * scale));
+    if (z - a < sp * 4) continue;
+    /**
+     * And which band of ink down there is the singing.
+     *
+     * Under a stave comes the tails and heads of its own low notes, and
+     * they make a band as wide and as dark as any writing. Further down
+     * there can be a second verse, a fingering, the foot of the page.
+     * So every band is tried in turn, from the stave down, and the
+     * first one that reads as writing is the line.
+     */
+    const bands = [];
+    let open = -1;
+    let seen = -1;
+    const shut = () => {
+      if (open >= 0) bands.push({ a: open, b: seen });
+      open = -1;
+    };
+    for (let y = from; y <= to; y++) {
+      if (rows[y - from] >= 3) {
+        if (open < 0) open = y;
+        seen = y;
+      } else if (open >= 0 && y - seen > sp * 0.35) shut();
+    }
+    shut();
+    /**
+     * What a line of singing looks like, and what it is not.
+     *
+     * It stands clear of the music — the tails of a stave's own notes
+     * sit half a space under it, words a space and a half at the very
+     * least. It is several separate marks, each about as tall as the
+     * others and each as broad as it is tall: a stem is a stroke two
+     * pixels across and passes every other test there is. And it runs
+     * most of the way along the system, because that is what words
+     * under music do.
+     */
+    const readBand = (band) => {
+      if (band.b - band.a < sp * 0.4) return null;
+      // A copyright line at the foot of a page is a band like any
+      // other, and it is not anybody's words to the tune.
+      if (band.a > low.bottom * scale + sp * 4.5) return null;
+      // Trimmed up from its foot where it has run together with the
+      // note heads over it, because writing sits on a line.
+      const off = Math.max(band.a, band.b - Math.round(sp * 3));
+      let at = off;
+      let peak = 0;
+      for (let y = off; y <= band.b; y++) {
+        if (rows[y - from] > peak) { peak = rows[y - from]; at = y; }
+      }
+      const edge = Math.max(2, peak * 0.08);
+      let top = at;
+      let bot = at;
+      while (top > off && rows[top - 1 - from] >= edge) top--;
+      while (bot < band.b && rows[bot + 1 - from] >= edge) bot++;
+      if (bot - top < sp * 0.3) return null;
+      const pad = Math.max(1, Math.round(sp * 0.3));
+      const up = Math.max(from, top - pad);
+      const down = Math.min(to, bot + pad);
+      if (up < low.bottom * scale + sp * 1.1) return null;
+      /**
+       * And which bar each syllable was sung in.
+       *
+       * Cutting the line at the bar lines cuts syllables: a word sung
+       * across a bar line had half of itself put in one bar of the
+       * setting and half in the next, with the join showing. So the
+       * writing is read as writing first — runs of ink with paper
+       * between them — and each run goes whole into the bar its middle
+       * stood in.
+       */
+      const ink = new Int32Array(z - a + 1);
+      for (let y = up; y <= down; y++) {
+        for (let x = a; x <= z; x++) if (data[(y * w + x) * 4] < dim) ink[x - a]++;
+      }
+      const tallOf = (c0, c1) => {
+        let lo = down;
+        let hi = up;
+        for (let y = up; y <= down; y++) {
+          for (let x = c0 + a; x <= c1 + a; x++) {
+            if (data[(y * w + x) * 4] >= dim) continue;
+            if (y < lo) lo = y;
+            if (y > hi) hi = y;
+            break;
+          }
+        }
+        return hi - lo + 1;
+      };
+      const slices = plan.edges[i].slice(0, plan.per[i]).map(() => null);
+      const join = Math.max(2, Math.round(sp * 0.45));
+      const runs = [];
+      let run = -1;
+      let last = -1;
+      const place = () => {
+        if (run < 0) return;
+        runs.push({ tall: tallOf(run, last), wide: last - run + 1 });
+        const middle = (run + last) / 2 + a;
+        let j = 0;
+        while (j < plan.per[i] - 1 && middle >= plan.edges[i][j + 1] * scale) j++;
+        const had = slices[j];
+        slices[j] = had
+          ? { x0: Math.min(had.x0, run), x1: Math.max(had.x1, last) }
+          : { x0: run, x1: last };
+        run = -1;
+      };
+      for (let c = 0; c < ink.length; c++) {
+        if (ink[c] > 0) {
+          if (run < 0) run = c;
+          last = c;
+        } else if (run >= 0 && c - last > join) place();
+      }
+      place();
+      const body = runs.filter((r) => r.tall >= sp * 0.4);
+      if (body.length < 3) return null;
+      const heights = body.map((r) => r.tall).sort((g, q) => g - q);
+      const widths = body.map((r) => r.wide).sort((g, q) => g - q);
+      if (widths[widths.length >> 1] < sp * 0.6) return null;
+      const mid = heights[heights.length >> 1];
+      if (mid < sp * 0.9) return null;
+      if (body.filter((r) => r.tall >= mid * 0.6 && r.tall <= mid * 1.6).length < 3) {
+        return null;
+      }
+      const spread = body.reduce((n, r) => n + r.wide, 0);
+      if (spread < (z - a) * 0.2) return null;
+      return { up, down, slices };
+    };
+    let sung = null;
+    for (const band of bands) {
+      sung = readBand(band);
+      if (sung) break;
+    }
+    if (!sung) continue;
+    /**
+     * And the line is kept whole, in one piece, with the bars marked
+     * on it.
+     *
+     * Cutting it up bar by bar and setting each piece on its own gave
+     * every bar a strip of its own shape, and a strip set to the width
+     * of its bar is as tall as its own shape makes it: one bar's words
+     * came out twice the height of the next bar's. A line of singing is
+     * one line, at one size.
+     */
+    try {
+      const bitmap = await createImageBitmap(canvas,
+        a, sung.up, z - a + 1, sung.down - sung.up + 1);
+      out.push({
+        system: i,
+        first: plan.before[i] + 1,
+        count: plan.per[i],
+        bitmap,
+        tall: (sung.down - sung.up + 1) / (z - a + 1),
+        slices: sung.slices,
+      });
+    } catch { /* a strip that will not cut is a strip left off */ }
+  }
+  return out;
 }
 
 /**
@@ -6626,8 +6973,11 @@ function showKey() {
           ? `Set from a reading of ${read} page${read === 1 ? "" : "s"}`
             + `${got.setKey ? `, in ${got.setKey}` : ""}. `
             + (got.head ? "The title block is your photograph; the " : "The ")
-            + `music below it was read and set again, so the lyrics and`
-            + ` anything else written among the staves are not in it.`
+            + `music below it was read and set again.`
+            + (got.lyrics?.length
+              ? ` The words are your photograph too, put back under the`
+                + ` measures they were sung in.`
+              : ` Anything written among the staves is not in it.`)
             + (got.chords
               ? ` Its ${got.chords} chord symbol${got.chords === 1 ? " is" : "s are"},`
                 + ` read off the page.`
@@ -15134,6 +15484,13 @@ window.__autopage = {
   // what went wrong if anything did.
   get musicPages() { return [...musicRead.keys()]; },
   get musicHead() { return musicRead.get(state.page)?.head?.band ?? null; },
+  get musicLyrics() {
+    return (musicRead.get(state.page)?.lyrics ?? []).map((l) => ({
+      system: l.system, first: l.first, count: l.count,
+      tall: Math.round(l.tall * 100) / 100,
+      sung: l.slices.reduce((n, c) => n + (c ? 1 : 0), 0),
+    }));
+  },
   musicXml(n) { return musicRead.get(n)?.xml ?? ""; },
   musicChords(n) { return musicRead.get(n)?.placed ?? []; },
   musicNames(n) { return staffChordsByPage.get(n)?.chords ?? []; },
