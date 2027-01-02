@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02f the reading gets a say in its own key";
+const BUILD = "2027-01-02g the title is cut in the canvas own pixels";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4624,23 +4624,52 @@ const fifthsOf = (name, keyOfSignature) => {
  * Returns null when there is nothing up there worth keeping — a page
  * that starts with music, or one whose margin is blank.
  */
-async function headOf(canvas, im, first) {
-  const sp = first.space || 10;
-  const cut = Math.max(0, Math.round(first.top - sp * 1.6));
+async function headOf(canvas, im, first, scale) {
+  // A stave is given in the page's own units, not the canvas's pixels —
+  // `stripOf` multiplies by the scale for the same reason. Reading the
+  // numbers raw cut a band a third of the way up the title and called it
+  // the title, so the page came back wearing the bottom of its own name.
+  const sp = (first.space || 10) * scale;
+  const staveTop = first.top * scale;
+  const cut = Math.max(0, Math.round(staveTop - sp * 1.6));
   if (cut < sp * 2) return null;
-  // Where the ink starts and stops, so the margin is not carried along.
+  /**
+   * Where the ink starts and stops, so the margin is not carried along.
+   *
+   * Against the paper's own brightness, not a fixed shade. A title is set
+   * in a face with thin strokes in it — the upstroke of a T, the loop of
+   * a B — and on a page laid out at five pixels to the stave space those
+   * strokes land on one pixel and come back grey. Told that ink is
+   * anything under 150, this found the middle band of the title where the
+   * letters are solid and called everything above it paper, so the page
+   * came back with the tops of its own title sliced off.
+   *
+   * Every pixel is looked at rather than every other one, for the same
+   * reason: a row that has four grey pixels in it has two when you skip
+   * half of them, and the rule cannot tell two from none.
+   */
   const { data } = im;
   const w = canvas.width;
+  let paper = 0;
+  for (let y = 0; y < cut; y++) {
+    for (let x = 0; x < w; x += 8) {
+      const v = data[(y * w + x) * 4];
+      if (v > paper) paper = v;
+    }
+  }
+  const dim = Math.max(60, paper - 45);
   let top = -1;
   let bottom = -1;
   for (let y = 0; y < cut; y++) {
     let dark = 0;
-    for (let x = 0; x < w; x += 2) if (data[(y * w + x) * 4] < 150) dark++;
-    if (dark > 2) { if (top < 0) top = y; bottom = y; }
+    for (let x = 0; x < w; x++) if (data[(y * w + x) * 4] < dim) dark++;
+    if (dark >= 3) { if (top < 0) top = y; bottom = y; }
   }
   if (top < 0 || bottom - top < sp) return null;
-  const a = Math.max(0, top - Math.round(sp * 0.8));
-  const b = Math.min(cut, bottom + Math.round(sp * 0.8));
+  // And a good deal of air above what was found, because being a little
+  // generous costs a strip of paper and being mean costs the title.
+  const a = Math.max(0, top - Math.round(sp * 2.5));
+  const b = Math.min(cut, bottom + Math.round(sp * 1.2));
   try {
     const bitmap = await createImageBitmap(canvas, 0, a, w, b - a,
       { resizeWidth: Math.min(w, 2000), resizeQuality: "high" });
@@ -4650,7 +4679,11 @@ async function headOf(canvas, im, first) {
     // asking two browsers the same question and hoping: the first
     // attempt scaled the title up until it ran off both edges of the
     // screen and lost the tops of its letters.
-    return { bitmap, tall: (b - a) / w };
+    // The band it was cut from, so a test can see that it was measured in
+    // the canvas's own pixels: the gap between where the cut stops and
+    // where the first stave starts is a stave space or two, and nothing
+    // like the twenty it was when the two were counted in different units.
+    return { bitmap, tall: (b - a) / w, band: { a, b, cut, staveTop, sp } };
   } catch {
     return null;
   }
@@ -4734,7 +4767,7 @@ async function readAsMusic(n, say) {
      * Trimmed to its ink, so a page with a wide margin does not spend
      * that margin twice.
      */
-    const head = await headOf(work, im, scan.staves[0]);
+    const head = await headOf(work, im, scan.staves[0], big);
     // No title from the engraver where the page's own is being kept: two
     // titles, one set and one photographed, is worse than either.
     const xml = await se.toMusicXML(said, head ? "" : plainName(state.name ?? ""), say,
@@ -14817,6 +14850,7 @@ window.__autopage = {
   // what is on screen is that reading or the photograph it came from, and
   // what went wrong if anything did.
   get musicPages() { return [...musicRead.keys()]; },
+  get musicHead() { return musicRead.get(state.page)?.head?.band ?? null; },
   get reading() { return readingNow; },
   get setAsMusic() { return asMusic; },
   get musicWhy() { return musicWhy; },
