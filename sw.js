@@ -1,5 +1,5 @@
 /* Offline cache for the app shell. Bump CACHE to ship an update. */
-const CACHE = "autopage-v347";
+const CACHE = "autopage-v348";
 
 /**
  * Which release this is, in the words the player reads in Setup.
