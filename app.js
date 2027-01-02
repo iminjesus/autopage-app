@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02p the words come with the music";
+const BUILD = "2027-01-02q the page can write its own letters";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4939,7 +4939,8 @@ async function drawAsMusic(n, ctx, canvas) {
    * put it.
    */
   const shown = Math.max(10, Math.min(1000, Math.round(100 * canvas.width / hi)));
-  const svg = (await setOn(hi, shown))[0];
+  const set = splitSetting((await setOn(hi, shown))[0]);
+  const svg = set.svg;
 
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
@@ -4966,11 +4967,123 @@ async function drawAsMusic(n, ctx, canvas) {
     const atX = (canvas.width - w) / 2;
     const atY = headH + (room - h) / 2;
     ctx.drawImage(img, atX, atY, w, h);
-    putLyrics(ctx, svg, got.lyrics, { atX, atY, by, box });
+    lastWords = set.text;
+    putWords(ctx, set.text, { atX, atY, by });
+    putLyrics(ctx, set.place, got.lyrics, { atX, atY, by, box });
   } finally {
     URL.revokeObjectURL(url);
   }
 }
+/**
+ * The lettering taken out of the engraving, to be drawn by hand.
+ *
+ * The engraver writes its music as glyphs of a font it carries with it,
+ * and that font travels inside the drawing: a few hundred kilobytes of
+ * it, spelt out in the file. Its lettering — the chord names, the
+ * measure numbers, the name of the part — is not a font it carries. It
+ * is asked for by name, "Times, Tinos, serif", and whoever draws the
+ * picture is expected to have one.
+ *
+ * A drawing loaded as a picture and painted onto a canvas is not given
+ * the page's fonts. On a desktop it finds a serif of its own and
+ * nobody notices. On the phone the worship team reads from, it finds
+ * nothing, and every letter in the setting is simply absent: the chord
+ * symbols, the measure numbers and the word "Voice", all three gone at
+ * once while every note and stave stood there perfectly. Which is what
+ * "코드는 하나도 못읽음" was — not a reading that found no chords, but
+ * a page that could not write them down.
+ *
+ * So the lettering is lifted out of the drawing and written onto the
+ * canvas afterwards. Canvas text is drawn by the browser itself, in
+ * whatever serif the device has, and a device with no serif at all has
+ * no way of showing anything. The music glyphs stay where they are —
+ * their font is in the file and wants no help.
+ */
+/** The lettering of the setting last drawn, for a test to count. */
+let lastWords = [];
+
+function splitSetting(svg) {
+  const hold = document.createElement("div");
+  hold.setAttribute("aria-hidden", "true");
+  hold.style.cssText = "position:absolute;left:-99999px;top:0;"
+    + "width:1px;height:1px;overflow:hidden";
+  hold.innerHTML = svg;
+  const root = hold.querySelector("svg");
+  if (!root) return { svg, text: [], place: null };
+  document.body.appendChild(hold);
+  try {
+    // Where the measures ended up, read before anything is taken out of
+    // them: a measure's box shrinks when the chord name over it goes.
+    const place = measuresOf(hold);
+    const text = [];
+    for (const t of [...hold.querySelectorAll("text")]) {
+      const inner = [...t.querySelectorAll("tspan")].filter((n) => !n.querySelector("tspan"));
+      for (const run of (inner.length ? inner : [t])) {
+        const say = run.textContent ?? "";
+        if (!say.trim()) continue;
+        const how = getComputedStyle(run);
+        // A glyph of the engraver's own font is left exactly where it
+        // is. That font is in the drawing and draws itself.
+        if (/Leipzig|Bravura|Leland|Petaluma|Gootville/i.test(how.fontFamily)) continue;
+        let at = null;
+        try { at = run.getStartPositionOfChar(0); } catch { at = null; }
+        if (!at) continue;
+        const size = parseFloat(how.fontSize);
+        if (!(size > 0)) continue;
+        // The start position is where the letter actually lands, with
+        // whatever centring the engraver asked for already done, so the
+        // canvas is told to draw from there and centre nothing itself.
+        text.push({ say, x: at.x, y: at.y, size,
+          lean: how.fontStyle === "italic" || how.fontStyle === "oblique",
+          bold: Number(how.fontWeight) >= 600 || how.fontWeight === "bold" });
+        run.textContent = "";
+      }
+      if (!(t.textContent ?? "").trim()) t.remove();
+    }
+    return { svg: new XMLSerializer().serializeToString(root), text, place };
+  } catch {
+    return { svg, text: [], place: null };
+  } finally {
+    hold.remove();
+  }
+}
+
+/** Where the engraver put each measure, and how much room is under each system. */
+function measuresOf(hold) {
+  const bars = [...hold.querySelectorAll("g.measure")];
+  if (!bars.length) return null;
+  const boxes = bars.map((g) => {
+    try { return g.getBBox(); } catch { return null; }
+  });
+  const sysOf = bars.map((g) => g.closest("g.system") ?? null);
+  const foot = new Map();
+  for (const [i, sys] of sysOf.entries()) {
+    const box = boxes[i];
+    if (!box || !sys) continue;
+    foot.set(sys, Math.max(foot.get(sys) ?? -Infinity, box.y + box.height));
+  }
+  const order = [...foot.keys()].sort((a, b) => foot.get(a) - foot.get(b));
+  const at = sysOf.map((sys) => (sys ? order.indexOf(sys) : -1));
+  return { boxes, at, feet: order.map((sys) => foot.get(sys)) };
+}
+
+/** And the lettering written on, at the size the page is drawn. */
+function putWords(ctx, text, { atX, atY, by }) {
+  if (!text?.length) return;
+  ctx.save();
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#000";
+  for (const run of text) {
+    const size = run.size * by;
+    if (!(size > 0.5)) continue;
+    ctx.font = `${run.lean ? "italic " : ""}${run.bold ? "bold " : ""}`
+      + `${size}px "Times New Roman", Times, Tinos, serif`;
+    ctx.fillText(run.say, atX + run.x * by, atY + run.y * by);
+  }
+  ctx.restore();
+}
+
 /**
  * And the words put back under the measures they were printed under.
  *
@@ -4984,94 +5097,64 @@ async function drawAsMusic(n, ctx, canvas) {
  * is the engraver's and a photograph is not something it would have
  * made. The sums are the ones that put the drawing there.
  */
-function putLyrics(ctx, svg, lyrics, { atX, atY, by, box }) {
-  if (!lyrics?.length || !box) return;
-  const hold = document.createElement("div");
-  hold.setAttribute("aria-hidden", "true");
-  hold.style.cssText = "position:absolute;left:-99999px;top:0;"
-    + "width:1px;height:1px;overflow:hidden";
-  hold.innerHTML = svg;
-  document.body.appendChild(hold);
-  try {
-    const bars = [...hold.querySelectorAll("g.measure")];
-    if (!bars.length) return;
-    const boxes = bars.map((g) => {
-      try { return g.getBBox(); } catch { return null; }
-    });
-    // How far down each system goes, and where the next one starts: the
-    // words go in the gap between, and no further.
-    const sysOf = bars.map((g) => g.closest("g.system") ?? null);
-    const foot = new Map();
-    for (const [i, sys] of sysOf.entries()) {
+function putLyrics(ctx, place, lyrics, { atX, atY, by, box }) {
+  if (!lyrics?.length || !place || !box) return;
+  const { boxes, at, feet } = place;
+  if (!feet.length) return;
+  const gapOf = (k) => (k + 1 < feet.length ? feet[k + 1] - feet[k] : box.h - feet[k]);
+  /**
+   * One size of writing for the page.
+   *
+   * The room under each system is not the same — the engraver leaves
+   * what the music needs — and a line set to fill its own gap comes
+   * out half again as big as the line above it. A page of singing is
+   * written at one size, so the smallest gap sets it and every line
+   * on the page is that tall.
+   */
+  const gaps = feet.map((_, k) => gapOf(k)).filter((g) => g > 0);
+  if (!gaps.length) return;
+  const line = Math.min(box.h * 0.042, Math.min(...gaps) * 0.62);
+  if (!(line > 0)) return;
+  for (const l of lyrics) {
+    // The measures this line of words was sung over, wherever the
+    // engraver has since put them. They can be on two systems of the
+    // setting where they were on one of the page; each takes its own
+    // slice, and the slice goes where its measure went.
+    for (let j = 0; j < l.count; j++) {
+      const i = l.first - 1 + j;
       const bb = boxes[i];
-      if (!bb || !sys) continue;
-      foot.set(sys, Math.max(foot.get(sys) ?? -Infinity, bb.y + bb.height));
-    }
-    const order = [...foot.keys()].sort((a, b) => foot.get(a) - foot.get(b));
-    const below = new Map();
-    for (const [k, sys] of order.entries()) {
-      const after = order[k + 1];
-      below.set(sys, after ? foot.get(after) - foot.get(sys) : box.h - foot.get(sys));
-    }
-    /**
-     * One size of writing for the page.
-     *
-     * The room under each system is not the same — the engraver leaves
-     * what the music needs — and a line set to fill its own gap comes
-     * out half again as big as the line above it. A page of singing is
-     * written at one size, so the smallest gap sets it and every line
-     * on the page is that tall.
-     */
-    const gaps = [...below.values()].filter((g) => g > 0);
-    if (!gaps.length) return;
-    const line = Math.min(box.h * 0.042, Math.min(...gaps) * 0.62);
-    if (!(line > 0)) return;
-    for (const l of lyrics) {
-      // The measures this line of words was sung over, wherever the
-      // engraver has since put them. They can be on two systems of the
-      // setting where they were on one of the page; each takes its own
-      // slice, and the slice goes where its measure went.
-      for (let j = 0; j < l.count; j++) {
-        const i = l.first - 1 + j;
-        const bb = boxes[i];
-        const sys = sysOf[i];
-        if (!bb || !sys) continue;
-        const gap = below.get(sys) ?? 0;
-        if (gap <= 0 || !(bb.width > 0)) continue;
-        // Kept on the page: a system's first measure is drawn from the
-        // clef, which stands outside the margin, and its last can hang
-        // a tie past the end.
-        const from = Math.max(0, bb.x);
-        const upto = Math.min(box.w, bb.x + bb.width);
-        if (upto - from < 1) continue;
-        const cut = l.slices[j];
-        if (!cut) continue;
-        const sx = cut.x0;
-        const sw = Math.max(1, cut.x1 - cut.x0 + 1);
-        // Squared up, not stretched to the bar. The engraver's bars are
-        // not the widths the page had — a bar of four quavers is wide
-        // where the page wrote it narrow — and a slice pulled out to fill
-        // one comes out wider than the same writing in the bar beside it.
-        // The slice keeps its own shape, at the page's one size, and sits
-        // in the middle of the bar it was sung in.
-        const k = line / l.bitmap.height;
-        let dw = sw * k;
-        let dh = line;
-        if (dw > upto - from) {
-          dh *= (upto - from) / dw;
-          dw = upto - from;
-        }
-        try {
-          ctx.drawImage(l.bitmap, sx, 0, sw, l.bitmap.height,
-            atX + (from + (upto - from - dw) / 2) * by,
-            atY + (foot.get(sys) + (gap - dh) * 0.45) * by,
-            dw * by, dh * by);
-        } catch { /* a slice that will not draw is a slice left off */ }
+      const k = at[i];
+      if (!bb || k < 0) continue;
+      const gap = gapOf(k);
+      if (gap <= 0 || !(bb.width > 0)) continue;
+      const cut = l.slices[j];
+      if (!cut) continue;
+      // Kept on the page: a system's first measure is drawn from the
+      // clef, which stands outside the margin, and its last can hang
+      // a tie past the end.
+      const from = Math.max(0, bb.x);
+      const upto = Math.min(box.w, bb.x + bb.width);
+      if (upto - from < 1) continue;
+      const sx = cut.x0;
+      const sw = Math.max(1, cut.x1 - cut.x0 + 1);
+      // Squared up, not stretched to the bar. The engraver's bars are
+      // not the widths the page had — a bar of four quavers is wide
+      // where the page wrote it narrow — and a slice pulled out to fill
+      // one comes out wider than the same writing in the bar beside it.
+      const k2 = line / l.bitmap.height;
+      let dw = sw * k2;
+      let dh = line;
+      if (dw > upto - from) {
+        dh *= (upto - from) / dw;
+        dw = upto - from;
       }
+      try {
+        ctx.drawImage(l.bitmap, sx, 0, sw, l.bitmap.height,
+          atX + (from + (upto - from - dw) / 2) * by,
+          atY + (feet[k] + (gap - dh) * 0.45) * by,
+          dw * by, dh * by);
+      } catch { /* a slice that will not draw is a slice left off */ }
     }
-  } catch { /* a setting this cannot read its own measures out of keeps none */
-  } finally {
-    hold.remove();
   }
 }
 
@@ -15484,6 +15567,10 @@ window.__autopage = {
   // what went wrong if anything did.
   get musicPages() { return [...musicRead.keys()]; },
   get musicHead() { return musicRead.get(state.page)?.head?.band ?? null; },
+  get musicWords() {
+    return lastWords.map((r) => ({ say: r.say, size: Math.round(r.size),
+      x: Math.round(r.x), y: Math.round(r.y), lean: r.lean, bold: r.bold }));
+  },
   get musicLyrics() {
     return (musicRead.get(state.page)?.lyrics ?? []).map((l) => ({
       system: l.system, first: l.first, count: l.count,
