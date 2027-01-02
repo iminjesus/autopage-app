@@ -4877,8 +4877,28 @@ export function replaceSignature(ctx, scale, staff, read, signature, weight, sha
   // round, so wherever the two disagreed a column came out white with no
   // line drawn over it: a one-pixel break through all five lines, just
   // after the key signature, on every system of the page.
+  /**
+   * And what is rubbed out is the room the old signature had, not the
+   * room the new one needs.
+   *
+   * The box was cut to `width`, which is sized to the new signature and
+   * floored at `read.keyW` — the width of the old one *as it was read*.
+   * On a photograph a three-sharp signature is three hairlines against a
+   * clef, and when only the first of them is made out, `keyW` is one
+   * sharp wide. One sharp's worth is rubbed out, three are drawn, and
+   * the two the reader missed are still standing: six sharps at the head
+   * of every stave where the page has three. The hymn the worship team
+   * sent did exactly that, and the key came out "완전 이상".
+   *
+   * The space between the clef and whatever comes next — the time
+   * signature, or the first note where there is none — belongs to the
+   * key signature whatever was read of it. That is `room`, and it is
+   * already trusted as the most the new signature may take, so it is no
+   * less safe to rub out. The new accidentals are still laid out inside
+   * `width`, so nothing about how they are drawn changes.
+   */
   const x0 = Math.round(from * scale);
-  const wide = Math.round(width * scale);
+  const wide = Math.round(Math.max(width, room) * scale);
   const y0 = Math.round((staff.top - space * 2.2) * scale);
   const high = Math.round((staff.bottom - staff.top + space * 4.4) * scale);
   /**

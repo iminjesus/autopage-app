@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02l the rest of the symbol, or none of it";
+const BUILD = "2027-01-02m the old signature goes when the new one comes";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -5652,6 +5652,56 @@ async function rasterize(n) {
     const flats = sig ? sig.kind === "flat" : spelling(keyChord, transposeBy);
     const chords = placeChords(wctx, chordsByPage.get(n), transposeBy, flats, big,
       staveRules(staves, big));
+    /**
+     * And a page where nothing moved is put back the way it was printed.
+     *
+     * A key signature is a label. Rewriting one on a page whose notes and
+     * chords all stayed where they were does not move the music: it tells
+     * the player the music is in a key it is not in, which is worse than
+     * doing nothing, because doing nothing is at least honest. On the
+     * hymn the worship team sent — a photograph coarse enough that every
+     * notehead and every symbol was left alone — the only thing a key
+     * change did was put fresh sharps at the head of each stave.
+     *
+     * So when the move comes back with no note moved, no chord written
+     * over and no symbol replaced, the page is drawn again from the file
+     * and the panel says why.
+     */
+    /**
+     * And a page that would come out in two keys at once is put back too.
+     *
+     * On a photograph a chord symbol is ink, and some of it cannot be
+     * made out. Each one that cannot is left exactly as printed, which
+     * is right for that symbol and ruinous for the page: the hymn the
+     * worship team sent, asked for a semitone up, came back with seven
+     * symbols in B flat and ten still in A, side by side along the same
+     * line — Bb, E/G#, Ab, Cm7, Esus4, F. A chart in one key a player
+     * can read. A chart in two a player cannot, and has no way of
+     * knowing which half to trust.
+     *
+     * A line in the band saying ten were left is not enough, and was
+     * not: the page looks moved.
+     *
+     * Under a move of any size every chord symbol on the page changes,
+     * so one left behind is one too many. The whole page goes back to
+     * what was printed, and the panel points at reading it as music,
+     * which sets the page again instead of painting over it.
+     */
+    const stranded = transposeBy ? (staves?.left ?? 0) : 0;
+    let undone = null;
+    if (transposeBy && stranded && (chords || staves?.inked)) {
+      wctx.fillStyle = "#fff";
+      wctx.fillRect(0, 0, work.width, work.height);
+      await page.render({ canvasContext: wctx, viewport: wide }).promise;
+      undone = `${stranded} chord symbol${stranded > 1 ? "s" : ""} could not be`
+        + ` rewritten, so the page is left as printed rather than set in two`
+        + ` keys at once  ·  read it as music instead`;
+    } else if (transposeBy && !chords && !(staves?.notes) && !(staves?.inked)) {
+      wctx.fillStyle = "#fff";
+      wctx.fillRect(0, 0, work.width, work.height);
+      await page.render({ canvasContext: wctx, viewport: wide }).promise;
+      undone = "Nothing on this page could be moved";
+    }
     // And what became of the accidentals, which is the one part of a move
     // that cannot be checked by looking at a photograph of a phone: a flat
     // and a natural are four pixels apart at the size a page is shown.
@@ -5702,6 +5752,9 @@ async function rasterize(n) {
       key: staves?.perStaff?.[0]?.toKey ?? null,
       ...movedByPage.get(n),
     };
+    // A page that was put back moved nothing and is in the key it was
+    // printed in, whatever the mover managed before it was put back.
+    if (undone) lastMove = { ...lastMove, notes: 0, chords: 0, inked: 0, key: null, undone };
     // The page has just been read, so what it is printed in is known for
     // nothing. The thumb's ladder wants it and would otherwise pay for a
     // render of its own.
@@ -6500,7 +6553,24 @@ function showKey() {
   el.keyRow.hidden = !has;
   if (el.thumbsField) el.thumbsField.hidden = !has;
   if (has) {
+    /**
+     * What key the control is asking for, named — off the staves when
+     * the chords cannot say.
+     *
+     * `keyChord` is read from the chord symbols as *text*, which a
+     * photograph has not got. So on a photographed page the control knew
+     * the printed key perfectly well while it stood at nought — it says
+     * so, off `staffKey` — and the moment anybody pressed + it stopped
+     * naming a key at all and showed a bare "+1". Press it twice and you
+     * have "+2". The one page Volti could say most about said least.
+     *
+     * The staves' own reading is a key like any other and moves like
+     * one: a page printed in A, asked for a semitone up, is asking for
+     * B flat, and saying so is the difference between a control and a
+     * counter.
+     */
     const name = keyName(keyChord, transposeBy)
+      ?? keyName(printedKey ?? staffKey, transposeBy)
       ?? (lastMove.key && transposeBy ? lastMove.key : null);
     const by = `${transposeBy > 0 ? "+" : ""}${transposeBy}`;
     /**
@@ -6660,7 +6730,7 @@ function showKey() {
     : "";
   el.keyBand.textContent = what
     ? `${what}${where ? ` in ${where}` : ""}${read}${but}  ·  tap to undo`
-    : "Nothing on this page could be moved  ·  tap to undo";
+    : `${lastMove.undone ?? "Nothing on this page could be moved"}  ·  tap to undo`;
   // A refresh leaves the clock where it is: the band belongs to the move that
   // put it there, and rewording it is not a new one.
   if (refresh) return;

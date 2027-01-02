@@ -520,6 +520,58 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     .match(/<harmony/g)?.length ?? 0;
   check(drawn === 20, `and every one of them is in the score: ${drawn}`);
 
+  // --- and the old key signature goes when the new one comes ---
+  //
+  // The box that rubs out a key signature was cut to what the NEW one
+  // needs, floored at how wide the OLD one was *read* to be. On a
+  // photograph a three-sharp signature is three hairlines against a
+  // clef, and when only the first is made out, one sharp's worth is
+  // rubbed out, three are drawn, and the two nobody read are still
+  // standing — six sharps at the head of every stave where the page has
+  // three, which is what the hymn the worship team sent came back as.
+  //
+  // Moving to C is the clearest case of it: the new signature has no
+  // accidentals at all, so anything left in the signature's own room is
+  // a sharp that should have gone.
+  console.log(`\n-- and the old key signature goes when the new one comes --`);
+  const rubbed = await p.evaluate(async () => {
+    const ss = await import("/staff-shift.js");
+    const sp = 10;
+    const c = document.createElement("canvas");
+    c.width = 400; c.height = 120;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    const top = 40; const lines = [];
+    g.fillStyle = "#000";
+    for (let i = 0; i < 5; i++) {
+      const y = top + i * sp;
+      lines.push({ y });
+      g.fillRect(0, y, c.width, 1);
+    }
+    const keyX = 40;
+    for (let i = 0; i < 3; i++) {
+      g.fillRect(Math.round(keyX + i * sp * 0.95), top + 2, 3, Math.round(sp * 2.4));
+    }
+    // Only the first of the three was made out.
+    ss.replaceSignature(g, 1,
+      { space: sp, half: sp / 2, top, bottom: top + 4 * sp, lines, weight: 1,
+        x0: 0, x1: c.width },
+      { keyX, keyW: sp * 0.8, nextX: keyX + sp * 3.6, musicStartX: keyX + sp * 3.6,
+        kind: "treble" },
+      { kind: "sharp", count: 0 }, 1, null, {});
+    const w = Math.round(sp * 3.6); const h = 4 * sp + 24;
+    const d = g.getImageData(keyX, top - 12, w, h).data;
+    let left = 0;
+    for (let y = 0; y < h; y++) {
+      if (lines.some((l) => Math.abs((top - 12 + y) - l.y) <= 1)) continue;
+      for (let x = 0; x < w; x++) if (d[(y * w + x) * 4] < 200) left++;
+    }
+    return left;
+  });
+  check(rubbed === 0,
+    `a signature only half of which was read is rubbed out whole:`
+    + ` ${rubbed} pixels of the old one left standing`);
+
   // --- and nothing the page did not say ---
   //
   // fixtures/photo-of-a-chart.pdf carries the symbols a worship chart
