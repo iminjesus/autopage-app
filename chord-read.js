@@ -369,6 +369,12 @@ export function readChord(grey, w, h, scale, box, shapes) {
     mark,
     minor,
     bass,
+    // How many boxes of ink the symbol is in. Everything this reader
+    // knows how to name takes one box each — the root with its sharp or
+    // flat, a minor m, a slash, a bass note — so a symbol with boxes
+    // left over has something on it that was not read: a seventh, a
+    // sus4, a maj. Counting them is how a symbol says so itself.
+    parts: got.length,
     // Whether there is a bass at all, which is not the same as having read
     // one: a symbol with a slash whose bass would not come out has to be
     // left whole, not moved at the root and left at the foot.
@@ -497,6 +503,42 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
 const READABLE = 10;
 
 /**
+ * What a found symbol says, where it stands, and whether it was read
+ * well enough to be worth repeating.
+ *
+ * The same bar as rewriting one and as naming a key from one: a symbol
+ * this would not redraw is not one to hand on. `said` is the root and
+ * nothing else — the reader knows letters, sharps, flats and a minor m,
+ * and on a page the rest of a symbol ("sus4", "7", "/G#") is left where
+ * it lies rather than guessed at.
+ */
+export function chordsNamed(grey, w, h, scale, staves, words, shapes, fine) {
+  return chordsOn(grey, w, h, scale, staves, words, shapes).map(({ wd, r }) => ({
+    x: wd.x, ty: wd.ty, w: wd.w, h: wd.h,
+    said: r && r.like >= 0.5 && !(fine && r.at.h * fine < READABLE)
+      ? r.letter + (r.mark ?? "") + (r.minor ? "m" : "")
+      : null,
+    like: r ? r.like : 0,
+    bass: r?.bass?.text ?? null,
+    /**
+     * Whether the whole symbol was read, and not only its root.
+     *
+     * The reader knows letters, sharps, flats, a minor m, and a bass
+     * note under a slash, and each of those is one box of ink. A symbol
+     * with boxes left over has a seventh or a sus4 or a maj on it that
+     * nobody read, and handing the root on alone would put an A over a
+     * bar the page marks Asus4. A chord nobody played is worse than no
+     * chord at all, so it says so instead.
+     */
+    whole: Boolean(r) && r.parts - 1 - (r.minor ? 1 : 0)
+      - (r.slashed ? (r.bass ? 2 : 1) : 0) <= 0,
+    // Kept as it came back, so the key can be named off the very same
+    // reading rather than off a copy of it that rounds differently.
+    r,
+  }));
+}
+
+/**
  * What key a photographed page is in, read off its own chord symbols.
  *
  * A key signature at four pixels to the space is three smudges against a
@@ -509,8 +551,8 @@ const READABLE = 10;
  * caught above a stave is not a chord, and a root with its own quality
  * joined to it is not read well enough to name a key on.
  */
-export function keyOfChords(grey, w, h, scale, staves, words, shapes, fine) {
-  for (const { r } of chordsOn(grey, w, h, scale, staves, words, shapes)) {
+export function keyOfChords(grey, w, h, scale, staves, words, shapes, fine, found = null) {
+  for (const { r } of found ?? chordsOn(grey, w, h, scale, staves, words, shapes)) {
     // Named off a symbol this would redraw, and off no other. A page
     // whose lettering is too small to rewrite is too small to read a key
     // off, and saying so leaves the player the picker to say it with.

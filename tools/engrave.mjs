@@ -367,7 +367,7 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   });
   check(Math.abs(pix.w / pix.css - pix.dpr) < 0.05,
     `and at every pixel the screen has: ${pix.w} across ${pix.css} at ${pix.dpr}x`);
-  check(/lyrics, chord symbols/.test(after.note) && /2 pages/.test(after.note)
+  check(/the lyrics and anything else/.test(after.note) && /2 pages/.test(after.note)
     && /title block is your photograph/.test(after.note),
     `and it says what it is and what is not in it: ${JSON.stringify(after.note.trim().slice(0, 90))}`);
 
@@ -495,6 +495,30 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(lead.staves === 1 && !lead.clefs.includes("F"),
     `a lead sheet is set on the one stave it was written on:`
     + ` ${lead.staves} stave, clef ${lead.clefs}, as a ${lead.part} part`);
+
+  // --- and the names the page put over it ---
+  //
+  // The chart under fixtures is sixteen measures with twenty chord
+  // symbols over them, four of the measures carrying two. What it says
+  // is in fixtures/lead-sheet-in-g.ly, which is where this comes from:
+  // every symbol, over the measure the page put it over.
+  const want = "1:G 2:D 3:Em,C 4:G 5:G 6:D 7:Em,C 8:G"
+    + " 9:C 10:G 11:D,Em 12:C 13:G 14:D 15:C,D 16:G";
+  const placed = await p.evaluate(() => window.__autopage.musicChords(1));
+  const byBar = new Map();
+  for (const c of placed) {
+    if (!byBar.has(c.measure)) byBar.set(c.measure, []);
+    byBar.get(c.measure).push(c.said + (c.bass ? "/" + c.bass : ""));
+  }
+  const got = [...byBar.entries()].sort((a, z) => a[0] - z[0])
+    .map(([m, names]) => `${m}:${names.join(",")}`).join(" ");
+  check(got === want,
+    `and the names the page put over it, over the same measures:`
+    + ` ${got === want ? `all ${placed.length}` : got}`);
+
+  const drawn = (await p.evaluate(() => window.__autopage.musicXml(1)))
+    .match(/<harmony/g)?.length ?? 0;
+  check(drawn === 20, `and every one of them is in the score: ${drawn}`);
 
 
 }
