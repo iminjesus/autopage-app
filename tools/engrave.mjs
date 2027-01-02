@@ -712,6 +712,46 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(figured === "D7 Em7 G6",
     `and a figure on a symbol does not stop it being read: ${figured || "(none)"}`);
 
+  // --- and the page can write its own letters ---
+  //
+  // The engraver carries its music font inside the drawing — a few
+  // hundred kilobytes of it, spelt out in the file — so every note and
+  // stave draws itself wherever the drawing goes. Its lettering is not
+  // like that. The chord names, the measure numbers and the name of the
+  // part are asked for by name, "Times, Tinos, serif", and a drawing
+  // loaded as a picture and painted onto a canvas is not given the
+  // page's fonts to answer with.
+  //
+  // On a desktop it finds a serif of its own and nobody notices. On the
+  // phone the worship team reads from it finds nothing, and all three
+  // vanish at once while every note stands there perfectly — which is
+  // what "코드는 하나도 못읽음" was. Not a reading that found no chords:
+  // the measure numbers and the word "Voice" had gone too, and those are
+  // in every setting whatever the reading found.
+  //
+  // So the lettering is lifted out of the drawing and written onto the
+  // canvas, where the browser draws it itself.
+  const lettered = await p.evaluate(() => window.__autopage.musicWords);
+  const saying = lettered.map((r) => r.say).join(" ");
+  check(lettered.length > 0,
+    `the lettering is lifted out of the drawing and written by hand:`
+    + ` ${lettered.length} run${lettered.length === 1 ? "" : "s"} — ${saying}`);
+  // Counted rather than named: the key row is whatever the section
+  // before this one left it at, so the setting on screen may be a
+  // couple of semitones from what the page says, and a G that is now an
+  // A is still the same one symbol.
+  const figures = lettered.filter((r) => /^\d+$/.test(r.say)).length;
+  const lettersOnly = lettered.filter((r) => !/^\d+$/.test(r.say) && r.say !== "Voice");
+  check(lettersOnly.length === onChart.length,
+    `and one of them for every chord symbol the page carries:`
+    + ` ${lettersOnly.length} written, ${onChart.length} read`);
+  check(figures > 0 && lettered.some((r) => r.say === "Voice"),
+    `and the measure numbers and the name of the part with them:`
+    + ` ${figures} number${figures === 1 ? "" : "s"},`
+    + ` ${lettered.some((r) => r.say === "Voice") ? "a part name" : "no part name"}`);
+  check(lettered.every((r) => r.size > 0 && Number.isFinite(r.x) && Number.isFinite(r.y)),
+    `and each knows its size and where it goes on the page`);
+
   // --- and the photograph does not keep the names the page printed ---
   //
   // The strip of photograph that goes above the engraving used to be cut
