@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02p the words come with the music";
+const BUILD = "2027-01-02q the set names, and the words with them";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4624,7 +4624,7 @@ const fifthsOf = (name, keyOfSignature) => {
  * Returns null when there is nothing up there worth keeping — a page
  * that starts with music, or one whose margin is blank.
  */
-async function headOf(canvas, im, first, scale) {
+async function headOf(canvas, im, first, scale, chordTop = null) {
   // A stave is given in the page's own units, not the canvas's pixels —
   // `stripOf` multiplies by the scale for the same reason. Reading the
   // numbers raw cut a band a third of the way up the title and called it
@@ -4654,7 +4654,28 @@ async function headOf(canvas, im, first, scale) {
   // meant to stop. A row of chord symbols sits a stave space above the
   // music and straddles that line, and a band that stops dead on the
   // line takes the top half of every letter in it and leaves the rest.
-  const lim = Math.max(0, Math.round(staveTop - sp * 0.35));
+  /**
+   * And the row of chord names is not part of the title.
+   *
+   * It used to be, deliberately: a row of symbols sits a stave space
+   * above the music and straddles the line the band stops at, and a band
+   * that stops dead on that line takes the top half of every letter in
+   * it and leaves the rest. Keeping the row whole was the neat answer
+   * while the names could not be read.
+   *
+   * They can now. They are read off the page and set again over the same
+   * measures, in whatever key the player asked for — so keeping the
+   * photograph of them puts the printed names above the set ones, and a
+   * page of music in B flat wears a row of names in A across the top of
+   * it. One of the two is wrong and nothing on the page says which.
+   *
+   * So where a row was read, the band stops above it, and the names on
+   * the page are the set ones alone. Where none was, nothing changes.
+   */
+  const below = Math.max(0, Math.round(staveTop - sp * 0.35));
+  const lim = chordTop != null
+    ? Math.min(below, Math.max(0, Math.round(chordTop * scale - sp * 0.4)))
+    : below;
   let paper = 0;
   for (let y = 0; y < lim; y++) {
     for (let x = 0; x < w; x += 8) {
@@ -4681,6 +4702,11 @@ async function headOf(canvas, im, first, scale) {
       if (begun < cut) bottom = y - 1;
       begun = -1;
     }
+  }
+  // And if stopping above the names leaves nothing, the names were not
+  // where this thought they were, and the old band is used instead.
+  if ((top < 0 || bottom - top < sp) && lim < below) {
+    return headOf(canvas, im, first, scale, null);
   }
   if (top < 0 || bottom - top < sp) return null;
   // And a good deal of air above what was found, because being a little
@@ -4805,7 +4831,17 @@ async function readCanvasAsMusic(work, big, say, named = null, n = 0) {
     // measures. The engraver sets the notes again; the names are the
     // page's own and belong to the player, not to the reading.
     const over = n ? await chordsOverMeasures(n, said, se) : { chords: [], left: 0 };
-    const head = await headOf(work, im, scan.staves[0], big);
+    // Where the page's own chord names were read, the photographed strip
+    // stops above them: they are set again below, and a page wearing both
+    // is a page in two keys.
+    const rowTop = (() => {
+      const got = staffChordsByPage.get(n)?.chords ?? [];
+      const st = scan.staves[0];
+      const room = (st.space || 10) * 5;
+      const mine = got.filter((c) => c.ty < st.top && c.ty > st.top - room);
+      return mine.length ? Math.min(...mine.map((c) => c.ty)) : null;
+    })();
+    const head = await headOf(work, im, scan.staves[0], big, rowTop);
     // No title from the engraver where the page's own is being kept: two
     // titles, one set and one photographed, is worse than either.
     const xml = await se.toMusicXML(said, head ? "" : plainName(state.name ?? ""), say,
