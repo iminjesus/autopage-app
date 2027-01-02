@@ -345,6 +345,19 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(top.edges === 0,
     `and the title fits the page rather than running off it:`
     + ` ${top.edges} dark pixels against the side edges`);
+
+  // A stave is given in the page's own units and the canvas is in pixels,
+  // and for a while the title was cut with one number from each. Both
+  // ends of the band were wrong together, so the band still looked
+  // sensible beside itself — it stopped a third of the way up the title
+  // and the page wore the bottom of its own name. What gives it away is
+  // the band set against the canvas it is cut from: everything above the
+  // first stave is the title block, and the band should be most of it.
+  const band = await p.evaluate(() => window.__autopage.musicHead);
+  const share = (band.b - band.a) / band.staveTop;
+  check(share > 0.45,
+    `and the band keeps most of what stands above the first stave:`
+    + ` ${(share * 100).toFixed(0)}% of it`);
   // Drawn at every pixel the screen has. A 3x phone served a 2x canvas
   // sees a sharp picture stretched by half again, which is the other
   // half of "흐리고".
