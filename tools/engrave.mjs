@@ -216,12 +216,14 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   const offered = await p.evaluate(() => ({
     row: !document.getElementById("keySetRow")?.hidden,
     says: document.getElementById("keySet")?.textContent ?? "",
+    pages: window.__autopage.state.pageCount,
   }));
 
   console.log(`\n-- and the button in the app --`);
   check(offered.row, `a photograph is offered the reading without being asked: ${offered.row}`);
-  check(/read this page as music/i.test(offered.says),
+  check(/read this score as music/i.test(offered.says),
     `and the button says what it will do: ${JSON.stringify(offered.says.trim())}`);
+  check(offered.pages === 2, `the file has two pages: ${offered.pages}`);
 
   // What is on the glass, summed: how much ink, and a number that changes
   // if any of it moves. Asking whether the page changed by looking at it
@@ -238,10 +240,20 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   });
   const was = await glass();
 
+  const stood = await p.evaluate(() => window.__autopage.state.page);
   await p.click("#keySet");
+  // While it reads, the page is held still. A reading is minutes long and
+  // the camera is live for all of them, so without this the score is read
+  // from page one and the reader is left wherever the gestures took them.
+  await p.waitForFunction(() => window.__autopage.reading, { timeout: 30000 });
+  check(true, `it holds the page still while it reads`);
   await p.waitForFunction(
     () => window.__autopage.setAsMusic || window.__autopage.musicWhy,
     { timeout: 300000 });
+  check(await p.evaluate(() => !window.__autopage.reading),
+    `and lets go when it is done`);
+  check(await p.evaluate(() => window.__autopage.state.page) === stood,
+    `and leaves the reader on the page they were standing on: ${stood}`);
   // The reading is set before the page is drawn and the panel written, so
   // waiting on the reading alone reads the panel a moment too early.
   await p.waitForFunction(
@@ -260,8 +272,24 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(set.sum !== was.sum,
     `and it is not the photograph still sitting there: ${set.dark} dark against ${was.dark}`);
   check(!after.card, `the card does not stay over it: ${after.card}`);
-  check(/lyrics and chord symbols/.test(after.note),
-    `and the page says what is not in it: ${JSON.stringify(after.note.trim().slice(0, 90))}`);
+
+  // The title is the page's own, photographed, sitting above the setting.
+  // None of it can be read — it is not notes — and none of it needs to
+  // be: it is already there, in the player's ink, above the first stave.
+  const top = await p.evaluate(() => {
+    const c = document.getElementById("scoreCanvas");
+    const band = Math.round(c.height * 0.06);
+    const d = c.getContext("2d").getImageData(0, 0, c.width, band).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 120) dark++;
+    return { dark, band };
+  });
+  check(top.dark > 150,
+    `and the page keeps its own title above it: ${top.dark} dark pixels`
+    + ` in the top ${top.band}`);
+  check(/lyrics, chord symbols/.test(after.note) && /2 pages/.test(after.note)
+    && /title block is your photograph/.test(after.note),
+    `and it says what it is and what is not in it: ${JSON.stringify(after.note.trim().slice(0, 90))}`);
 
   // A key change must not read anything again: the reading is of the page
   // as printed, and the engraver does the rest.
@@ -277,26 +305,24 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `the key changes and the page stays set: ${moved.shift}, ${moved.still}`);
   check(took < 20000, `without reading it again: ${(took / 1000).toFixed(1)} s`);
 
-  // A second page is a second reading. Turning to one that has not had
-  // its minute shows the photograph, and says which page it is.
+  // The second page was read too, by the same press, and it is set as
+  // music like the first — no second minute, no second button.
   {
-    check(await p.evaluate(() => window.__autopage.state.pageCount) === 2,
-      `the file has a second page to turn to`);
+    const on2 = await glass();
     await p.evaluate(() => document.getElementById("nextBtn")?.click());
-    await p.waitForTimeout(1500);
+    await p.waitForTimeout(2500);
     const over = await p.evaluate(() => ({
       page: window.__autopage.state.page,
-      note: document.getElementById("keySetNote")?.textContent ?? "",
-      says: document.getElementById("keySet")?.textContent ?? "",
+      set: window.__autopage.setAsMusic,
       kept: window.__autopage.musicPages,
     }));
-    check(over.page === 2 && /has not been read yet/.test(over.note),
-      `an unread page says so rather than going blank: `
-      + `${JSON.stringify(over.note.trim().slice(0, 70))}`);
-    check(/read this page as music/i.test(over.says) && over.kept.length === 1,
-      `and offers to read that one too: ${JSON.stringify(over.says.trim())}`);
+    const drawn = await glass();
+    check(over.page === 2 && over.kept.length === 2,
+      `one press read both pages: on page ${over.page}, read ${JSON.stringify(over.kept)}`);
+    check(over.set && drawn.dark > 2000 && drawn.sum !== on2.sum,
+      `and the second one is set as music too: ${drawn.dark} dark pixels`);
     await p.evaluate(() => document.getElementById("prevBtn")?.click());
-    await p.waitForTimeout(1200);
+    await p.waitForTimeout(1500);
   }
 
 
@@ -307,7 +333,8 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     kept: window.__autopage.musicPages,
     says: document.getElementById("keySet")?.textContent ?? "",
   }));
-  check(!back.set && back.kept.length === 1,
+
+  check(!back.set && back.kept.length === 2,
     `there is a way back, and the reading is not thrown away:`
     + ` ${JSON.stringify(back.says.trim())}, kept ${JSON.stringify(back.kept)}`);
 }
