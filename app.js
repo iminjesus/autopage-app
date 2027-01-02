@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02k the names the page put over its music";
+const BUILD = "2027-01-02l the rest of the symbol, or none of it";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -15066,6 +15066,7 @@ window.__autopage = {
   get musicHead() { return musicRead.get(state.page)?.head?.band ?? null; },
   musicXml(n) { return musicRead.get(n)?.xml ?? ""; },
   musicChords(n) { return musicRead.get(n)?.placed ?? []; },
+  musicNames(n) { return staffChordsByPage.get(n)?.chords ?? []; },
   musicSaid(n) { return musicRead.get(n)?.said ?? []; },
   musicKey(n) {
     const got = musicRead.get(n);
