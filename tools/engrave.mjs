@@ -272,7 +272,23 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(set.sum !== was.sum,
     `and it is not the photograph still sitting there: ${set.dark} dark against ${was.dark}`);
   check(!after.card, `the card does not stay over it: ${after.card}`);
-  check(/lyrics and chord symbols/.test(after.note) && /2 pages/.test(after.note),
+
+  // The title is the page's own, photographed, sitting above the setting.
+  // None of it can be read — it is not notes — and none of it needs to
+  // be: it is already there, in the player's ink, above the first stave.
+  const top = await p.evaluate(() => {
+    const c = document.getElementById("scoreCanvas");
+    const band = Math.round(c.height * 0.06);
+    const d = c.getContext("2d").getImageData(0, 0, c.width, band).data;
+    let dark = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] < 120) dark++;
+    return { dark, band };
+  });
+  check(top.dark > 150,
+    `and the page keeps its own title above it: ${top.dark} dark pixels`
+    + ` in the top ${top.band}`);
+  check(/lyrics, chord symbols/.test(after.note) && /2 pages/.test(after.note)
+    && /title block is your photograph/.test(after.note),
     `and it says what it is and what is not in it: ${JSON.stringify(after.note.trim().slice(0, 90))}`);
 
   // A key change must not read anything again: the reading is of the page

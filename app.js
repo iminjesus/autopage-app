@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02c one press reads the whole score";
+const BUILD = "2027-01-02d the page keeps its own title";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4618,6 +4618,37 @@ const fifthsOf = (name, keyOfSignature) => {
  * page at five pixels to the stave space and nothing can be found in
  * that.
  */
+/**
+ * The photographed page above its first stave, trimmed to what is on it.
+ *
+ * Returns null when there is nothing up there worth keeping — a page
+ * that starts with music, or one whose margin is blank.
+ */
+async function headOf(canvas, im, first) {
+  const sp = first.space || 10;
+  const cut = Math.max(0, Math.round(first.top - sp * 1.6));
+  if (cut < sp * 2) return null;
+  // Where the ink starts and stops, so the margin is not carried along.
+  const { data } = im;
+  const w = canvas.width;
+  let top = -1;
+  let bottom = -1;
+  for (let y = 0; y < cut; y++) {
+    let dark = 0;
+    for (let x = 0; x < w; x += 2) if (data[(y * w + x) * 4] < 150) dark++;
+    if (dark > 2) { if (top < 0) top = y; bottom = y; }
+  }
+  if (top < 0 || bottom - top < sp) return null;
+  const a = Math.max(0, top - Math.round(sp * 0.8));
+  const b = Math.min(cut, bottom + Math.round(sp * 0.8));
+  try {
+    return await createImageBitmap(canvas, 0, a, w, b - a,
+      { resizeWidth: Math.min(w, 2000), resizeQuality: "high" });
+  } catch {
+    return null;
+  }
+}
+
 async function readAsMusic(n, say) {
   const had = musicRead.get(n);
   if (had) return had;
@@ -4656,9 +4687,30 @@ async function readAsMusic(n, say) {
     // for the page, and shows it in a box a player can correct.
     const named = printedKey ?? staffKeyByPage.get(n) ?? staffKey ?? null;
     const fifths = fifthsOf(named, keyOfSignature);
-    const xml = await se.toMusicXML(said, plainName(state.name ?? ""), say,
+    /**
+     * And the top of the page, kept as it was photographed.
+     *
+     * The reader reads notes. It does not read the title, or who wrote
+     * it, or the tempo, or "(Swing quavers)", or the copyright line at
+     * the foot — so a page set from a reading arrives with all of that
+     * gone, which is a strange thing to hand somebody who asked for
+     * their own music back: "제목이랑 이런게 다 사라졌어."
+     *
+     * None of it can be read, but none of it needs to be. It is above
+     * the first stave, it is in the player's own ink, and it photographs
+     * perfectly well — it is only the notes that had to be set again. So
+     * the strip above the first stave is cut out and kept, and it goes
+     * back on top of the engraving.
+     *
+     * Trimmed to its ink, so a page with a wide margin does not spend
+     * that margin twice.
+     */
+    const head = await headOf(work, im, scan.staves[0]);
+    // No title from the engraver where the page's own is being kept: two
+    // titles, one set and one photographed, is worse than either.
+    const xml = await se.toMusicXML(said, head ? "" : plainName(state.name ?? ""), say,
       Number.isInteger(fifths) ? { fifths } : {});
-    const got = { said, xml, systems, on: se.ranOn(), key: named };
+    const got = { said, xml, systems, on: se.ranOn(), key: named, head };
     musicRead.set(n, got);
     return got;
   } finally {
@@ -4695,7 +4747,19 @@ async function drawAsMusic(n, ctx, canvas) {
    * than by trying every size, because this runs again on every key
    * change and an engraving is a third of a second.
    */
-  const want = canvas.height / canvas.width;
+  /**
+   * The photographed title block goes on first, and the music is set in
+   * what is left. Never more than a third of the page: a photograph with
+   * a deep margin should not cost two thirds of the staves to keep a
+   * line of text.
+   */
+  const head = got.head;
+  const pad = head ? Math.round(canvas.height * 0.012) : 0;
+  const headH = head
+    ? Math.min(Math.round(canvas.height * 0.33),
+      Math.round(canvas.width * head.height / head.width)) + pad * 2
+    : 0;
+  const want = (canvas.height - headH) / canvas.width;
   const sizeOf = (svg) => {
     const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
     return box ? { w: +box[1], h: +box[2] } : null;
@@ -4755,13 +4819,21 @@ async function drawAsMusic(n, ctx, canvas) {
     // Fitted whole and centred, never stretched: a stave squashed the
     // wrong way is a stave whose note heads are the wrong shape, and the
     // first thing a reader would say is that the reading is bad.
-    const by = Math.min(canvas.width / box.w, canvas.height / box.h);
+    const room = canvas.height - headH;
+    const by = Math.min(canvas.width / box.w, room / box.h);
     const w = box.w * by;
     const h = box.h * by;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(img, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
+    if (head) {
+      // Not flush with the edge. The strip was trimmed to its ink, which
+      // took the page's own top margin with it, and a title printed hard
+      // against the top of the glass reads as a title that got cut off.
+      const hw = Math.round(headH * head.width / head.height);
+      ctx.drawImage(head, (canvas.width - hw) / 2, pad, hw, headH - pad * 2);
+    }
+    ctx.drawImage(img, (canvas.width - w) / 2, headH + (room - h) / 2, w, h);
   } finally {
     URL.revokeObjectURL(url);
   }
@@ -6182,8 +6254,10 @@ function showKey() {
         ? `It could not be read as music — ${musicWhy}.`
         : asMusic && got
           ? `Set from a reading of ${read} page${read === 1 ? "" : "s"}`
-            + `${got.key ? `, in ${got.key}` : ""} — none of the score's own writing`
-            + ` is in it, lyrics and chord symbols included.${missed}`
+            + `${got.key ? `, in ${got.key}` : ""}. `
+            + (got.head ? "The title block is your photograph; the " : "The ")
+            + `music below it was read and set again, so lyrics, chord symbols`
+            + ` and anything else written among the staves are not in it.${missed}`
         : asMusic
           ? `This page could not be read, so your photograph is what is on`
             + ` screen.${missed}`
@@ -6326,6 +6400,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   staffInkByPage.clear();
   // A reading belongs to the page it was read from, and so does the choice
   // to look at it rather than at the photograph.
+  for (const got of musicRead.values()) got.head?.close?.();
   musicRead.clear();
   asMusic = false;
   musicWhy = null;
