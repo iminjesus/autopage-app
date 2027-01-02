@@ -103,6 +103,29 @@ if (changed.length) {
 // nothing else depends on it, which is exactly the kind of file that gets
 // deleted by somebody tidying up, so it is checked here instead of hoped
 // for.
+/**
+ * Every module parses as a module.
+ *
+ * `node --check` reads a .js file as a script, and a script is allowed
+ * things a module is not. A block left where a `try` had been — `{ … }
+ * finally { … }` — passed `node --check` without a word and would have
+ * broken the app on the first person to open it.
+ */
+let broken = 0;
+for (const f of git("ls-files").split("\n").filter((x) => x.endsWith(".js"))) {
+  if (f.startsWith("vendor/")) continue;
+  try {
+    execFileSync(process.execPath, ["--input-type=module", "--check"],
+      { input: readFileSync(join(root, f)), stdio: ["pipe", "pipe", "pipe"] });
+  } catch (err) {
+    broken++;
+    const said = String(err.stderr ?? "").split("\n")
+      .find((l) => /Error:/.test(l))?.trim();
+    check(false, `${f} parses as a module — ${said ?? "it does not"}`);
+  }
+}
+if (!broken) check(true, "every module of ours parses as one");
+
 const hidden = git("ls-files").split("\n")
   .filter((f) => f && f.split("/").some((part) => part.startsWith("_")));
 if (hidden.length) {

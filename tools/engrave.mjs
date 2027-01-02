@@ -354,7 +354,7 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   // the band set against the canvas it is cut from: everything above the
   // first stave is the title block, and the band should be most of it.
   const band = await p.evaluate(() => window.__autopage.musicHead);
-  const share = (band.b - band.a) / band.staveTop;
+  const share = band ? (band.b - band.a) / band.staveTop : 0;
   check(share > 0.45,
     `and the band keeps most of what stands above the first stave:`
     + ` ${(share * 100).toFixed(0)}% of it`);
@@ -423,6 +423,45 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(!back.set && back.kept.length === 2,
     `there is a way back, and the reading is not thrown away:`
     + ` ${JSON.stringify(back.says.trim())}, kept ${JSON.stringify(back.kept)}`);
+
+  // --- and a photograph need never be a PDF ---
+  //
+  // "pdf로 만드는과정없이 그림파일을 바로 read a score해서." The pages are
+  // still bound into a PDF, because that is what the app opens and keeps,
+  // but the reading is done on the photographs themselves.
+  console.log(`\n-- a photograph, straight to music --`);
+  await notNow();
+  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/photo-of-menuet.jpg`);
+  await p.waitForSelector("#scanCard", { state: "visible", timeout: 15000 });
+  check(true, "a photograph opens the scanner, not the reader");
+
+  await p.waitForFunction(() => !window.__autopage.scanBusy, { timeout: 30000 });
+  await p.click("#scanKeep");
+  await p.waitForFunction(() => window.__autopage.scanKept.length === 1
+    && !window.__autopage.scanBusy, { timeout: 60000 });
+  check(await p.isVisible("#scanMusic"),
+    "and once a page is kept it can be read as music from there");
+
+  const began = Date.now();
+  await p.click("#scanMusic");
+  await p.waitForFunction(() => window.__autopage.setAsMusic || window.__autopage.musicWhy,
+    { timeout: 900000 });
+  const why = await p.evaluate(() => window.__autopage.musicWhy);
+  check(!why, `the photograph is read without being opened as a PDF: ${why ?? "none"}`);
+
+  await p.waitForTimeout(1200);
+  const made = await glass();
+  check(made.dark > 20000,
+    `and what comes back is set music: ${made.dark} dark pixels, in`
+    + ` ${((Date.now() - began) / 1000).toFixed(0)} s`);
+  const strip = await p.evaluate(() => window.__autopage.musicHead);
+  const kept = strip ? (strip.b - strip.a) / strip.staveTop : 0;
+  check(kept > 0.45,
+    `with the photographed title above it: ${(kept * 100).toFixed(0)}% of what`
+    + ` stands above the first stave`);
+  check(await p.evaluate(() => window.__autopage.picturePages.length >= 1),
+    "and the pages are bound into a score all the same, to keep");
+
 }
 
 console.log(failed ? `\n${failed} FAILED` : `\na photograph can be read and set again`);
