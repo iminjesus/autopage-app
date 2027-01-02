@@ -404,16 +404,47 @@ def write(said, title):
 }
 
 /**
+ * What key the reading itself says the page is in.
+ *
+ * The transformer reads each system alone and writes a key signature at
+ * the head of each, so a page comes back with one answer per system and
+ * nothing making them agree. Counting them is the cheapest way to ask the
+ * reading what it thinks: four systems saying four flats and one saying
+ * none is a page in four flats with one system misread, not a page that
+ * changes key every line.
+ *
+ * Returns the count that won, whether it won outright, and the tally, so
+ * a caller can decide what to do about a tie. Null when the reading has
+ * no key signature in it at all.
+ */
+export function keyVote(said) {
+  const seen = new Map();
+  for (const line of said) {
+    if (!line.startsWith("keySignature_")) continue;
+    const n = Number.parseInt(line.slice("keySignature_".length), 10);
+    if (Number.isInteger(n)) seen.set(n, (seen.get(n) ?? 0) + 1);
+  }
+  if (!seen.size) return null;
+  let best = null;
+  let most = -1;
+  let tied = false;
+  for (const [n, count] of seen) {
+    if (count > most) { best = n; most = count; tied = false; } else if (count === most) tied = true;
+  }
+  return { best, tied, counts: [...seen.entries()].sort((a, z) => z[1] - a[1]) };
+}
+
+/**
  * What the page says, as MusicXML.
  *
- * `fifths` is the key Volti itself read off the page, counted the way a
- * key signature is: one for each sharp, minus one for each flat. When it
- * is given it wins, and the reason is that the transformer reads each
- * system on its own and can disagree with itself — on the test photograph
- * it reads the first system in C and the second in G, which no engraver
- * ever wrote. Volti reads the key once for the whole page, from the
- * signature's own shape, and shows it in a box a person can correct. One
- * answer a reader can see and fix beats two a reader cannot.
+ * `fifths` is the key the page is to be written in, counted the way a key
+ * signature is: one for each sharp, minus one for each flat. Given, it
+ * replaces the signature at the head of every system — which is the point,
+ * because the transformer reads each system on its own and can disagree
+ * with itself: on the test photograph it reads the first system in C and
+ * the second in G, which no engraver ever wrote. One answer a reader can
+ * see and fix beats two a reader cannot. Which answer to give is the
+ * caller's to decide; `keyVote` is half of how.
  */
 export async function toMusicXML(said, title, say, opts = {}) {
   const at = await python(say);
