@@ -389,7 +389,75 @@ from homr.transformer.vocabulary import EncodedSymbol, remove_duplicated_symbols
 from homr.triplet_restoration import restore_unmarked_triplets
 
 
-def write(said, title):
+def harmony(root):
+    """One chord symbol, as MusicXML says one.
+
+    Root, and a minor m where the page had one. Nothing else is written,
+    because nothing else was read: a symbol with more on it than its own
+    root is left off the page rather than set down as a chord nobody
+    played.
+    """
+    step, rest = root[0], root[1:]
+    minor = rest.endswith("m")
+    if minor:
+        rest = rest[:-1]
+    h = ET.Element("harmony", {"print-frame": "no"})
+    r = ET.SubElement(h, "root")
+    ET.SubElement(r, "root-step").text = step
+    if rest in ("#", "b"):
+        ET.SubElement(r, "root-alter").text = "1" if rest == "#" else "-1"
+    ET.SubElement(h, "kind").text = "minor" if minor else "major"
+    return h
+
+
+def with_bass(h, bass):
+    """The note under the slash, where the page wrote one."""
+    b = ET.SubElement(h, "bass")
+    ET.SubElement(b, "bass-step").text = bass[0]
+    if bass[1:] in ("#", "b"):
+        ET.SubElement(b, "bass-alter").text = "1" if bass[1:] == "#" else "-1"
+    return h
+
+
+def put_chords(root, chords):
+    """Each chord over the measure and the note the page put it over.
+
+    A chord symbol belongs before the note it is sung against, which is
+    how MusicXML says where one stands. The page gives how far across its
+    own measure the symbol was written; the measure gives how far through
+    itself each note is. The nearest note wins.
+    """
+    measures = list(root.iter("measure"))
+    by_measure = {}
+    for c in chords:
+        by_measure.setdefault(int(c["measure"]), []).append(c)
+    for number, here in sorted(by_measure.items()):
+        if number < 1 or number > len(measures):
+            continue
+        measure = measures[number - 1]
+        kids = list(measure)
+        marks = []
+        at = 0
+        for kid in kids:
+            if kid.tag == "note":
+                marks.append((at, kid))
+                if kid.find("chord") is None:
+                    at += int(kid.findtext("duration", "0") or 0)
+            elif kid.tag in ("backup", "forward"):
+                step = int(kid.findtext("duration", "0") or 0)
+                at += -step if kid.tag == "backup" else step
+        if not marks or at <= 0:
+            continue
+        for c in sorted(here, key=lambda c: c["at"], reverse=True):
+            want = float(c["at"]) * at
+            _, note = min(marks, key=lambda m: abs(m[0] - want))
+            h = harmony(c["said"])
+            if c.get("bass"):
+                with_bass(h, c["bass"])
+            measure.insert(list(measure).index(note), h)
+
+
+def write(said, title, chords=None):
     staff = [EncodedSymbol(*line.split(" ")) for line in said]
     # what homr does once a voice's systems are joined: the clef, key and
     # time that a continuation system repeats are not new ones, and the
@@ -400,6 +468,8 @@ def write(said, title):
     # bass clef anywhere on it; saying it has one put an empty stave under
     # every line of it: "낮은음자리표도 없는데 굳이 남겨놔야돼?"
     root = generate_xml(XmlGeneratorArguments(True), [staff], title, None, None)
+    if chords:
+        put_chords(root, chords)
     ET.indent(root, space="  ")
     return ET.tostring(root, encoding="unicode")
 `);
@@ -439,6 +509,43 @@ export function keyVote(said) {
 }
 
 /**
+ * How many measures each system of a reading has.
+ *
+ * The reading runs the systems together, one after another, separated by
+ * the newline the transformer writes between them. Counting the bar
+ * lines in each is how a photograph's own measures are matched up with
+ * the ones about to be engraved: if the two disagree there is no sense
+ * in putting a chord over the fourth measure of either.
+ */
+export function measuresPerSystem(said) {
+  const out = [];
+  let here = 0;
+  let any = false;
+  for (const line of said) {
+    if (line.startsWith("newline")) { out.push(here + (any ? 1 : 0)); here = 0; any = false; continue; }
+    // Two bar lines with nothing between them are one bar line. A repeat
+    // at the end of a system comes back as a repeat mark and a bar line,
+    // one after the other, and counting both made a system of eight
+    // measures into one of nine — which put every chord symbol after it
+    // a measure out, and the last one off the end of the piece.
+    if (/^(barline|doublebarline|bolddoublebarline|repeat)/.test(line)) {
+      if (any) here++;
+      any = false;
+      continue;
+    }
+    // A measure is a measure because there is something to play in it.
+    // Between the repeat at the end of a system and the bar line that
+    // closes it stands a voltaStop, which is a bracket rather than a
+    // beat; counting it as a measure of its own made a system of eight
+    // into one of nine, and put every chord symbol after it a measure
+    // out with the last one off the end of the piece.
+    if (/^(note|rest|chord)/.test(line)) any = true;
+  }
+  if (any || here) out.push(here + (any ? 1 : 0));
+  return out;
+}
+
+/**
  * What the page says, as MusicXML.
  *
  * `fifths` is the key the page is to be written in, counted the way a key
@@ -459,8 +566,11 @@ export async function toMusicXML(said, title, say, opts = {}) {
       : line))
     : said;
   at.FS.writeFile("/homr/said.json", JSON.stringify(told));
+  at.FS.writeFile("/homr/chords.json", JSON.stringify(opts.chords ?? []));
   at.globals.set("_title", title ?? "");
-  return at.runPython(`write(json.load(open("/homr/said.json")), _title)`);
+  return at.runPython(
+    `write(json.load(open("/homr/said.json")), _title,`
+    + ` json.load(open("/homr/chords.json")))`);
 }
 
 /** The engraver, fetched once. */

@@ -32,7 +32,7 @@
  */
 import { cleanScan, findHeads, findWords, looksPhotographed, readCleaned, readSignature } from "./scan.js";
 import { drawBeam, drawHead, drawHook, drawLedgers, drawSlur, drawStem } from "./staff-draw.js";
-import { chordShapes, keyOfChords, repaintChords } from "./chord-read.js";
+import { chordShapes, chordsNamed, keyOfChords, repaintChords } from "./chord-read.js";
 import { transposeChord } from "./transpose.js";
 
 // ============================================================
@@ -263,6 +263,97 @@ export function unbend(ctx, w, h, bend) {
   }
   ctx.putImageData(out, 0, 0);
   return out.data;
+}
+
+/**
+ * Where the bar lines stand on one stave, in the page's own units.
+ *
+ * A bar line is the only upright on a stave that runs its whole height.
+ * A stem is three and a half spaces of four and stops short of one outer
+ * line or the other; a clef is wider than it is upright and full of
+ * holes. So a column of ink that reaches from the top line to the
+ * bottom one, unbroken, is a bar line and very little else is.
+ *
+ * Neighbouring columns are one bar line: a line drawn at two pixels, or
+ * a thick one at the end of a repeat, is not two bars.
+ */
+export function barsOn(data, w, h, scale, staff) {
+  const y0 = Math.max(0, Math.round(staff.top * scale));
+  const y1 = Math.min(h - 1, Math.round(staff.bottom * scale));
+  const tall = y1 - y0;
+  if (tall < 4) return [];
+  // The stave's own ink, not the page's. A photograph of a page is grey
+  // all over and a line drawn at four pixels to the space is greyer.
+  let paper = 0;
+  for (let y = y0; y <= y1; y++) {
+    for (let x = Math.max(0, Math.round(staff.x0 * scale));
+      x <= Math.min(w - 1, Math.round(staff.x1 * scale)); x += 4) {
+      const v = data[(y * w + x) * 4];
+      if (v > paper) paper = v;
+    }
+  }
+  const dim = Math.max(60, paper - 55);
+  const from = Math.max(0, Math.round(staff.x0 * scale));
+  const to = Math.min(w - 1, Math.round(staff.x1 * scale));
+  const runs = [];
+  for (let x = from; x <= to; x++) {
+    let dark = 0;
+    for (let y = y0; y <= y1; y++) if (data[(y * w + x) * 4] < dim) dark++;
+    if (dark < tall * 0.92) continue;
+    const last = runs[runs.length - 1];
+    if (last && x - last.to <= Math.max(2, Math.round(staff.space * scale * 0.5))) last.to = x;
+    else runs.push({ from: x, to: x });
+  }
+  /**
+   * And a note hanging off it is not a bar line.
+   *
+   * A note written high on the stave with its stem turned down reaches
+   * from above the top line to below the bottom one, which is the whole
+   * height, which is the test so far. On the lead sheet under fixtures it
+   * put four bar lines in the second system that nobody drew.
+   *
+   * What it has that a bar line has not is a notehead: an oval at one end
+   * of the upright and at one side of it. So the four corners beside the
+   * column are weighed against each other. A bar line's four are alike —
+   * the stave's own lines crossing, and whatever note stands nearby. A
+   * stem's one corner is its head, and stands out:
+   *
+   *     a bar line   1.2 to 1.5 times the middling corner
+   *     a stem       2.1 to 3.1
+   */
+  const at = (xa, xb, ya, yb) => {
+    let ink = 0;
+    let all = 0;
+    for (let y = Math.max(0, Math.round(ya)); y <= Math.min(h - 1, Math.round(yb)); y++) {
+      for (let x = Math.max(0, Math.round(xa)); x <= Math.min(w - 1, Math.round(xb)); x++) {
+        all++;
+        if (data[(y * w + x) * 4] < dim) ink++;
+      }
+    }
+    return all ? ink / all : 0;
+  };
+  const sp = staff.space * scale;
+  const headed = (px) => {
+    const near = sp * 0.2;
+    const far = sp * 1.35;
+    const deep = sp * 1.15;
+    const corners = [
+      at(px - far, px - near, y0, y0 + deep),
+      at(px + near, px + far, y0, y0 + deep),
+      at(px - far, px - near, y1 - deep, y1),
+      at(px + near, px + far, y1 - deep, y1),
+    ].sort((a, z) => a - z);
+    const middling = (corners[1] + corners[2]) / 2;
+    // Solid enough to be a head, as well as louder than its neighbours.
+    // The last bar line of a system has nothing at all to its right, so
+    // two of its corners are empty paper and a third of a stave line
+    // stands out against them by any ratio you like. A notehead fills
+    // better than half of the box it is weighed in; nothing else does.
+    return corners[3] > 0.55 && middling > 0 && corners[3] / middling > 1.8;
+  };
+  return runs
+    .filter((r) => !headed((r.from + r.to) / 2))
+    .map((r) => ((r.from + r.to) / 2) / scale);
 }
 
 export function findStaves(data, w, h, scale) {
@@ -5927,8 +6018,12 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
        * that has neither.
        */
       const inkShapes = chordShapes(document.createElement("canvas"));
-      const inkKey = keyOfChords(pixels, w, h, scale, staves,
+      // Read once and used twice: the key comes off the first of them,
+      // and the page's own chord names are worth handing back whole.
+      const named = chordsNamed(pixels, w, h, scale, staves,
         scanned.words ?? [], inkShapes, fine);
+      const inkKey = keyOfChords(pixels, w, h, scale, staves,
+        scanned.words ?? [], inkShapes, fine, named);
 
       /**
        * Room for a key signature the page has no room for.
@@ -6321,6 +6416,11 @@ export function transposePage(ctx, scale, textContent, pageHeight, semitones, sh
       const perSpace = fine && spaces.length
         ? fine * spaces[spaces.length >> 1] : null;
       return { staves: staves.length, notes: moved, signs, opened, inkKey, fine, perSpace,
+        // What the page names over its own staves, and where its bars
+        // stand, so the engraving can put the names back over the right
+        // ones. Both in the page's units, like everything else here.
+        chords: named.map(({ r, ...rest }) => rest),
+        bars: staves.map((st) => barsOn(pixels, w, h, scale, st)),
         unbent: scan?.unbent ?? null,
         inked: rooted.done.length, left: rooted.left, rooted: rooted.done,
         scan: scanned, perStaff,

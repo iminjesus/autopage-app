@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02j volti is asked what key it is in";
+const BUILD = "2027-01-02k the names the page put over its music";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4720,7 +4720,7 @@ async function readAsMusic(n, say) {
   wctx.fillStyle = "#fff";
   wctx.fillRect(0, 0, work.width, work.height);
   await page.render({ canvasContext: wctx, viewport: wide }).promise;
-  const got = await readCanvasAsMusic(work, big, say, await keyVoltiRead(n));
+  const got = await readCanvasAsMusic(work, big, say, await keyVoltiRead(n), n);
   musicRead.set(n, got);
   return got;
 }
@@ -4733,7 +4733,7 @@ async function readAsMusic(n, say) {
  * or for a photograph the width of the picture over the width of the page
  * it is about to become.
  */
-async function readCanvasAsMusic(work, big, say, named = null) {
+async function readCanvasAsMusic(work, big, say, named = null, n = 0) {
   const wctx = work.getContext("2d", { alpha: false, willReadFrequently: true });
   try {
     const { flattenPage, cleanScanFor, keyOfSignature } = await loadStaffShift();
@@ -4801,11 +4801,15 @@ async function readCanvasAsMusic(work, big, say, named = null) {
      * Trimmed to its ink, so a page with a wide margin does not spend
      * that margin twice.
      */
+    // And what the page names over its staves, put back over the same
+    // measures. The engraver sets the notes again; the names are the
+    // page's own and belong to the player, not to the reading.
+    const over = n ? await chordsOverMeasures(n, said, se) : { chords: [], left: 0 };
     const head = await headOf(work, im, scan.staves[0], big);
     // No title from the engraver where the page's own is being kept: two
     // titles, one set and one photographed, is worse than either.
     const xml = await se.toMusicXML(said, head ? "" : plainName(state.name ?? ""), say,
-      Number.isInteger(fifths) ? { fifths } : {});
+      { ...(Number.isInteger(fifths) ? { fifths } : {}), chords: over.chords });
     // Named, so the panel can show the key the page was actually set in
     // rather than the one Volti read — which is the one worth showing,
     // because it is the one that can be wrong in a way a player will see.
@@ -4815,7 +4819,8 @@ async function readCanvasAsMusic(work, big, say, named = null) {
         : { kind: "flat", count: -fifths })
       : null;
     return { said, xml, systems, on: se.ranOn(), key: named, head,
-      fifths, setKey, vote: vote?.counts ?? null };
+      fifths, setKey, vote: vote?.counts ?? null,
+      chords: over.chords.length, chordsLeft: over.left, placed: over.chords };
   } finally {
     work.width = work.height = 0;
   }
@@ -5015,6 +5020,78 @@ on("keyRead", "click", async () => {
  * key, in a third of a second.
  */
 /**
+ * Which measure of the engraving each chord symbol on the page stands
+ * over, and how far into it.
+ *
+ * The page knows where its symbols are and where its bar lines are, both
+ * across the paper. The reading knows how many measures each system has.
+ * Put together, a symbol written a third of the way into the second
+ * measure of the third system is a symbol over the eleventh measure of
+ * the piece, a third of the way in — and that is all MusicXML needs to
+ * put it back where the page had it.
+ *
+ * The bar lines are used when the page and the reading agree on how many
+ * measures a system has. When they do not, the measures are taken as
+ * evenly spaced, which they are not, but which still puts every symbol
+ * in the right measure on a page whose bars are anything like even. The
+ * hymn that started this is photographed at six pixels to the stave
+ * space, where a clef fills the stave as squarely as a bar line does and
+ * twenty-one bar lines are found in a system of four.
+ *
+ * Only symbols read whole. A root with an unread seventh or sus4 behind
+ * it is left off rather than written down as a plain triad.
+ */
+async function chordsOverMeasures(n, said, se) {
+  const got = staffChordsByPage.get(n);
+  if (!got?.chords?.length || !got.at?.length) return { chords: [], left: 0 };
+  const systems = se.grandStaves(got.at);
+  const per = se.measuresPerSystem(said);
+  if (!systems.length || systems.length !== per.length) {
+    return { chords: [], left: 0, why: `the page has ${systems.length} systems`
+      + ` and the reading ${per.length}` };
+  }
+  const before = [];
+  let running = 0;
+  for (const m of per) { before.push(running); running += m; }
+  const edgesOf = (i) => {
+    const st = got.at[systems[i][0]];
+    const m = per[i];
+    const bars = (got.bars[systems[i][0]] ?? []).filter((x) => x > st.x0 && x <= st.x1 + 1);
+    if (bars.length === m) return [st.x0, ...bars];
+    const out = [];
+    for (let k = 0; k <= m; k++) out.push(st.x0 + ((st.x1 - st.x0) * k) / m);
+    return out;
+  };
+  const edges = systems.map((_, i) => edgesOf(i));
+  const out = [];
+  let left = 0;
+  for (const c of got.chords) {
+    if (!c.said) continue;
+    // Which system it was written over: the nearest stave below it.
+    let at = -1;
+    let gap = Infinity;
+    for (const [i, pair] of systems.entries()) {
+      const st = got.at[pair[0]];
+      const d = st.top - c.ty;
+      if (d >= 0 && d < gap) { gap = d; at = i; }
+    }
+    if (at < 0) continue;
+    if (!c.whole) { left++; continue; }
+    const row = edges[at];
+    let j = 0;
+    while (j < per[at] - 1 && c.x >= row[j + 1]) j++;
+    const wide = row[j + 1] - row[j];
+    out.push({
+      measure: before[at] + j + 1,
+      at: wide > 0 ? Math.max(0, Math.min(0.999, (c.x - row[j]) / wide)) : 0,
+      said: c.said,
+      bass: c.bass,
+    });
+  }
+  return { chords: out, left };
+}
+
+/**
  * What Volti itself makes of this page's key, asked for rather than
  * hoped for.
  *
@@ -5062,7 +5139,7 @@ async function readPhotographs(shots, tell) {
       const box = pagePoints(bitmap.width, bitmap.height);
       const big = bitmap.width / box.width;
       musicRead.set(n, await readCanvasAsMusic(work, big,
-        (what, part) => tell(n, what, part), await keyVoltiRead(n)));
+        (what, part) => tell(n, what, part), await keyVoltiRead(n), n));
     } catch (err) {
       failed.push(`page ${n} — ${String(err?.message ?? err)}`);
     } finally {
@@ -5632,6 +5709,7 @@ async function rasterize(n) {
     if (printed) {
       if (staffKeyFor !== state.scoreId) {
         staffKeyByPage.clear();
+        staffChordsByPage.clear();
         staffInkByPage.clear();
         staffKeyFor = state.scoreId;
       }
@@ -5801,6 +5879,8 @@ function keyPitch() {
  * always a semitone there.
  */
 const staffKeyByPage = new Map();
+/** What the page names over its staves, and where its bar lines stand. */
+const staffChordsByPage = new Map();
 /**
  * And which of those readings came off the page's own chord symbols.
  *
@@ -5862,6 +5942,7 @@ async function readStaffKey(n = state.page) {
   if (staffKeyRun) await staffKeyRun.catch(() => {});
   if (staffKeyFor !== state.scoreId) {
     staffKeyByPage.clear();
+    staffChordsByPage.clear();
     staffInkByPage.clear();
     staffKeyFor = state.scoreId;
   }
@@ -5894,6 +5975,11 @@ async function readStaffKey(n = state.page) {
       // this could read is the page saying so outright, and a first chord
       // is the page saying so the way a player reads it.
       found = read?.perStaff?.[0]?.fromKey ?? read?.inkKey ?? null;
+      // The same reading, kept: what the page names over its own staves
+      // and where its bar lines stand, both in the page's units.
+      staffChordsByPage.set(n, read?.chords?.length
+        ? { chords: read.chords, bars: read.bars ?? [], at: read.scan?.at ?? [] }
+        : null);
       read2Ink = read?.inkKey ?? null;
       lastPicture = {
         w: work.width, h: work.height,
@@ -6470,8 +6556,19 @@ function showKey() {
           ? `Set from a reading of ${read} page${read === 1 ? "" : "s"}`
             + `${got.setKey ? `, in ${got.setKey}` : ""}. `
             + (got.head ? "The title block is your photograph; the " : "The ")
-            + `music below it was read and set again, so lyrics, chord symbols`
-            + ` and anything else written among the staves are not in it.${missed}`
+            + `music below it was read and set again, so the lyrics and`
+            + ` anything else written among the staves are not in it.`
+            + (got.chords
+              ? ` Its ${got.chords} chord symbol${got.chords === 1 ? " is" : "s are"},`
+                + ` read off the page.`
+              : "")
+            + (got.chordsLeft
+              ? ` ${got.chordsLeft} more ha${got.chordsLeft === 1 ? "s" : "ve"} something`
+                + ` on ${got.chordsLeft === 1 ? "it" : "them"} beyond the root — a seventh,`
+                + ` a sus4 — which is not read, so ${got.chordsLeft === 1 ? "it is" : "they are"}`
+                + ` left off rather than set down wrongly.`
+              : "")
+            + `${missed}`
         : asMusic
           ? `This page could not be read, so your photograph is what is on`
             + ` screen.${missed}`
@@ -6611,6 +6708,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
    * standing there saying something untrue about the page on the screen.
    */
   staffKeyByPage.clear();
+  staffChordsByPage.clear();
   staffInkByPage.clear();
   // A reading belongs to the page it was read from, and so does the choice
   // to look at it rather than at the photograph.
@@ -6638,6 +6736,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   keyChord = null;
   staffKey = null;
   staffKeyByPage.clear();
+  staffChordsByPage.clear();
   staffInkByPage.clear();
   staffKeyFor = id;
   readStaffKeySoon();
@@ -14966,6 +15065,8 @@ window.__autopage = {
   get musicPages() { return [...musicRead.keys()]; },
   get musicHead() { return musicRead.get(state.page)?.head?.band ?? null; },
   musicXml(n) { return musicRead.get(n)?.xml ?? ""; },
+  musicChords(n) { return musicRead.get(n)?.placed ?? []; },
+  musicSaid(n) { return musicRead.get(n)?.said ?? []; },
   musicKey(n) {
     const got = musicRead.get(n);
     return got ? { volti: got.key, set: got.setKey, fifths: got.fifths, vote: got.vote } : null;
