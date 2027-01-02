@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02g the title is cut in the canvas own pixels";
+const BUILD = "2027-01-02h a photograph goes straight into the reading";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -85,7 +85,7 @@ for (const id of [
   "readCard", "readWhat", "readHint", "readBar", "readBarFill", "readAsk", "readNo", "readYes",
   "scanCard", "scanWhat", "scanClose", "scanStage", "scanCanvas", "scanPages",
   "scanNameRow", "scanName", "scanInput", "scanAddWrap", "scanAddLabel",
-  "scanSkip", "scanKeep", "scanMake", "scanHint",
+  "scanSkip", "scanKeep", "scanMake", "scanMusic", "scanHint",
   "penBtn", "hiliteBtn", "eraseBtn", "undoInkBtn", "clearInkBtn", "inkDoneBtn",
   "penColours", "hiliteColours",
   "nav", "prevBtn", "nextBtn",
@@ -4703,6 +4703,25 @@ async function readAsMusic(n, say) {
   wctx.fillStyle = "#fff";
   wctx.fillRect(0, 0, work.width, work.height);
   await page.render({ canvasContext: wctx, viewport: wide }).promise;
+  // What Volti made of this page's signature, which is the tie-break when
+  // the reading cannot agree with itself. A photograph being read before
+  // it has ever been a page has none, and the reading decides alone.
+  const got = await readCanvasAsMusic(work, big, say,
+    printedKey ?? staffKeyByPage.get(n) ?? staffKey ?? null);
+  musicRead.set(n, got);
+  return got;
+}
+
+/**
+ * A page of music, read off a canvas, whatever drew it.
+ *
+ * `big` is how many canvas pixels there are to a page unit, which is what
+ * tells a stave from a bar line: the same number the renderer was given,
+ * or for a photograph the width of the picture over the width of the page
+ * it is about to become.
+ */
+async function readCanvasAsMusic(work, big, say, named = null) {
+  const wctx = work.getContext("2d", { alpha: false, willReadFrequently: true });
   try {
     const { flattenPage, cleanScanFor, keyOfSignature } = await loadStaffShift();
     flattenPage(wctx, big);
@@ -4741,7 +4760,6 @@ async function readAsMusic(n, say) {
      * when the reading is split does Volti's stave reading break the
      * tie, which is the case it was brought in for.
      */
-    const named = printedKey ?? staffKeyByPage.get(n) ?? staffKey ?? null;
     const mine = fifthsOf(named, keyOfSignature);
     const vote = se.keyVote(said);
     const fifths = printedKey && Number.isInteger(mine) ? mine
@@ -4780,10 +4798,8 @@ async function readAsMusic(n, say) {
         ? { kind: "sharp", count: fifths }
         : { kind: "flat", count: -fifths })
       : null;
-    const got = { said, xml, systems, on: se.ranOn(), key: named, head,
+    return { said, xml, systems, on: se.ranOn(), key: named, head,
       fifths, setKey, vote: vote?.counts ?? null };
-    musicRead.set(n, got);
-    return got;
   } finally {
     work.width = work.height = 0;
   }
@@ -4982,6 +4998,85 @@ on("keyRead", "click", async () => {
  * costs nothing: the page is set again from the same reading, in the new
  * key, in a third of a second.
  */
+/**
+ * The photographs, read as music without ever having been a PDF.
+ *
+ * "pdf로 만드는과정없이 그림파일을 바로 read a score해서." The pages are
+ * bound into a PDF all the same — that is what the app opens, pins and
+ * keeps — but the reading no longer goes through it. A photograph put
+ * into a PDF and taken out again is a photograph that has been resampled
+ * on the way in and on the way out, and thickened ink is exactly what
+ * that looks like: "volti에서 만든 pdf때문에 두꺼워진거야. jpg파일은
+ * 이렇게두껍지는않았어." These are the straightened pixels themselves.
+ *
+ * A stave is measured in page units, so the scale handed to the reader
+ * is the width of the picture over the width of the page it is about to
+ * become — the same page the binder is about to make of it.
+ */
+async function readPhotographs(shots, tell) {
+  const failed = [];
+  for (let i = 0; i < shots.length; i++) {
+    const n = i + 1;
+    let bitmap = null;
+    try {
+      bitmap = await createImageBitmap(new Blob([shots[i].bytes], { type: "image/jpeg" }));
+      const work = document.createElement("canvas");
+      work.width = bitmap.width;
+      work.height = bitmap.height;
+      const g = work.getContext("2d", { alpha: false, willReadFrequently: true });
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, work.width, work.height);
+      g.drawImage(bitmap, 0, 0);
+      const box = pagePoints(bitmap.width, bitmap.height);
+      const big = bitmap.width / box.width;
+      musicRead.set(n, await readCanvasAsMusic(work, big,
+        (what, part) => tell(n, what, part)));
+    } catch (err) {
+      failed.push(`page ${n} — ${String(err?.message ?? err)}`);
+    } finally {
+      bitmap?.close?.();
+    }
+  }
+  return failed;
+}
+
+/**
+ * Read a whole score as music, with the card kept honest, and show it.
+ *
+ * `read` is handed a way to say where it has got to and fills `musicRead`
+ * itself; what it gives back is the pages it could not do. There are two
+ * doors into this: the button on a score that is already open, which
+ * reads the pages back out of the PDF, and a set of photographs just
+ * taken, which never become one.
+ */
+async function readWholeScore(all, read) {
+  musicWhy = null;
+  const at = performance.now();
+  const here = state.page;
+  readingNow = true;
+  try {
+    showRead("Reading this score as music",
+      all === 1 ? "this takes a minute, once"
+        : `${all} pages, a minute or so each — once`, { at: 0 });
+    const failed = await read((n, what, part) => showRead(
+      all === 1 ? "Reading this score as music" : `Reading page ${n} of ${all}`,
+      what, { at: ((n - 1) + (part ?? 0)) / all }));
+    if (!musicRead.size) throw new Error(failed[0] ?? "nothing could be read");
+    musicMissed = failed;
+    asMusic = true;
+  } catch (err) {
+    musicWhy = String(err?.message ?? err);
+  } finally {
+    readingNow = false;
+    hideRead();
+  }
+  musicMs = Math.round(performance.now() - at);
+  pageCache.clear();
+  if (state.page !== here && here >= 1 && here <= all) state.page = here;
+  await showPage(state.page);
+  showKey();
+}
+
 on("keySet", "click", async () => {
   if (asMusic) {
     asMusic = false;
@@ -4990,15 +5085,8 @@ on("keySet", "click", async () => {
     showKey();
     return;
   }
-  musicWhy = null;
-  const at = performance.now();
   const all = state.pageCount || 1;
-  const here = state.page;
-  readingNow = true;
-  try {
-    showRead("Reading this score as music",
-      all === 1 ? "this takes a minute, once"
-        : `${all} pages, a minute or so each — once`, { at: 0 });
+  await readWholeScore(all, async (tell) => {
     /**
      * Every page of the file, not the one that happens to be on screen.
      *
@@ -5016,28 +5104,13 @@ on("keySet", "click", async () => {
     for (let n = 1; n <= all; n++) {
       if (musicRead.has(n)) continue;
       try {
-        await readAsMusic(n, (what, part) => showRead(
-          all === 1 ? "Reading this score as music" : `Reading page ${n} of ${all}`,
-          what, { at: ((n - 1) + (part ?? 0)) / all }));
+        await readAsMusic(n, (what, part) => tell(n, what, part));
       } catch (err) {
         failed.push(`page ${n} — ${String(err?.message ?? err)}`);
       }
     }
-    if (!musicRead.size) throw new Error(failed[0] ?? "nothing could be read");
-    musicMissed = failed;
-    asMusic = true;
-  } catch (err) {
-    musicWhy = String(err?.message ?? err);
-  } finally {
-    readingNow = false;
-    hideRead();
-  }
-  musicMs = Math.round(performance.now() - at);
-  pageCache.clear();
-  // Back to the page they were standing on, in case anything moved it.
-  if (state.page !== here && here >= 1 && here <= all) state.page = here;
-  await showPage(state.page);
-  showKey();
+    return failed;
+  });
 });
 
 /**
@@ -13577,7 +13650,7 @@ function setScanHint(text) {
 }
 
 function scanSetBusy(busy) {
-  for (const id of ["scanKeep", "scanSkip", "scanMake", "scanInput", "scanClose"]) {
+  for (const id of ["scanKeep", "scanSkip", "scanMake", "scanMusic", "scanInput", "scanClose"]) {
     if (el[id]) el[id].disabled = busy;
   }
   if (el.scanAddWrap) el.scanAddWrap.style.opacity = busy ? "0.5" : "";
@@ -13597,6 +13670,7 @@ function showScan() {
   if (el.scanSkip) el.scanSkip.hidden = !onShot;
   if (el.scanKeep) el.scanKeep.hidden = !onShot;
   if (el.scanMake) el.scanMake.hidden = onShot || !scanKept.length;
+  if (el.scanMusic) el.scanMusic.hidden = onShot || !scanKept.length;
   if (el.scanNameRow) el.scanNameRow.hidden = onShot || !scanKept.length;
   if (el.scanAddLabel) {
     el.scanAddLabel.textContent = onShot || scanKept.length ? "Add another" : "Add a photo";
@@ -13957,8 +14031,11 @@ function scanThumb(page) {
  * It goes in through the same door as a file somebody picked, so from here on
  * nothing in the app knows or cares that these pages were ever photographs.
  */
-async function scanMakePdf() {
+async function scanMakePdf(alsoMusic = false) {
   if (scanBusy || !scanKept.length) return;
+  // Held on to before the panel is cleared, because the reading wants the
+  // pixels and the panel is about to let go of them.
+  const shots = alsoMusic ? scanKept.slice() : null;
   scanBusy = true;
   scanSetBusy(true);
   let out = null;
@@ -13996,7 +14073,11 @@ async function scanMakePdf() {
     await adoptSet([{ name, bytes: async () => out }], todayName());
   } catch (err) {
     showError(`The pages were made but would not open — ${err.message}`);
+    return;
   }
+  // And straight on into the reading, off the photographs rather than out
+  // of the PDF that was just made of them.
+  if (shots) await readWholeScore(shots.length, (tell) => readPhotographs(shots, tell));
 }
 
 on("scanInput", "click", aboutToPick);
@@ -14014,7 +14095,8 @@ on("scanInput", "change", (e) => {
 });
 on("scanSkip", "click", () => { if (!scanBusy) scanNext(); });
 on("scanKeep", "click", scanKeepPage);
-on("scanMake", "click", scanMakePdf);
+on("scanMake", "click", () => scanMakePdf(false));
+on("scanMusic", "click", () => scanMakePdf(true));
 on("scanClose", "click", () => {
   if (scanBusy) return;
   // Six photographed pages are twenty minutes of somebody's evening, and
