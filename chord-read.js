@@ -68,6 +68,28 @@ const MINOR = "m";
 const TAILS = ["7", "9", "11", "13", "6", "2", "4", "sus", "sus2", "sus4",
   "maj7", "maj9", "add9", "dim", "aug", "m7", "m9", "m6", "7sus4"];
 
+/**
+ * And how a chart actually sets them, which is not in a line.
+ *
+ * A Bm7 on the hymn the worship team sent is a full-size B, a small m on
+ * the baseline, and a small 7 stacked directly above the m. An Esus4 is
+ * an E with "sus" below and "4" above it. That is how chord symbols have
+ * been set since before anybody typed one, and it is nothing like the
+ * "m7" and "sus4" this was drawing in a line to compare against: one is
+ * about as wide as it is tall, the other three times as wide. No
+ * threshold saves a match against the wrong shape.
+ *
+ * So each of these is drawn both ways. A page that sets them in a line —
+ * the engraved chart under fixtures does — matches the line; a page that
+ * stacks them matches the stack. They carry the same name either way.
+ */
+const STACKED = new Map([
+  ["m7", ["m", "7"]], ["m9", ["m", "9"]], ["m6", ["m", "6"]],
+  ["sus4", ["sus", "4"]], ["sus2", ["sus", "2"]],
+  ["maj7", ["maj", "7"]], ["maj9", ["maj", "9"]],
+  ["add9", ["add", "9"]], ["7sus4", ["sus", "7"]],
+]);
+
 /** A box of ink, squashed to the grid. Where the ink is, not how much. */
 function squash(on, x0, x1, y0, y1) {
   const out = new Uint8Array(GRID * GRID);
@@ -142,6 +164,37 @@ function buildShapes(canvas) {
       if (x1 < 0) continue;
       shapes.push({ ch, pix: squash(on, x0, x1, y0, y1),
         aspect: (x1 - x0 + 1) / (y1 - y0 + 1) });
+    }
+    // And the same tails again, raised the way a chart sets them: the
+    // quality on the baseline and the figure lifted off the end of it.
+    // Where it sits along that end differs from chart to chart — the 7 of
+    // a Bm7 stands just clear of the m, the 4 of an Esus4 sits over the
+    // last s — so both are drawn and the nearer one wins.
+    for (const [ch, [under, over]] of STACKED) {
+    for (const [along, up] of [[0.78, 0.40], [1, 0.46], [0.5, 0.52]]) {
+      g.fillStyle = "#fff";
+      g.fillRect(0, 0, W, H);
+      g.fillStyle = "#000";
+      g.font = face.replace("{}", String(SIZE));
+      g.textBaseline = "alphabetic";
+      g.fillText(under, 20, BASE);
+      g.fillText(over, 20 + g.measureText(under).width * along, BASE - SIZE * up);
+      const d = g.getImageData(0, 0, W, H).data;
+      const on = (x, y) => d[(y * W + x) * 4] < 128;
+      let x0 = W; let x1 = -1; let y0 = H; let y1 = -1;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          if (!on(x, y)) continue;
+          if (x < x0) x0 = x;
+          if (x > x1) x1 = x;
+          if (y < y0) y0 = y;
+          if (y > y1) y1 = y;
+        }
+      }
+      if (x1 < 0) continue;
+      shapes.push({ ch, pix: squash(on, x0, x1, y0, y1),
+        aspect: (x1 - x0 + 1) / (y1 - y0 + 1) });
+    }
     }
   }
   return shapes;
@@ -370,8 +423,23 @@ export function readChord(grey, w, h, scale, box, shapes) {
       y1: Math.max(...got.slice(1, -1).map((o) => o.y1)),
     }
     : null;
+  /**
+   * And a slash comes down to the floor the root stands on.
+   *
+   * A chart stacks the figure of a seventh above the quality — the 7 of
+   * a Bm7 sits over its m — and a 7 is a lean stroke taller than a third
+   * of the symbol, which is every word this had for a slash. So every
+   * Bm7 on the hymn the worship team sent was read as a slash chord
+   * whose bass would not come out, and thrown away whole for it.
+   *
+   * The stroke of a slash starts under the root's baseline and finishes
+   * over its head. A raised figure never reaches the floor, so the floor
+   * is what is asked about.
+   */
+  const floor = got[0].y1 - tall * 0.2;
   let cut2 = got.findIndex((o, k) => k > 0
     && leanOf(o) > 0.25
+    && o.y1 >= floor
     && o.y1 - o.y0 + 1 > tall * 0.35);
   // Asked of a region rather than a stroke this is the weaker question —
   // an upright m broken in two can lean a little by where its pieces fall
@@ -379,6 +447,7 @@ export function readChord(grey, w, h, scale, box, shapes) {
   // on the chart under fixtures/photo-of-lead-sheet.pdf was taken for a
   // slash chord and left standing.
   if (cut2 < 0 && between && leanOf(between) > 0.3
+    && between.y1 >= floor
     && between.y1 - between.y0 + 1 > tall * 0.35) cut2 = got.length - 2;
   if (cut2 > 0 && cut2 < got.length - 1) {
     const rest = got.slice(cut2 + 1);
@@ -405,27 +474,24 @@ export function readChord(grey, w, h, scale, box, shapes) {
    */
   // Counted from after the root and after its sharp or flat, which has a
   // box of its own: a B flat minor's m is the third thing along.
+  /**
+   * And everything between the root and the slash, read as one thing.
+   *
+   * The m and the 7 of a Bm7 are not side by side. A chart sets the m on
+   * the baseline and stacks the 7 directly over it, so the two arrive as
+   * a single blob of ink — they share every column they stand in. Asking
+   * that blob "are you an m?" got a confident yes, the m was taken as
+   * the whole of it, and the 7 was never looked for: every Bm7 on the
+   * hymn the worship team sent came back a plain Bm.
+   *
+   * So the blob is asked what it is against the minor m and every tail
+   * at once, each of those drawn both in a line and stacked. A lone m
+   * beats them as an m. An m with a 7 over it beats them as an m7.
+   */
   const from = mark ? 2 : 1;
   const end = cut2 > 0 ? cut2 : got.length;
-  const next = from < end ? got[from] : null;
+  const rest = got.slice(from, end);
   let minor = false;
-  if (next && end - from <= 2) {
-    const got3 = rank(next, [MINOR, ...LETTERS]);
-    minor = Boolean(got3 && got3.ch === MINOR && got3.like > 0.5);
-  }
-
-  /**
-   * And the rest of it, which is the part a player reads hardest.
-   *
-   * Everything between the root — with its sharp or flat, and its m if it
-   * had one — and the slash, taken as one shape and asked what it looks
-   * like. A seventh, a sus4, a maj7: the things that make a chord the
-   * chord the page means rather than the triad standing on its root.
-   *
-   * One shape, not a letter at a time, because on a chart these are set
-   * small and raised and their letters touch.
-   */
-  const rest = got.slice(from + (minor ? 1 : 0), end);
   let tail = null;
   let tailLike = 0;
   let tailSure = 0;
@@ -434,17 +500,26 @@ export function readChord(grey, w, h, scale, box, shapes) {
       x0: Math.min(...rest.map((o) => o.x0)), x1: Math.max(...rest.map((o) => o.x1)),
       y0: Math.min(...rest.map((o) => o.y0)), y1: Math.max(...rest.map((o) => o.y1)),
     };
-    const got4 = rank(box, TAILS, true);
+    const got4 = rank(box, [MINOR, ...TAILS], true);
     if (got4) {
       tailLike = got4.like;
       tailSure = got4.sure;
-      // Clear of the next thing it could have been, not merely the best
-      // of them. A tail that ties is a tail nobody read: the engraved
-      // chart's Gsus4 comes back "sus" and its Aadd9 comes back "4",
-      // both a thousandth clear of what they beat, where its D7, Em7 and
-      // G6 come back a fifth of a point clear. The ones that tie are
-      // left off the page, and the symbols they belong to with them.
-      if (got4.like > 0.5 && got4.sure >= 0.05) tail = got4.ch;
+      if (got4.ch === MINOR) {
+        minor = got4.like > 0.5;
+      } else if (got4.like > 0.5 && got4.sure >= 0.05) {
+        // Clear of the next thing it could have been, not merely the
+        // best of them. A tail that ties is a tail nobody read: the
+        // engraved chart's Gsus4 came back "sus" and its Aadd9 "4", both
+        // a thousandth clear of what they beat, where its D7, Em7 and G6
+        // come back a fifth of a point clear. The ones that tie are left
+        // off the page, and the symbols they belong to with them.
+        //
+        // A tail that begins with an m is a minor chord wearing it: the
+        // key is read off that flag, so it is set here and the m is not
+        // written twice.
+        tail = /^m(?!aj)/.test(got4.ch) ? got4.ch.slice(1) : got4.ch;
+        minor = tail !== got4.ch;
+      }
     }
   }
 
@@ -576,9 +651,29 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
    * Which stave a symbol belongs to does not jitter. Within a stave,
    * across.
    */
+  /**
+   * And a figure raised off the end of a symbol is part of it, not noise.
+   *
+   * What goes above a stave is picked out by height, because a chord
+   * symbol is a chord symbol's height and a lyric is not. But the 7 of a
+   * Bm7 is set small and lifted, and where it stands clear of the m it
+   * arrives as a piece of its own two thirds the height of one — under
+   * the bar, thrown away before anything looked at it. Every seventh on
+   * the hymn the worship team sent went that way, which is why its Bm7
+   * came back Bm and was left off the page for the ink nobody read.
+   *
+   * So the small pieces are kept as well. They may not begin a symbol —
+   * no chord is named by a 7 — and one with nothing to its left to
+   * belong to is dropped where it was dropped before.
+   */
+  const shortOf = (wd) => {
+    const usual = usualOf(wd);
+    return usual > 0 && wd.h < usual * 0.78 && wd.h > usual * 0.3;
+  };
   const mine = over.filter((wd) => {
     const usual = usualOf(wd);
-    return usual > 0 && Math.abs(wd.h - usual) < usual * 0.25;
+    if (!(usual > 0)) return false;
+    return Math.abs(wd.h - usual) < usual * 0.25 || shortOf(wd);
   })
     .sort((a, b) => (mineOf(a) - mineOf(b)) || (a.x - b.x));
   /**
@@ -600,7 +695,8 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
   const out = [];
   const read = (wd) => ({ wd, r: readChord(grey, w, h, scale, wd, shapes) });
   for (const wd of mine) {
-    const got = read(wd);
+    const small = shortOf(wd);
+    const got = small ? { wd, r: null } : read(wd);
     const last = out[out.length - 1];
     const near = last && wd.x >= last.wd.x
       && wd.ty < last.wd.ty + last.wd.h && last.wd.ty < wd.ty + wd.h
@@ -621,7 +717,8 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
      *
      * Merging wrongly costs a chord; not merging costs a wrong chord.
      */
-    const orphan = !got.r || got.r.like < 0.5 || got.r.asTail > got.r.like
+    const orphan = small || !got.r || got.r.like < 0.5
+      || got.r.asTail > got.r.like
       || (near < 1.5 && got.r.like < 0.62);
     if (orphan && near < 2) {
       const right = Math.max(last.wd.x + last.wd.w, wd.x + wd.w);
@@ -630,6 +727,9 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
       out[out.length - 1] = read({ ...last.wd, ty, w: right - last.wd.x, h: foot - ty });
       continue;
     }
+    // A small piece with nothing to its left to belong to is where it
+    // always was: off the page.
+    if (small) continue;
     out.push(got);
   }
   return out;
@@ -683,12 +783,15 @@ export function chordsNamed(grey, w, h, scale, staves, words, shapes, fine) {
      * Asus4. A chord nobody played is worse than no chord at all, so it
      * says so instead and is left off.
      */
-    whole: Boolean(r) && (!r.tailInk || Boolean(r.tail))
+    whole: Boolean(r) && (!r.tailInk || Boolean(r.tail) || r.minor)
       && (!r.slashed || (Boolean(r.bass) && r.bass.sure >= 0.06)),
     // What the symbol carries after its root, and how sure of it the
     // reader was: the diagnostics show these, because a chart that comes
     // out as bare triads is this number having fallen short.
     tail: r?.tail ?? null,
+    minor: Boolean(r?.minor),
+    slashed: Boolean(r?.slashed),
+    tailInk: Boolean(r?.tailInk),
     tailLike: r ? Math.round((r.tailLike ?? 0) * 100) / 100 : 0,
     tailSure: r ? Math.round((r.tailSure ?? 0) * 1000) / 1000 : 0,
     markSure: r ? Math.round((r.markSure ?? 0) * 1000) / 1000 : 0,

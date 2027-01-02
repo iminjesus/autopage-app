@@ -613,6 +613,36 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(bare.length === 0,
     `and the three it could not read whole are left off, not set down as`
     + ` triads: ${bare.length ? `measures ${bare.join(", ")} carry one` : "none of them"}`);
+
+  // --- and a figure raised off a symbol is not a slash ---
+  //
+  // A slash is a lean stroke taller than a third of the symbol, and so
+  // is the 7 a chart raises off the m of a Bm7. Everything the hymn the
+  // worship team sent carried a seventh on was read as a slash chord
+  // whose bass would not come out, and thrown away whole for it — the
+  // symbols left off, and with them any chance of the page going into
+  // another key at all.
+  //
+  // The stroke of a slash comes down past the root's baseline; a raised
+  // figure never reaches it.
+  //
+  // This page sets its tails in a line rather than raised, so its own
+  // figures stand on the baseline and the rule does not bite them: what
+  // it shows is the other half, that a symbol carrying a figure still
+  // reads, and that the one symbol with a slash in it is the only one
+  // read as having one. (Its Gsus4 and Aadd9 are read as slash chords
+  // too, which is part of why they are left off above — they are not
+  // read whole either way.)
+  const named = await p.evaluate(() => window.__autopage.musicNames(1));
+  const slashes = named.filter((c) => c.whole && c.slashed)
+    .map((c) => `${c.said}${c.bass ? `/${c.bass}` : ""}`).join(" ");
+  check(slashes === "A/C",
+    `of the symbols read whole, the one with a slash is the only one`
+    + ` read as having one: ${slashes || "(none at all)"}`);
+  const figured = named.filter((c) => c.whole && c.tail)
+    .map((c) => `${c.said}`).join(" ");
+  check(figured === "D7 Em7 G6",
+    `and a figure on a symbol does not stop it being read: ${figured || "(none)"}`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : `\na photograph can be read and set again`);
