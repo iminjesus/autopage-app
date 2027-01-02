@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02b the set page is drawn at its own size";
+const BUILD = "2027-01-02c one press reads the whole score";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4590,6 +4590,10 @@ const musicRead = new Map();
 let asMusic = false;
 /** Why the page could not be read, if it could not. */
 let musicWhy = null;
+/** True while a score is being read, which holds the page still. */
+let readingNow = false;
+/** Pages that could not be read, named so the panel can say which. */
+let musicMissed = [];
 /** How long the last reading took, so that somebody can be told. */
 let musicMs = 0;
 
@@ -4672,7 +4676,8 @@ async function readAsMusic(n, say) {
  */
 async function drawAsMusic(n, ctx, canvas) {
   const se = await loadEngrave();
-  const { xml } = musicRead.get(n);
+  const got = musicRead.get(n);
+  const { xml } = got;
 
   /**
    * How big a page to set it on, which is how big the staves come out.
@@ -4699,11 +4704,33 @@ async function drawAsMusic(n, ctx, canvas) {
     by: transposeBy, width: Math.round(wide), height: Math.round(wide * want),
     adjust: false, ...(scale ? { scale } : {}),
   });
-  let lo = 420;            // smaller than any page of music will fit on
-  let hi = 5200;           // and bigger than any page needs
-  for (let step = 0; step < 7 && hi - lo > 40; step++) {
-    const mid = (lo + hi) / 2;
-    if ((await setOn(mid)).length === 1) hi = mid; else lo = mid;
+  /**
+   * And the width is remembered, because the halving is not free.
+   *
+   * Seven engravings to find it, and it was being found again on every
+   * draw — every page turn and every key change, on the main thread, with
+   * the app unable to do anything else meanwhile. A reader who had just
+   * waited minutes for the reading found they could not change key or
+   * turn a page, which is not a thing to make anyone pay for twice.
+   *
+   * What it depends on is how much music is on the page, and that does
+   * not change with the key. So it is kept and checked: engrave at the
+   * remembered width, and only go looking again if the music has stopped
+   * fitting — which a key with more accidentals in it can just about do.
+   */
+  let hi = got.wide ?? 0;
+  if (hi) {
+    const pages = await setOn(hi);
+    if (pages.length !== 1) hi = 0;
+  }
+  if (!hi) {
+    let lo = 420;          // smaller than any page of music will fit on
+    hi = 5200;             // and bigger than any page needs
+    for (let step = 0; step < 7 && hi - lo > 40; step++) {
+      const mid = (lo + hi) / 2;
+      if ((await setOn(mid)).length === 1) hi = mid; else lo = mid;
+    }
+    got.wide = hi;
   }
 
   /**
@@ -4798,10 +4825,7 @@ on("keyRead", "click", async () => {
  * key, in a third of a second.
  */
 on("keySet", "click", async () => {
-  // Off only where there is something to turn off. The setting is a mode
-  // and the reading is per page, so on a page that has not been read the
-  // button is not a way back — it is the offer to read this one too.
-  if (asMusic && musicRead.has(state.page)) {
+  if (asMusic) {
     asMusic = false;
     pageCache.clear();
     await showPage(state.page);
@@ -4810,18 +4834,50 @@ on("keySet", "click", async () => {
   }
   musicWhy = null;
   const at = performance.now();
+  const all = state.pageCount || 1;
+  const here = state.page;
+  readingNow = true;
   try {
-    showRead("Reading this page as music", "this takes a minute, once", { at: 0 });
-    await readAsMusic(state.page,
-      (what, part) => showRead("Reading this page as music", what, { at: part ?? 0 }));
+    showRead("Reading this score as music",
+      all === 1 ? "this takes a minute, once"
+        : `${all} pages, a minute or so each — once`, { at: 0 });
+    /**
+     * Every page of the file, not the one that happens to be on screen.
+     *
+     * A score is the thing somebody opened; a page is where they were
+     * standing when they pressed the button. Reading one page left the
+     * rest as photographs and the panel explaining why, which is an
+     * explanation nobody asked for an answer to: "페이지별로가 아니라
+     * 올린거 전체를 read해줘."
+     *
+     * A page that cannot be read does not stop the others. A title page
+     * with no staves on it is a normal thing for a score to have, and
+     * losing the other five pages to it would not be.
+     */
+    const failed = [];
+    for (let n = 1; n <= all; n++) {
+      if (musicRead.has(n)) continue;
+      try {
+        await readAsMusic(n, (what, part) => showRead(
+          all === 1 ? "Reading this score as music" : `Reading page ${n} of ${all}`,
+          what, { at: ((n - 1) + (part ?? 0)) / all }));
+      } catch (err) {
+        failed.push(`page ${n} — ${String(err?.message ?? err)}`);
+      }
+    }
+    if (!musicRead.size) throw new Error(failed[0] ?? "nothing could be read");
+    musicMissed = failed;
     asMusic = true;
   } catch (err) {
     musicWhy = String(err?.message ?? err);
   } finally {
+    readingNow = false;
     hideRead();
   }
   musicMs = Math.round(performance.now() - at);
   pageCache.clear();
+  // Back to the page they were standing on, in case anything moved it.
+  if (state.page !== here && here >= 1 && here <= all) state.page = here;
   await showPage(state.page);
   showKey();
 });
@@ -6103,30 +6159,36 @@ function showKey() {
     if (el.keySetRow) {
       el.keySetRow.hidden = !shot;
       if (el.keySet) {
-        el.keySet.textContent = asMusic && musicRead.has(state.page)
-          ? "Show the photograph again"
-          : musicRead.has(state.page)
-            ? "Set this page as music"
-            : "Read this page as music";
+        el.keySet.textContent = asMusic
+          ? "Show the photographs again"
+          : musicRead.size
+            ? "Set this score as music"
+            : "Read this score as music";
       }
     }
     if (el.keySetNote) {
       const got = musicRead.get(state.page);
-      // A reading is of one page, because that is what was photographed
-      // and what the minute was spent on. Turn to a page that has not
-      // been read and the photograph is what there is — which is fine,
-      // and baffling if nobody says so.
+      // The reading is of the whole score, so the panel speaks for the
+      // whole score — how many pages were set, and which were not. A page
+      // with no staves on it is a normal thing for a score to have, and a
+      // reader should hear about it here rather than by turning to it.
+      const read = musicRead.size;
+      const missed = musicMissed.length
+        ? ` Page${musicMissed.length === 1 ? "" : "s"} `
+          + musicMissed.map((m) => m.split(" ")[1]).join(", ")
+          + ` could not be read.`
+        : "";
       const said = musicWhy
         ? `It could not be read as music — ${musicWhy}.`
         : asMusic && got
-          ? `Set from the reading of ${got.systems} system${got.systems === 1 ? "" : "s"}`
-            + `${got.key ? `, in ${got.key}` : ""} — none of the page's own writing`
-            + ` is in it, lyrics and chord symbols included.`
+          ? `Set from a reading of ${read} page${read === 1 ? "" : "s"}`
+            + `${got.key ? `, in ${got.key}` : ""} — none of the score's own writing`
+            + ` is in it, lyrics and chord symbols included.${missed}`
         : asMusic
-          ? `Page ${state.page} has not been read yet, so your photograph is`
-            + ` what is on screen. Each page is read on its own.`
-        : got
-          ? `Read in ${(musicMs / 1000).toFixed(0)} s. Your photograph is on screen.`
+          ? `This page could not be read, so your photograph is what is on`
+            + ` screen.${missed}`
+        : read
+          ? `Read in ${(musicMs / 1000).toFixed(0)} s. Your photographs are on screen.`
           : "";
       el.keySetNote.hidden = !(shot && said);
       el.keySetNote.classList.toggle("warn", Boolean(musicWhy));
@@ -6267,6 +6329,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   musicRead.clear();
   asMusic = false;
   musicWhy = null;
+  musicMissed = [];
   staffKeyFor = null;
   staffKey = null;
   printedKey = id ? remembered(PRINTED_OF(id)) : null;
@@ -8836,6 +8899,13 @@ function decide(direction, shaking) {
     !gestureLatched &&
     held &&
     !inking &&
+    // And not while the score is being read. A reading is minutes long,
+    // the camera is live the whole time, and a player watching a progress
+    // bar is a player whose face is doing all the things a page turner
+    // watches for — so the score was read from page one and the reader
+    // was left on the last page of the file, where nothing it had read
+    // applied. "난 1페이지를 올렸는데 마지막 페이지로 간거야."
+    !readingNow &&
     // The window is about level being unknown, and only a tilt is measured
     // from level. A wink is eyelid geometry and a thumb is a hand shape:
     // neither owes anything to where this head rests, so neither waits.
@@ -14596,6 +14666,7 @@ window.__autopage = {
   // what is on screen is that reading or the photograph it came from, and
   // what went wrong if anything did.
   get musicPages() { return [...musicRead.keys()]; },
+  get reading() { return readingNow; },
   get setAsMusic() { return asMusic; },
   get musicWhy() { return musicWhy; },
   leaveFor,
