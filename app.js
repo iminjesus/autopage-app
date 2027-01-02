@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02i no stave the page does not have";
+const BUILD = "2027-01-02j volti is asked what key it is in";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4720,11 +4720,7 @@ async function readAsMusic(n, say) {
   wctx.fillStyle = "#fff";
   wctx.fillRect(0, 0, work.width, work.height);
   await page.render({ canvasContext: wctx, viewport: wide }).promise;
-  // What Volti made of this page's signature, which is the tie-break when
-  // the reading cannot agree with itself. A photograph being read before
-  // it has ever been a page has none, and the reading decides alone.
-  const got = await readCanvasAsMusic(work, big, say,
-    printedKey ?? staffKeyByPage.get(n) ?? staffKey ?? null);
+  const got = await readCanvasAsMusic(work, big, say, await keyVoltiRead(n));
   musicRead.set(n, got);
   return got;
 }
@@ -4764,26 +4760,29 @@ async function readCanvasAsMusic(work, big, say, named = null) {
     /**
      * Which key the page is written in, and who gets to say.
      *
-     * Volti's own reading of the signature used to win outright, because
-     * the transformer disagrees with itself across a page. But Volti can
-     * be wrong too, and when it is, forcing its answer takes a page in
-     * four flats and prints it in C. On the Boogie it read the signature
-     * as C with four flats on the stave.
+     * Volti's, when it has one. It reads the key once for the whole page
+     * — off the signature on the stave, or off the page's own first
+     * chord where there is no signature to read — and it shows what it
+     * read in a box a player can correct. The transformer reads each
+     * system alone and writes a key signature at the head of each, so a
+     * page comes back with one answer per system and nothing making them
+     * agree: on the test photograph, C for the first system and G for
+     * the second, which no engraver ever wrote. One answer a player can
+     * see and fix beats several a player cannot.
      *
-     * So they are weighed instead. The player's own choice wins — they
-     * can see the page. Failing that, a reading that agrees with itself
-     * wins, because four systems saying four flats and one saying none
-     * is a misread system, not a page that changes key every line. Only
-     * when the reading is split does Volti's stave reading break the
-     * tie, which is the case it was brought in for.
+     * For a while this went the other way, on the strength of a page I
+     * read as being in four flats while Volti called it C. The page was
+     * in C. What the other way round produced was a lead sheet in three
+     * sharps set in one flat, from a reading that agreed with itself and
+     * was wrong.
+     *
+     * The count of what the reading said is still worth having, for the
+     * page Volti cannot read at all — an unsigned page, no chord names,
+     * nothing to go on. There, several answers beat none.
      */
     const mine = fifthsOf(named, keyOfSignature);
     const vote = se.keyVote(said);
-    const fifths = printedKey && Number.isInteger(mine) ? mine
-      : vote && !vote.tied ? vote.best
-      : Number.isInteger(mine) ? mine
-      : vote ? vote.best
-      : null;
+    const fifths = Number.isInteger(mine) ? mine : vote ? vote.best : null;
     /**
      * And the top of the page, kept as it was photographed.
      *
@@ -5016,6 +5015,22 @@ on("keyRead", "click", async () => {
  * key, in a third of a second.
  */
 /**
+ * What Volti itself makes of this page's key, asked for rather than
+ * hoped for.
+ *
+ * It used to be whatever the panel had got round to working out, which
+ * is the page on screen and only after the thread has gone quiet. A
+ * score read straight off the scanner is read the moment it opens, so
+ * there was nothing there, and the key was left to the reading alone —
+ * which put a lead sheet in three sharps into one flat.
+ */
+async function keyVoltiRead(n) {
+  if (printedKey) return printedKey;
+  if (!staffKeyByPage.has(n)) await readStaffKey(n).catch(() => {});
+  return staffKeyByPage.get(n) ?? staffKey ?? null;
+}
+
+/**
  * The photographs, read as music without ever having been a PDF.
  *
  * "pdf로 만드는과정없이 그림파일을 바로 read a score해서." The pages are
@@ -5047,7 +5062,7 @@ async function readPhotographs(shots, tell) {
       const box = pagePoints(bitmap.width, bitmap.height);
       const big = bitmap.width / box.width;
       musicRead.set(n, await readCanvasAsMusic(work, big,
-        (what, part) => tell(n, what, part)));
+        (what, part) => tell(n, what, part), await keyVoltiRead(n)));
     } catch (err) {
       failed.push(`page ${n} — ${String(err?.message ?? err)}`);
     } finally {
@@ -14951,6 +14966,10 @@ window.__autopage = {
   get musicPages() { return [...musicRead.keys()]; },
   get musicHead() { return musicRead.get(state.page)?.head?.band ?? null; },
   musicXml(n) { return musicRead.get(n)?.xml ?? ""; },
+  musicKey(n) {
+    const got = musicRead.get(n);
+    return got ? { volti: got.key, set: got.setKey, fifths: got.fifths, vote: got.vote } : null;
+  },
   get reading() { return readingNow; },
   get setAsMusic() { return asMusic; },
   get musicWhy() { return musicWhy; },
