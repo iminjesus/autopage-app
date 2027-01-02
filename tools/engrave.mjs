@@ -705,6 +705,27 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     .map((c) => `${c.said}`).join(" ");
   check(figured === "D7 Em7 G6",
     `and a figure on a symbol does not stop it being read: ${figured || "(none)"}`);
+
+  // --- and the photograph does not keep the names the page printed ---
+  //
+  // The strip of photograph that goes above the engraving used to be cut
+  // to take the row of chord symbols in with it, deliberately: a row
+  // sits a stave space above the music and straddles the line the band
+  // stopped at, and a band that stopped dead on that line took the top
+  // half of every letter in it.
+  //
+  // The names are read now, and set again over the same measures in
+  // whatever key the player asked for. So keeping the photograph of them
+  // puts the printed names above the set ones: music in B flat wearing a
+  // row of names in A across the top, which is what the hymn the worship
+  // team sent came back as. One of the two is wrong and nothing on the
+  // page says which.
+  const over = await p.evaluate(() => window.__autopage.musicHead);
+  check(over && over.b <= over.staveTop - over.sp * 0.8,
+    `the photographed strip stops above the row of names, so the only`
+    + ` names on the page are the ones that were set:`
+    + ` ${over ? `${Math.round(over.staveTop - over.b)} pixels clear of the stave,`
+      + ` a space being ${Math.round(over.sp)}` : "(no strip at all)"}`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : `\na photograph can be read and set again`);
