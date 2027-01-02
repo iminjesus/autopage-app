@@ -534,6 +534,15 @@ export function readChord(grey, w, h, scale, box, shapes) {
      * against the qualities, and each is the single small shape this is
      * already good at rather than a composite nobody has seen.
      */
+    // Whether the root's piece has something else inside it, and the
+    // best any cut through it made of that something. Both are asked
+    // about wherever a bare figure is about to be written down: a figure
+    // does not go on its own beside a quality nobody read. The hymn's
+    // Bm7 read as a B with a 7 over it and went down as B7 — a chord
+    // nobody played — because only one of the two ways to a bare figure
+    // was asking.
+    let crowded = false;
+    let glimpse = 0;
     const lift = word.raised && word.raised.x + word.raised.w > bx0 / scale
       ? { x0: Math.round(word.raised.x * scale),
           x1: Math.round((word.raised.x + word.raised.w) * scale) - 1,
@@ -634,7 +643,7 @@ export function readChord(grey, w, h, scale, box, shapes) {
        */
       const fat = Math.max(...shapes.filter((sh) => sh.ch === root.ch)
         .map((sh) => sh.aspect), 0);
-      const crowded = got.length > 0 && fat > 0
+      crowded = got.length > 0 && fat > 0
         && (got[0].x1 - got[0].x0 + 1) / Math.max(1, got[0].y1 - got[0].y0 + 1)
           > fat * 1.15;
       let hidden = null;
@@ -648,6 +657,7 @@ export function readChord(grey, w, h, scale, box, shapes) {
           const head = rank(left, LETTERS);
           if (!head || head.ch !== root.ch || head.like < root.like * 0.9) continue;
           const tailOf = rank(right, QUALITIES, true);
+          if (tailOf && tailOf.like > glimpse) glimpse = tailOf.like;
           if (!tailOf || tailOf.like <= 0.5 || tailOf.sure < 0.05) continue;
           const worth = head.like * tailOf.like;
           if (!hidden || worth > hidden.worth) hidden = { ch: tailOf.ch, worth };
@@ -662,7 +672,7 @@ export function readChord(grey, w, h, scale, box, shapes) {
         } else if (qual && qual.like > 0.5 && qual.sure >= 0.05) {
           minor = qual.ch === "m";
           tail = minor ? fig.ch : qual.ch + fig.ch;
-        } else if (aside <= mark7 * 0.15 && !crowded) {
+        } else if (aside <= mark7 * 0.15 && !crowded && glimpse <= 0.35) {
           tail = fig.ch;
         }
       }
@@ -673,7 +683,8 @@ export function readChord(grey, w, h, scale, box, shapes) {
       tailSure = got4.sure;
       if (got4.ch === MINOR) {
         minor = got4.like > 0.5;
-      } else if (got4.like > 0.5 && got4.sure >= 0.05) {
+      } else if (got4.like > 0.5 && got4.sure >= 0.05
+        && !(/^[0-9]+$/.test(got4.ch) && (crowded || glimpse > 0.35))) {
         // Clear of the next thing it could have been, not merely the
         // best of them. A tail that ties is a tail nobody read: the
         // engraved chart's Gsus4 came back "sus" and its Aadd9 "4", both
