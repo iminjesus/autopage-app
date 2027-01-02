@@ -607,6 +607,11 @@ export async function engrave(xml, opts = {}) {
     // page is, and the music is set to fit it, so that one page of the file
     // stays one page on the screen and turning still means turning.
     adjustPageHeight: opts.adjust ?? true,
+    // Room under each system, for a page whose words are kept as the
+    // photograph has them rather than set again: the engraver puts
+    // systems as close as the music allows, which is closer than a line
+    // of words under every one of them.
+    ...(opts.apart ? { spacingSystem: opts.apart, pageMarginBottom: 160 } : {}),
     footer: "none",
     header: "auto",
     ...how,

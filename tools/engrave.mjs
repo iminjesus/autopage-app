@@ -367,9 +367,15 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   });
   check(Math.abs(pix.w / pix.css - pix.dpr) < 0.05,
     `and at every pixel the screen has: ${pix.w} across ${pix.css} at ${pix.dpr}x`);
-  check(/the lyrics and anything else/.test(after.note) && /2 pages/.test(after.note)
+  // Two pages of a menuet, which nobody sings: the note should offer
+  // the photographed title block and say plainly that what was written
+  // among the staves did not come with it. On a page that is sung, the
+  // same sentence says the opposite — the words are carried too — and
+  // the check below it, on fixtures/photo-of-words.pdf, is that one.
+  check(/Anything written among the staves is not in it/.test(after.note)
+    && /2 pages/.test(after.note)
     && /title block is your photograph/.test(after.note),
-    `and it says what it is and what is not in it: ${JSON.stringify(after.note.trim().slice(0, 90))}`);
+    `and it says what it is and what is not in it: ${JSON.stringify(after.note.trim().slice(0, 110))}`);
 
   // A key change must not read anything again: the reading is of the page
   // as printed, and the engraver does the rest.
@@ -705,6 +711,79 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     .map((c) => `${c.said}`).join(" ");
   check(figured === "D7 Em7 G6",
     `and a figure on a symbol does not stop it being read: ${figured || "(none)"}`);
+
+  // --- and the singing comes with it ---
+  //
+  // A chord symbol can be read because there are twenty-one things it
+  // might be. The words under a stave are not that: the hymn the
+  // worship team sent is in Korean, and no reader this could carry
+  // would make anything of it. They do not have to be read to be kept
+  // — they are the page's own ink — but they do have to end up under
+  // the measure they were sung in, wherever the engraver has since put
+  // that measure.
+  //
+  // fixtures/photo-of-words.pdf is a photograph of a page with two
+  // verses under every stave, chord symbols over them, a tempo mark, a
+  // boxed section mark, a dynamic in the gap and a fingering against a
+  // notehead. What must come out is the first verse and nothing else:
+  // not the tails of the stave's own low notes, which sit half a space
+  // under it and make a band as wide and as dark as any writing.
+  console.log(`\n-- and the singing comes with it --`);
+  await notNow();
+  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/photo-of-words.pdf`);
+  await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 60000 });
+  await p.waitForTimeout(1000);
+  await notNow();
+  if (await p.evaluate(() => document.getElementById("keySet")?.offsetParent === null)) {
+    await p.click("#scoreTab");
+    await p.waitForTimeout(500);
+    await notNow();
+  }
+  await p.click("#keySet");
+  await p.waitForFunction(() => window.__autopage.setAsMusic || window.__autopage.musicWhy,
+    { timeout: 900000 });
+  const sung = await p.evaluate(() => window.__autopage.musicLyrics);
+  check(sung.length > 0,
+    `the words under the staves are cut out of the photograph:`
+    + ` ${sung.length} line${sung.length === 1 ? "" : "s"} of singing`);
+  check(sung.every((l) => l.sung >= 2),
+    `and every line has words in its measures: `
+    + sung.map((l) => `${l.sung}/${l.count}`).join(" "));
+  // A line of writing is about as tall as a stave is; a row of stems is
+  // a fifth of that. The strips are measured against their own width,
+  // so what this catches is a strip so deep it has taken the music in
+  // with the words.
+  check(sung.every((l) => l.tall > 0 && l.tall < 0.12),
+    `and a line is a line, not a band of the music: `
+    + sung.map((l) => l.tall).join(" "));
+  const told = await p.evaluate(() =>
+    document.getElementById("keySetNote")?.textContent ?? "");
+  check(/words are your photograph too/.test(told),
+    `and the note says so: ${JSON.stringify(told.trim().slice(0, 140))}`);
+
+  // --- and a page with nothing sung on it keeps nothing ---
+  //
+  // The lead sheet has no words at all. What it does have, under its
+  // last stave, is a row of stems and noteheads hanging below the line
+  // — nine of them, of a height, spread the width of the system. Every
+  // test but one takes them for writing.
+  await notNow();
+  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/photo-of-lead-sheet.pdf`);
+  await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 60000 });
+  await p.waitForTimeout(1000);
+  await notNow();
+  if (await p.evaluate(() => document.getElementById("keySet")?.offsetParent === null)) {
+    await p.click("#scoreTab");
+    await p.waitForTimeout(500);
+    await notNow();
+  }
+  await p.click("#keySet");
+  await p.waitForFunction(() => window.__autopage.setAsMusic || window.__autopage.musicWhy,
+    { timeout: 900000 });
+  const quiet = await p.evaluate(() => window.__autopage.musicLyrics);
+  check(quiet.length === 0,
+    `and a page with nothing sung on it keeps nothing: `
+    + (quiet.length ? quiet.map((l) => `sys${l.system}`).join(" ") : "no lines"));
 }
 
 console.log(failed ? `\n${failed} FAILED` : `\na photograph can be read and set again`);
