@@ -520,7 +520,47 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     .match(/<harmony/g)?.length ?? 0;
   check(drawn === 20, `and every one of them is in the score: ${drawn}`);
 
+  // --- and nothing the page did not say ---
+  //
+  // fixtures/photo-of-a-chart.pdf carries the symbols a worship chart
+  // carries rather than the plain triads of the lead sheet: a sus4, a
+  // maj7, an add9, a seventh, a sixth, a slash bass. What it says is in
+  // fixtures/chart-with-tails.md.
+  //
+  // Six of its nine come out whole and right. The other three — Gsus4,
+  // Cmaj7, Aadd9 — have something on them this cannot read, and the
+  // point of the check is that they are left off rather than written
+  // down as G, C and A. A plain A over a bar the page marks Aadd9 is a
+  // chord nobody played, and the team plays what the page says.
+  console.log(`\n-- and nothing the page did not say --`);
+  await notNow();
+  await p.setInputFiles("#fileInput", `${process.cwd()}/fixtures/photo-of-a-chart.pdf`);
+  await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 60000 });
+  await p.waitForTimeout(1000);
+  await notNow();
+  if (await p.evaluate(() => document.getElementById("keySet")?.offsetParent === null)) {
+    await p.click("#scoreTab");
+    await p.waitForTimeout(500);
+    await notNow();
+  }
+  await p.click("#keySet");
+  await p.waitForFunction(() => window.__autopage.setAsMusic || window.__autopage.musicWhy,
+    { timeout: 900000 });
+  const onChart = await p.evaluate(() => window.__autopage.musicChords(1));
+  const tails = onChart.map((c) => `${c.measure}:${c.said}${c.bass ? `/${c.bass}` : ""}`)
+    .join(" ");
+  check(tails === "1:G 3:D7 5:Em7 6:A/C 7:D 8:G6",
+    `the tail of a symbol is read with it: ${tails}`);
 
+  // The page's nine measures run G, Gsus4, D7, Cmaj7, Em7, A/C#, D, G6,
+  // Aadd9. The three this cannot read whole are the second, the fourth
+  // and the ninth, and those three measures had better carry nothing at
+  // all — a plain G, C and A over them would be three chords nobody
+  // played.
+  const bare = [2, 4, 9].filter((m) => onChart.some((c) => c.measure === m));
+  check(bare.length === 0,
+    `and the three it could not read whole are left off, not set down as`
+    + ` triads: ${bare.length ? `measures ${bare.join(", ")} carry one` : "none of them"}`);
 }
 
 console.log(failed ? `\n${failed} FAILED` : `\na photograph can be read and set again`);

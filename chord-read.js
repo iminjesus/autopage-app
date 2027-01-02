@@ -53,6 +53,20 @@ const MARKS = ["#", "b"];
 const PAIRS = [...LETTERS].flatMap((ch) => MARKS.map((m) => ch + m));
 /** And the one letter after a root that changes what key the page is in. */
 const MINOR = "m";
+/**
+ * What a chord symbol carries after its root.
+ *
+ * Matched whole rather than letter by letter. A sus4 on a chart is set
+ * small and raised and its letters run into one another, so asking which
+ * letter each blob is asks a question the picture cannot answer; asking
+ * whether the whole of it has the shape of "sus4" asks one it can.
+ *
+ * The list is what a worship chart actually carries. This is not a
+ * figured-bass reader, and a symbol whose tail is not on the list is
+ * left off the page rather than guessed at.
+ */
+const TAILS = ["7", "9", "11", "13", "6", "2", "4", "sus", "sus2", "sus4",
+  "maj7", "maj9", "add9", "dim", "aug", "m7", "m9", "m6", "7sus4"];
 
 /** A box of ink, squashed to the grid. Where the ink is, not how much. */
 function squash(on, x0, x1, y0, y1) {
@@ -96,13 +110,17 @@ export function chordShapes(canvas) {
 }
 
 function buildShapes(canvas) {
-  const W = 200, H = 260, SIZE = 140, BASE = 190;
+  // Wide enough for the longest of them. A single letter fits in two
+  // hundred; "7sus4" at this size runs to better than five, and drawing
+  // it on a canvas two hundred across cut it off at the "7su" — which is
+  // why every tail of more than one character came back a stranger.
+  const W = 900, H = 260, SIZE = 140, BASE = 190;
   canvas.width = W;
   canvas.height = H;
   const g = canvas.getContext("2d", { willReadFrequently: true });
   const shapes = [];
   for (const face of FACES) {
-    for (const ch of [...LETTERS, ...MARKS, ...PAIRS, MINOR]) {
+    for (const ch of [...LETTERS, ...MARKS, ...PAIRS, MINOR, ...TAILS]) {
       g.fillStyle = "#fff";
       g.fillRect(0, 0, W, H);
       g.fillStyle = "#000";
@@ -212,12 +230,26 @@ export function readChord(grey, w, h, scale, box, shapes) {
   const got = parts(on, bx0, bx1, by0, by1, least);
   if (!got.length) return null;
 
-  const rank = (part, among) => {
+  /**
+   * Which of a set of shapes a box of ink looks most like.
+   *
+   * With `byShape`, how wide the ink is against how tall counts too.
+   * Squashing a box to a twenty by twenty grid throws its proportions
+   * away, which is no loss between one letter and another — they are all
+   * about as wide as each other — but is ruinous between a "sus2", which
+   * is four times as wide as it is tall, and a "6", which is not: the
+   * engraved chart below fixtures had a Csus2 read as a G6 and was sure
+   * of it. Weighing the two proportions against each other costs a close
+   * match nothing and costs that one everything.
+   */
+  const rank = (part, among, byShape = false) => {
     const pix = squash(on, part.x0, part.x1, part.y0, part.y1);
+    const ar = (part.x1 - part.x0 + 1) / Math.max(1, part.y1 - part.y0 + 1);
     let best = null, next = 0;
     for (const sh of shapes) {
       if (!among.includes(sh.ch)) continue;
-      const s = alike(pix, sh.pix);
+      let s = alike(pix, sh.pix);
+      if (byShape) s *= Math.min(ar, sh.aspect) / Math.max(ar, sh.aspect);
       if (!best || s > best.s) {
         if (best && best.ch !== sh.ch) next = Math.max(next, best.s);
         best = { ch: sh.ch, s };
@@ -229,9 +261,23 @@ export function readChord(grey, w, h, scale, box, shapes) {
   const root = rank(got[0], LETTERS);
   if (!root) return null;
 
+  /**
+   * And how much the whole of it looks like a tail instead.
+   *
+   * Every root is a capital between A and G, so ranking a piece against
+   * those alone always names one: a "maj7" standing on its own comes
+   * back a confident C, because C is the letter it is least unlike. Ask
+   * the same piece how much it looks like a seventh or a maj7 and the
+   * answer settles it — a root beats the tails, and a tail beats the
+   * roots. Without this the Cmaj7 on the engraved chart is read as two
+   * symbols and a plain C goes over the bar.
+   */
+  const asTail = rank({ x0: bx0, x1: bx1, y0: by0, y1: by1 }, TAILS, true)?.like ?? 0;
+
   // A sharp or a flat, if one stands against the letter: the next thing
   // along, no further off than a letter's own width and no taller.
   let mark = null;
+  let markSure = 0;
   const wide = got[0].x1 - got[0].x0 + 1;
   const tall = got[0].y1 - got[0].y0 + 1;
   const after = got[1];
@@ -239,7 +285,7 @@ export function readChord(grey, w, h, scale, box, shapes) {
     && after.x1 - after.x0 + 1 < wide * 0.9
     && after.y1 - after.y0 + 1 < tall * 1.2) {
     const m = rank(after, MARKS);
-    if (m && m.like > 0.5) mark = m.ch;
+    if (m && m.like > 0.5) { mark = m.ch; markSure = m.sure; }
   }
 
   /**
@@ -357,11 +403,49 @@ export function readChord(grey, w, h, scale, box, shapes) {
    * behind it, and calling a page in A major a page in A minor would
    * take three sharps off it.
    */
-  const next = cut2 > 0 ? (cut2 > 1 ? got[1] : null) : got[1];
+  // Counted from after the root and after its sharp or flat, which has a
+  // box of its own: a B flat minor's m is the third thing along.
+  const from = mark ? 2 : 1;
+  const end = cut2 > 0 ? cut2 : got.length;
+  const next = from < end ? got[from] : null;
   let minor = false;
-  if (next && (cut2 > 0 ? cut2 : got.length) - 1 <= 2) {
+  if (next && end - from <= 2) {
     const got3 = rank(next, [MINOR, ...LETTERS]);
     minor = Boolean(got3 && got3.ch === MINOR && got3.like > 0.5);
+  }
+
+  /**
+   * And the rest of it, which is the part a player reads hardest.
+   *
+   * Everything between the root — with its sharp or flat, and its m if it
+   * had one — and the slash, taken as one shape and asked what it looks
+   * like. A seventh, a sus4, a maj7: the things that make a chord the
+   * chord the page means rather than the triad standing on its root.
+   *
+   * One shape, not a letter at a time, because on a chart these are set
+   * small and raised and their letters touch.
+   */
+  const rest = got.slice(from + (minor ? 1 : 0), end);
+  let tail = null;
+  let tailLike = 0;
+  let tailSure = 0;
+  if (rest.length) {
+    const box = {
+      x0: Math.min(...rest.map((o) => o.x0)), x1: Math.max(...rest.map((o) => o.x1)),
+      y0: Math.min(...rest.map((o) => o.y0)), y1: Math.max(...rest.map((o) => o.y1)),
+    };
+    const got4 = rank(box, TAILS, true);
+    if (got4) {
+      tailLike = got4.like;
+      tailSure = got4.sure;
+      // Clear of the next thing it could have been, not merely the best
+      // of them. A tail that ties is a tail nobody read: the engraved
+      // chart's Gsus4 comes back "sus" and its Aadd9 comes back "4",
+      // both a thousandth clear of what they beat, where its D7, Em7 and
+      // G6 come back a fifth of a point clear. The ones that tie are
+      // left off the page, and the symbols they belong to with them.
+      if (got4.like > 0.5 && got4.sure >= 0.05) tail = got4.ch;
+    }
   }
 
   return {
@@ -369,11 +453,15 @@ export function readChord(grey, w, h, scale, box, shapes) {
     mark,
     minor,
     bass,
-    // How many boxes of ink the symbol is in. Everything this reader
-    // knows how to name takes one box each — the root with its sharp or
-    // flat, a minor m, a slash, a bass note — so a symbol with boxes
-    // left over has something on it that was not read: a seventh, a
-    // sus4, a maj. Counting them is how a symbol says so itself.
+    // What stands between the root and the slash, if anything does, and
+    // whether it was read. Ink there that nobody read makes a symbol one
+    // to leave off the page.
+    asTail,
+    tail,
+    tailLike,
+    tailSure,
+    markSure,
+    tailInk: rest.length > 0,
     parts: got.length,
     // Whether there is a bass at all, which is not the same as having read
     // one: a symbol with a slash whose bass would not come out has to be
@@ -468,17 +556,83 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
     const list = sizes.get(mineOf(wd));
     return list?.length ? list[list.length >> 1] : 0;
   };
-  // Down the page and then across it. Sorting by position alone puts the
-  // first symbol of one line after the last of the line above, so "what
-  // stands next" was a symbol three hundred points to the left — which
-  // left no room at all, and every root was set at half size to fit a gap
-  // that was not there.
+  /**
+   * Down the page and then across it — by which stave a symbol stands
+   * over, not by how high up the paper it sits.
+   *
+   * Sorting by position alone puts the first symbol of one line after
+   * the last of the line above, so "what stands next" was a symbol three
+   * hundred points to the left, which left no room at all and set every
+   * root at half size to fit a gap that was not there.
+   *
+   * Sorting by the top of each symbol is no better on a photograph. A
+   * row of symbols sits level on the paper but not in the picture: on
+   * the hymn the worship team sent, at six pixels to a stave space, the
+   * tops of one row differ by a point or two, which is enough to deal
+   * the row out of order. The page is in A and its first symbol is an A,
+   * but the first one to come back was the E four symbols along — and
+   * the first symbol is what names the key, so the page was called E.
+   *
+   * Which stave a symbol belongs to does not jitter. Within a stave,
+   * across.
+   */
   const mine = over.filter((wd) => {
     const usual = usualOf(wd);
     return usual > 0 && Math.abs(wd.h - usual) < usual * 0.25;
   })
-    .sort((a, b) => (a.ty - b.ty) || (a.x - b.x));
-  return mine.map((wd) => ({ wd, r: readChord(grey, w, h, scale, wd, shapes) }));
+    .sort((a, b) => (mineOf(a) - mineOf(b)) || (a.x - b.x));
+  /**
+   * And a symbol that came in two pieces is still one symbol.
+   *
+   * The lettering above a stave arrives as whatever joined up, and a
+   * Cmaj7 does not always join up: on the engraved chart below fixtures
+   * the C stands clear of the maj7, and the two arrive as two. Read
+   * apart, the first half comes back a confident plain C, which is then
+   * set over a bar the page marks Cmaj7 — the one thing this is not
+   * allowed to do.
+   *
+   * What says the second piece belongs to the first is not how near it
+   * stands but what it is: every chord symbol on a page begins with a
+   * letter between A and G, so a piece that does not come back as one
+   * began no symbol of its own. A "maj7" or a "7" standing on its own is
+   * the tail of what came before it. The two are read again together.
+   */
+  const out = [];
+  const read = (wd) => ({ wd, r: readChord(grey, w, h, scale, wd, shapes) });
+  for (const wd of mine) {
+    const got = read(wd);
+    const last = out[out.length - 1];
+    const near = last && wd.x >= last.wd.x
+      && wd.ty < last.wd.ty + last.wd.h && last.wd.ty < wd.ty + wd.h
+      ? (wd.x - (last.wd.x + last.wd.w)) / Math.min(last.wd.h, wd.h)
+      : Infinity;
+    /**
+     * And a piece standing hard against the one before it had better be
+     * a convincing root, or it is part of it.
+     *
+     * The engraved chart's Cmaj7 arrives as a C and a piece that ranks
+     * a weak B — weak because it is not a B, it is a maj7 — a letter
+     * and a quarter from the C. Two real symbols sharing a measure
+     * stand about as near: the lead sheet's "Em C" is a letter and a
+     * half apart. What tells them apart is not the distance but how
+     * sure the second one is of itself, and there the gap is plain: the
+     * C and the Em of that measure rank two thirds and better, the maj7
+     * just over a half.
+     *
+     * Merging wrongly costs a chord; not merging costs a wrong chord.
+     */
+    const orphan = !got.r || got.r.like < 0.5 || got.r.asTail > got.r.like
+      || (near < 1.5 && got.r.like < 0.62);
+    if (orphan && near < 2) {
+      const right = Math.max(last.wd.x + last.wd.w, wd.x + wd.w);
+      const ty = Math.min(last.wd.ty, wd.ty);
+      const foot = Math.max(last.wd.ty + last.wd.h, wd.ty + wd.h);
+      out[out.length - 1] = read({ ...last.wd, ty, w: right - last.wd.x, h: foot - ty });
+      continue;
+    }
+    out.push(got);
+  }
+  return out;
 }
 
 /**
@@ -516,22 +670,30 @@ export function chordsNamed(grey, w, h, scale, staves, words, shapes, fine) {
   return chordsOn(grey, w, h, scale, staves, words, shapes).map(({ wd, r }) => ({
     x: wd.x, ty: wd.ty, w: wd.w, h: wd.h,
     said: r && r.like >= 0.5 && !(fine && r.at.h * fine < READABLE)
-      ? r.letter + (r.mark ?? "") + (r.minor ? "m" : "")
+      ? r.letter + (r.mark ?? "") + (r.minor ? "m" : "") + (r.tail ?? "")
       : null,
     like: r ? r.like : 0,
-    bass: r?.bass?.text ?? null,
+    bass: r?.bass && r.bass.sure >= 0.06 ? r.bass.text : null,
     /**
      * Whether the whole symbol was read, and not only its root.
      *
-     * The reader knows letters, sharps, flats, a minor m, and a bass
-     * note under a slash, and each of those is one box of ink. A symbol
-     * with boxes left over has a seventh or a sus4 or a maj on it that
-     * nobody read, and handing the root on alone would put an A over a
-     * bar the page marks Asus4. A chord nobody played is worse than no
-     * chord at all, so it says so instead.
+     * Ink standing between the root and the slash that came back as
+     * nothing is a seventh or a sus4 or a maj that nobody read, and
+     * handing the root on alone would put an A over a bar the page marks
+     * Asus4. A chord nobody played is worse than no chord at all, so it
+     * says so instead and is left off.
      */
-    whole: Boolean(r) && r.parts - 1 - (r.minor ? 1 : 0)
-      - (r.slashed ? (r.bass ? 2 : 1) : 0) <= 0,
+    whole: Boolean(r) && (!r.tailInk || Boolean(r.tail))
+      && (!r.slashed || (Boolean(r.bass) && r.bass.sure >= 0.06)),
+    // What the symbol carries after its root, and how sure of it the
+    // reader was: the diagnostics show these, because a chart that comes
+    // out as bare triads is this number having fallen short.
+    tail: r?.tail ?? null,
+    tailLike: r ? Math.round((r.tailLike ?? 0) * 100) / 100 : 0,
+    tailSure: r ? Math.round((r.tailSure ?? 0) * 1000) / 1000 : 0,
+    markSure: r ? Math.round((r.markSure ?? 0) * 1000) / 1000 : 0,
+    bassSure: r?.bass ? Math.round(r.bass.sure * 1000) / 1000 : 0,
+    bassLike: r?.bass ? Math.round(r.bass.like * 100) / 100 : 0,
     // Kept as it came back, so the key can be named off the very same
     // reading rather than off a copy of it that rounds differently.
     r,
