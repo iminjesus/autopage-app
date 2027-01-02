@@ -19,6 +19,24 @@ const check = (ok, what) => {
   if (!ok) failed++;
 };
 
+/**
+ * The lines the setting was drawn in, beside the lines the page had.
+ *
+ * `kept` is the promise that matters: the measure each of the page's
+ * lines ended on is a measure the setting ends a line on too. A line
+ * too wide for the page is split further, and that is allowed; two of
+ * the page's lines running into one is not.
+ */
+const lines = async (p) => {
+  const [set, read] = await p.evaluate(async () => {
+    const se = await import("./score-engrave.js");
+    return [window.__autopage.musicLines,
+      se.measuresPerSystem(window.__autopage.musicSaid(1))];
+  });
+  const ends = (ns) => { let t = 0; return ns.slice(0, -1).map((n) => (t += n)); };
+  return { set, read, kept: ends(read).every((e) => ends(set).includes(e)) };
+};
+
 import { writeFileSync } from "node:fs";
 
 const b = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
@@ -712,6 +730,31 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   check(figured === "D7 Em7 G6",
     `and a figure on a symbol does not stop it being read: ${figured || "(none)"}`);
 
+  // --- and the lines break where the page broke them ---
+  //
+  // The engraver breaks lines wherever the music fits, which is a
+  // perfectly good way to set a score and the wrong way to set this
+  // one. The player is reading a page they already know — so many bars
+  // to a line, the chorus starting on the third — and a setting that
+  // puts the same music on different lines is a page they have to
+  // learn again while the band is playing.
+  //
+  // The reading already knows where the lines were, and the score it
+  // writes already says so. The engraver only has to be told to read
+  // those breaks rather than choose its own, and told it only when it
+  // draws: the search for a page size halves the page until the music
+  // stops fitting, and music whose lines are fixed never stops fitting.
+  //
+  // A line that will not fit is still broken — nine bars of a lead
+  // sheet across a phone held upright have to go somewhere — so what
+  // is promised is not that the lines are always the same but that
+  // none of the page's are run together: every place the page broke is
+  // a place the setting breaks.
+  const chartLines = await lines(p);
+  check(chartLines.kept,
+    `no line of the page is run into the next:`
+    + ` [${chartLines.set.join(",")}] set against [${chartLines.read.join(",")}] read`);
+
   // --- and the photograph does not keep the names the page printed ---
   //
   // The strip of photograph that goes above the engraving used to be cut
@@ -780,6 +823,33 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     document.getElementById("keySetNote")?.textContent ?? "");
   check(/words are your photograph too/.test(told),
     `and the note says so: ${JSON.stringify(told.trim().slice(0, 140))}`);
+
+  // And on a page of more than one line the setting's lines are the
+  // page's exactly, which is the whole of the point — and is how we
+  // know the engraver was told at all, since left to itself it sets
+  // the same music in lines of its own choosing.
+  const sungLines = await lines(p);
+  check(sungLines.set.join(",") === sungLines.read.join(","),
+    `and the lines of the setting are the lines of the page:`
+    + ` [${sungLines.set.join(",")}] set, [${sungLines.read.join(",")}] read`);
+  // Narrow the page and the difference is the whole page: left to
+  // itself the engraver puts a bar on each line and spills half the
+  // music onto a second sheet that nobody ever sees, where the page's
+  // own breaks hold all of it on one.
+  const itself = await p.evaluate(async () => {
+    const se = await import("./score-engrave.js");
+    const how = { width: 500, height: 1090, adjust: false };
+    const count = (svg) => svg.split('class="system"').slice(1)
+      .map((piece) => (piece.match(/class="measure"/g) ?? []).length);
+    const xml = window.__autopage.musicXml(1);
+    return { alone: count((await se.engrave(xml, how))[0]),
+      told: count((await se.engrave(xml, { ...how, breaks: "encoded" }))[0]) };
+  });
+  check(itself.alone.join(",") !== itself.told.join(",")
+    && itself.told.join(",") === sungLines.read.join(","),
+    `and it would not have been, left to itself:`
+    + ` on a page half the width, [${itself.alone.join(",")}] alone`
+    + ` against [${itself.told.join(",")}] told`);
 
   // --- and a page with nothing sung on it keeps nothing ---
   //

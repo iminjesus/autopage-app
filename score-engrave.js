@@ -597,7 +597,7 @@ export async function engrave(xml, opts = {}) {
   const tk = await engraver(opts.say);
   const by = ((opts.by ?? 0) % 12 + 12) % 12;
   const up = (opts.by ?? 0) >= 0;
-  const how = { ...(by ? { transpose: (up ? "" : "-") + STEP[up ? by : 12 - by] } : {}) };
+  const how = { transpose: by ? (up ? "" : "-") + STEP[up ? by : 12 - by] : "" };
   tk.setOptions({
     pageWidth: opts.width ?? 2100,
     pageHeight: opts.height ?? 2970,
@@ -611,7 +611,24 @@ export async function engrave(xml, opts = {}) {
     // photograph has them rather than set again: the engraver puts
     // systems as close as the music allows, which is closer than a line
     // of words under every one of them.
-    ...(opts.apart ? { spacingSystem: opts.apart, pageMarginBottom: 160 } : {}),
+    //
+    // Every one of these is named on every call, wanted or not, and
+    // that matters more than it looks. The engraver is one object that
+    // lives as long as the tab does, and setting options merges into
+    // what it already holds rather than replacing it. Named only when
+    // wanted, an option stays behind: a page set with its own line
+    // breaks left the next page being measured with them too, which is
+    // a measurement that can never fail and drove the search for a page
+    // size down to its floor; a page transposed and then asked for in
+    // its own key again came back still transposed. So the defaults are
+    // written out here, and what the engraver holds is what it was told
+    // this time.
+    spacingSystem: opts.apart ?? 12,
+    pageMarginBottom: opts.apart ? 160 : 50,
+    // Where the lines break. "auto" lets the engraver choose, which is
+    // what it is for; "encoded" makes it break where the score says,
+    // which is where the page the score was read from broke.
+    breaks: opts.breaks ?? "auto",
     footer: "none",
     header: "auto",
     ...how,

@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02q the set names, and the words with them";
+const BUILD = "2027-01-02r the lines the page had";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4873,6 +4873,19 @@ async function readCanvasAsMusic(work, big, say, named = null, n = 0) {
  * spilled onto a second page would put the rest of the music somewhere
  * no page turn goes.
  */
+/**
+ * How many measures the setting last drawn put on each line.
+ *
+ * Counted off the drawing rather than worked out, because what is
+ * wanted is what the engraver actually did, and read out of the text of
+ * it rather than the shape: the drawing is a page's worth of SVG and
+ * this is asked on every page turn.
+ */
+let lastLines = [];
+
+const linesOf = (svg) => svg.split('class="system"').slice(1)
+  .map((piece) => (piece.match(/class="measure"/g) ?? []).length);
+
 async function drawAsMusic(n, ctx, canvas) {
   const se = await loadEngrave();
   const got = musicRead.get(n);
@@ -4930,9 +4943,35 @@ async function drawAsMusic(n, ctx, canvas) {
   // engraver sets systems as close together as the music allows, which
   // is closer than a line of Korean under every one of them.
   const apart = got.lyrics?.length ? { apart: 20 } : {};
-  const setOn = async (wide, scale) => se.engrave(xml, {
+  /**
+   * And the lines break where the page broke them.
+   *
+   * The engraver breaks lines wherever the music fits, which is a
+   * perfectly good way to set a score and the wrong way to set this
+   * one. The player is reading a page they already know: four bars to
+   * a line, the chorus starting on the third. Given its own head the
+   * engraver made seven lines of two and three bars out of four lines
+   * of four, and a page nobody could follow against the one in their
+   * hands — "원본하고 마디까지 똑같이 나오는게 어려워?".
+   *
+   * The reading already knows where the lines were, and the score it
+   * writes already says so: a break goes into the MusicXML at the end
+   * of every system the page had. The engraver simply has to be told
+   * to read them rather than choose its own.
+   *
+   * But only when it draws, never while the size is being looked for.
+   * The search halves the page until the music stops fitting on one,
+   * and what makes it stop fitting is the engraver needing another
+   * line. Told where the lines go, it never needs another one: every
+   * width fits, the search runs all the way down to its floor, and the
+   * whole piece comes back on a page four hundred points wide with the
+   * notes piled on top of each other. So the size is found the way it
+   * always was, and the page is set at that size with its own breaks.
+   */
+  const setOn = async (wide, scale, asPrinted = false) => se.engrave(xml, {
     by: transposeBy, width: Math.round(wide), height: Math.round(wide * want),
-    adjust: false, ...apart, ...(scale ? { scale } : {}),
+    adjust: false, ...(asPrinted ? { breaks: "encoded" } : {}),
+    ...apart, ...(scale ? { scale } : {}),
   });
   /**
    * And the width is remembered, because the halving is not free.
@@ -4975,7 +5014,8 @@ async function drawAsMusic(n, ctx, canvas) {
    * put it.
    */
   const shown = Math.max(10, Math.min(1000, Math.round(100 * canvas.width / hi)));
-  const svg = (await setOn(hi, shown))[0];
+  const svg = (await setOn(hi, shown, true))[0];
+  lastLines = linesOf(svg);
 
   const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
   try {
@@ -15520,6 +15560,7 @@ window.__autopage = {
   // what went wrong if anything did.
   get musicPages() { return [...musicRead.keys()]; },
   get musicHead() { return musicRead.get(state.page)?.head?.band ?? null; },
+  get musicLines() { return [...lastLines]; },
   get musicLyrics() {
     return (musicRead.get(state.page)?.lyrics ?? []).map((l) => ({
       system: l.system, first: l.first, count: l.count,
