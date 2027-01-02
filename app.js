@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02h a photograph goes straight into the reading";
+const BUILD = "2027-01-02i no stave the page does not have";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4650,8 +4650,13 @@ async function headOf(canvas, im, first, scale) {
    */
   const { data } = im;
   const w = canvas.width;
+  // Looked at down to the stave itself, not only to where the band is
+  // meant to stop. A row of chord symbols sits a stave space above the
+  // music and straddles that line, and a band that stops dead on the
+  // line takes the top half of every letter in it and leaves the rest.
+  const lim = Math.max(0, Math.round(staveTop - sp * 0.35));
   let paper = 0;
-  for (let y = 0; y < cut; y++) {
+  for (let y = 0; y < lim; y++) {
     for (let x = 0; x < w; x += 8) {
       const v = data[(y * w + x) * 4];
       if (v > paper) paper = v;
@@ -4660,16 +4665,28 @@ async function headOf(canvas, im, first, scale) {
   const dim = Math.max(60, paper - 45);
   let top = -1;
   let bottom = -1;
-  for (let y = 0; y < cut; y++) {
+  let begun = -1;
+  for (let y = 0; y <= lim; y++) {
     let dark = 0;
-    for (let x = 0; x < w; x++) if (data[(y * w + x) * 4] < dim) dark++;
-    if (dark >= 3) { if (top < 0) top = y; bottom = y; }
+    if (y < lim) for (let x = 0; x < w; x++) if (data[(y * w + x) * 4] < dim) dark++;
+    if (dark >= 3) {
+      if (begun < 0) begun = y;
+      if (top < 0) top = y;
+    } else if (begun >= 0) {
+      // A block of ink that began above the line belongs to the title
+      // block and is kept whole, however far past the line it runs. One
+      // that began below it is the music's own — high notes, ledger
+      // lines — and is left where it is, to be set again rather than
+      // photographed and set both.
+      if (begun < cut) bottom = y - 1;
+      begun = -1;
+    }
   }
   if (top < 0 || bottom - top < sp) return null;
   // And a good deal of air above what was found, because being a little
   // generous costs a strip of paper and being mean costs the title.
   const a = Math.max(0, top - Math.round(sp * 2.5));
-  const b = Math.min(cut, bottom + Math.round(sp * 1.2));
+  const b = Math.min(lim, bottom + Math.round(sp * 0.6));
   try {
     const bitmap = await createImageBitmap(canvas, 0, a, w, b - a,
       { resizeWidth: Math.min(w, 2000), resizeQuality: "high" });
@@ -4683,7 +4700,7 @@ async function headOf(canvas, im, first, scale) {
     // the canvas's own pixels: the gap between where the cut stops and
     // where the first stave starts is a stave space or two, and nothing
     // like the twenty it was when the two were counted in different units.
-    return { bitmap, tall: (b - a) / w, band: { a, b, cut, staveTop, sp } };
+    return { bitmap, tall: (b - a) / w, band: { a, b, cut, lim, staveTop, sp } };
   } catch {
     return null;
   }
@@ -14933,6 +14950,7 @@ window.__autopage = {
   // what went wrong if anything did.
   get musicPages() { return [...musicRead.keys()]; },
   get musicHead() { return musicRead.get(state.page)?.head?.band ?? null; },
+  musicXml(n) { return musicRead.get(n)?.xml ?? ""; },
   get reading() { return readingNow; },
   get setAsMusic() { return asMusic; },
   get musicWhy() { return musicWhy; },

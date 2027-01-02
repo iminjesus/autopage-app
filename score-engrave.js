@@ -395,7 +395,11 @@ def write(said, title):
     # time that a continuation system repeats are not new ones, and the
     # transformer marks only some of the triplets it reads
     staff = restore_unmarked_triplets(remove_duplicated_symbols(staff))
-    root = generate_xml(XmlGeneratorArguments(True), [staff], title, None, [True])
+    # Nothing is told about a lower staff, so the page decides from what
+    # was read on it. A lead sheet is one stave to a system and has no
+    # bass clef anywhere on it; saying it has one put an empty stave under
+    # every line of it: "낮은음자리표도 없는데 굳이 남겨놔야돼?"
+    root = generate_xml(XmlGeneratorArguments(True), [staff], title, None, None)
     ET.indent(root, space="  ")
     return ET.tostring(root, encoding="unicode")
 `);
