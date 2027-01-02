@@ -22,7 +22,7 @@ const check = (ok, what) => {
 import { writeFileSync } from "node:fs";
 
 const b = await chromium.launch({ executablePath, args: ["--no-sandbox"] });
-const p = await b.newPage({ viewport: { width: 900, height: 1200 } });
+let p = await b.newPage({ viewport: { width: 900, height: 1200 } });
 p.on("pageerror", (e) => console.log("ERR", e.message));
 await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "networkidle" });
 
@@ -200,6 +200,16 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
 // be the reading — not the photograph, and not a blank page. Then the key
 // is changed, which must not read anything again, and then the way back.
 {
+  // On a phone's own screen, three device pixels to the CSS one. That is
+  // where a setting is read, and it is the only place the difference
+  // between drawing at two of every three pixels and all of them can be
+  // seen at all.
+  const phone = await b.newContext({ viewport: { width: 412, height: 900 },
+    deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+  const older = p;
+  p = await phone.newPage();
+  p.on("pageerror", (e) => console.log("ERR", e.message));
+  await older.close();
   await p.goto("http://localhost:8123/index.html", { waitUntil: "networkidle" });
   await p.evaluate(() => localStorage.clear());
   await p.reload({ waitUntil: "networkidle" });
@@ -211,6 +221,18 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `${process.cwd()}/fixtures/photo-of-menuet-twice.pdf`);
   await p.waitForFunction(() => window.__autopage.picturePages.length > 0, { timeout: 60000 });
   await p.waitForTimeout(1200);
+  // The other reader's offer covers the panel on a screen this size, and
+  // comes back for each new page. It is a fair thing to meet here —
+  // somebody who says "not now" to the 70 MB reader must still be able
+  // to reach this one.
+  const notNow = async () => {
+    if (await p.evaluate(() => !document.getElementById("readCard")?.hidden
+      && !document.getElementById("readAsk")?.hidden)) {
+      await p.click("#readNo");
+      await p.waitForTimeout(600);
+    }
+  };
+  await notNow();
   await p.click("#scoreTab");
 
   const offered = await p.evaluate(() => ({
@@ -241,6 +263,7 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   const was = await glass();
 
   const stood = await p.evaluate(() => window.__autopage.state.page);
+  await notNow();
   await p.click("#keySet");
   // While it reads, the page is held still. A reading is minutes long and
   // the camera is live for all of them, so without this the score is read
@@ -281,12 +304,31 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     const band = Math.round(c.height * 0.06);
     const d = c.getContext("2d").getImageData(0, 0, c.width, band).data;
     let dark = 0;
-    for (let i = 0; i < d.length; i += 4) if (d[i] < 120) dark++;
-    return { dark, band };
+    let edges = 0;
+    for (let y = 0; y < band; y++) {
+      for (let x = 0; x < c.width; x++) {
+        if (d[(y * c.width + x) * 4] >= 120) continue;
+        dark++;
+        if (x < 2 || x >= c.width - 2) edges++;
+      }
+    }
+    return { dark, edges, band };
   });
   check(top.dark > 150,
     `and the page keeps its own title above it: ${top.dark} dark pixels`
     + ` in the top ${top.band}`);
+  check(top.edges === 0,
+    `and the title fits the page rather than running off it:`
+    + ` ${top.edges} dark pixels against the side edges`);
+  // Drawn at every pixel the screen has. A 3x phone served a 2x canvas
+  // sees a sharp picture stretched by half again, which is the other
+  // half of "흐리고".
+  const pix = await p.evaluate(() => {
+    const c = document.getElementById("scoreCanvas");
+    return { w: c.width, css: c.clientWidth, dpr: devicePixelRatio };
+  });
+  check(Math.abs(pix.w / pix.css - pix.dpr) < 0.05,
+    `and at every pixel the screen has: ${pix.w} across ${pix.css} at ${pix.dpr}x`);
   check(/lyrics, chord symbols/.test(after.note) && /2 pages/.test(after.note)
     && /title block is your photograph/.test(after.note),
     `and it says what it is and what is not in it: ${JSON.stringify(after.note.trim().slice(0, 90))}`);
@@ -326,6 +368,12 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
   }
 
 
+  // Turning pages closed the panel behind us.
+  await notNow();
+  if (await p.evaluate(() => document.getElementById("keySet")?.offsetParent === null)) {
+    await p.click("#scoreTab");
+    await p.waitForTimeout(500);
+  }
   await p.click("#keySet");
   await p.waitForTimeout(1500);
   const back = await p.evaluate(() => ({

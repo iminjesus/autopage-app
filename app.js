@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02d the page keeps its own title";
+const BUILD = "2027-01-02e a setting gets every pixel the screen has";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4642,8 +4642,15 @@ async function headOf(canvas, im, first) {
   const a = Math.max(0, top - Math.round(sp * 0.8));
   const b = Math.min(cut, bottom + Math.round(sp * 0.8));
   try {
-    return await createImageBitmap(canvas, 0, a, w, b - a,
+    const bitmap = await createImageBitmap(canvas, 0, a, w, b - a,
       { resizeWidth: Math.min(w, 2000), resizeQuality: "high" });
+    // How tall the strip is against the width of the page it was cut
+    // from, measured here rather than read off the bitmap afterwards.
+    // Asking a bitmap its shape after asking for it to be resized is
+    // asking two browsers the same question and hoping: the first
+    // attempt scaled the title up until it ran off both edges of the
+    // screen and lost the tops of its letters.
+    return { bitmap, tall: (b - a) / w };
   } catch {
     return null;
   }
@@ -4753,12 +4760,27 @@ async function drawAsMusic(n, ctx, canvas) {
    * a deep margin should not cost two thirds of the staves to keep a
    * line of text.
    */
+  /**
+   * The photographed title block goes on first, the music in what is
+   * left, and the strip is never drawn wider than the page it came from.
+   * It was cut across the whole width of that page, so the whole width is
+   * where it belongs; if it is too tall for the room it is allowed, it
+   * shrinks — both ways, and centred — rather than being cropped.
+   */
   const head = got.head;
   const pad = head ? Math.round(canvas.height * 0.012) : 0;
-  const headH = head
-    ? Math.min(Math.round(canvas.height * 0.33),
-      Math.round(canvas.width * head.height / head.width)) + pad * 2
-    : 0;
+  let headW = 0;
+  let headH = 0;
+  if (head) {
+    headW = canvas.width;
+    headH = Math.round(canvas.width * head.tall);
+    const most = Math.round(canvas.height * 0.33) - pad * 2;
+    if (headH > most) {
+      headW = Math.round(most / head.tall);
+      headH = most;
+    }
+    headH += pad * 2;
+  }
   const want = (canvas.height - headH) / canvas.width;
   const sizeOf = (svg) => {
     const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
@@ -4830,8 +4852,8 @@ async function drawAsMusic(n, ctx, canvas) {
       // Not flush with the edge. The strip was trimmed to its ink, which
       // took the page's own top margin with it, and a title printed hard
       // against the top of the glass reads as a title that got cut off.
-      const hw = Math.round(headH * head.width / head.height);
-      ctx.drawImage(head, (canvas.width - hw) / 2, pad, hw, headH - pad * 2);
+      ctx.drawImage(head.bitmap,
+        Math.round((canvas.width - headW) / 2), pad, headW, headH - pad * 2);
     }
     ctx.drawImage(img, (canvas.width - w) / 2, headH + (room - h) / 2, w, h);
   } finally {
@@ -5193,9 +5215,32 @@ async function rasterize(n) {
   // moved at all: what was read is the page as printed, and the key it
   // comes out in is decided by the engraver a line further down.
   if (asMusic && musicRead.has(n)) {
+    /**
+     * And drawn at every pixel the screen has, not at two of every three.
+     *
+     * `MAX_DPR` is 2 because a three-times phone triples the cost of
+     * rasterising a photograph for no gain — the photograph has only so
+     * much in it, and past a point the extra pixels magnify grain. An
+     * engraving is not like that. It is drawn from an outline, it is
+     * sharp at any size, and on a 3x screen a canvas drawn at 2x is
+     * stretched by half again before anybody sees it. Which is the rest
+     * of "흐리고": not a blurred picture, a sharp one shown too big.
+     *
+     * It costs: a 3x canvas is 2.25 times the memory of a 2x one. It is
+     * spent only on the page being looked at, only when it is a setting
+     * rather than a photograph, and only up to three.
+     */
+    const full = Math.min(3, window.devicePixelRatio || 1);
+    if (full > dpr) {
+      canvas.width = Math.round(canvas.width * full / dpr);
+      canvas.height = Math.round(canvas.height * full / dpr);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     await drawAsMusic(n, ctx, canvas);
     page.cleanup();
-    return { canvas, cssW: canvas.width / dpr, cssH: canvas.height / dpr };
+    const at = Math.max(dpr, full);
+    return { canvas, cssW: canvas.width / at, cssH: canvas.height / at };
   }
 
   // Onto the page that was just drawn, before it is cached — so a turn into a
@@ -5444,7 +5489,7 @@ async function rasterize(n) {
 function rasterizeCached(n) {
   // The key the player told it, too: every page drawn in the old answer
   // was drawn with the wrong signature at the front.
-  const key = `${n}@${layoutKey()}@${transposeBy}@${printedKey ?? ""}@${asMusic ? "set" : "shot"}`;
+  const key = `${n}@${layoutKey()}@${transposeBy}@${printedKey ?? ""}@${asMusic ? "set" : "shot"}@${Math.min(3, window.devicePixelRatio || 1)}`;
   const hit = pageCache.get(key);
   if (hit) return Promise.resolve(hit);
   if (pending.has(key)) return pending.get(key);
@@ -6400,7 +6445,7 @@ async function openScore(bytes, name, startPage = 1, id = null) {
   staffInkByPage.clear();
   // A reading belongs to the page it was read from, and so does the choice
   // to look at it rather than at the photograph.
-  for (const got of musicRead.values()) got.head?.close?.();
+  for (const got of musicRead.values()) got.head?.bitmap?.close?.();
   musicRead.clear();
   asMusic = false;
   musicWhy = null;
