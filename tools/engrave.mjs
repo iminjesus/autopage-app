@@ -47,6 +47,31 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `and staves that stand alone are left alone: ${JSON.stringify(r.alone)}`);
 }
 
+// ------------------------------------------ who says what key it is in --
+//
+// The reading writes a key signature at the head of every system and can
+// disagree with itself across a page; Volti reads the signature once off
+// the stave and can be wrong about it. Neither gets to win outright.
+{
+  console.log(`\n-- who says what key it is in --`);
+  const r = await p.evaluate(async () => {
+    const se = await import("/score-engrave.js");
+    const say = (n, c) => Array(c).fill(`keySignature_${n} . . . . .`);
+    return {
+      most: se.keyVote([...say(-4, 3), ...say(0, 1), "note-C4 . . . . ."]),
+      split: se.keyVote([...say(0, 1), ...say(1, 1)]),
+      none: se.keyVote(["note-C4 . . . . ."]),
+    };
+  });
+  check(r.most.best === -4 && !r.most.tied,
+    `four systems in four flats and one in none is a page in four flats:`
+    + ` ${JSON.stringify(r.most.counts)}`);
+  check(r.split.tied,
+    `and a page split down the middle says so rather than picking:`
+    + ` ${JSON.stringify(r.split.counts)}`);
+  check(r.none === null, `a reading with no key signature in it: ${r.none}`);
+}
+
 // ---------------------------------- a file that did not arrive is not a file --
 //
 // The writer's files are fetched one by one and written to disk under

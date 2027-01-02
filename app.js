@@ -26,7 +26,7 @@
 
 // Shown on screen so a bug report can name the build it came from, rather than
 // leaving "did the pull actually take?" as an open question.
-const BUILD = "2027-01-02e a setting gets every pixel the screen has";
+const BUILD = "2027-01-02f the reading gets a say in its own key";
 
 import * as pdfjsLib from "./vendor/pdf.js";
 import { spelling, keyName, parseChord, keyFromChords, signaturePitch,
@@ -4692,8 +4692,30 @@ async function readAsMusic(n, say) {
     // and can disagree with itself across a page — first system in C,
     // second in G, which nobody ever wrote. Volti reads the key once,
     // for the page, and shows it in a box a player can correct.
+    /**
+     * Which key the page is written in, and who gets to say.
+     *
+     * Volti's own reading of the signature used to win outright, because
+     * the transformer disagrees with itself across a page. But Volti can
+     * be wrong too, and when it is, forcing its answer takes a page in
+     * four flats and prints it in C. On the Boogie it read the signature
+     * as C with four flats on the stave.
+     *
+     * So they are weighed instead. The player's own choice wins — they
+     * can see the page. Failing that, a reading that agrees with itself
+     * wins, because four systems saying four flats and one saying none
+     * is a misread system, not a page that changes key every line. Only
+     * when the reading is split does Volti's stave reading break the
+     * tie, which is the case it was brought in for.
+     */
     const named = printedKey ?? staffKeyByPage.get(n) ?? staffKey ?? null;
-    const fifths = fifthsOf(named, keyOfSignature);
+    const mine = fifthsOf(named, keyOfSignature);
+    const vote = se.keyVote(said);
+    const fifths = printedKey && Number.isInteger(mine) ? mine
+      : vote && !vote.tied ? vote.best
+      : Number.isInteger(mine) ? mine
+      : vote ? vote.best
+      : null;
     /**
      * And the top of the page, kept as it was photographed.
      *
@@ -4717,7 +4739,16 @@ async function readAsMusic(n, say) {
     // titles, one set and one photographed, is worse than either.
     const xml = await se.toMusicXML(said, head ? "" : plainName(state.name ?? ""), say,
       Number.isInteger(fifths) ? { fifths } : {});
-    const got = { said, xml, systems, on: se.ranOn(), key: named, head };
+    // Named, so the panel can show the key the page was actually set in
+    // rather than the one Volti read — which is the one worth showing,
+    // because it is the one that can be wrong in a way a player will see.
+    const setKey = Number.isInteger(fifths)
+      ? keyOfSignature(fifths >= 0
+        ? { kind: "sharp", count: fifths }
+        : { kind: "flat", count: -fifths })
+      : null;
+    const got = { said, xml, systems, on: se.ranOn(), key: named, head,
+      fifths, setKey, vote: vote?.counts ?? null };
     musicRead.set(n, got);
     return got;
   } finally {
@@ -6299,7 +6330,7 @@ function showKey() {
         ? `It could not be read as music — ${musicWhy}.`
         : asMusic && got
           ? `Set from a reading of ${read} page${read === 1 ? "" : "s"}`
-            + `${got.key ? `, in ${got.key}` : ""}. `
+            + `${got.setKey ? `, in ${got.setKey}` : ""}. `
             + (got.head ? "The title block is your photograph; the " : "The ")
             + `music below it was read and set again, so lyrics, chord symbols`
             + ` and anything else written among the staves are not in it.${missed}`
