@@ -572,6 +572,68 @@ await p.goto("http://localhost:8123/staff.html?vector=1&boxes=0", { waitUntil: "
     `a signature only half of which was read is rubbed out whole:`
     + ` ${rubbed} pixels of the old one left standing`);
 
+  // --- and a figure raised off a symbol comes back to it ---
+  //
+  // Words above a stave are gathered by the line their letters stand on,
+  // which is what tells writing from music: notes stand where their
+  // pitch puts them, and only letters share a floor. A chart raises the
+  // figure of a seventh clear of that floor — the 7 of a Bm7 is set
+  // small and lifted off the m — so it stood on no line anybody else
+  // stood on, joined no word, and was thrown away before a single symbol
+  // was read. Every seventh on the hymn the worship team sent went that
+  // way, and the symbols they belonged to went with them.
+  //
+  // Two things have to hold. The figure comes back into the word, and
+  // the word is still the size it was: what tells a chord symbol from a
+  // title is how tall it is, and a symbol given back its raised 7 is
+  // taller than its neighbours through no fault of its own — which threw
+  // it out again, one line further down.
+  console.log(`\n-- and a figure raised off a symbol comes back to it --`);
+  const lifted = await p.evaluate(async () => {
+    const sc = await import("/scan.js");
+    const sp = 12;
+    const c = document.createElement("canvas");
+    c.width = 400; c.height = 200;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    const top = 120;
+    g.fillStyle = "#000";
+    for (let i = 0; i < 5; i++) g.fillRect(20, top + i * sp, 360, 1);
+    // Three symbols along one line, each with its figure raised off the
+    // end the way a chart sets it, and one plain letter among them.
+    g.textBaseline = "alphabetic";
+    const put = (x, body, fig) => {
+      g.font = "34px Helvetica, Arial, sans-serif";
+      g.fillText(body, x, top - 14);
+      if (!fig) return;
+      g.font = "22px Helvetica, Arial, sans-serif";
+      g.fillText(fig, x + g.measureText(body).width + 2, top - 36);
+    };
+    put(40, "Bm", "7");
+    put(140, "D", "7");
+    put(230, "G", "");
+    put(300, "Esus", "4");
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const words = sc.findWords(d, c.width, c.height, 1,
+      [{ top, bottom: top + sp * 4, space: sp, x0: 20, x1: 380,
+        lines: [0, 1, 2, 3, 4].map((i) => ({ y: top + i * sp })) }], []);
+    return words.filter((wd) => wd.ty < top).map((wd) => ({
+      x: Math.round(wd.x), w: Math.round(wd.w), h: Math.round(wd.h),
+      body: Math.round(wd.body), raised: Boolean(wd.raised),
+    }));
+  });
+  const withFig = lifted.filter((wd) => wd.raised);
+  check(withFig.length === 3,
+    `a figure raised off a symbol is given back to it rather than thrown`
+    + ` away: ${withFig.length} of the 3 that have one`
+    + ` (${lifted.map((wd) => `${wd.w}x${wd.h}${wd.raised ? "+" : ""}`).join(" ")})`);
+  check(withFig.every((wd) => wd.body < wd.h),
+    `and the symbol is still the size it was, measured from the line it`
+    + ` stands on: ${withFig.map((wd) => `${wd.body}/${wd.h}`).join(" ")}`);
+  check(lifted.length === 4,
+    `and a raised figure begins no symbol of its own: ${lifted.length} symbols`
+    + ` on the line, not ${lifted.length + withFig.length}`);
+
   // --- and nothing the page did not say ---
   //
   // fixtures/photo-of-a-chart.pdf carries the symbols a worship chart

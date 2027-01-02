@@ -83,6 +83,14 @@ const TAILS = ["7", "9", "11", "13", "6", "2", "4", "sus", "sus2", "sus4",
  * the engraved chart under fixtures does — matches the line; a page that
  * stacks them matches the stack. They carry the same name either way.
  */
+/**
+ * What a chord symbol says after its root, in the two pieces a chart
+ * sets it in: the quality on the line the letters stand on, and the
+ * figure raised off it.
+ */
+const QUALITIES = ["m", "sus", "maj", "add", "dim", "aug"];
+const FIGURES = ["7", "9", "6", "4", "2", "11", "13"];
+
 const STACKED = new Map([
   ["m7", ["m", "7"]], ["m9", ["m", "9"]], ["m6", ["m", "6"]],
   ["sus4", ["sus", "4"]], ["sus2", ["sus", "2"]],
@@ -142,7 +150,8 @@ function buildShapes(canvas) {
   const g = canvas.getContext("2d", { willReadFrequently: true });
   const shapes = [];
   for (const face of FACES) {
-    for (const ch of [...LETTERS, ...MARKS, ...PAIRS, MINOR, ...TAILS]) {
+    for (const ch of [...LETTERS, ...MARKS, ...PAIRS, MINOR, ...TAILS,
+      ...QUALITIES]) {
       g.fillStyle = "#fff";
       g.fillRect(0, 0, W, H);
       g.fillStyle = "#000";
@@ -258,6 +267,9 @@ function parts(on, bx0, bx1, by0, by1, least) {
  * letter that is nearly as like a B as an E has not been read.
  */
 export function readChord(grey, w, h, scale, box, shapes) {
+  // Kept before anything shadows it: the word this is reading, which
+  // carries the box of any figure raised off it.
+  const word = box;
   const bx0 = Math.max(0, Math.round(box.x * scale));
   const bx1 = Math.min(w - 1, Math.round((box.x + box.w) * scale));
   const by0 = Math.max(0, Math.round(box.ty * scale));
@@ -295,8 +307,13 @@ export function readChord(grey, w, h, scale, box, shapes) {
    * of it. Weighing the two proportions against each other costs a close
    * match nothing and costs that one everything.
    */
-  const rank = (part, among, byShape = false) => {
-    const pix = squash(on, part.x0, part.x1, part.y0, part.y1);
+  // `skip` blanks out a patch of the box before it is looked at: where a
+  // chart raises a figure over the quality it belongs to, the two share
+  // columns and rows both, and the only way to see one of them is to
+  // hide the other.
+  const rank = (part, among, byShape = false, skip = null) => {
+    const see = skip ? (x, y) => on(x, y) && !skip(x, y) : on;
+    const pix = squash(see, part.x0, part.x1, part.y0, part.y1);
     const ar = (part.x1 - part.x0 + 1) / Math.max(1, part.y1 - part.y0 + 1);
     let best = null, next = 0;
     for (const sh of shapes) {
@@ -500,7 +517,157 @@ export function readChord(grey, w, h, scale, box, shapes) {
       x0: Math.min(...rest.map((o) => o.x0)), x1: Math.max(...rest.map((o) => o.x1)),
       y0: Math.min(...rest.map((o) => o.y0)), y1: Math.max(...rest.map((o) => o.y1)),
     };
-    const got4 = rank(box, [MINOR, ...TAILS], true);
+    /**
+     * And where the page raised a figure, the two are read one at a time.
+     *
+     * A chart sets the 7 of a Bm7 small and lifted off the m, and the 4
+     * of an Esus4 over the last s. Read as one shape the pair has to be
+     * matched against a drawing of both together, and how far along and
+     * how high a chart lifts its figures is the chart's own business: the
+     * hymn the worship team sent came back a third of a point short of
+     * anything, which is no reading at all.
+     *
+     * Which ink was raised is not guessed at here. It was worked out
+     * where the words were gathered, by the figure standing on no line
+     * anybody else stood on, and the box it came in is handed along. So
+     * the figure is read against the figures, what is left below it
+     * against the qualities, and each is the single small shape this is
+     * already good at rather than a composite nobody has seen.
+     */
+    const lift = word.raised && word.raised.x + word.raised.w > bx0 / scale
+      ? { x0: Math.round(word.raised.x * scale),
+          x1: Math.round((word.raised.x + word.raised.w) * scale) - 1,
+          y0: Math.round(word.raised.ty * scale),
+          y1: Math.round((word.raised.ty + word.raised.h) * scale) - 1 }
+      : null;
+    if (lift) {
+      const fig = rank(lift, FIGURES, true);
+      /**
+       * And what is left when the figure is taken away is the quality.
+       *
+       * Taken away two ways, because a figure does not stand clear of
+       * what it is raised off: the 7 of a Bm7 comes down past the top of
+       * its m, and the 4 of an Esus4 sits over the last s rather than
+       * after it. Cutting by rows leaves half an m; cutting by columns
+       * leaves "su". Both are tried and the better answer taken.
+       */
+      const inFig = (x, y) => x >= lift.x0 && x <= lift.x1
+        && y >= lift.y0 && y <= lift.y1;
+      let qx0 = box.x1; let qx1 = box.x0; let qy0 = box.y1; let qy1 = box.y0;
+      let aside = 0;
+      for (let y = box.y0; y <= box.y1; y++) {
+        for (let x = box.x0; x <= box.x1; x++) {
+          if (!on(x, y) || inFig(x, y)) continue;
+          aside++;
+          if (x < qx0) qx0 = x;
+          if (x > qx1) qx1 = x;
+          if (y < qy0) qy0 = y;
+          if (y > qy1) qy1 = y;
+        }
+      }
+      const qual = qx1 - qx0 > 2 && qy1 - qy0 > 2
+        ? rank({ x0: qx0, x1: qx1, y0: qy0, y1: qy1 }, QUALITIES, true, inFig)
+        : null;
+      /**
+       * And a figure on its own is only written where there is nothing
+       * under it.
+       *
+       * A D7 is a D and a raised 7 and nothing else. A Bm7 has an m as
+       * well, and if the m does not come out, writing the 7 alone puts a
+       * B7 over a bar the page marks Bm7 — a chord nobody played, which
+       * is the one thing this is not allowed to do. So ink standing
+       * beside the figure that nobody read leaves the whole tail unread,
+       * and the symbol is left off the page with it.
+       */
+      let mark7 = 0;
+      for (let y = lift.y0; y <= lift.y1; y++) {
+        for (let x = lift.x0; x <= lift.x1; x++) if (on(x, y)) mark7++;
+      }
+      /**
+       * And a quality welded to the root is looked for inside it.
+       *
+       * At six pixels to a stave space the m of a Bm7 does not stand
+       * clear of its B: the two share a column of ink and arrive as one
+       * piece, which ranks a confident B and says nothing about the m.
+       * With the 7 back where it belongs the page is plainly saying
+       * something-seventh, and writing B7 over a bar marked Bm7 is a
+       * chord nobody played.
+       *
+       * So where the figure has nothing beside it, the root's own piece
+       * is cut at each column in turn and the two halves read — the left
+       * against the letters, which must still come back the letter
+       * already read, and the right against the qualities. The cut that
+       * reads best on both sides is where the letter ends.
+       */
+      // Trimmed to its own ink before it is read. A quality cut out of
+      // the piece its root is in keeps the root's full height, and an m
+      // squashed into the bottom third of a box is not an m-shaped box:
+      // the m of the hymn's Bm7 ranked an m at a sixth, where trimmed it
+      // ranks one outright.
+      const snug = (r) => {
+        let x0 = r.x1; let x1 = r.x0; let y0 = r.y1; let y1 = r.y0;
+        for (let y = r.y0; y <= r.y1; y++) {
+          for (let x = r.x0; x <= r.x1; x++) {
+            if (!on(x, y)) continue;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+            if (y < y0) y0 = y;
+            if (y > y1) y1 = y;
+          }
+        }
+        return x1 - x0 > 1 && y1 - y0 > 1 ? { x0, x1, y0, y1 } : null;
+      };
+      /**
+       * And a root too wide to be one letter has company.
+       *
+       * A D7 is a D and a raised 7 and nothing else, and writing the 7
+       * on its own is right. A Bm7 at six pixels to a stave space has an
+       * m welded to its B — one piece of ink, which ranks a confident B
+       * and says nothing of the m. Writing the 7 on its own there puts a
+       * B7 over a bar the page marks Bm7, which is a chord nobody
+       * played.
+       *
+       * A letter is taller than it is wide. Whatever the page's hand,
+       * the piece the root came in is no wider than the letter it was
+       * read as, unless there is something else inside it. Where there
+       * is, and it could not be read, nothing is written.
+       */
+      const fat = Math.max(...shapes.filter((sh) => sh.ch === root.ch)
+        .map((sh) => sh.aspect), 0);
+      const crowded = got.length > 0 && fat > 0
+        && (got[0].x1 - got[0].x0 + 1) / Math.max(1, got[0].y1 - got[0].y0 + 1)
+          > fat * 1.15;
+      let hidden = null;
+      if (aside <= mark7 * 0.15 && got.length) {
+        const one = got[0];
+        const wide = one.x1 - one.x0 + 1;
+        for (let c = one.x0 + Math.round(wide * 0.35); c < one.x1 - 2; c++) {
+          const left = snug({ x0: one.x0, x1: c, y0: one.y0, y1: one.y1 });
+          const right = snug({ x0: c + 1, x1: one.x1, y0: one.y0, y1: one.y1 });
+          if (!left || !right) continue;
+          const head = rank(left, LETTERS);
+          if (!head || head.ch !== root.ch || head.like < root.like * 0.9) continue;
+          const tailOf = rank(right, QUALITIES, true);
+          if (!tailOf || tailOf.like <= 0.5 || tailOf.sure < 0.05) continue;
+          const worth = head.like * tailOf.like;
+          if (!hidden || worth > hidden.worth) hidden = { ch: tailOf.ch, worth };
+        }
+      }
+      if (fig && fig.like > 0.5 && fig.sure >= 0.05) {
+        tailLike = fig.like;
+        tailSure = fig.sure;
+        if (hidden) {
+          minor = hidden.ch === "m";
+          tail = minor ? fig.ch : hidden.ch + fig.ch;
+        } else if (qual && qual.like > 0.5 && qual.sure >= 0.05) {
+          minor = qual.ch === "m";
+          tail = minor ? fig.ch : qual.ch + fig.ch;
+        } else if (aside <= mark7 * 0.15 && !crowded) {
+          tail = fig.ch;
+        }
+      }
+    }
+    const got4 = tail || minor ? null : rank(box, [MINOR, ...TAILS], true);
     if (got4) {
       tailLike = got4.like;
       tailSure = got4.sure;
@@ -624,7 +791,7 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
   for (const wd of over) {
     const i = mineOf(wd);
     if (!sizes.has(i)) sizes.set(i, []);
-    sizes.get(i).push(wd.h);
+    sizes.get(i).push(wd.body ?? wd.h);
   }
   for (const list of sizes.values()) list.sort((a, b) => a - b);
   const usualOf = (wd) => {
@@ -666,14 +833,17 @@ export function chordsOn(grey, w, h, scale, staves, words, shapes) {
    * no chord is named by a 7 — and one with nothing to its left to
    * belong to is dropped where it was dropped before.
    */
+  // Measured from the line the letters stand on, so that a symbol which
+  // has just been given back its raised figure is still the size it was.
+  const tallOf = (wd) => wd.body ?? wd.h;
   const shortOf = (wd) => {
     const usual = usualOf(wd);
-    return usual > 0 && wd.h < usual * 0.78 && wd.h > usual * 0.3;
+    return usual > 0 && tallOf(wd) < usual * 0.78 && tallOf(wd) > usual * 0.3;
   };
   const mine = over.filter((wd) => {
     const usual = usualOf(wd);
     if (!(usual > 0)) return false;
-    return Math.abs(wd.h - usual) < usual * 0.25 || shortOf(wd);
+    return Math.abs(tallOf(wd) - usual) < usual * 0.25 || shortOf(wd);
   })
     .sort((a, b) => (mineOf(a) - mineOf(b)) || (a.x - b.x));
   /**
